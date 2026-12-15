@@ -1,0 +1,851 @@
+import type {
+  BookmarkData,
+  DockItem,
+  FolderData,
+  Screen,
+  SearchCategory,
+  SearchEngine,
+} from '../types';
+import { getRandomBookmarkColor } from '../data/presets';
+
+export type BrowserPermissionName = 'history' | 'bookmarks' | 'favicon';
+export type HistoryTimeRange = 'today' | 'yesterday' | 'week' | 'all';
+export type HistorySortBy = 'recent' | 'frequent';
+
+export interface BrowserTabEntry {
+  id?: number;
+  windowId?: number;
+  title: string;
+  url: string;
+  favIconUrl?: string;
+  active?: boolean;
+}
+
+export interface BrowserHistoryEntry {
+  id: string;
+  title: string;
+  url: string;
+  lastVisitTime: number;
+  visitCount: number;
+}
+
+export interface BookmarkTreeNode {
+  id: string;
+  title: string;
+  url?: string;
+  dateAdded?: number;
+  children?: BookmarkTreeNode[];
+}
+
+export interface FlattenedBookmarkEntry {
+  id: string;
+  title: string;
+  url: string;
+  dateAdded?: number;
+  folderPath: string[];
+}
+
+export interface DesktopBookmarkEntry {
+  id: string;
+  title: string;
+  url: string;
+  icon?: string;
+  background: string;
+}
+
+export interface BookmarkEntryInput {
+  title?: string;
+  url: string;
+  icon?: string;
+  background?: string;
+}
+
+export function isExtensionEnv(): boolean {
+  return typeof chrome !== 'undefined' && !!chrome.runtime?.id;
+}
+
+function createLocalUid(prefix: string): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+}
+
+export function normalizeUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed) || /^about:/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^localhost(:\d+)?(\/|$)/i.test(trimmed) || /^127\.0\.0\.1(:\d+)?(\/|$)/.test(trimmed)) {
+    return `http://${trimmed}`;
+  }
+  return `https://${trimmed}`;
+}
+
+export function isValidUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(normalizeUrl(trimmed));
+    if (parsed.protocol === 'about:' || parsed.protocol === 'chrome:' || parsed.protocol === 'edge:') {
+      return true;
+    }
+    return (
+      !!parsed.hostname &&
+      (parsed.hostname.includes('.') ||
+        parsed.hostname === 'localhost' ||
+        /^\d{1,3}(\.\d{1,3}){3}$/.test(parsed.hostname))
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isSafeHttpLikeUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+
+  const hasExplicitScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
+  let parsed: URL;
+  try {
+    parsed = new URL(hasExplicitScheme ? trimmed : normalizeUrl(trimmed));
+  } catch {
+    return false;
+  }
+
+  const protocol = parsed.protocol.toLowerCase();
+  if (protocol !== 'http:' && protocol !== 'https:') {
+    return false;
+  }
+
+  if (isExtensionEnv() && chrome.runtime?.getURL) {
+    const extBase = chrome.runtime.getURL('');
+    if (extBase && parsed.href.startsWith(extBase)) {
+      return false;
+    }
+  }
+
+  const host = parsed.hostname;
+  return (
+    !!host &&
+    (host.includes('.') || host === 'localhost' || /^\d{1,3}(\.\d{1,3}){3}$/.test(host))
+  );
+}
+
+export function normalizeUrlForCompare(raw: string): string {
+  if (!isSafeHttpLikeUrl(raw)) return '';
+  try {
+    const hasExplicitScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw.trim());
+    const parsed = new URL(hasExplicitScheme ? raw.trim() : normalizeUrl(raw));
+    const protocol = parsed.protocol.toLowerCase();
+    const host = parsed.hostname.toLowerCase();
+    const port = parsed.port ? `:${parsed.port}` : '';
+    const pathname =
+      parsed.pathname.length > 1
+        ? parsed.pathname.replace(/\/+$/, '') || '/'
+        : parsed.pathname || '/';
+    return `${protocol}//${host}${port}${pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return '';
+  }
+}
+
+export function formatDisplayDomain(raw: string): string {
+  try {
+    const parsed = new URL(normalizeUrl(raw));
+    return parsed.hostname.replace(/^www\./i, '') || raw;
+  } catch {
+    return raw;
+  }
+}
+
+export function getFaviconUrl(url: string): string {
+  try {
+    const parsed = new URL(normalizeUrl(url));
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(parsed.hostname)}&sz=128`;
+  } catch {
+    return '';
+  }
+}
+
+export function getSafeFaviconUrl(
+  url: string,
+  options?: { useExtensionFavicon?: boolean; size?: number }
+): string {
+  if (!isSafeHttpLikeUrl(url)) return '';
+  const hasExplicitScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url.trim());
+  const normalized = hasExplicitScheme ? url.trim() : normalizeUrl(url);
+  if (options?.useExtensionFavicon && isExtensionEnv() && chrome.runtime?.getURL) {
+    const size = options.size ?? 64;
+    return chrome.runtime.getURL(
+      `/_favicon/?pageUrl=${encodeURIComponent(normalized)}&size=${size}`
+    );
+  }
+  return getFaviconUrl(normalized);
+}
+
+export function collectExistingBookmarkUrlSet(
+  screens: Screen[],
+  dock: DockItem[]
+): Set<string> {
+  const urls = new Set<string>();
+  const addUrl = (raw: string) => {
+    const normalized = normalizeUrlForCompare(raw);
+    if (normalized) urls.add(normalized);
+  };
+
+  for (const screen of screens) {
+    for (const item of screen.layout) {
+      if (item.data.type === 'bookmark') {
+        addUrl(item.data.url);
+      } else if (item.data.type === 'folder') {
+        for (const sub of item.data.items) {
+          addUrl(sub.data.url);
+        }
+      }
+    }
+  }
+
+  for (const dockItem of dock) {
+    if (dockItem.data.type === 'bookmark') {
+      addUrl(dockItem.data.url);
+    } else if (dockItem.data.type === 'folder') {
+      for (const sub of dockItem.data.items) {
+        addUrl(sub.data.url);
+      }
+    }
+  }
+
+  return urls;
+}
+
+export function collectExistingBookmarks(
+  screens: Screen[],
+  dock: DockItem[]
+): DesktopBookmarkEntry[] {
+  const result: DesktopBookmarkEntry[] = [];
+  const seen = new Set<string>();
+
+  const pushEntry = (id: string, bm: BookmarkData) => {
+    const key = normalizeUrlForCompare(bm.url);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    result.push({
+      id,
+      title: bm.title || formatDisplayDomain(bm.url),
+      url: bm.url,
+      icon: bm.icon,
+      background: bm.background,
+    });
+  };
+
+  for (const screen of screens) {
+    for (const item of screen.layout) {
+      if (item.data.type === 'bookmark') {
+        pushEntry(item.id, item.data);
+      } else if (item.data.type === 'folder') {
+        for (const sub of item.data.items) {
+          pushEntry(sub.id, sub.data);
+        }
+      }
+    }
+  }
+
+  for (const dockItem of dock) {
+    if (dockItem.data.type === 'bookmark') {
+      pushEntry(dockItem.id, dockItem.data);
+    } else if (dockItem.data.type === 'folder') {
+      for (const sub of dockItem.data.items) {
+        pushEntry(sub.id, sub.data);
+      }
+    }
+  }
+
+  return result;
+}
+
+export function toBookmarkData(input: BookmarkEntryInput): BookmarkData {
+  const trimmed = input.url.trim();
+  const hasExplicitScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
+  const normalized = hasExplicitScheme ? trimmed : normalizeUrl(trimmed);
+  const fallbackTitle = (input.title || '').trim() || formatDisplayDomain(normalized) || normalized;
+  return {
+    type: 'bookmark',
+    title: fallbackTitle,
+    url: normalized,
+    background: input.background || getRandomBookmarkColor(),
+    iconBg: '#ffffff',
+    previewType: 'icon',
+    ...(input.icon ? { icon: input.icon } : {}),
+  };
+}
+
+export function buildFolderOrBookmarkPayload(
+  title: string,
+  entries: BookmarkEntryInput[]
+): FolderData | BookmarkData | null {
+  const uniqueEntries: BookmarkEntryInput[] = [];
+  const seen = new Set<string>();
+
+  for (const entry of entries) {
+    if (!isSafeHttpLikeUrl(entry.url)) continue;
+    const key = normalizeUrlForCompare(entry.url);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    uniqueEntries.push(entry);
+  }
+
+  if (uniqueEntries.length === 0) return null;
+  if (uniqueEntries.length === 1) {
+    return toBookmarkData(uniqueEntries[0]);
+  }
+
+  return {
+    type: 'folder',
+    title: title.trim() || 'New Folder',
+    items: uniqueEntries.map((entry) => ({
+      id: createLocalUid('bm'),
+      data: toBookmarkData(entry),
+    })),
+  };
+}
+
+export async function hasOptionalPermissions(
+  permissions: BrowserPermissionName[]
+): Promise<boolean> {
+  if (!isExtensionEnv() || !chrome.permissions?.contains) {
+    return false;
+  }
+  try {
+    return await chrome.permissions.contains({ permissions });
+  } catch {
+    return false;
+  }
+}
+
+export async function requestOptionalPermissions(
+  permissions: BrowserPermissionName[]
+): Promise<boolean> {
+  if (!isExtensionEnv() || !chrome.permissions?.request) {
+    return false;
+  }
+  try {
+    return await chrome.permissions.request({ permissions });
+  } catch {
+    return false;
+  }
+}
+
+export async function queryBrowserTabs(
+  scope: 'current' | 'all' = 'all'
+): Promise<BrowserTabEntry[]> {
+  if (!isExtensionEnv() || !chrome.tabs?.query) {
+    return [];
+  }
+  try {
+    const tabs = await chrome.tabs.query(scope === 'current' ? { currentWindow: true } : {});
+    return tabs
+      .filter((tab): tab is chrome.tabs.Tab & { url: string } => {
+        return typeof tab.url === 'string' && isSafeHttpLikeUrl(tab.url);
+      })
+      .map((tab) => ({
+        id: tab.id,
+        windowId: tab.windowId,
+        title: (tab.title || '').trim() || formatDisplayDomain(tab.url),
+        url: tab.url,
+        favIconUrl:
+          tab.favIconUrl && isSafeHttpLikeUrl(tab.favIconUrl) ? tab.favIconUrl : undefined,
+        active: tab.active,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export async function activateBrowserTab(tabId: number, windowId?: number): Promise<boolean> {
+  if (!isExtensionEnv() || !chrome.tabs?.update) {
+    return false;
+  }
+  try {
+    await chrome.tabs.update(tabId, { active: true });
+    if (windowId !== undefined && chrome.windows?.update) {
+      await chrome.windows.update(windowId, { focused: true }).catch(() => {});
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getHistoryTimeBounds(range: HistoryTimeRange): { startTime: number; endTime?: number } {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  switch (range) {
+    case 'today':
+      return { startTime: startOfToday };
+    case 'yesterday':
+      return {
+        startTime: startOfToday - 24 * 60 * 60 * 1000,
+        endTime: startOfToday,
+      };
+    case 'week':
+      return { startTime: Date.now() - 7 * 24 * 60 * 60 * 1000 };
+    case 'all':
+    default:
+      return { startTime: 0 };
+  }
+}
+
+export async function queryBrowserHistory(options: {
+  query?: string;
+  range?: HistoryTimeRange;
+  sortBy?: HistorySortBy;
+  maxResults?: number;
+} = {}): Promise<BrowserHistoryEntry[]> {
+  if (!isExtensionEnv() || !chrome.history?.search) {
+    return [];
+  }
+  const { query = '', range = 'week', sortBy = 'recent', maxResults = 150 } = options;
+  const { startTime, endTime } = getHistoryTimeBounds(range);
+  try {
+    const items = await chrome.history.search({
+      text: query.trim(),
+      startTime,
+      ...(endTime !== undefined ? { endTime } : {}),
+      maxResults,
+    });
+    const filtered = items
+      .filter((item): item is chrome.history.HistoryItem & { url: string } => {
+        return typeof item.url === 'string' && isSafeHttpLikeUrl(item.url);
+      })
+      .map((item) => ({
+        id: item.id,
+        title: (item.title || '').trim() || formatDisplayDomain(item.url),
+        url: item.url,
+        lastVisitTime: item.lastVisitTime ?? 0,
+        visitCount: item.visitCount ?? 1,
+      }));
+
+    filtered.sort((a, b) => {
+      if (sortBy === 'frequent') {
+        if (b.visitCount !== a.visitCount) return b.visitCount - a.visitCount;
+        return b.lastVisitTime - a.lastVisitTime;
+      }
+      return b.lastVisitTime - a.lastVisitTime;
+    });
+
+    return filtered;
+  } catch {
+    return [];
+  }
+}
+
+function sanitizeChromeBookmarkNodes(
+  nodes: chrome.bookmarks.BookmarkTreeNode[]
+): BookmarkTreeNode[] {
+  const result: BookmarkTreeNode[] = [];
+  for (const node of nodes) {
+    if (node.children) {
+      result.push({
+        id: node.id,
+        title: node.title || '',
+        dateAdded: node.dateAdded,
+        children: sanitizeChromeBookmarkNodes(node.children),
+      });
+    } else if (node.url && isSafeHttpLikeUrl(node.url)) {
+      result.push({
+        id: node.id,
+        title: (node.title || '').trim() || formatDisplayDomain(node.url),
+        url: node.url,
+        dateAdded: node.dateAdded,
+      });
+    }
+  }
+  return result;
+}
+
+function unwrapUnnamedRootNodes(nodes: BookmarkTreeNode[]): BookmarkTreeNode[] {
+  if (nodes.length === 1 && nodes[0].children && !nodes[0].title.trim()) {
+    return nodes[0].children;
+  }
+  return nodes;
+}
+
+export async function getBrowserBookmarkTree(): Promise<BookmarkTreeNode[]> {
+  if (!isExtensionEnv() || !chrome.bookmarks?.getTree) {
+    return [];
+  }
+  try {
+    const tree = await chrome.bookmarks.getTree();
+    return unwrapUnnamedRootNodes(sanitizeChromeBookmarkNodes(tree));
+  } catch {
+    return [];
+  }
+}
+
+export function flattenBookmarkTree(
+  nodes: BookmarkTreeNode[],
+  parentPath: string[] = []
+): FlattenedBookmarkEntry[] {
+  const result: FlattenedBookmarkEntry[] = [];
+  for (const node of nodes) {
+    if (node.url) {
+      if (isSafeHttpLikeUrl(node.url)) {
+        result.push({
+          id: node.id,
+          title: node.title || formatDisplayDomain(node.url),
+          url: node.url,
+          dateAdded: node.dateAdded,
+          folderPath: parentPath,
+        });
+      }
+    } else if (node.children) {
+      const nextPath = node.title.trim() ? [...parentPath, node.title.trim()] : parentPath;
+      result.push(...flattenBookmarkTree(node.children, nextPath));
+    }
+  }
+  return result;
+}
+
+function parseDlElement(dl: Element, counter: { value: number }): BookmarkTreeNode[] {
+  const nodes: BookmarkTreeNode[] = [];
+  const children = Array.from(dl.children);
+
+  for (let i = 0; i < children.length; i += 1) {
+    const el = children[i];
+    const tag = el.tagName.toUpperCase();
+
+    if (tag === 'DT') {
+      const directChildren = Array.from(el.children);
+      const heading = directChildren.find((c) => c.tagName.toUpperCase() === 'H3');
+      const anchor = directChildren.find((c) => c.tagName.toUpperCase() === 'A');
+
+      if (heading) {
+        let nestedDl = directChildren.find((c) => c.tagName.toUpperCase() === 'DL');
+        if (!nestedDl) {
+          let lookahead = i + 1;
+          while (lookahead < children.length) {
+            const siblingTag = children[lookahead].tagName.toUpperCase();
+            if (siblingTag === 'DL') {
+              nestedDl = children[lookahead];
+              i = lookahead;
+              break;
+            }
+            if (siblingTag === 'P' || siblingTag === 'DD' || siblingTag === 'BR') {
+              lookahead += 1;
+              continue;
+            }
+            break;
+          }
+        }
+        const folderTitle = (heading.textContent || '').trim();
+        const folderChildren = nestedDl ? parseDlElement(nestedDl, counter) : [];
+        nodes.push({
+          id: `html_folder_${++counter.value}`,
+          title: folderTitle || 'Bookmarks',
+          children: folderChildren,
+        });
+      } else if (anchor) {
+        const href = anchor.getAttribute('href') || anchor.getAttribute('HREF') || '';
+        if (isSafeHttpLikeUrl(href)) {
+          const linkTitle = (anchor.textContent || '').trim() || formatDisplayDomain(href);
+          nodes.push({
+            id: `html_bm_${++counter.value}`,
+            title: linkTitle,
+            url: href.trim(),
+          });
+        }
+      } else {
+        const innerDl = directChildren.find((c) => c.tagName.toUpperCase() === 'DL');
+        if (innerDl) {
+          nodes.push(...parseDlElement(innerDl, counter));
+        }
+      }
+    } else if (tag === 'DL') {
+      nodes.push(...parseDlElement(el, counter));
+    }
+  }
+
+  return nodes;
+}
+
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : _;
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : _;
+    })
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#39;/gi, "'")
+    .replace(/&nbsp;/gi, ' ');
+}
+
+function parseBookmarksHtmlFallback(html: string): BookmarkTreeNode[] {
+  const root: BookmarkTreeNode = { id: 'root', title: '', children: [] };
+  const stack: BookmarkTreeNode[] = [root];
+  const dlPushedFolderStack: boolean[] = [];
+  let pendingFolder: BookmarkTreeNode | null = null;
+  let seq = 0;
+
+  const tokenRe =
+    /<(\/?)DL\b[^>]*>|<H3\b[^>]*>([\s\S]*?)<\/H3>|<A\b([^>]*)>([\s\S]*?)<\/A>/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = tokenRe.exec(html)) !== null) {
+    const [full, dlSlash, h3Text, aAttrs, aText] = match;
+    if (/^<\/?DL/i.test(full)) {
+      if (dlSlash) {
+        const pushed = dlPushedFolderStack.pop();
+        if (pushed && stack.length > 1) {
+          stack.pop();
+        }
+        pendingFolder = null;
+      } else if (pendingFolder) {
+        stack.push(pendingFolder);
+        dlPushedFolderStack.push(true);
+        pendingFolder = null;
+      } else {
+        dlPushedFolderStack.push(false);
+      }
+    } else if (h3Text !== undefined) {
+      const folder: BookmarkTreeNode = {
+        id: `html_folder_${++seq}`,
+        title: decodeHtmlEntities(h3Text.replace(/<[^>]+>/g, '')).trim() || 'Bookmarks',
+        children: [],
+      };
+      stack[stack.length - 1].children?.push(folder);
+      pendingFolder = folder;
+    } else if (aAttrs !== undefined) {
+      const hrefMatch = aAttrs.match(/\bHREF\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      const href = decodeHtmlEntities(
+        (hrefMatch?.[1] ?? hrefMatch?.[2] ?? hrefMatch?.[3] ?? '').trim()
+      );
+      if (isSafeHttpLikeUrl(href)) {
+        const title =
+          decodeHtmlEntities((aText || '').replace(/<[^>]+>/g, '')).trim() ||
+          formatDisplayDomain(href);
+        stack[stack.length - 1].children?.push({
+          id: `html_bm_${++seq}`,
+          title,
+          url: href,
+        });
+      }
+      pendingFolder = null;
+    }
+  }
+
+  return unwrapUnnamedRootNodes(root.children ?? []);
+}
+
+export function parseBookmarksHtml(html: string): BookmarkTreeNode[] {
+  if (!html.trim()) return [];
+  if (typeof DOMParser !== 'undefined') {
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(html, 'text/html');
+      const rootDl = doc.querySelector('dl');
+      if (!rootDl) return [];
+      const counter = { value: 0 };
+      return unwrapUnnamedRootNodes(parseDlElement(rootDl, counter));
+    } catch {
+      return parseBookmarksHtmlFallback(html);
+    }
+  }
+  return parseBookmarksHtmlFallback(html);
+}
+
+const warmedOrigins = new Set<string>();
+const warmedLinkNodes: HTMLLinkElement[] = [];
+const MAX_WARMED_ORIGINS = 20;
+
+export function warmUpOrigin(url: string): void {
+  if (typeof document === 'undefined' || !url) return;
+  try {
+    const parsed = new URL(normalizeUrl(url));
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+    const origin = parsed.origin;
+    if (warmedOrigins.has(origin)) return;
+    warmedOrigins.add(origin);
+
+    const head = document.head;
+    if (!head) return;
+
+    const dnsLink = document.createElement('link');
+    dnsLink.rel = 'dns-prefetch';
+    dnsLink.href = origin;
+    head.appendChild(dnsLink);
+
+    const preconnectLink = document.createElement('link');
+    preconnectLink.rel = 'preconnect';
+    preconnectLink.href = origin;
+    preconnectLink.crossOrigin = 'anonymous';
+    head.appendChild(preconnectLink);
+
+    warmedLinkNodes.push(dnsLink, preconnectLink);
+    while (warmedLinkNodes.length > MAX_WARMED_ORIGINS * 2) {
+      const old = warmedLinkNodes.shift();
+      old?.remove();
+    }
+  } catch {
+    // ignore invalid URLs
+  }
+}
+
+export function getSearchEngineOrigin(engine: SearchEngine): string {
+  switch (engine) {
+    case 'bing':
+      return 'https://www.bing.com';
+    case 'baidu':
+      return 'https://www.baidu.com';
+    case 'google':
+    default:
+      return 'https://www.google.com';
+  }
+}
+
+export function openLink(url: string, openCase: 'current' | 'newTab'): void {
+  const target = normalizeUrl(url);
+  if (!target) return;
+  if (openCase === 'newTab') {
+    if (isExtensionEnv() && chrome.tabs?.create) {
+      chrome.tabs.create({ url: target });
+    } else {
+      window.open(target, '_blank', 'noopener,noreferrer');
+    }
+  } else {
+    window.location.href = target;
+  }
+}
+
+export function buildSearchUrl(
+  query: string,
+  engine: SearchEngine,
+  category: SearchCategory
+): string {
+  const q = encodeURIComponent(query.trim());
+  switch (engine) {
+    case 'bing':
+      if (category === 'images') return `https://www.bing.com/images/search?q=${q}`;
+      if (category === 'news') return `https://www.bing.com/news/search?q=${q}`;
+      if (category === 'videos') return `https://www.bing.com/videos/search?q=${q}`;
+      return `https://www.bing.com/search?q=${q}`;
+    case 'baidu':
+      if (category === 'images') return `https://image.baidu.com/search/index?tn=baiduimage&word=${q}`;
+      if (category === 'news') return `https://www.baidu.com/s?rtt=1&bsst=1&cl=2&tn=news&word=${q}`;
+      if (category === 'videos') return `https://www.baidu.com/sf/vsearch?pd=video&tn=vsearch&wd=${q}`;
+      return `https://www.baidu.com/s?wd=${q}`;
+    case 'google':
+    default:
+      if (category === 'images') return `https://www.google.com/search?tbm=isch&q=${q}`;
+      if (category === 'news') return `https://www.google.com/search?tbm=nws&q=${q}`;
+      if (category === 'videos') return `https://www.google.com/search?tbm=vid&q=${q}`;
+      return `https://www.google.com/search?q=${q}`;
+  }
+}
+
+export function performSearch(
+  query: string,
+  engine: SearchEngine,
+  category: SearchCategory
+): void {
+  const trimmed = query.trim();
+  if (!trimmed) return;
+  openLink(buildSearchUrl(trimmed, engine, category), 'current');
+}
+
+export async function fetchSearchSuggestions(query: string): Promise<string[]> {
+  const q = query.trim();
+  if (!q) return [];
+  try {
+    const res = await fetch(
+      `https://suggestqueries.google.com/complete/search?client=chrome&q=${encodeURIComponent(q)}`
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (Array.isArray(data) && Array.isArray(data[1])) {
+      return data[1].slice(0, 6).map(String);
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export function getOriginMatchPattern(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(normalizeUrl(rawUrl));
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return `${parsed.origin}/*`;
+  } catch {
+    return null;
+  }
+}
+
+export async function requestHostOriginPermission(rawUrl: string): Promise<boolean> {
+  if (!isExtensionEnv() || !chrome.permissions) return false;
+  const originPattern = getOriginMatchPattern(rawUrl);
+  if (!originPattern) return false;
+  try {
+    const alreadyGranted = await chrome.permissions.contains({ origins: [originPattern] });
+    if (alreadyGranted) return true;
+    return await chrome.permissions.request({ origins: [originPattern] });
+  } catch {
+    return false;
+  }
+}
+
+export function startBookmarkScreenshotCapture(
+  url: string,
+  onCaptured: (dataUrl: string) => void
+): () => void {
+  if (!isExtensionEnv()) {
+    return () => {};
+  }
+  const listener = (message: { action?: string; img?: string }) => {
+    if (message?.action === 'set_bookmark_preview' && message.img) {
+      onCaptured(message.img);
+      chrome.runtime.onMessage.removeListener(listener);
+    }
+  };
+  chrome.runtime.onMessage.addListener(listener);
+  chrome.runtime.sendMessage({
+    action: 'create_bookmark_preview',
+    bookmark: { url: normalizeUrl(url) },
+  });
+  return () => {
+    chrome.runtime.onMessage.removeListener(listener);
+  };
+}
+
+export async function requestNotificationPermission(): Promise<boolean> {
+  if (isExtensionEnv() && chrome.permissions?.request) {
+    try {
+      return await chrome.permissions.request({ permissions: ['notifications'] });
+    } catch {
+      return false;
+    }
+  }
+  if (typeof Notification !== 'undefined') {
+    if (Notification.permission === 'granted') return true;
+    const perm = await Notification.requestPermission();
+    return perm === 'granted';
+  }
+  return false;
+}
+
+export function notifyWeb(title: string, body: string): void {
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    new Notification(title, { body });
+  }
+}

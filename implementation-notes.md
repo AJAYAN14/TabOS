@@ -1,0 +1,67 @@
+# Implementation Notes — MYTAB
+
+## Architecture Optimization (Phase 1 - Phase 3)
+
+- **残留清理**：移除 3 个无引用的静态图标文件（`public/static/svg/chatgpt.svg`、`public/static/svg/gpt.svg`、`public/static/svg/widgets/chatgpt.svg`）及规则文档中的过时 `ChatAI` 条款；保留持久化加载/导入对历史 `chatgpt` 布局项的过滤逻辑。
+- **阶段一（首屏拆包 + 合成层动画 + 容错 + 迁移管道）**：
+  - 将 `TodoModal`、`NotepadModal`、`WeatherModal`、`CountdownModal`、`ImageConfigModal`、`HabitsModal`、`SearchWidgetModal` 拆离至 `src/components/modals/` 并在 `App.tsx` 中通过 `React.lazy` 按需懒加载，首屏主包由 `504.73 kB` 降至 `438.06 kB`，消除 Vite 500 kB 告警。
+  - 新增 `src/components/ui/WidgetErrorBoundary.tsx` 包裹每个桌面小组件；`ScreenGrid.tsx` 网格项位移过渡由 `left`/`top` 升级为 `transform: translate3d(...)`。
+  - 建立可扩展的 `STATE_MIGRATIONS` 与 `migrateAndNormalizePersistedState` 管道并补充单元测试 `src/store/__tests__/persistence.test.ts`。
+- **阶段二（巨型文件模块化拆分）**：
+  - 将 `src/store/useAppStore.ts` 按 Zustand Slice 模式拆分为 `src/store/slices/`（`types.ts`、`persistence.ts`、`desktopSlice.ts`、`widgetsSlice.ts`、`settingsSlice.ts`），主入口精简至 62 行并保持全部外部导出向后兼容。
+  - 将 `AddWidgetModal.tsx` 拆分为 `src/components/modals/add-widget/`（`constants.tsx`、`WidgetCatalogPane.tsx`、`ManualAndPresetPane.tsx`）。
+  - 抽离 `App.tsx` 中的全局副作用监听至 `src/hooks/useGlobalDesktopEffects.ts`。
+- **阶段三（MV3 权限最小化 + 窄屏响应式自适应）**：
+  - 将 `public/manifest.json` 中的 `host_permissions: ["<all_urls>"]` 下沉为 `optional_host_permissions: ["http://*/*", "https://*/*"]`，在 `src/platform/browser.ts` 新增 `getOriginMatchPattern` 与 `requestHostOriginPermission`，由 `BookmarkPreviewSelect.tsx` 仅在网页截图时按目标站点动态申请。
+  - 按用户偏好保持 `SettingsModal.tsx` 为居中弹窗样式。
+  - 新增 `src/hooks/useViewportMode.ts` 与 `src/components/desktop/MobileScreenFlow.tsx`，视口 `< 768px` 自动切换为双列流式卡片布局，桌面端保持 6×3 自由网格。
+
+## Deviations (Intentional Offline Substitutions Only)
+
+- **双端统一输出目录**：采用 `vite build` + `vite.background.config.ts` 直接统一输出到 `dist/`（含 `index.html`、`manifest.json`、`background.js`、`previewMaker.js`、`fonts/`、`icons/`、`static/`），同一份产物既可静态 Web 部署，也可直接作为 Chrome MV3 解压扩展加载。
+- **离线替代私有后端（无 Tabrr 云账号）**：
+  - 不接入 Tabrr 私有云账号登录/云同步（`Login` / `UserPage`），改为本地持久化（`mytab_state_v6`）+ JSON 导入/导出备份。
+  - 按用户要求完整移除 `ChatAI` 小组件、弹窗、提示词、API 配置及相关静态资源（`ai-tabrr.svg`、`send-meesage.svg`、`avatars/`），并在加载/导入旧数据时自动过滤残留的 `chatgpt` 布局项。
+  - `AddWidgetModal` 书签目录使用本地 11 分类数据替代 `tiles.tabrr.com` 远程接口，图标与纯图标卡片交互严格按 Tabrr 原版实现。
+- **默认界面语言设为简体中文（`zh-CN`）**：按既定偏好默认展示中文界面，移除了原版设置页中不存在的语言切换器。
+
+## 1:1 Alignment Completed (v6)
+
+- **资产与字体**：从参考项目完整复制 21 个 `.woff2` 字体（`Poppins`、`Barlow`、`Poiret One`）与全部缺失图片/SVG（`clock-mask.png`、`avatars/`、`wifi-exclamation.svg` 等）；删除自创 `brandIcons.tsx`。
+- **初始默认数据**：完整还原参考项目默认 **2 屏**（第 1 屏 13 项含 Search(bing) / ChatAI / Clock / Notepad / Image / Shopping 文件夹等；第 2 屏 18 个书签）、**13 项 Dock**（含 10 项 Travel 文件夹）与 2 条完整默认便签，升级存储 key 至 `mytab_state_v6`。
+- **桌面壳 / 网格 / 编辑模式 / Dock / 文件夹**：
+  - 网格 2 宽组件按 `x -= x % w` 对齐偶数列；支持点击左右边缘翻页与 Dock 拖回桌面精准落位。
+  - 编辑模式还原 `tada` / `tada-bookmark` 抖动动画、按类型区分删除按钮尺寸（`5vmin` / `3vmin` / `2.4vmin`）、编辑态禁止拖拽、书签悬停 `#f1ecff` 铅笔编辑遮罩、点击外部任意位置退出。
+  - Dock 还原 3×3 九点设置图标、`#6946ff` 主题色、更新红点 `.marker`、满员 `shake` 抖动动画，移除自创悬停上浮与黑色 Tooltip。
+  - `FolderModal` 复用全局 `editMode` 与桌面等比缩放 `BookmarkWidget`；`BookmarkEditModal` 移除自创色板，还原 4 个可视化预览方格（`BookmarkPreviewSelect`）与 URL 校验。
+- **7 大核心小组件与弹窗**：
+  - **Search**：静态引擎 SVG、栏内水平展开引擎、右上角旋转三点按钮 + 右侧滑出选项面板、`Tab`/`Shift+Tab`/回填自动补全（6 条）、`Escape` 清空输入、遵循主题色。
+  - **Notepad**：区分 `size-1`/`size-2` 样式（仅 `closed` 为横线）、移除自创黄色弹窗顶栏、还原左右双栏与左下角 `New Note`、右上角三点删除/真全屏/关闭按钮。
+  - **Clock**：`clock-mask.png` 拟物/纯白表盘、Apple Watch 60fps 扫秒 `analog-2`、透明带秒与日期 `digital-1`、3 卡 3D `rotateX` 翻页钟 `flip`、半透明毛玻璃 4 列 `DAY:HOURS:MINUTES:SECONDS` 全屏弹窗 + 右上角单个取色点。
+  - **Image**：移除自创本地上传与缩放条，还原 URL 添加 + 保存前正方形裁剪器（取消丢弃）、删除当前图回退 `1.svg`、60 秒跨天轮询、断网/失效错误提示、单悬停三点编辑按钮；`storage.ts` 保留 `.gif` 动图不压扁。
+  - **To-Do**：补全 `text` 详情字段、提交打开编辑弹窗、拖拽排序、历史按自然日分组，移除自创 Tab 栏与清空/删除历史；还原 `2x1` 自动轮播（7s）与 `2x1 glass` 原版配色。
+  - **Habits**：移除自创每日打卡/完成状态，还原纯提醒调度器；还原 `2x1 slider`（每页 3 图标方块）、`2x1 list`（2×2 网格）、4 列可拖拽弹窗、周一=0 索引、31 日月末提示与 12h/24h 自定义时间选择器。
+  - **ChatAI**：移除自创 `2x2`/`4x2` 卡片、卡片快捷胶囊与顶部 Tab 栏，还原 `2x1` 标准/玻璃双行卡片、左右双栏弹窗、11 项配色、流式输出+停止、头像、点状加载与自动增高输入框。
+- **设置 / 添加组件 / 屏保 / 扩展脚本**：
+  - `SettingsModal` 还原 `Get Help`、红点、顶部模糊 `RangePicker (0..50)`、底部上传、勾选角标、实时时间选项与屏保 Digital/Flip 实时预览卡片（移除自创预览按钮/语言切换/Toast）。
+  - `AddWidgetModal` 默认打开手动添加、11 分类 SVG、4 列组件目录、仅保留原版尺寸变体、干净滑块预览（移除假壁纸/侧栏 ChatAI 入口/Dock 按钮/自创色板）。
+  - `ScreenSaverOverlay` 还原 Digital 真实壁纸、Flip 纯黑 3D 翻页与弹窗打开拦截守卫（`openModalCount === 0`），移除底部退出提示。
+  - `manifest.json` 补齐 `web_accessible_resources`；`background.ts` 修复 MV3 跨标签 `sendResponse` 隐患与习惯 10 分钟容错窗口/`OffscreenCanvas` 彩色通知图标；`previewMaker.js` 还原两段式交互（先顶部浮条自由浏览页面，点击后再截屏裁剪）。
+
+## Verification
+
+- `npm run build`（`tsc --noEmit` + `vite build` + `vite build --config vite.background.config.ts`）：通过。
+- `npm test`（Vitest）：5/5 测试通过。
+
+## Audit Fixes Completed
+
+- **核心与拖拽**：修复多屏重复 `id="active-screen-grid"` 导致的非首屏拖拽错位；修复跨屏边缘拖拽松手后回写旧屏；新增持久化 `beforeunload`/`visibilitychange` 立即刷盘与扩展后台 `lastShow` 变更同步；修复扩展模式下 `performSearch` 忽略用户所选搜索引擎；`isValidUrl`/`normalizeUrl` 兼容 `localhost`、`127.0.0.1` 及常见内置协议。
+- **时钟与屏保**：统一修复全站 5 处 12 小时制午夜 0 点显示为 `00` 的问题；设置页 Digital 屏保预览同步遵循 12h/24h 设置；屏保空闲检测增加 `mousedown`/`keydown`/`wheel`/`touchstart` 并支持键盘任意键退出。
+- **弹窗与交互**：全站弹窗统一支持 `Escape` 分层关闭、补齐关闭/返回按钮并修复窄屏 `min-w` 溢出；Dock 书签支持编辑模式直接修改；添加组件/书签与导入/导出配置、壁纸上传均补齐反馈提示；背景模糊新增范围滑块并展示当前自定义壁纸；修复 `BookmarkWidget` 修改 URL 后图标失败态不重置、`BookmarkPreviewSelect` Web 模式截图假选中、`SearchWidget` 浅色背景元素隐身/右侧面板窄屏溢出/联想词竞态、`ImageWidget` 裁剪加载失败黑屏与自定义图轮换丢失、`NotepadModal` 搜索区分大小写与误删无确认、`TodoModal` 快速输入需二次弹窗、`HabitsModal` 空日期可保存与数字输入框难用、`FolderModal` `onDragLeave` 过早移出等问题。
+
+## Performance & Reliability Optimizations
+
+- **首屏分包与弹窗按需挂载**：[App.tsx](file:///e:/Web/MYTAB/src/App.tsx) 将 `AddWidgetModal`、`SettingsModal`、`FolderModal`、`BookmarkEditModal` 改为 `React.lazy` + `Suspense` 按需加载，全部 10 个弹窗改为打开时条件挂载；主包体积由 `519.44 kB` 降至 `459.73 kB`（消除 Vite >500 kB 体积告警）。
+- **时钟与桌面网格渲染优化**：[ClockWidget.tsx](file:///e:/Web/MYTAB/src/components/widgets/ClockWidget.tsx) 将 `AppleWatchAnalogFace` 静态表盘与 60fps 指针分离，通过 `ref` 直接更新 SVG `transform` 实现零 React 重渲染扫秒（后台页签自动跳过）；[useGridMetrics.ts](file:///e:/Web/MYTAB/src/hooks/useGridMetrics.ts) 改为 `useSyncExternalStore` 共享单一 `resize` 监听器；[ScreenGrid.tsx](file:///e:/Web/MYTAB/src/components/desktop/ScreenGrid.tsx) 与 [BookmarkWidget.tsx](file:///e:/Web/MYTAB/src/components/widgets/BookmarkWidget.tsx) 补充 `React.memo` 与稳定回调。
+- **存储与媒体缓存生命周期**：[storage.ts](file:///e:/Web/MYTAB/src/platform/storage.ts) 为 IndexedDB 增加 `onclose`/`onversionchange` 连接自愈；[useStoredImage.ts](file:///e:/Web/MYTAB/src/hooks/useStoredImage.ts) 为内存缓存增加 48 条 LRU 上限与定点淘汰；[useAppStore.ts](file:///e:/Web/MYTAB/src/store/useAppStore.ts) 在媒体引用变更后自动回收不再被引用的 IndexedDB 孤儿图片。
+- **双端习惯调度收敛与测试**：抽离 [habits.ts](file:///e:/Web/MYTAB/src/engine/habits.ts) 供 Web 与扩展后台复用，新增 [habits.test.ts](file:///e:/Web/MYTAB/src/engine/habits.test.ts)（`npm test` 29/29 通过，`npm run build` 双端构建通过）。

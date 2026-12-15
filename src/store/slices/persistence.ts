@@ -1,0 +1,290 @@
+import type { DockItem, PersistedState, Screen } from '../../types';
+import {
+  DEFAULT_DOCK_ITEMS,
+  DEFAULT_NOTES,
+  DEFAULT_SCREENS,
+} from '../../data/defaultState';
+import {
+  deleteImageFromDB,
+  isStoredMediaKey,
+  savePersistedState,
+} from '../../platform/storage';
+import { evictStoredImageCache } from '../../hooks/useStoredImage';
+import type { AppStore } from './types';
+
+export const DOCK_MAX_LENGTH = 14;
+export const CURRENT_SCHEMA_VERSION = 6;
+
+export function uid(prefix = 'id'): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+}
+
+export function createDefaultState(): PersistedState {
+  return {
+    version: CURRENT_SCHEMA_VERSION,
+    activeScreenId: DEFAULT_SCREENS[0].id,
+    screens: structuredClone(DEFAULT_SCREENS),
+    dock: structuredClone(DEFAULT_DOCK_ITEMS),
+    todos: [],
+    todosHistory: [],
+    notes: structuredClone(DEFAULT_NOTES),
+    habits: [],
+    loadedImages: [],
+    settings: {
+      background: {
+        type: 'preset',
+        src: 'bg-1',
+      },
+      backgroundBlur: 0,
+      fontColor: '#FFFFFF',
+      clockWidgetFontColor: '#FFFFFF',
+      timeFormat: 24,
+      openCase: 'current',
+      lang: 'zh-CN',
+      theme: 'light',
+      changeLogChecked: true,
+      screenSaver: {
+        enabled: false,
+        delaySec: 20,
+        style: 'digital',
+        fontColor: '#FFFFFF',
+      },
+    },
+  };
+}
+
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPayload: PersistedState | null = null;
+
+function buildPersistPayload(state: AppStore): PersistedState {
+  return {
+    version: state.version,
+    screens: state.screens,
+    activeScreenId: state.activeScreenId,
+    dock: state.dock,
+    todos: state.todos,
+    todosHistory: state.todosHistory,
+    notes: state.notes,
+    habits: state.habits,
+    loadedImages: state.loadedImages,
+    settings: state.settings,
+  };
+}
+
+export function flushPendingPersist(): void {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  if (pendingPayload) {
+    const payload = pendingPayload;
+    pendingPayload = null;
+    void savePersistedState(payload);
+  }
+}
+
+export function schedulePersist(state: AppStore): void {
+  if (!state.hydrated) return;
+  pendingPayload = buildPersistPayload(state);
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    flushPendingPersist();
+  }, 180);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', flushPendingPersist);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      flushPendingPersist();
+    }
+  });
+}
+
+export function dissolveFolderIfSingle(
+  screens: Screen[],
+  dock: DockItem[],
+  location: 'grid' | 'dock',
+  folderId: string
+): { screens: Screen[]; dock: DockItem[] } {
+  if (location === 'dock') {
+    return {
+      screens,
+      dock: dock.flatMap((d) => {
+        if (d.id !== folderId || d.data.type !== 'folder') return [d];
+        if (d.data.items.length === 0) return [];
+        if (d.data.items.length === 1) {
+          return [{ id: d.id, data: d.data.items[0].data }];
+        }
+        return [d];
+      }),
+    };
+  }
+
+  return {
+    dock,
+    screens: screens.map((sc) => ({
+      ...sc,
+      layout: sc.layout.flatMap((it) => {
+        if (it.id !== folderId || it.data.type !== 'folder') return [it];
+        if (it.data.items.length === 0) return [];
+        if (it.data.items.length === 1) {
+          return [{ ...it, data: it.data.items[0].data }];
+        }
+        return [it];
+      }),
+    })),
+  };
+}
+
+export function cleanupEmptyScreens(
+  screens: Screen[],
+  activeScreenId: string
+): { screens: Screen[]; activeScreenId: string } {
+  if (screens.length <= 1) return { screens, activeScreenId };
+  const activeIdx = Math.max(0, screens.findIndex((s) => s.id === activeScreenId));
+  const filtered = screens.filter((s) => s.layout.length > 0);
+  if (filtered.length === 0) {
+    return { screens: [screens[0]], activeScreenId: screens[0].id };
+  }
+  const stillExists = filtered.some((s) => s.id === activeScreenId);
+  const nextActive = stillExists
+    ? activeScreenId
+    : filtered[Math.min(activeIdx, filtered.length - 1)].id;
+  return { screens: filtered, activeScreenId: nextActive };
+}
+
+export const defaultStateSnapshot = createDefaultState();
+
+type StateMigration = (raw: Record<string, unknown>) => Record<string, unknown>;
+
+const STATE_MIGRATIONS: Record<number, StateMigration> = {};
+
+function runStateMigrations(raw: Record<string, unknown>): Record<string, unknown> {
+  const parsedVersion =
+    typeof raw.version === 'number' && Number.isFinite(raw.version)
+      ? Math.floor(raw.version)
+      : CURRENT_SCHEMA_VERSION;
+  let current: Record<string, unknown> = { ...raw };
+  for (let v = parsedVersion; v < CURRENT_SCHEMA_VERSION; v++) {
+    const migrate = STATE_MIGRATIONS[v];
+    if (migrate) {
+      current = migrate(current);
+    }
+    current.version = v + 1;
+  }
+  return current;
+}
+
+export function migrateAndNormalizePersistedState(raw: unknown): PersistedState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const migrated = runStateMigrations(raw as Record<string, unknown>) as Partial<PersistedState>;
+  if (!Array.isArray(migrated.screens) || migrated.screens.length === 0) {
+    return null;
+  }
+
+  const sanitizedScreens = migrated.screens.map((sc) => ({
+    ...sc,
+    layout: Array.isArray(sc.layout)
+      ? sc.layout.filter((it) => (it.data as { type?: string })?.type !== 'chatgpt')
+      : [],
+  }));
+  const validActiveId = sanitizedScreens.some((sc) => sc.id === migrated.activeScreenId)
+    ? (migrated.activeScreenId as string)
+    : sanitizedScreens[0].id;
+  const cleaned = cleanupEmptyScreens(sanitizedScreens, validActiveId);
+  const sanitizedNotes = Array.isArray(migrated.notes)
+    ? migrated.notes.filter(
+        (n) =>
+          !(
+            (n.id === 'default-note-1' && n.text.startsWith('We get used, that normally')) ||
+            (n.id === 'default-note-2' && n.text.startsWith('Tabrr is a unique start page'))
+          )
+      )
+    : [];
+
+  return {
+    ...defaultStateSnapshot,
+    ...migrated,
+    version: CURRENT_SCHEMA_VERSION,
+    screens: cleaned.screens,
+    activeScreenId: cleaned.activeScreenId,
+    dock: Array.isArray(migrated.dock) ? migrated.dock : [],
+    todos: Array.isArray(migrated.todos) ? migrated.todos : [],
+    todosHistory: Array.isArray(migrated.todosHistory) ? migrated.todosHistory : [],
+    notes: sanitizedNotes,
+    habits: Array.isArray(migrated.habits) ? migrated.habits : [],
+    loadedImages: Array.isArray(migrated.loadedImages) ? migrated.loadedImages : [],
+    settings: {
+      ...defaultStateSnapshot.settings,
+      ...(migrated.settings || {}),
+      background: {
+        ...defaultStateSnapshot.settings.background,
+        ...(migrated.settings?.background || {}),
+      },
+      screenSaver: {
+        ...defaultStateSnapshot.settings.screenSaver,
+        ...(migrated.settings?.screenSaver || {}),
+      },
+    },
+  };
+}
+
+export function normalizePersistedState(saved: PersistedState | null): PersistedState {
+  return migrateAndNormalizePersistedState(saved) ?? createDefaultState();
+}
+
+function collectReferencedMediaIds(
+  state: Pick<PersistedState, 'screens' | 'dock' | 'loadedImages' | 'settings'>
+): Set<string> {
+  const ids = new Set<string>();
+  const addIfStored = (id?: string | null) => {
+    if (isStoredMediaKey(id)) ids.add(id);
+  };
+
+  if (state.settings.background.type === 'custom') {
+    addIfStored(state.settings.background.src);
+  }
+
+  for (const img of state.loadedImages) {
+    addIfStored(img.imageId);
+  }
+
+  for (const sc of state.screens) {
+    for (const item of sc.layout) {
+      if (item.data.type === 'bookmark') {
+        addIfStored(item.data.previewImageId);
+      } else if (item.data.type === 'folder') {
+        for (const sub of item.data.items) {
+          addIfStored(sub.data.previewImageId);
+        }
+      } else if (item.data.type === 'image') {
+        addIfStored(item.data.imageId);
+      }
+    }
+  }
+
+  for (const d of state.dock) {
+    if (d.data.type === 'bookmark') {
+      addIfStored(d.data.previewImageId);
+    } else if (d.data.type === 'folder') {
+      for (const sub of d.data.items) {
+        addIfStored(sub.data.previewImageId);
+      }
+    }
+  }
+
+  return ids;
+}
+
+export function cleanupOrphanedMedia(prev: AppStore, next: AppStore): void {
+  const prevIds = collectReferencedMediaIds(prev);
+  if (prevIds.size === 0) return;
+  const nextIds = collectReferencedMediaIds(next);
+  for (const id of prevIds) {
+    if (!nextIds.has(id)) {
+      evictStoredImageCache(id);
+      void deleteImageFromDB(id);
+    }
+  }
+}

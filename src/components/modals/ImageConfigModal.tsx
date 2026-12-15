@@ -1,0 +1,490 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, X } from 'lucide-react';
+import type { ImageChangeMode, ImageCropData, ImageWidgetData, LoadedCustomImage } from '../../types';
+import { IMAGE_WIDGET_PRESETS } from '../../data/presets';
+import { useAppStore, uid } from '../../store/useAppStore';
+import { useT } from '../../i18n';
+import { CroppedImageView } from '../widgets/ImageWidget';
+
+const ImageEditCropModal: React.FC<{
+  open: boolean;
+  imageUrl: string;
+  initialCrop?: ImageCropData;
+  isExisting: boolean;
+  onCancel: () => void;
+  onRemove?: () => void;
+  onSave: (cropData: ImageCropData) => void;
+}> = ({ open, imageUrl, initialCrop, isExisting, onCancel, onRemove, onSave }) => {
+  const t = useT();
+  const lang = useAppStore((s) => s.settings.lang);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [natSize, setNatSize] = useState<{ w: number; h: number } | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [box, setBox] = useState({ x: 0.1, y: 0.1, size: 0.8 });
+  const dragModeRef = useRef<{
+    type: 'move' | 'resize';
+    startX: number;
+    startY: number;
+    orig: { x: number; y: number; size: number };
+    rectW: number;
+    rectH: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setNatSize(null);
+    setLoadFailed(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, imageUrl, onCancel]);
+
+  if (!open) return null;
+
+  const handleImgLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = e.currentTarget;
+    const nw = img.naturalWidth || 1;
+    const nh = img.naturalHeight || 1;
+    setNatSize({ w: nw, h: nh });
+
+    if (initialCrop && initialCrop.width > 0 && initialCrop.naturalWidth) {
+      setBox({
+        x: initialCrop.x / nw,
+        y: initialCrop.y / nh,
+        size: initialCrop.width / Math.min(nw, nh),
+      });
+    } else {
+      const minSide = Math.min(nw, nh);
+      setBox({
+        x: (nw - minSide) / 2 / nw,
+        y: (nh - minSide) / 2 / nh,
+        size: 1,
+      });
+    }
+  };
+
+  const startDrag = (type: 'move' | 'resize', e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const img = imgRef.current;
+    if (!img) return;
+    const rect = img.getBoundingClientRect();
+    dragModeRef.current = {
+      type,
+      startX: e.clientX,
+      startY: e.clientY,
+      orig: { ...box },
+      rectW: rect.width,
+      rectH: rect.height,
+    };
+
+    const onMove = (ev: MouseEvent) => {
+      const d = dragModeRef.current;
+      if (!d || !natSize) return;
+      const minDim = Math.min(d.rectW, d.rectH);
+      const dx = ev.clientX - d.startX;
+      const dy = ev.clientY - d.startY;
+      if (d.type === 'move') {
+        const boxPx = d.orig.size * minDim;
+        const maxX = Math.max(0, (d.rectW - boxPx) / d.rectW);
+        const maxY = Math.max(0, (d.rectH - boxPx) / d.rectH);
+        setBox({
+          ...d.orig,
+          x: Math.max(0, Math.min(maxX, d.orig.x + dx / d.rectW)),
+          y: Math.max(0, Math.min(maxY, d.orig.y + dy / d.rectH)),
+        });
+      } else {
+        const delta = Math.max(dx, dy) / minDim;
+        const maxAllowedW = (1 - d.orig.x) * (d.rectW / minDim);
+        const maxAllowedH = (1 - d.orig.y) * (d.rectH / minDim);
+        const maxSize = Math.min(1, maxAllowedW, maxAllowedH);
+        const nextSize = Math.max(0.2, Math.min(maxSize, d.orig.size + delta));
+        setBox({ ...d.orig, size: nextSize });
+      }
+    };
+
+    const onUp = () => {
+      dragModeRef.current = null;
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const handleSave = () => {
+    if (!natSize) return;
+    const minSide = Math.min(natSize.w, natSize.h);
+    const cropPx = Math.round(box.size * minSide);
+    onSave({
+      x: Math.round(box.x * natSize.w),
+      y: Math.round(box.y * natSize.h),
+      width: cropPx,
+      height: cropPx,
+      naturalWidth: natSize.w,
+      naturalHeight: natSize.h,
+    });
+  };
+
+  const aspectW = natSize ? Math.min(natSize.w, natSize.h) / natSize.w : 1;
+  const aspectH = natSize ? Math.min(natSize.w, natSize.h) / natSize.h : 1;
+
+  return (
+    <div
+      className="fixed inset-0 z-[10010] flex items-center justify-center bg-[#303030]/60 p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onCancel();
+      }}
+    >
+      <div className="animate-fade flex w-[110vmin] h-[76vmin] max-w-[94vw] max-h-[88vh] flex-col rounded-[3vmin] overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.45)]">
+        <div className="relative flex flex-1 items-center justify-center bg-black overflow-hidden p-6">
+          {loadFailed ? (
+            <div className="flex flex-col items-center gap-2 text-center text-white/80">
+              <img
+                src="./static/svg/wifi-exclamation.svg"
+                alt=""
+                className="h-10 w-10 opacity-75 brightness-0 invert"
+              />
+              <p className="text-sm">
+                {lang === 'zh-CN'
+                  ? '图片加载失败，请检查链接是否有效或允许跨域访问'
+                  : 'Failed to load image. Check the URL and try again.'}
+              </p>
+            </div>
+          ) : (
+            <div className="relative inline-block max-h-full max-w-full select-none">
+              <img
+                ref={imgRef}
+                src={imageUrl}
+                alt=""
+                onLoad={handleImgLoad}
+                onError={() => setLoadFailed(true)}
+                draggable={false}
+                className="block max-h-[56vmin] max-w-[96vmin] object-contain"
+              />
+              {natSize && (
+                <div
+                  onMouseDown={(e) => startDrag('move', e)}
+                  className="absolute border-2 border-[#6946ff] shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] cursor-move"
+                  style={{
+                    left: `${box.x * 100}%`,
+                    top: `${box.y * 100}%`,
+                    width: `${box.size * aspectW * 100}%`,
+                    height: `${box.size * aspectH * 100}%`,
+                  }}
+                >
+                  <div
+                    onMouseDown={(e) => startDrag('resize', e)}
+                    className="absolute -right-2 -bottom-2 h-4 w-4 rounded-full bg-[#6946ff] border-2 border-white cursor-nwse-resize"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex h-[11vmin] min-h-[64px] shrink-0 items-center justify-between bg-[#f9faff] px-8">
+          <div>
+            {isExisting && onRemove && (
+              <button
+                type="button"
+                onClick={onRemove}
+                className="rounded-xl bg-rose-50 hover:bg-rose-100 px-5 py-2.5 text-sm font-medium text-rose-600 transition cursor-pointer"
+              >
+                {t.delete}
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="rounded-xl bg-[#e9ecf7] hover:bg-[#dce1f2] px-6 py-2.5 text-sm font-medium text-[#555b70] transition cursor-pointer"
+            >
+              {t.cancel}
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!natSize}
+              className="rounded-xl bg-[#6946ff] hover:bg-[#5835ec] disabled:opacity-50 px-7 py-2.5 text-sm font-medium text-white transition cursor-pointer"
+            >
+              {t.save}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface ImageConfigModalProps {
+  open: boolean;
+  data: ImageWidgetData | null;
+  onUpdate: (patch: Partial<ImageWidgetData>) => void;
+  onClose: () => void;
+}
+
+export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
+  open,
+  data,
+  onUpdate,
+  onClose,
+}) => {
+  const lang = useAppStore((s) => s.settings.lang);
+  const loadedImages = useAppStore((s) => s.loadedImages);
+  const addLoadedImage = useAppStore((s) => s.addLoadedImage);
+  const editLoadedImage = useAppStore((s) => s.editLoadedImage);
+  const removeLoadedImage = useAppStore((s) => s.removeLoadedImage);
+  const registerModal = useAppStore((s) => s.registerModal);
+  const unregisterModal = useAppStore((s) => s.unregisterModal);
+
+  const [urlInput, setUrlInput] = useState('');
+  const [pushId, setPushId] = useState<string | null>(null);
+  const [cropState, setCropState] = useState<{
+    mode: 'new' | 'edit';
+    id?: string;
+    url: string;
+    cropData?: ImageCropData;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    registerModal();
+    setUrlInput('');
+    setCropState(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      unregisterModal();
+    };
+  }, [open, onClose, registerModal, unregisterModal]);
+
+  if (!open || !data) return null;
+
+  const triggerPush = (id: string) => {
+    setPushId(id);
+    setTimeout(() => setPushId((cur) => (cur === id ? null : cur)), 300);
+  };
+
+  const handleAddUrl = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = urlInput.trim();
+    if (!trimmed) return;
+    setCropState({ mode: 'new', url: trimmed });
+  };
+
+  const handleSaveCrop = (cropData: ImageCropData) => {
+    if (!cropState) return;
+    if (cropState.mode === 'new') {
+      const id = uid('cimg');
+      const newEntry: LoadedCustomImage = {
+        id,
+        imageId: cropState.url,
+        cropData,
+      };
+      addLoadedImage(newEntry);
+      onUpdate({
+        sourceType: 'custom',
+        loadedImageId: id,
+        imageId: cropState.url,
+        cropData,
+        change: 'static',
+      });
+      setUrlInput('');
+    } else if (cropState.id) {
+      editLoadedImage(cropState.id, { cropData });
+      if (data.loadedImageId === cropState.id) {
+        onUpdate({ cropData });
+      }
+    }
+    setCropState(null);
+  };
+
+  const handleRemoveCustom = () => {
+    if (!cropState?.id) return;
+    const removingId = cropState.id;
+    removeLoadedImage(removingId);
+    if (data.sourceType === 'custom' && data.loadedImageId === removingId) {
+      onUpdate({
+        sourceType: 'preset',
+        presetId: '1.svg',
+        loadedImageId: undefined,
+        imageId: undefined,
+        cropData: undefined,
+      });
+    }
+    setCropState(null);
+  };
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 p-4"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div className="animate-fade relative flex w-[min(90vmin,94vw)] min-w-[min(660px,94vw)] h-[min(66vmin,86vh)] min-h-[min(460px,86vh)] max-w-[94vw] max-h-[86vh] flex-col rounded-[3vmin] bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="absolute right-4 top-4 z-20 flex h-8 w-8 items-center justify-center rounded-xl bg-white/90 text-[#555b70] hover:bg-slate-100 shadow-sm transition cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+          <div className="shrink-0 pl-8 pr-14 pt-6 pb-4 space-y-4 border-b border-slate-200/70">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2.5 text-sm font-medium text-[#363636]">
+                <img src="./static/svg/clock.svg" alt="" className="h-4 w-4 opacity-70" />
+                <span>{lang === 'zh-CN' ? '更换图片' : 'Change picture'}</span>
+              </div>
+              <select
+                value={data.change}
+                onChange={(e) =>
+                  onUpdate({
+                    change: e.target.value as ImageChangeMode,
+                    dateUpdated: Date.now(),
+                  })
+                }
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-[#363636] outline-none focus:border-[#6946ff]"
+              >
+                <option value="static">{lang === 'zh-CN' ? '固定不变' : 'Static'}</option>
+                <option value="newtab">{lang === 'zh-CN' ? '每次新建标签页' : 'Every new tab'}</option>
+                <option value="day">{lang === 'zh-CN' ? '每天更换' : 'Every day'}</option>
+              </select>
+            </div>
+
+            <form onSubmit={handleAddUrl} className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5 text-sm font-medium text-[#363636] shrink-0">
+                <img src="./static/svg/picture.svg" alt="" className="h-4 w-4 opacity-70" />
+                <span>{lang === 'zh-CN' ? '添加图片' : 'Add image'}</span>
+              </div>
+              <input
+                type="url"
+                value={urlInput}
+                onChange={(e) => setUrlInput(e.target.value)}
+                placeholder={
+                  lang === 'zh-CN'
+                    ? '粘贴图片链接 (.png .jpg .gif)'
+                    : 'Paste image address (.png .jpg .gif)'
+                }
+                className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-[#363636] outline-none focus:border-[#6946ff]"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-[#6946ff] hover:bg-[#5835ec] px-5 py-2 text-xs font-medium text-white transition cursor-pointer shrink-0"
+              >
+                {lang === 'zh-CN' ? '添加' : 'Add'}
+              </button>
+            </form>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-8 py-5">
+            <div className="grid grid-cols-4 gap-4">
+              {loadedImages.map((img) => {
+                const isSelected = data.sourceType === 'custom' && data.loadedImageId === img.id;
+                return (
+                  <div
+                    key={img.id}
+                    onClick={() => {
+                      triggerPush(img.id);
+                      onUpdate({
+                        sourceType: 'custom',
+                        loadedImageId: img.id,
+                        imageId: img.imageId,
+                        cropData: img.cropData,
+                        change: 'static',
+                      });
+                    }}
+                    className={`group relative aspect-square overflow-hidden rounded-[2.8vmin] bg-slate-200 cursor-pointer ${
+                      pushId === img.id ? 'push-animation' : ''
+                    } ${isSelected ? 'ring-2 ring-[#6946ff] ring-offset-2' : ''}`}
+                  >
+                    <CroppedImageView src={img.imageId} cropData={img.cropData} lang={lang} />
+                    {isSelected && (
+                      <span className="absolute left-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#6946ff] text-white shadow">
+                        <Check className="h-3.5 w-3.5 stroke-[3]" />
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCropState({
+                          mode: 'edit',
+                          id: img.id,
+                          url: img.imageId,
+                          cropData: img.cropData,
+                        });
+                      }}
+                      className="absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-lg bg-[#6946ff] text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer"
+                      aria-label="Edit image"
+                    >
+                      <img
+                        src="./static/svg/menu-dots.svg"
+                        alt=""
+                        className="h-3.5 w-3.5 rotate-90 brightness-0 invert"
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+
+              {IMAGE_WIDGET_PRESETS.map((preset) => {
+                const isSelected =
+                  data.sourceType === 'preset' && (data.presetId || '1.svg') === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      triggerPush(preset.id);
+                      onUpdate({
+                        sourceType: 'preset',
+                        presetId: preset.id,
+                        loadedImageId: undefined,
+                        imageId: undefined,
+                        cropData: undefined,
+                      });
+                    }}
+                    className={`relative aspect-square overflow-hidden rounded-[2.8vmin] bg-slate-200 cursor-pointer ${
+                      pushId === preset.id ? 'push-animation' : ''
+                    } ${isSelected ? 'ring-2 ring-[#6946ff] ring-offset-2' : ''}`}
+                  >
+                    <img src={preset.src} alt={preset.name} className="h-full w-full object-cover" />
+                    {isSelected && (
+                      <span className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#6946ff] text-white shadow">
+                        <Check className="h-3.5 w-3.5 stroke-[3]" />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <ImageEditCropModal
+        open={!!cropState}
+        imageUrl={cropState?.url || ''}
+        initialCrop={cropState?.cropData}
+        isExisting={cropState?.mode === 'edit'}
+        onCancel={() => setCropState(null)}
+        onRemove={handleRemoveCustom}
+        onSave={handleSaveCrop}
+      />
+    </>
+  );
+};
