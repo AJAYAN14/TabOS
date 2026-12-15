@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { Plus } from 'lucide-react';
 import type { NotepadWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
@@ -58,6 +59,11 @@ export const NotepadWidget: React.FC<NotepadWidgetProps> = ({
               : 'repeating-linear-gradient(0deg, transparent, transparent 32px, white 32px, #cecece 33px)',
           }}
         />
+      ) : previewList.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-[0.8vmin] bg-white px-[2vmin] text-[#9aa0a6]">
+          <Plus className={isLarge ? 'h-[3.2vmin] w-[3.2vmin] stroke-[1.8]' : 'h-[2.4vmin] w-[2.4vmin] stroke-[1.8]'} />
+          <span className={isLarge ? 'text-[1.5vmin]' : 'text-[1.2vmin]'}>{t.newNote}</span>
+        </div>
       ) : isLarge ? (
         <div className="flex-1 overflow-hidden bg-white px-[3vmin] pt-[0.6vmin] pb-[3vmin]">
           {previewList.slice(0, 4).map((note) => (
