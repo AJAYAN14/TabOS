@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, CloudSun, Timer } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Timer } from 'lucide-react';
 import { useT } from '../../../i18n';
 import { ClockWidget } from '../../widgets/ClockWidget';
 import { SearchWidget } from '../../widgets/SearchWidget';
@@ -8,7 +8,13 @@ import { NotepadWidget } from '../../widgets/NotepadWidget';
 import { HabitsWidget } from '../../widgets/HabitsWidget';
 import { ImageWidget } from '../../widgets/ImageWidget';
 import { CountdownWidget } from '../../widgets/CountdownWidget';
-import { WeatherWidget } from '../../widgets/WeatherWidget';
+import { WeatherIcon, WeatherWidget } from '../../widgets/WeatherWidget';
+import { CalendarWidget } from '../../widgets/CalendarWidget';
+import {
+  getAppleMonthLabel,
+  getAppleShortWeekday,
+  getLunarDateInfo,
+} from '../../../engine/calendar';
 import { WIDGET_VARIANTS, type WidgetKey, type WidgetSlideVariant } from './constants';
 
 interface WidgetCatalogPaneProps {
@@ -36,7 +42,48 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
 }) => {
   const t = useT();
 
+  const now = new Date();
+  const catalogDay = now.getDate();
+  const catalogWeekday = getAppleShortWeekday(now, lang);
+  const catalogMonth =
+    lang === 'zh-CN'
+      ? getAppleMonthLabel(now, lang)
+      : now.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
+  const catalogLunarChars = Array.from(
+    `${getLunarDateInfo(now).monthLabel}${getLunarDateInfo(now).dayLabel}`
+  );
+
   const widgetCatalog: { key: WidgetKey; title: string; renderIcon: () => React.ReactNode }[] = [
+    {
+      key: 'calendar',
+      title: t.calendarWidget,
+      renderIcon: () => (
+        <div
+          className="flex h-full w-full flex-col items-center justify-center gap-[3px] rounded-[24%] bg-white pb-[2px] text-[#000000]"
+          style={{
+            fontFamily:
+              'ui-rounded, "SF Pro Rounded", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif',
+          }}
+        >
+          <div className="flex items-baseline justify-center gap-[3px] text-[10px] font-bold leading-none">
+            <span className="text-[#ff3b30]">{catalogWeekday}</span>
+            <span className="text-[#8e8e93]">{catalogMonth}</span>
+          </div>
+          <div className="flex items-center justify-center gap-[3px]">
+            <span className="text-[31px] font-bold leading-[0.88] tracking-tight tabular-nums">
+              {catalogDay}
+            </span>
+            {lang === 'zh-CN' && (
+              <div className="flex flex-col items-center justify-center text-[7.5px] font-semibold leading-[1.06] text-[#1c1c1e]">
+                {catalogLunarChars.map((ch, idx) => (
+                  <span key={`${ch}-${idx}`}>{ch}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ),
+    },
     {
       key: 'clock',
       title: t.clockWidget,
@@ -98,8 +145,13 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
       key: 'weather',
       title: t.weatherWidget,
       renderIcon: () => (
-        <div className="flex h-full w-full items-center justify-center rounded-[24%] bg-[#202328] text-[#38bdf8]">
-          <CloudSun className="h-[48%] w-[48%] stroke-[2.2]" />
+        <div
+          className="flex h-full w-full items-center justify-center rounded-[24%]"
+          style={{
+            background: 'linear-gradient(180deg, #1b6bc2 0%, #3088d8 48%, #5aa9eb 100%)',
+          }}
+        >
+          <WeatherIcon kind="partly-cloudy" className="h-[64%] w-[64%]" />
         </div>
       ),
     },
@@ -149,8 +201,19 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
           <WeatherWidget
             data={variant.data}
             widthCells={variant.w}
+            heightCells={variant.h}
             preview
             onUpdate={noop}
+            onOpenModal={noop}
+          />
+        );
+      case 'calendar':
+        return (
+          <CalendarWidget
+            data={variant.data}
+            widthCells={variant.w}
+            heightCells={variant.h}
+            preview
             onOpenModal={noop}
           />
         );

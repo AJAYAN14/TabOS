@@ -27,7 +27,10 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
       className="flex h-full w-full flex-col items-center justify-center cursor-pointer select-none focus:outline-none"
     >
       {/* Outer 40%x40% .icon-container so inner padding: 16% is relative to the icon box, not the full grid cell */}
-      <div className={`shrink-0 ${compact ? 'h-full w-full' : 'w-[40%] aspect-square'}`}>
+      <div
+        data-icon-hitbox="true"
+        className={`shrink-0 ${compact ? 'h-full w-full' : 'w-[40%] aspect-square'}`}
+      >
         <div
           className="h-full w-full overflow-hidden backdrop-blur-md"
           style={{

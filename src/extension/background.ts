@@ -1,10 +1,13 @@
 import type { HabitItem, PersistedState } from '../types';
 import { isHabitScheduledToday } from '../engine/habits';
 
-const STORAGE_KEY = 'mytab_state_v6';
-const HABIT_ALARM_NAME = 'mytab_habit_reminder_tick';
+const STORAGE_KEY = 'tabos_state_v6';
+const LEGACY_STORAGE_KEY = 'mytab_state_v6';
+const HABIT_ALARM_NAME = 'tabos_habit_reminder_tick';
+const LEGACY_HABIT_ALARM_NAME = 'mytab_habit_reminder_tick';
 
 function ensureHabitAlarm() {
+  chrome.alarms.clear(LEGACY_HABIT_ALARM_NAME).catch(() => {});
   chrome.alarms.create(HABIT_ALARM_NAME, { periodInMinutes: 1 });
 }
 
@@ -59,9 +62,12 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     });
     if (!granted) return;
 
-    const data = await chrome.storage.local.get(STORAGE_KEY);
-    const state = data?.[STORAGE_KEY] as PersistedState | undefined;
+    const data = await chrome.storage.local.get([STORAGE_KEY, LEGACY_STORAGE_KEY]);
+    const state = (data?.[STORAGE_KEY] ?? data?.[LEGACY_STORAGE_KEY]) as PersistedState | undefined;
     if (!state?.habits?.length) return;
+    if (data?.[STORAGE_KEY] === undefined && data?.[LEGACY_STORAGE_KEY] !== undefined) {
+      await chrome.storage.local.set({ [STORAGE_KEY]: state });
+    }
 
     const now = new Date();
     const nowMs = now.getTime();
@@ -98,7 +104,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
       await chrome.storage.local.set({ [STORAGE_KEY]: state });
     }
   } catch (err) {
-    console.error('[MYTAB] Habit alarm error:', err);
+    console.error('[TabOS] Habit alarm error:', err);
   }
 });
 

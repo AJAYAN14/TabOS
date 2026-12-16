@@ -63,7 +63,7 @@ Interpret creatively and make unexpected choices that feel genuinely designed fo
 
 ---
 
-## MYTAB 项目协作接口
+## TabOS 项目协作接口
 
 ### 在当前项目中的定位
 
@@ -72,11 +72,11 @@ Interpret creatively and make unexpected choices that feel genuinely designed fo
 [ui-ux-pro-max 风格检索]   →
 ```
 
-**本角色**：面向 `MYTAB`（React 19 + TypeScript + Tailwind CSS v4 + Vite + Chrome MV3）的高质量前端界面构建技能，将设计意图转化为具有清晰视觉层次与精致微交互的真实组件代码。
+**本角色**：面向 `TabOS`（React 19 + TypeScript + Tailwind CSS v4 + Vite + Chrome MV3）的高质量前端界面构建技能，将设计意图转化为具有清晰视觉层次与精致微交互的真实组件代码。
 
 ### 设计原则对接
 
-| interface-design 原则 | MYTAB 实现落点 |
+| interface-design 原则 | TabOS 实现落点 |
 |----------------------|----------------------|
 | Design Tokens | `src/index.css` CSS 变量 + Tailwind CSS v4 实用类 |
 | 布局系统 | CSS Grid / Flexbox 与响应式网格容器 |

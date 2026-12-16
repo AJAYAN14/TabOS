@@ -17,6 +17,7 @@ import { ScreenSwitcher } from './components/desktop/ScreenSwitcher';
 import { ScreenGrid } from './components/desktop/ScreenGrid';
 import { MobileScreenFlow } from './components/desktop/MobileScreenFlow';
 import { Dock } from './components/desktop/Dock';
+import { DesktopContextMenu } from './components/desktop/DesktopContextMenu';
 import { ScreenSaverOverlay } from './components/desktop/ScreenSaverOverlay';
 import { BookmarkWidget } from './components/widgets/BookmarkWidget';
 import { FolderWidget } from './components/widgets/FolderWidget';
@@ -30,12 +31,14 @@ import { HabitsWidget } from './components/widgets/HabitsWidget';
 import { ImageWidget } from './components/widgets/ImageWidget';
 import { CountdownWidget } from './components/widgets/CountdownWidget';
 import { WeatherWidget } from './components/widgets/WeatherWidget';
+import { CalendarWidget } from './components/widgets/CalendarWidget';
 import { useGridMetrics } from './hooks/useGridMetrics';
 import { useGlobalDesktopEffects } from './hooks/useGlobalDesktopEffects';
 import { useViewportMode } from './hooks/useViewportMode';
 import { GRID_COLS, GRID_ROWS, resolveGridInsert, resolveGridMove } from './engine/grid';
 import type {
   BookmarkData,
+  CalendarWidgetData,
   CountdownWidgetData,
   DockItem,
   FolderData,
@@ -51,6 +54,7 @@ const AddWidgetModal = lazy(() =>
 const BookmarkEditModal = lazy(() =>
   import('./components/modals/BookmarkEditModal').then((m) => ({ default: m.BookmarkEditModal }))
 );
+import type { SettingsTab } from './components/modals/SettingsModal';
 const SettingsModal = lazy(() =>
   import('./components/modals/SettingsModal').then((m) => ({ default: m.SettingsModal }))
 );
@@ -72,6 +76,9 @@ const CountdownModal = lazy(() =>
 const WeatherModal = lazy(() =>
   import('./components/modals/WeatherModal').then((m) => ({ default: m.WeatherModal }))
 );
+const CalendarModal = lazy(() =>
+  import('./components/modals/CalendarModal').then((m) => ({ default: m.CalendarModal }))
+);
 
 export const App: React.FC = () => {
   const hydrated = useAppStore((s) => s.hydrated);
@@ -84,6 +91,9 @@ export const App: React.FC = () => {
   const settings = useAppStore((s) => s.settings);
   const editMode = useAppStore((s) => s.editMode);
   const setEditMode = useAppStore((s) => s.setEditMode);
+  const openModalCount = useAppStore((s) => s.openModalCount);
+  const screensaverActive = useAppStore((s) => s.screensaverActive);
+  const setScreensaverActive = useAppStore((s) => s.setScreensaverActive);
   const commitGridLayout = useAppStore((s) => s.commitGridLayout);
   const mergeBookmarkIntoTarget = useAppStore((s) => s.mergeBookmarkIntoTarget);
   const moveScreenItemToScreen = useAppStore((s) => s.moveScreenItemToScreen);
@@ -116,6 +126,8 @@ export const App: React.FC = () => {
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general');
+  const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [todoModalOpen, setTodoModalOpen] = useState(false);
   const [notepadModalOpen, setNotepadModalOpen] = useState(false);
   const [habitsModalOpen, setHabitsModalOpen] = useState(false);
@@ -149,6 +161,11 @@ export const App: React.FC = () => {
   } | null>(null);
 
   const [activeWeatherModal, setActiveWeatherModal] = useState<{
+    screenId: string;
+    itemId: string;
+  } | null>(null);
+
+  const [activeCalendarModal, setActiveCalendarModal] = useState<{
     screenId: string;
     itemId: string;
   } | null>(null);
@@ -674,10 +691,24 @@ export const App: React.FC = () => {
             <WeatherWidget
               data={item.data}
               widthCells={item.position.w}
+              heightCells={item.position.h}
               onUpdate={(patch) => updateScreenItem(activeScreen.id, item.id, patch)}
               onOpenModal={() => {
                 if (!editMode) {
                   setActiveWeatherModal({ screenId: activeScreen.id, itemId: item.id });
+                }
+              }}
+            />
+          );
+        case 'calendar':
+          return (
+            <CalendarWidget
+              data={item.data}
+              widthCells={item.position.w}
+              heightCells={item.position.h}
+              onOpenModal={() => {
+                if (!editMode) {
+                  setActiveCalendarModal({ screenId: activeScreen.id, itemId: item.id });
                 }
               }}
             />
@@ -727,12 +758,51 @@ export const App: React.FC = () => {
         | undefined) ?? null
     : null;
 
+  const liveCalendarData = activeCalendarModal
+    ? (activeScreen.layout.find((i) => i.id === activeCalendarModal.itemId)?.data as
+        | CalendarWidgetData
+        | undefined) ?? null
+    : null;
+
+  const handleDesktopContextMenu = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          target.closest('[contenteditable="true"]'))
+      ) {
+        return;
+      }
+
+      e.preventDefault();
+
+      if (openModalCount > 0 || screensaverActive || activeDrag) {
+        setContextMenuPos(null);
+        return;
+      }
+      if (target?.closest('[data-dock-container="true"]')) {
+        setContextMenuPos(null);
+        return;
+      }
+
+      setContextMenuPos({ x: e.clientX, y: e.clientY });
+    },
+    [openModalCount, screensaverActive, activeDrag]
+  );
+
   if (!hydrated) {
     return <div className="app-root relative h-screen w-screen overflow-hidden" />;
   }
 
   return (
-    <div className={`app-root ${settings.theme} relative h-screen w-screen overflow-hidden`}>
+    <div
+      onContextMenu={handleDesktopContextMenu}
+      className={`app-root ${settings.theme} relative h-screen w-screen overflow-hidden`}
+    >
       <BackgroundLayer />
       <ScreenSwitcher />
 
@@ -791,7 +861,10 @@ export const App: React.FC = () => {
             }
           }}
           onOpenAddModal={() => setAddModalOpen(true)}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => {
+            setSettingsInitialTab('general');
+            setSettingsOpen(true);
+          }}
         />
 
         <DragOverlay zIndex={50} dropAnimation={null}>
@@ -834,7 +907,11 @@ export const App: React.FC = () => {
           <AddWidgetModal open={addModalOpen} onClose={() => setAddModalOpen(false)} />
         )}
         {settingsOpen && (
-          <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+          <SettingsModal
+            open={settingsOpen}
+            initialTab={settingsInitialTab}
+            onClose={() => setSettingsOpen(false)}
+          />
         )}
         {openFolderData && (
           <FolderModal
@@ -906,6 +983,18 @@ export const App: React.FC = () => {
             onClose={() => setActiveWeatherModal(null)}
           />
         )}
+        {liveCalendarData && (
+          <CalendarModal
+            open
+            data={liveCalendarData}
+            onUpdate={(patch) => {
+              if (activeCalendarModal) {
+                updateScreenItem(activeCalendarModal.screenId, activeCalendarModal.itemId, patch);
+              }
+            }}
+            onClose={() => setActiveCalendarModal(null)}
+          />
+        )}
       </Suspense>
 
       {liveSearchData && (
@@ -925,6 +1014,25 @@ export const App: React.FC = () => {
       {clockModalOpen && (
         <ClockWidgetModal open={clockModalOpen} onClose={() => setClockModalOpen(false)} />
       )}
+
+      <DesktopContextMenu
+        open={!!contextMenuPos && openModalCount === 0 && !screensaverActive}
+        position={contextMenuPos}
+        editMode={editMode}
+        onClose={() => setContextMenuPos(null)}
+        onAddWidget={() => setAddModalOpen(true)}
+        onOpenWallpaper={() => {
+          setSettingsInitialTab('background');
+          setSettingsOpen(true);
+        }}
+        onToggleEditMode={() => setEditMode(!editMode)}
+        onAddScreen={() => addScreen()}
+        onStartScreensaver={() => setScreensaverActive(true)}
+        onOpenSettings={() => {
+          setSettingsInitialTab('general');
+          setSettingsOpen(true);
+        }}
+      />
 
       <ScreenSaverOverlay />
     </div>

@@ -2,10 +2,10 @@ import type { UnsplashPhotoMeta } from '../types';
 import { loadAuxData, saveAuxData } from './storage';
 
 const UNSPLASH_API_BASE = 'https://api.unsplash.com';
-export const UNSPLASH_POOL_CACHE_KEY = 'mytab_unsplash_pool_v1';
+export const UNSPLASH_POOL_CACHE_KEY = 'tabos_unsplash_pool_v1';
 export const UNSPLASH_POOL_TTL_MS = 12 * 60 * 60 * 1000;
 export const UNSPLASH_FETCH_COUNT = 24;
-export const UNSPLASH_UTM_SOURCE = 'mytab';
+export const UNSPLASH_UTM_SOURCE = 'tabos';
 
 export type UnsplashErrorCode = 'MISSING_KEY' | 'INVALID_KEY' | 'RATE_LIMITED' | 'NETWORK_ERROR';
 

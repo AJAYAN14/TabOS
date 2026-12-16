@@ -74,6 +74,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
     >
       {/* Exact Tabrr .folder-item > .icon-container: 40% x 40%, border-radius 25%, no shadow */}
       <div
+        data-icon-hitbox="true"
         className={`relative shrink-0 ${compact ? 'h-full w-full' : 'w-[40%] aspect-square'}`}
       >
         <a

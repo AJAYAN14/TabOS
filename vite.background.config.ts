@@ -6,7 +6,7 @@ export default defineConfig({
     emptyOutDir: false,
     lib: {
       entry: 'src/extension/background.ts',
-      name: 'MyTabBackground',
+      name: 'TabOSBackground',
       formats: ['iife'],
       fileName: () => 'background.js',
     },

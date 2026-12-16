@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "MYTAB — Tabrr New Tab Dashboard",
+  "name": "TabOS — Personal New Tab Dashboard",
   "version": "1.1.8",
   "description": "A clean, customizable new tab dashboard with 6x3 widget grid, Dock, folders, Clock, Search, Notes, Image, To-Do, and Habits.",
   "chrome_url_overrides": {

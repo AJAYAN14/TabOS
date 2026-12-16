@@ -414,7 +414,7 @@ For more detail on specific topics:
 - `/interface-design:critique` — Critique your build for craft, then rebuild what defaulted
 ---
 
-## MYTAB 项目协作接口
+## TabOS 项目协作接口
 
 ### 在当前项目中的定位
 
@@ -423,7 +423,7 @@ For more detail on specific topics:
                                             → [unslop 视觉细节精修]
 ```
 
-**本角色**：界面设计专项技能，专注于 `MYTAB` 新标签页仪表盘、小组件卡片、Dock 与设置弹窗等高信息密度界面的设计系统、空间层级与交互模式。
+**本角色**：界面设计专项技能，专注于 `TabOS` 新标签页仪表盘、小组件卡片、Dock 与设置弹窗等高信息密度界面的设计系统、空间层级与交互模式。
 
 ### 参考资源集成
 

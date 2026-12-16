@@ -60,9 +60,9 @@ describe('Unsplash URL builders & attribution', () => {
       photographerUrl: 'https://unsplash.com/@alice',
       photoUrl: 'https://unsplash.com/photos/xyz',
     });
-    expect(urls.photographerHref).toContain('utm_source=mytab');
+    expect(urls.photographerHref).toContain('utm_source=tabos');
     expect(urls.photographerHref).toContain('utm_medium=referral');
-    expect(urls.unsplashHomeHref).toContain('utm_source=mytab');
+    expect(urls.unsplashHomeHref).toContain('utm_source=tabos');
   });
 
   it('prefers override access key when provided', () => {

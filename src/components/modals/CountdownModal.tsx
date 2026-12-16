@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarDays, Pause, Play, RotateCcw, Timer, X } from 'lucide-react';
+import { CalendarDays, Pause, Play, RotateCcw, Timer } from 'lucide-react';
 import type { CountdownMode, CountdownWidgetData } from '../../types';
 import { useT } from '../../i18n';
 import { Modal } from '../ui/Modal';
@@ -110,44 +110,40 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
   };
 
   return (
-    <Modal open={open} onClose={onClose} hideHeader maxWidthClass="max-w-[480px]" bodyClassName="p-0">
-      <div className="flex flex-col bg-[#f9faff] text-[#363636]">
-        <div className="flex items-center justify-between px-6 pt-5 pb-3">
-          <div className="inline-flex rounded-full bg-slate-200/75 p-1">
-            {(
-              [
-                { id: 'date', label: t.countdownDateMode, icon: CalendarDays },
-                { id: 'timer', label: t.countdownTimerMode, icon: Timer },
-              ] as const
-            ).map((tab) => {
-              const Icon = tab.icon;
-              const active = data.mode === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => switchMode(tab.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition cursor-pointer ${
-                    active ? 'bg-white text-[#6946ff] shadow-sm' : 'text-[#555b70] hover:text-[#363636]'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.close}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 transition cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
+    <Modal
+      open={open}
+      onClose={onClose}
+      maxWidthClass="max-w-[480px]"
+      bodyClassName="p-0"
+      headerClassName="border-b border-slate-200/60 bg-[#f9faff]"
+      headerCenter={
+        <div className="inline-flex rounded-full bg-slate-200/75 p-0.5">
+          {(
+            [
+              { id: 'date', label: t.countdownDateMode, icon: CalendarDays },
+              { id: 'timer', label: t.countdownTimerMode, icon: Timer },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = data.mode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => switchMode(tab.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-medium transition cursor-pointer ${
+                  active ? 'bg-white text-[#6946ff] shadow-sm' : 'text-[#555b70] hover:text-[#363636]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
-
+      }
+    >
+      <div className="mx-auto flex w-full max-w-[520px] flex-col bg-[#f9faff] pt-4 text-[#363636]">
         <div className="px-6 pb-4">
           <div
             className="relative flex flex-col items-center justify-center rounded-2xl px-6 py-6 text-white shadow-md"

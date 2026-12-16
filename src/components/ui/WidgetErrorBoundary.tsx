@@ -21,7 +21,7 @@ export class WidgetErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    console.error('[MYTAB] Widget render error:', error, info.componentStack);
+    console.error('[TabOS] Widget render error:', error, info.componentStack);
   }
 
   componentDidUpdate(prevProps: WidgetErrorBoundaryProps): void {

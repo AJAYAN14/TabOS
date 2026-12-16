@@ -400,7 +400,7 @@ describe('chrome tabs & history queries with safety filtering', () => {
       tabs: {
         query: async () => [
           { id: 1, windowId: 10, title: 'Extensions', url: 'chrome://extensions' },
-          { id: 2, windowId: 10, title: 'MYTAB', url: 'chrome-extension://ext-1/index.html' },
+          { id: 2, windowId: 10, title: 'TabOS', url: 'chrome-extension://ext-1/index.html' },
           {
             id: 3,
             windowId: 10,

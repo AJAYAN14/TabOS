@@ -9,7 +9,6 @@ import {
   RefreshCw,
   Search,
   Sparkles,
-  X,
 } from 'lucide-react';
 import type { UnsplashChangeMode, UnsplashPhotoMeta } from '../../types';
 import { useAppStore, uid } from '../../store/useAppStore';
@@ -31,6 +30,7 @@ import {
 import { useStoredImage } from '../../hooks/useStoredImage';
 import { useT } from '../../i18n';
 import { FlipClockDisplay } from '../widgets/FlipClockDisplay';
+import { MacTrafficLights } from '../ui/Modal';
 
 export type SettingsTab = 'general' | 'background' | 'screensaver';
 
@@ -65,6 +65,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const unregisterModal = useAppStore((s) => s.unregisterModal);
 
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [fullscreen, setFullscreen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [unsplashPhotos, setUnsplashPhotos] = useState<UnsplashPhotoMeta[]>([]);
@@ -141,6 +142,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setTab(initialTab);
+    setFullscreen(false);
     setStatusMsg(null);
     setUnsplashQueryDraft(settings.background.unsplashQuery ?? '');
     setUnsplashKeyDraft(settings.background.unsplashAccessKey ?? '');
@@ -319,7 +321,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const yyyy = d.getFullYear();
     const a = document.createElement('a');
     a.href = url;
-    a.download = `MYTAB_settings_${dd}-${mm}-${yyyy}.json`;
+    a.download = `TabOS_settings_${dd}-${mm}-${yyyy}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setStatusMsg({ type: 'ok', text: t.backupSuccess });
@@ -353,22 +355,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 p-4"
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
+        fullscreen ? 'p-0' : 'p-4'
+      }`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="animate-fade relative flex w-[min(90vmin,94vw)] min-w-[min(680px,94vw)] h-[min(66vmin,86vh)] min-h-[min(460px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin] bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t.close}
-          className="absolute right-4 top-4 z-20 flex h-8 w-8 items-center justify-center rounded-xl bg-white/90 text-[#555b70] hover:bg-slate-100 shadow-sm transition cursor-pointer"
-        >
-          <X className="h-4 w-4" />
-        </button>
+      <div
+        className={`animate-fade relative flex bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden ${
+          fullscreen
+            ? 'h-screen w-screen rounded-none'
+            : 'w-[min(90vmin,94vw)] min-w-[min(680px,94vw)] h-[min(66vmin,86vh)] min-h-[min(460px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin]'
+        }`}
+      >
         {/* Left Sidebar */}
-        <aside className="flex w-[24vmin] min-w-[180px] shrink-0 flex-col justify-between bg-white border-r border-slate-200/70 py-6 px-4">
+        <aside className="flex w-[24vmin] min-w-[180px] shrink-0 flex-col bg-white border-r border-slate-200/70 pb-6 px-4">
+          <div className="pt-4 pb-3 px-1">
+            <MacTrafficLights
+              onClose={onClose}
+              onMinimize={onClose}
+              onToggleFullscreen={() => setFullscreen((v) => !v)}
+              fullscreen={fullscreen}
+            />
+          </div>
           <nav className="space-y-1.5">
             {navItems.map((item) => {
               const active = tab === item.id;
@@ -397,7 +407,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </aside>
 
         {/* Right Content */}
-        <main className="flex-1 overflow-y-auto pl-8 pr-12 py-7">
+        <main className="flex-1 overflow-y-auto px-8 py-7">
           {statusMsg && (
             <div
               className={`mb-5 rounded-xl px-4 py-2.5 text-xs font-medium ${

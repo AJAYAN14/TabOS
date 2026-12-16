@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minimize2, MoreHorizontal, X } from 'lucide-react';
+import { MoreHorizontal } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
+import { MacTrafficLights } from '../ui/Modal';
 
 interface NotepadModalProps {
   open: boolean;
@@ -117,7 +118,15 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({ open, onClose }) => 
             fullscreen ? 'w-[30vmin] min-w-[240px]' : 'w-[26vmin] min-w-[210px]'
           }`}
         >
-          <div className="p-4 shrink-0">
+          <div className="px-4 pt-4 pb-1 shrink-0">
+            <MacTrafficLights
+              onClose={onClose}
+              onMinimize={onClose}
+              onToggleFullscreen={() => setFullscreen((v) => !v)}
+              fullscreen={fullscreen}
+            />
+          </div>
+          <div className="px-4 pt-2 pb-4 shrink-0">
             <div className="relative">
               <input
                 type="text"
@@ -214,24 +223,6 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({ open, onClose }) => 
                 )}
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={() => setFullscreen((v) => !v)}
-              className="flex h-[3.2vmin] w-[3.2vmin] min-h-[28px] min-w-[28px] items-center justify-center rounded-[1.1vmin] bg-[#dae0f8] text-[#5254e4] hover:bg-[#cdd5f5] transition cursor-pointer"
-              aria-label="Toggle fullscreen"
-            >
-              {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex h-[3.2vmin] w-[3.2vmin] min-h-[28px] min-w-[28px] items-center justify-center rounded-[1.1vmin] bg-[#dae0f8] text-[#5254e4] hover:bg-[#cdd5f5] transition cursor-pointer"
-              aria-label="Close"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </header>
 
           <div className="flex-1 px-8 pb-6 pt-1 overflow-hidden">

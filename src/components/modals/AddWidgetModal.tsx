@@ -46,6 +46,7 @@ import {
 } from '../../platform/browser';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useT } from '../../i18n';
+import { MacTrafficLights } from '../ui/Modal';
 import type { BookmarkData, BookmarkPreviewType } from '../../types';
 import {
   BrowserRowIcon,
@@ -77,6 +78,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
   const { cellSize, gap } = useGridMetrics();
 
   const [activePage, setActivePage] = useState<SidebarPage>('new');
+  const [fullscreen, setFullscreen] = useState(false);
   const [prevPage, setPrevPage] = useState<SidebarPage>('new');
   const [openWidget, setOpenWidget] = useState<WidgetKey | null>(null);
   const [slideIdx, setSlideIdx] = useState(0);
@@ -133,6 +135,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
 
   useEffect(() => {
     if (!open) return;
+    setFullscreen(false);
     setActivePage('new');
     setPrevPage('new');
     setOpenWidget(null);
@@ -673,21 +676,20 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
 
   return (
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 p-4"
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
+        fullscreen ? 'p-0' : 'p-4'
+      }`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="animate-fade relative flex w-[min(90vmin,94vw)] min-w-[min(700px,94vw)] h-[min(66vmin,86vh)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin] bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t.close}
-          className="absolute right-4 top-4 z-20 flex h-8 w-8 items-center justify-center rounded-xl bg-white/90 text-[#555b70] hover:bg-slate-100 shadow-sm transition cursor-pointer"
-        >
-          <X className="h-4 w-4" />
-        </button>
-
+      <div
+        className={`animate-fade relative flex bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden ${
+          fullscreen
+            ? 'h-screen w-screen rounded-none'
+            : 'w-[min(90vmin,94vw)] min-w-[min(700px,94vw)] h-[min(66vmin,86vh)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin]'
+        }`}
+      >
         {addedToast && (
           <div
             className={`pointer-events-none absolute right-5 z-30 animate-fade rounded-xl bg-[#202328]/90 px-3.5 py-2 text-xs font-medium text-white shadow-lg ${
@@ -700,7 +702,15 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
 
         {/* Left Sidebar */}
         <aside className="flex w-[24vmin] min-w-[185px] shrink-0 flex-col bg-white border-r border-slate-200/70">
-          <header className="px-5 pt-5 pb-3 text-[15px] font-semibold text-[#363636]">
+          <div className="px-5 pt-4 pb-1">
+            <MacTrafficLights
+              onClose={onClose}
+              onMinimize={onClose}
+              onToggleFullscreen={() => setFullscreen((v) => !v)}
+              fullscreen={fullscreen}
+            />
+          </div>
+          <header className="px-5 pt-2 pb-3 text-[15px] font-semibold text-[#363636]">
             {lang === 'zh-CN' ? '添加快捷方式' : 'Add Shortcut'}
           </header>
 
@@ -806,7 +816,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
         <main className="relative flex flex-1 flex-col overflow-hidden">
           {/* Top Search Header (hidden only when inside WidgetSlider) */}
           {!openWidget && (
-            <div className="pl-7 pr-14 pt-5 pb-3 shrink-0">
+            <div className="px-7 pt-5 pb-3 shrink-0">
               <div className="relative">
                 <input
                   type="text"

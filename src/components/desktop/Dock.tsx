@@ -357,6 +357,7 @@ export const Dock: React.FC<DockProps> = ({
 
   return (
     <div
+      data-dock-container="true"
       style={{ '--dock-item-size': `${dockItemSize}px` } as React.CSSProperties}
       className={`fixed bottom-[3vmin] left-1/2 z-30 -translate-x-1/2 max-w-[94vw] ${
         isMobile ? 'w-[94vw]' : ''

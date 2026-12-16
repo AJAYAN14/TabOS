@@ -10,6 +10,7 @@ import type { WidgetData } from '../../../types';
 import { getOffsetDateString } from '../../widgets/CountdownWidget';
 
 export type WidgetKey =
+  | 'calendar'
   | 'clock'
   | 'search'
   | 'notepad'
@@ -41,6 +42,14 @@ export interface SelectableBookmarkItem extends BookmarkEntryInput {
 const NOTEPAD_PREVIEW_TEXT = '记录今日待办、临时灵感与常用片段，支持随时检索与编辑。';
 
 export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
+  calendar: [
+    { w: 1, h: 1, data: { type: 'calendar', appearance: 'light', weekStartsOn: 1 } },
+    { w: 1, h: 1, data: { type: 'calendar', appearance: 'dark', weekStartsOn: 1 } },
+    { w: 2, h: 1, data: { type: 'calendar', appearance: 'light', weekStartsOn: 1 } },
+    { w: 2, h: 1, data: { type: 'calendar', appearance: 'dark', weekStartsOn: 1 } },
+    { w: 2, h: 2, data: { type: 'calendar', appearance: 'light', weekStartsOn: 1 } },
+    { w: 2, h: 2, data: { type: 'calendar', appearance: 'dark', weekStartsOn: 1 } },
+  ],
   clock: [
     { w: 1, h: 1, data: { type: 'clock', viewType: 'analog' } },
     { w: 1, h: 1, data: { type: 'clock', viewType: 'analog-1' } },
@@ -145,6 +154,14 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
     {
       w: 2,
       h: 1,
+      data: {
+        type: 'weather',
+        locationMode: 'auto',
+      },
+    },
+    {
+      w: 2,
+      h: 2,
       data: {
         type: 'weather',
         locationMode: 'auto',

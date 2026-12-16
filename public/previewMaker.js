@@ -1,8 +1,8 @@
-// MYTAB Interactive Bookmark Preview Maker (Exact Tabrr two-step UX)
+// TabOS Interactive Bookmark Preview Maker
 // Step 1: Minimal top bar lets user scroll/interact with the page freely before capturing.
 // Step 2: Captures visible tab and opens full-screen square cropper, broadcasting set_bookmark_preview.
 (function () {
-  if (document.getElementById('mytab-preview-root')) return;
+  if (document.getElementById('tabos-preview-root')) return;
 
   const isZh = (navigator.language || '').toLowerCase().startsWith('zh');
   const txt = isZh
@@ -10,7 +10,7 @@
     : { create: 'Create preview', set: 'Set preview', cancel: 'Cancel' };
 
   const root = document.createElement('div');
-  root.id = 'mytab-preview-root';
+  root.id = 'tabos-preview-root';
   root.style.cssText =
     'position:fixed;top:0;left:0;right:0;z-index:2147483647;display:flex;justify-content:center;pointer-events:none;font-family:Poppins,-apple-system,sans-serif;';
 

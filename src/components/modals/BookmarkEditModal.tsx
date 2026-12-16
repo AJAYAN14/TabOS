@@ -4,6 +4,7 @@ import { isValidUrl, normalizeUrl } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { BookmarkPreviewSelect } from './BookmarkPreviewSelect';
+import { MacTrafficLights } from '../ui/Modal';
 
 interface BookmarkEditModalProps {
   open: boolean;
@@ -29,9 +30,11 @@ export const BookmarkEditModal: React.FC<BookmarkEditModalProps> = ({
   const [previewType, setPreviewType] = useState<BookmarkPreviewType>('icon');
   const [previewImageId, setPreviewImageId] = useState<string | undefined>(undefined);
   const [icon, setIcon] = useState<string | undefined>(undefined);
+  const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setFullscreen(false);
     registerModal();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -82,13 +85,35 @@ export const BookmarkEditModal: React.FC<BookmarkEditModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 p-4"
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
+        fullscreen ? 'p-0' : 'p-4'
+      }`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="animate-fade w-full max-w-[520px] rounded-[3vmin] bg-[#f9faff] px-[4.5vmin] py-[4vmin] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.28)]">
-        <form onSubmit={handleSubmit} className="space-y-5">
+      <div
+        className={`animate-fade flex flex-col bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.28)] overflow-hidden ${
+          fullscreen
+            ? 'h-screen w-screen rounded-none'
+            : 'w-full max-w-[520px] max-h-[90vh] rounded-[3vmin]'
+        }`}
+      >
+        <header className="grid grid-cols-[1fr_auto_1fr] items-center border-b border-slate-200/70 bg-white px-5 py-3.5 shrink-0">
+          <div className="flex items-center justify-start">
+            <MacTrafficLights
+              onClose={onClose}
+              onMinimize={onClose}
+              onToggleFullscreen={() => setFullscreen((v) => !v)}
+              fullscreen={fullscreen}
+            />
+          </div>
+          <h2 className="text-[14px] font-semibold text-[#363636]">{t.editBookmark}</h2>
+          <div />
+        </header>
+
+        <div className="flex-1 overflow-y-auto px-[4.5vmin] py-[3.5vmin]">
+          <form onSubmit={handleSubmit} className="mx-auto w-full max-w-[460px] space-y-5">
           <div>
             <input
               type="text"
@@ -150,6 +175,7 @@ export const BookmarkEditModal: React.FC<BookmarkEditModalProps> = ({
             </button>
           </div>
         </form>
+        </div>
       </div>
     </div>
   );

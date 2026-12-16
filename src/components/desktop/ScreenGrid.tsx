@@ -72,6 +72,12 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
         {...attributes}
         {...listeners}
         onContextMenu={(e) => {
+          if (isSmallIcon) {
+            const target = e.target as HTMLElement | null;
+            if (!target?.closest('[data-icon-hitbox="true"]')) {
+              return;
+            }
+          }
           e.preventDefault();
           e.stopPropagation();
           onEnterEditMode();

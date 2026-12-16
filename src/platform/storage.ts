@@ -1,9 +1,13 @@
-const STORAGE_KEY = 'mytab_state_v6';
-const DB_NAME = 'mytab_media_db';
+export const STORAGE_KEY = 'tabos_state_v6';
+export const LEGACY_STORAGE_KEY = 'mytab_state_v6';
+const DB_NAME = 'tabos_media_db';
+const LEGACY_DB_NAME = 'mytab_media_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'images';
 
 let cachedDBPromise: Promise<IDBDatabase> | null = null;
+let legacyMigrationDone = false;
+let legacyMigrationPromise: Promise<void> | null = null;
 
 export function isExtensionStorageAvailable(): boolean {
   return typeof chrome !== 'undefined' && !!chrome.storage?.local;
@@ -15,9 +19,20 @@ export function loadPersistedStateSync<T>(): T | null {
       return null;
     }
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as T) : null;
+    if (raw) {
+      return JSON.parse(raw) as T;
+    }
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (!legacyRaw) return null;
+    const parsed = JSON.parse(legacyRaw) as T;
+    try {
+      localStorage.setItem(STORAGE_KEY, legacyRaw);
+    } catch {
+      // ignore migration write errors (e.g. quota exceeded)
+    }
+    return parsed;
   } catch (err) {
-    console.error('[MYTAB] Failed to load state synchronously:', err);
+    console.error('[TabOS] Failed to load state synchronously:', err);
     return null;
   }
 }
@@ -25,13 +40,36 @@ export function loadPersistedStateSync<T>(): T | null {
 export async function loadPersistedState<T>(): Promise<T | null> {
   try {
     if (isExtensionStorageAvailable()) {
-      const result = await chrome.storage.local.get(STORAGE_KEY);
-      return (result?.[STORAGE_KEY] as T) ?? null;
+      const result = await chrome.storage.local.get([STORAGE_KEY, LEGACY_STORAGE_KEY]);
+      if (result?.[STORAGE_KEY] !== undefined) {
+        return result[STORAGE_KEY] as T;
+      }
+      const legacyState = result?.[LEGACY_STORAGE_KEY] as T | undefined;
+      if (legacyState !== undefined) {
+        try {
+          await chrome.storage.local.set({ [STORAGE_KEY]: legacyState });
+        } catch {
+          // ignore migration write errors
+        }
+        return legacyState;
+      }
+      return null;
     }
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as T) : null;
+    if (raw) {
+      return JSON.parse(raw) as T;
+    }
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (!legacyRaw) return null;
+    const parsed = JSON.parse(legacyRaw) as T;
+    try {
+      localStorage.setItem(STORAGE_KEY, legacyRaw);
+    } catch {
+      // ignore migration write errors
+    }
+    return parsed;
   } catch (err) {
-    console.error('[MYTAB] Failed to load state:', err);
+    console.error('[TabOS] Failed to load state:', err);
     return null;
   }
 }
@@ -44,7 +82,7 @@ export async function savePersistedState<T>(state: T): Promise<void> {
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (err) {
-    console.error('[MYTAB] Failed to save state:', err);
+    console.error('[TabOS] Failed to save state:', err);
   }
 }
 
@@ -86,6 +124,92 @@ export function isStoredMediaKey(id?: string | null): id is string {
   );
 }
 
+async function migrateLegacyMediaDB(targetDB: IDBDatabase): Promise<void> {
+  if (legacyMigrationDone) return;
+  if (legacyMigrationPromise) {
+    await legacyMigrationPromise;
+    return;
+  }
+
+  legacyMigrationPromise = (async () => {
+    try {
+      if (typeof indexedDB === 'undefined' || typeof indexedDB.databases !== 'function') {
+        legacyMigrationDone = true;
+        return;
+      }
+      const dbs = await indexedDB.databases();
+      const legacyInfo = dbs.find((item) => item.name === LEGACY_DB_NAME);
+      if (!legacyInfo) {
+        legacyMigrationDone = true;
+        return;
+      }
+
+      const legacyDB = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open(LEGACY_DB_NAME, legacyInfo.version);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+
+      try {
+        if (legacyDB.objectStoreNames.contains(STORE_NAME)) {
+          const entries = await new Promise<Array<[IDBValidKey, unknown]>>((resolve, reject) => {
+            const tx = legacyDB.transaction(STORE_NAME, 'readonly');
+            const store = tx.objectStore(STORE_NAME);
+            const items: Array<[IDBValidKey, unknown]> = [];
+            const cursorReq = store.openCursor();
+            cursorReq.onsuccess = () => {
+              const cursor = cursorReq.result;
+              if (cursor) {
+                items.push([cursor.key, cursor.value]);
+                cursor.continue();
+              } else {
+                resolve(items);
+              }
+            };
+            cursorReq.onerror = () => reject(cursorReq.error);
+          });
+
+          if (entries.length > 0) {
+            await new Promise<void>((resolve, reject) => {
+              const tx = targetDB.transaction(STORE_NAME, 'readwrite');
+              const targetStore = tx.objectStore(STORE_NAME);
+              const existingReq = targetStore.getAllKeys();
+              existingReq.onsuccess = () => {
+                const existing = new Set(existingReq.result.map((k) => String(k)));
+                for (const [key, val] of entries) {
+                  if (!existing.has(String(key))) {
+                    targetStore.put(val, key);
+                  }
+                }
+              };
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => reject(tx.error);
+            });
+          }
+        }
+      } finally {
+        legacyDB.close();
+      }
+
+      await new Promise<void>((resolve) => {
+        const delReq = indexedDB.deleteDatabase(LEGACY_DB_NAME);
+        delReq.onsuccess = () => resolve();
+        delReq.onerror = () => resolve();
+        delReq.onblocked = () => resolve();
+      });
+      legacyMigrationDone = true;
+    } catch {
+      // Leave legacyMigrationDone false only if an unexpected transient error occurred,
+      // or mark done to avoid blocking subsequent reads.
+      legacyMigrationDone = true;
+    } finally {
+      legacyMigrationPromise = null;
+    }
+  })();
+
+  await legacyMigrationPromise;
+}
+
 function openMediaDB(): Promise<IDBDatabase> {
   if (!cachedDBPromise) {
     cachedDBPromise = new Promise((resolve, reject) => {
@@ -105,7 +229,7 @@ function openMediaDB(): Promise<IDBDatabase> {
           db.close();
           cachedDBPromise = null;
         };
-        resolve(db);
+        void migrateLegacyMediaDB(db).then(() => resolve(db));
       };
       req.onerror = () => {
         cachedDBPromise = null;

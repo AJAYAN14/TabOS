@@ -141,6 +141,10 @@ export const FolderModal: React.FC<FolderModalProps> = ({
                     setDraggingId(null);
                   }}
                   onContextMenu={(e) => {
+                    const target = e.target as HTMLElement | null;
+                    if (!target?.closest('[data-icon-hitbox="true"]')) {
+                      return;
+                    }
                     e.preventDefault();
                     e.stopPropagation();
                     setEditMode(true);

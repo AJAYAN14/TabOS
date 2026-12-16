@@ -43,7 +43,7 @@ Extract key information from user request:
 - **Product type**: SaaS, e-commerce, portfolio, dashboard, landing page, etc.
 - **Style keywords**: minimal, playful, professional, elegant, dark mode, etc.
 - **Industry**: healthcare, fintech, gaming, education, etc.
-- **Stack**: `react` or `html-tailwind`（当前 MYTAB 项目技术栈为 React 19 + Tailwind CSS v4）
+- **Stack**: `react` or `html-tailwind`（当前 TabOS 项目技术栈为 React 19 + Tailwind CSS v4）
 
 ### Step 2: Generate Design System (REQUIRED)
 

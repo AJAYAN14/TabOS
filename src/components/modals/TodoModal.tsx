@@ -3,6 +3,7 @@ import { Check, GripVertical, Plus, X } from 'lucide-react';
 import type { TodoItem } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
+import { MacTrafficLights } from '../ui/Modal';
 
 interface TodoModalProps {
   open: boolean;
@@ -27,6 +28,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({ open, onClose }) => {
   const [quickTitle, setQuickTitle] = useState('');
   const [dateFilter, setDateFilter] = useState('');
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
 
   const [editor, setEditor] = useState<{
     mode: 'create' | 'edit';
@@ -41,6 +43,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({ open, onClose }) => {
   useEffect(() => {
     if (!open) return;
     registerModal();
+    setFullscreen(false);
     setView('main');
     setQuickTitle('');
     setDateFilter('');
@@ -130,12 +133,35 @@ export const TodoModal: React.FC<TodoModalProps> = ({ open, onClose }) => {
 
   return (
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 p-4"
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
+        fullscreen ? 'p-0' : 'p-4'
+      }`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="animate-fade relative flex w-[min(80vmin,94vw)] h-[min(74vmin,86vh)] min-w-[min(520px,94vw)] min-h-[min(460px,86vh)] max-w-[94vw] max-h-[86vh] flex-col rounded-[3vmin] bg-[#282828] p-[3.6vmin] text-white shadow-[0_24px_64px_rgba(0,0,0,0.45)] overflow-hidden">
+      <div
+        className={`animate-fade relative flex flex-col bg-[#282828] text-white shadow-[0_24px_64px_rgba(0,0,0,0.45)] overflow-hidden ${
+          fullscreen
+            ? 'h-screen w-screen rounded-none'
+            : 'w-[min(80vmin,94vw)] h-[min(74vmin,86vh)] min-w-[min(520px,94vw)] min-h-[min(460px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin]'
+        }`}
+      >
+        <header className="grid grid-cols-[1fr_auto_1fr] items-center px-5 py-3.5 shrink-0 border-b border-white/6">
+          <div className="flex items-center justify-start">
+            <MacTrafficLights
+              variant="dark"
+              onClose={onClose}
+              onMinimize={onClose}
+              onToggleFullscreen={() => setFullscreen((v) => !v)}
+              fullscreen={fullscreen}
+            />
+          </div>
+          <h2 className="text-[14px] font-semibold text-white/90">{t.todoTitle}</h2>
+          <div />
+        </header>
+
+        <div className="flex flex-1 min-h-0 flex-col p-[3.2vmin]">
         {view === 'main' ? (
           <>
             <div className="mb-5 flex items-center gap-3 shrink-0">
@@ -281,6 +307,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({ open, onClose }) => {
             </div>
           </>
         )}
+        </div>
 
         {editor && (
           <div

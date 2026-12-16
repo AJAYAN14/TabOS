@@ -1,4 +1,4 @@
-# Implementation Notes — MYTAB
+# Implementation Notes — TabOS
 
 ## Architecture Optimization (Phase 1 - Phase 3)
 
@@ -20,7 +20,7 @@
 
 - **双端统一输出目录**：采用 `vite build` + `vite.background.config.ts` 直接统一输出到 `dist/`（含 `index.html`、`manifest.json`、`background.js`、`previewMaker.js`、`fonts/`、`icons/`、`static/`），同一份产物既可静态 Web 部署，也可直接作为 Chrome MV3 解压扩展加载。
 - **离线替代私有后端（无 Tabrr 云账号）**：
-  - 不接入 Tabrr 私有云账号登录/云同步（`Login` / `UserPage`），改为本地持久化（`mytab_state_v6`）+ JSON 导入/导出备份。
+  - 不接入 Tabrr 私有云账号登录/云同步（`Login` / `UserPage`），改为本地持久化（`tabos_state_v6`，兼容迁移旧版 `mytab_state_v6`）+ JSON 导入/导出备份。
   - 按用户要求完整移除 `ChatAI` 小组件、弹窗、提示词、API 配置及相关静态资源（`ai-tabrr.svg`、`send-meesage.svg`、`avatars/`），并在加载/导入旧数据时自动过滤残留的 `chatgpt` 布局项。
   - `AddWidgetModal` 书签目录使用本地 11 分类数据替代 `tiles.tabrr.com` 远程接口，图标与纯图标卡片交互严格按 Tabrr 原版实现。
 - **默认界面语言设为简体中文（`zh-CN`）**：按既定偏好默认展示中文界面，移除了原版设置页中不存在的语言切换器。
@@ -28,7 +28,7 @@
 ## 1:1 Alignment Completed (v6)
 
 - **资产与字体**：从参考项目完整复制 21 个 `.woff2` 字体（`Poppins`、`Barlow`、`Poiret One`）与全部缺失图片/SVG（`clock-mask.png`、`avatars/`、`wifi-exclamation.svg` 等）；删除自创 `brandIcons.tsx`。
-- **初始默认数据**：完整还原参考项目默认 **2 屏**（第 1 屏 13 项含 Search(bing) / ChatAI / Clock / Notepad / Image / Shopping 文件夹等；第 2 屏 18 个书签）、**13 项 Dock**（含 10 项 Travel 文件夹）与 2 条完整默认便签，升级存储 key 至 `mytab_state_v6`。
+- **初始默认数据**：完整还原参考项目默认 **2 屏**（第 1 屏 13 项含 Search(bing) / ChatAI / Clock / Notepad / Image / Shopping 文件夹等；第 2 屏 18 个书签）、**13 项 Dock**（含 10 项 Travel 文件夹）与 2 条完整默认便签，当前存储 key 为 `tabos_state_v6`（自动兼容迁移旧版 `mytab_state_v6`）。
 - **桌面壳 / 网格 / 编辑模式 / Dock / 文件夹**：
   - 网格 2 宽组件按 `x -= x % w` 对齐偶数列；支持点击左右边缘翻页与 Dock 拖回桌面精准落位。
   - 编辑模式还原 `tada` / `tada-bookmark` 抖动动画、按类型区分删除按钮尺寸（`5vmin` / `3vmin` / `2.4vmin`）、编辑态禁止拖拽、书签悬停 `#f1ecff` 铅笔编辑遮罩、点击外部任意位置退出。
@@ -66,3 +66,4 @@
 - **存储与媒体缓存生命周期**：[storage.ts](file:///e:/Web/MYTAB/src/platform/storage.ts) 为 IndexedDB 增加 `onclose`/`onversionchange` 连接自愈；[useStoredImage.ts](file:///e:/Web/MYTAB/src/hooks/useStoredImage.ts) 为内存缓存增加 48 条 LRU 上限与定点淘汰；[useAppStore.ts](file:///e:/Web/MYTAB/src/store/useAppStore.ts) 在媒体引用变更后自动回收不再被引用的 IndexedDB 孤儿图片。
 - **双端习惯调度收敛与测试**：抽离 [habits.ts](file:///e:/Web/MYTAB/src/engine/habits.ts) 供 Web 与扩展后台复用，新增 [habits.test.ts](file:///e:/Web/MYTAB/src/engine/habits.test.ts)（`npm test` 29/29 通过，`npm run build` 双端构建通过）。
 - **文件夹弹窗改为静态导入**：[App.tsx](file:///e:/Web/MYTAB/src/App.tsx) 将 `FolderModal` 由 `React.lazy` 按需加载改为随主包静态导入（其余弹窗保持按需加载）。原因：`lazy` 组件首次显示时尚未初始化，React 会先提交 `<Suspense fallback={null}>` 的空 fallback，再把 fallback→正式内容的提交延后约 300ms（Suspense 节流）；实测每次刷新后首次打开文件夹约 305ms、第二次约 14ms，期间主线程无长任务、也无新的资源加载，说明预加载代码块无法绕开这段延迟。代价是主包体积增大约 10KB（仍低于 500KB）。
+- **项目更名为 TabOS**：将应用名称、Manifest 名称、`package.json`（`tabos-dashboard`）、扩展后台构建名（`TabOSBackground`）、预览截取容器 ID（`tabos-preview-root`）、日志前缀、导出备份文件名、Unsplash UTM 来源、存储键（`tabos_state_v6`）与 IndexedDB 媒体库（`tabos_media_db`）统一更名为 `TabOS`，并在 [storage.ts](file:///e:/Web/MYTAB/src/platform/storage.ts) 与 [background.ts](file:///e:/Web/MYTAB/src/extension/background.ts) 中保留对旧键 `mytab_state_v6`、旧媒体库 `mytab_media_db` 及旧闹钟的自动兼容迁移。

@@ -8,7 +8,8 @@ export type WidgetType =
   | 'habits'
   | 'image'
   | 'countdown'
-  | 'weather';
+  | 'weather'
+  | 'calendar';
 
 export interface GridPosition {
   x: number;
@@ -119,6 +120,28 @@ export interface CountdownWidgetData {
   status?: CountdownTimerStatus;
 }
 
+export interface WeatherHourlyItem {
+  fxTime: string;
+  temp: string;
+  icon: string;
+  text: string;
+  pop?: string;
+}
+
+export interface WeatherDailyItem {
+  fxDate: string;
+  tempMax: string;
+  tempMin: string;
+  iconDay: string;
+  textDay: string;
+  iconNight?: string;
+  textNight?: string;
+  precip?: string;
+  uvIndex?: string;
+  sunrise?: string;
+  sunset?: string;
+}
+
 export interface WeatherSnapshot {
   location: string;
   temp: string;
@@ -128,6 +151,15 @@ export interface WeatherSnapshot {
   icon: string;
   feelsLike: string;
   humidity: string;
+  windDir?: string;
+  windScale?: string;
+  uvIndex?: string;
+  vis?: string;
+  pressure?: string;
+  sunrise?: string;
+  sunset?: string;
+  hourly?: WeatherHourlyItem[];
+  daily?: WeatherDailyItem[];
   updatedAt: number;
 }
 
@@ -141,6 +173,14 @@ export interface WeatherWidgetData {
   cached?: WeatherSnapshot | null;
 }
 
+export type CalendarAppearance = 'light' | 'dark';
+
+export interface CalendarWidgetData {
+  type: 'calendar';
+  appearance?: CalendarAppearance;
+  weekStartsOn?: 0 | 1;
+}
+
 export type WidgetData =
   | BookmarkData
   | FolderData
@@ -151,7 +191,8 @@ export type WidgetData =
   | HabitsWidgetData
   | ImageWidgetData
   | CountdownWidgetData
-  | WeatherWidgetData;
+  | WeatherWidgetData
+  | CalendarWidgetData;
 
 export interface ScreenItem {
   id: string;

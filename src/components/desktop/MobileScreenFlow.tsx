@@ -43,6 +43,12 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
               <div
                 key={item.id}
                 onContextMenu={(e) => {
+                  if (isSmallIcon) {
+                    const target = e.target as HTMLElement | null;
+                    if (!target?.closest('[data-icon-hitbox="true"]')) {
+                      return;
+                    }
+                  }
                   e.preventDefault();
                   e.stopPropagation();
                   onSetEditMode(true);

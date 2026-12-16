@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type { ImageChangeMode, ImageCropData, ImageWidgetData, LoadedCustomImage } from '../../types';
 import { IMAGE_WIDGET_PRESETS } from '../../data/presets';
 import { useAppStore, uid } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { CroppedImageView } from '../widgets/ImageWidget';
+import { MacTrafficLights } from '../ui/Modal';
 
 const ImageEditCropModal: React.FC<{
   open: boolean;
@@ -21,6 +22,7 @@ const ImageEditCropModal: React.FC<{
   const [natSize, setNatSize] = useState<{ w: number; h: number } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [box, setBox] = useState({ x: 0.1, y: 0.1, size: 0.8 });
+  const [fullscreen, setFullscreen] = useState(false);
   const dragModeRef = useRef<{
     type: 'move' | 'resize';
     startX: number;
@@ -32,6 +34,7 @@ const ImageEditCropModal: React.FC<{
 
   useEffect(() => {
     if (!open) return;
+    setFullscreen(false);
     setNatSize(null);
     setLoadFailed(false);
     const onKey = (e: KeyboardEvent) => {
@@ -137,12 +140,31 @@ const ImageEditCropModal: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-[10010] flex items-center justify-center bg-[#303030]/60 p-4"
+      className={`fixed inset-0 z-[10010] flex items-center justify-center bg-[#303030]/60 ${
+        fullscreen ? 'p-0' : 'p-4'
+      }`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div className="animate-fade flex w-[110vmin] h-[76vmin] max-w-[94vw] max-h-[88vh] flex-col rounded-[3vmin] overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.45)]">
+      <div
+        className={`animate-fade flex flex-col overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.45)] ${
+          fullscreen ? 'h-screen w-screen rounded-none' : 'w-[110vmin] h-[76vmin] max-w-[94vw] max-h-[88vh] rounded-[3vmin]'
+        }`}
+      >
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center bg-[#181a1f] px-5 py-3 border-b border-white/10 shrink-0">
+          <div className="flex items-center justify-start">
+            <MacTrafficLights
+              variant="dark"
+              onClose={onCancel}
+              onMinimize={onCancel}
+              onToggleFullscreen={() => setFullscreen((v) => !v)}
+              fullscreen={fullscreen}
+            />
+          </div>
+          <h3 className="text-[13px] font-medium text-white/90">{t.cropImageTitle}</h3>
+          <div />
+        </div>
         <div className="relative flex flex-1 items-center justify-center bg-black overflow-hidden p-6">
           {loadFailed ? (
             <div className="flex flex-col items-center gap-2 text-center text-white/80">
@@ -237,6 +259,7 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
   onUpdate,
   onClose,
 }) => {
+  const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
   const loadedImages = useAppStore((s) => s.loadedImages);
   const addLoadedImage = useAppStore((s) => s.addLoadedImage);
@@ -247,6 +270,7 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
 
   const [urlInput, setUrlInput] = useState('');
   const [pushId, setPushId] = useState<string | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
   const [cropState, setCropState] = useState<{
     mode: 'new' | 'edit';
     id?: string;
@@ -257,6 +281,7 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
   useEffect(() => {
     if (!open) return;
     registerModal();
+    setFullscreen(false);
     setUrlInput('');
     setCropState(null);
     const onKey = (e: KeyboardEvent) => {
@@ -329,21 +354,33 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 p-4"
+        className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
+          fullscreen ? 'p-0' : 'p-4'
+        }`}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
       >
-        <div className="animate-fade relative flex w-[min(90vmin,94vw)] min-w-[min(660px,94vw)] h-[min(66vmin,86vh)] min-h-[min(460px,86vh)] max-w-[94vw] max-h-[86vh] flex-col rounded-[3vmin] bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="absolute right-4 top-4 z-20 flex h-8 w-8 items-center justify-center rounded-xl bg-white/90 text-[#555b70] hover:bg-slate-100 shadow-sm transition cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-          <div className="shrink-0 pl-8 pr-14 pt-6 pb-4 space-y-4 border-b border-slate-200/70">
+        <div
+          className={`animate-fade relative flex flex-col bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden ${
+            fullscreen
+              ? 'h-screen w-screen rounded-none'
+              : 'w-[min(90vmin,94vw)] min-w-[min(660px,94vw)] h-[min(66vmin,86vh)] min-h-[min(460px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin]'
+          }`}
+        >
+          <header className="grid grid-cols-[1fr_auto_1fr] items-center border-b border-slate-200/70 bg-white px-5 py-3.5 shrink-0">
+            <div className="flex items-center justify-start">
+              <MacTrafficLights
+                onClose={onClose}
+                onMinimize={onClose}
+                onToggleFullscreen={() => setFullscreen((v) => !v)}
+                fullscreen={fullscreen}
+              />
+            </div>
+            <h2 className="text-[14px] font-semibold text-[#363636]">{t.imageWidget}</h2>
+            <div />
+          </header>
+          <div className="shrink-0 px-8 py-5 space-y-4 border-b border-slate-200/70">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2.5 text-sm font-medium text-[#363636]">
                 <img src="./static/svg/clock.svg" alt="" className="h-4 w-4 opacity-70" />

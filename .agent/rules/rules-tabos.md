@@ -1,11 +1,11 @@
 ---
 trigger: model_decision
-description: "MYTAB 项目专用开发约束：React 19 + TypeScript + Vite + Tailwind CSS v4 + Zustand + Chrome MV3 双端构建红线、持久化安全、本地资产规范与测试规范"
+description: "TabOS 项目专用开发约束：React 19 + TypeScript + Vite + Tailwind CSS v4 + Zustand + Chrome MV3 双端构建红线、持久化安全、本地资产规范与测试规范"
 ---
 
-# MYTAB 工程专属开发硬约束规则（Antigravity 专用）
+# TabOS 工程专属开发硬约束规则（Antigravity 专用）
 
-> 本规则适用于 `MYTAB`（`mytab-dashboard`）前端与 Chrome MV3 扩展的代码开发、调试、构建与测试规范。
+> 本规则适用于 `TabOS`（`tabos-dashboard`）前端与 Chrome MV3 扩展的代码开发、调试、构建与测试规范。
 
 ---
 
@@ -25,9 +25,9 @@ description: "MYTAB 项目专用开发约束：React 19 + TypeScript + Vite + Ta
 
 1. **统一存储入口**：
    - 应用状态持久化必须统一经由 `src/platform/storage.ts`（扩展环境走 `chrome.storage.local`，Web 环境走 `localStorage`）；
-   - 自定义图片/媒体缓存统一经由 IndexedDB（`mytab_media_db`），严禁在业务组件中散落裸写 `localStorage` 或 `chrome.storage` 调用。
+   - 自定义图片/媒体缓存统一经由 IndexedDB（`tabos_media_db`，兼容迁移旧版 `mytab_media_db`），严禁在业务组件中散落裸写 `localStorage` 或 `chrome.storage` 调用。
 2. **保护既有持久化结构**：
-   - 当前持久化键为 `mytab_state_v6`（`version: 6`），严禁擅自更改键名或破坏已有用户数据的字段兼容性；
+   - 当前持久化键为 `tabos_state_v6`（`version: 6`，兼容迁移旧版 `mytab_state_v6`），严禁擅自更改键名或破坏已有用户数据的字段兼容性；
    - 若因需求必须调整持久化数据结构，必须明确提供向后兼容回退逻辑，且不得破坏 JSON 导入/导出备份能力；
    - 媒体存储逻辑必须保留 `.gif` 等动图格式不被强制压扁。
 3. **离线边界**：

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Minus, Pencil, Plus, X } from 'lucide-react';
+import { Minus, Pencil, Plus } from 'lucide-react';
 import type { HabitItem, HabitReminder, HabitTimeframe } from '../../types';
 import { HABIT_COLORS, HABIT_ICONS } from '../../data/presets';
 import { useAppStore, uid } from '../../store/useAppStore';
 import { requestNotificationPermission } from '../../platform/browser';
 import { useT } from '../../i18n';
+import { MacTrafficLights } from '../ui/Modal';
 
 const WEEKDAY_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const WEEKDAY_ZH = ['一', '二', '三', '四', '五', '六', '日'];
@@ -143,10 +144,12 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [errors, setErrors] = useState<{ title?: string; schedule?: string }>({});
   const [notifDenied, setNotifDenied] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     registerModal();
+    setFullscreen(false);
     setDraft(null);
     setIconPickerOpen(false);
     setErrors({});
@@ -263,39 +266,43 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
 
   return (
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 p-4"
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
+        fullscreen ? 'p-0' : 'p-4'
+      }`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="animate-fade relative flex w-[min(126vmin,94vw)] h-[min(80vmin,86vh)] min-w-[min(680px,94vw)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] flex-col rounded-[3vmin] bg-[#202328] text-white shadow-[0_24px_64px_rgba(0,0,0,0.45)] overflow-hidden">
-        <header className="flex items-center justify-between px-8 py-6 shrink-0 border-b border-white/5">
-          <div className="flex h-9 w-9 items-center justify-center gap-1 rounded-xl bg-[#26282e] px-2">
-            <span className="h-4 w-1 rounded-full bg-[#e88358]" />
-            <span className="h-5 w-1 rounded-full bg-[#0abde3]" />
-            <span className="h-3.5 w-1 rounded-full bg-[#633fff]" />
+      <div
+        className={`animate-fade relative flex flex-col bg-[#202328] text-white shadow-[0_24px_64px_rgba(0,0,0,0.45)] overflow-hidden ${
+          fullscreen
+            ? 'h-screen w-screen rounded-none'
+            : 'w-[min(126vmin,94vw)] h-[min(80vmin,86vh)] min-w-[min(680px,94vw)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin]'
+        }`}
+      >
+        <header className="grid grid-cols-[1fr_auto_1fr] items-center px-6 py-4 shrink-0 border-b border-white/5">
+          <div className="flex items-center justify-start">
+            <MacTrafficLights
+              variant="dark"
+              onClose={onClose}
+              onMinimize={onClose}
+              onToggleFullscreen={() => setFullscreen((v) => !v)}
+              fullscreen={fullscreen}
+            />
           </div>
 
-          <h2 className="text-lg font-semibold">
+          <h2 className="text-base font-semibold text-center">
             {lang === 'zh-CN' ? '我的习惯' : 'My Habits'}
           </h2>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={openCreate}
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#6946ff] hover:bg-[#5835ec] text-white transition cursor-pointer"
+              className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#6946ff] hover:bg-[#5835ec] text-white transition cursor-pointer"
               aria-label="Add habit"
             >
-              <Plus className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#26282e] hover:bg-[#32343c] text-white/75 transition cursor-pointer"
-              aria-label={t.close}
-            >
-              <X className="h-4 w-4" />
+              <Plus className="h-4 w-4" />
             </button>
           </div>
         </header>

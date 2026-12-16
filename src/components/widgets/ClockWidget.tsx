@@ -69,6 +69,168 @@ const ClassicAnalogFace: React.FC<{ now: Date; white?: boolean }> = ({ now, whit
   );
 };
 
+function getClockHandAngles(date: Date) {
+  const sec = date.getSeconds() + date.getMilliseconds() / 1000;
+  const min = date.getMinutes() + sec / 60;
+  const hr = (date.getHours() % 12) + min / 60;
+  return {
+    hrDeg: hr * 30,
+    minDeg: min * 6,
+    secDeg: sec * 6,
+  };
+}
+
+function useSmoothClockHands(center: number) {
+  const hourRef = useRef<SVGGElement>(null);
+  const minRef = useRef<SVGGElement>(null);
+  const secRef = useRef<SVGGElement>(null);
+
+  useEffect(() => {
+    let rafId = 0;
+
+    const applyHands = () => {
+      const { hrDeg, minDeg, secDeg } = getClockHandAngles(new Date());
+      hourRef.current?.setAttribute('transform', `rotate(${hrDeg} ${center} ${center})`);
+      minRef.current?.setAttribute('transform', `rotate(${minDeg} ${center} ${center})`);
+      secRef.current?.setAttribute('transform', `rotate(${secDeg} ${center} ${center})`);
+    };
+
+    const tick = () => {
+      if (!document.hidden) {
+        applyHands();
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const onVisibilityChange = () => {
+      if (!document.hidden) applyHands();
+    };
+
+    applyHands();
+    rafId = requestAnimationFrame(tick);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [center]);
+
+  return {
+    hourRef,
+    minRef,
+    secRef,
+    initialAngles: getClockHandAngles(new Date()),
+  };
+}
+
+const AppleClockStaticDial: React.FC = React.memo(() => (
+  <>
+    {Array.from({ length: 12 }, (_, idx) => {
+      const hour = idx === 0 ? 12 : idx;
+      const angle = (idx * 30 - 90) * (Math.PI / 180);
+
+      if (idx % 3 === 0) {
+        const tx = 100 + Math.cos(angle) * 75;
+        const ty = 100 + Math.sin(angle) * 75;
+        return (
+          <text
+            key={hour}
+            x={tx}
+            y={ty}
+            fill="#80838b"
+            fontSize="21"
+            fontWeight="600"
+            fontFamily='"SF Pro Rounded", "SF Pro Display", "Poppins", -apple-system, BlinkMacSystemFont, sans-serif'
+            textAnchor="middle"
+            dominantBaseline="central"
+          >
+            {hour}
+          </text>
+        );
+      }
+
+      const x1 = 100 + Math.cos(angle) * 73.5;
+      const y1 = 100 + Math.sin(angle) * 73.5;
+      const x2 = 100 + Math.cos(angle) * 80.5;
+      const y2 = 100 + Math.sin(angle) * 80.5;
+      return (
+        <line
+          key={hour}
+          x1={x1}
+          y1={y1}
+          x2={x2}
+          y2={y2}
+          stroke="#7b7e86"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+        />
+      );
+    })}
+  </>
+));
+
+const AppleClockAnalogFace: React.FC = () => {
+  const { hourRef, minRef, secRef, initialAngles } = useSmoothClockHands(100);
+
+  return (
+    <div
+      className="flex h-full w-full items-center justify-center rounded-[3vmin] overflow-hidden"
+      style={{ backgroundColor: '#1d1f26' }}
+    >
+      <div
+        className="relative flex h-[84%] w-[84%] items-center justify-center rounded-full"
+        style={{
+          background: 'radial-gradient(circle at 50% 42%, #23252d 0%, #1e2027 72%, #1b1d24 100%)',
+          boxShadow:
+            '0 5px 14px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.04)',
+        }}
+      >
+        <svg viewBox="0 0 200 200" className="h-full w-full">
+          <AppleClockStaticDial />
+
+          <g ref={hourRef} transform={`rotate(${initialAngles.hrDeg} 100 100)`}>
+            <line
+              x1="100"
+              y1="100"
+              x2="100"
+              y2="54"
+              stroke="#e3e5e9"
+              strokeWidth="7.5"
+              strokeLinecap="round"
+            />
+          </g>
+
+          <g ref={minRef} transform={`rotate(${initialAngles.minDeg} 100 100)`}>
+            <line
+              x1="100"
+              y1="100"
+              x2="100"
+              y2="25"
+              stroke="#e3e5e9"
+              strokeWidth="7.5"
+              strokeLinecap="round"
+            />
+          </g>
+
+          <g ref={secRef} transform={`rotate(${initialAngles.secDeg} 100 100)`}>
+            <line
+              x1="100"
+              y1="100"
+              x2="100"
+              y2="19"
+              stroke="#f42a29"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+            />
+          </g>
+
+          <circle cx="100" cy="100" r="5.5" fill="#e3e5e9" />
+        </svg>
+      </div>
+    </div>
+  );
+};
+
 const AppleWatchStaticDial: React.FC = React.memo(() => (
   <>
     {Array.from({ length: 60 }, (_, i) => {
@@ -135,65 +297,24 @@ const AppleWatchStaticDial: React.FC = React.memo(() => (
 ));
 
 const AppleWatchAnalogFace: React.FC = () => {
-  const hourRef = useRef<SVGGElement>(null);
-  const minRef = useRef<SVGGElement>(null);
-  const secRef = useRef<SVGGElement>(null);
-
-  useEffect(() => {
-    let rafId = 0;
-
-    const applyHands = () => {
-      const now = new Date();
-      const sec = now.getSeconds() + now.getMilliseconds() / 1000;
-      const min = now.getMinutes() + sec / 60;
-      const hr = (now.getHours() % 12) + min / 60;
-
-      hourRef.current?.setAttribute('transform', `rotate(${hr * 30} 162.5 162.5)`);
-      minRef.current?.setAttribute('transform', `rotate(${min * 6} 162.5 162.5)`);
-      secRef.current?.setAttribute('transform', `rotate(${sec * 6} 162.5 162.5)`);
-    };
-
-    const tick = () => {
-      if (!document.hidden) {
-        applyHands();
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-
-    const onVisibilityChange = () => {
-      if (!document.hidden) applyHands();
-    };
-
-    applyHands();
-    rafId = requestAnimationFrame(tick);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      cancelAnimationFrame(rafId);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, []);
-
-  const init = new Date();
-  const initSec = init.getSeconds() + init.getMilliseconds() / 1000;
-  const initMin = init.getMinutes() + initSec / 60;
-  const initHr = (init.getHours() % 12) + initMin / 60;
+  const { hourRef, minRef, secRef, initialAngles } = useSmoothClockHands(162.5);
 
   return (
     <div className="flex h-full w-full items-center justify-center rounded-[3vmin] bg-black overflow-hidden">
       <svg viewBox="0 0 325 325" className="h-[94%] w-[94%]">
         <AppleWatchStaticDial />
 
-        <g ref={hourRef} transform={`rotate(${initHr * 30} 162.5 162.5)`}>
+        <g ref={hourRef} transform={`rotate(${initialAngles.hrDeg} 162.5 162.5)`}>
           <line x1="162.5" y1="162.5" x2="162.5" y2="128" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
           <line x1="162.5" y1="132" x2="162.5" y2="88" stroke="#ffffff" strokeWidth="10" strokeLinecap="round" />
         </g>
 
-        <g ref={minRef} transform={`rotate(${initMin * 6} 162.5 162.5)`}>
+        <g ref={minRef} transform={`rotate(${initialAngles.minDeg} 162.5 162.5)`}>
           <line x1="162.5" y1="162.5" x2="162.5" y2="128" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
           <line x1="162.5" y1="132" x2="162.5" y2="46" stroke="#ffffff" strokeWidth="9" strokeLinecap="round" />
         </g>
 
-        <g ref={secRef} transform={`rotate(${initSec * 6} 162.5 162.5)`}>
+        <g ref={secRef} transform={`rotate(${initialAngles.secDeg} 162.5 162.5)`}>
           <line x1="162.5" y1="186" x2="162.5" y2="30" stroke="#fa9f22" strokeWidth="3" strokeLinecap="round" />
         </g>
 
@@ -212,20 +333,31 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({ data, onOpenModal }) =
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    if (data.viewType === 'analog-2') return;
+    if (data.viewType === 'analog' || data.viewType === 'analog-2') return;
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
   }, [data.viewType]);
 
   const locale = lang === 'zh-CN' ? 'zh-CN' : 'en-US';
 
-  if (data.viewType === 'analog' || data.viewType === 'analog-1') {
+  if (data.viewType === 'analog') {
     return (
       <div
         onClick={onOpenModal}
         className="h-full w-full cursor-pointer select-none overflow-hidden rounded-[3vmin]"
       >
-        <ClassicAnalogFace now={now} white={data.viewType === 'analog-1'} />
+        <AppleClockAnalogFace />
+      </div>
+    );
+  }
+
+  if (data.viewType === 'analog-1') {
+    return (
+      <div
+        onClick={onOpenModal}
+        className="h-full w-full cursor-pointer select-none overflow-hidden rounded-[3vmin]"
+      >
+        <ClassicAnalogFace now={now} white />
       </div>
     );
   }

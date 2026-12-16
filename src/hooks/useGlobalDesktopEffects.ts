@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useAppStore } from '../store/useAppStore';
 import { isExtensionEnv, notifyWeb } from '../platform/browser';
+import { LEGACY_STORAGE_KEY, STORAGE_KEY } from '../platform/storage';
 import { isHabitScheduledToday } from '../engine/habits';
 
 export function useGlobalDesktopEffects(): void {
@@ -22,8 +23,11 @@ export function useGlobalDesktopEffects(): void {
       changes: Record<string, chrome.storage.StorageChange>,
       areaName: string
     ) => {
-      if (areaName !== 'local' || !changes.mytab_state_v6?.newValue) return;
-      const incoming = changes.mytab_state_v6.newValue as { habits?: typeof habits };
+      if (areaName !== 'local') return;
+      const incoming = (changes[STORAGE_KEY]?.newValue ?? changes[LEGACY_STORAGE_KEY]?.newValue) as
+        | { habits?: typeof habits }
+        | undefined;
+      if (!incoming) return;
       if (!Array.isArray(incoming.habits)) return;
       const currentHabits = useAppStore.getState().habits;
       const lastShowMap = new Map<string, number>();
