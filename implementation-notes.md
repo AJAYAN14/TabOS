@@ -61,7 +61,8 @@
 
 ## Performance & Reliability Optimizations
 
-- **首屏分包与弹窗按需挂载**：[App.tsx](file:///e:/Web/MYTAB/src/App.tsx) 将 `AddWidgetModal`、`SettingsModal`、`FolderModal`、`BookmarkEditModal` 改为 `React.lazy` + `Suspense` 按需加载，全部 10 个弹窗改为打开时条件挂载；主包体积由 `519.44 kB` 降至 `459.73 kB`（消除 Vite >500 kB 体积告警）。
+- **首屏分包与弹窗按需挂载**：[App.tsx](file:///e:/Web/MYTAB/src/App.tsx) 将 `AddWidgetModal`、`SettingsModal`、`BookmarkEditModal` 改为 `React.lazy` + `Suspense` 按需加载（`FolderModal` 当时也在其中，后续已改回静态导入，见下方「文件夹弹窗改为静态导入」），全部 10 个弹窗改为打开时条件挂载；主包体积由 `519.44 kB` 降至 `459.73 kB`（消除 Vite >500 kB 体积告警）。
 - **时钟与桌面网格渲染优化**：[ClockWidget.tsx](file:///e:/Web/MYTAB/src/components/widgets/ClockWidget.tsx) 将 `AppleWatchAnalogFace` 静态表盘与 60fps 指针分离，通过 `ref` 直接更新 SVG `transform` 实现零 React 重渲染扫秒（后台页签自动跳过）；[useGridMetrics.ts](file:///e:/Web/MYTAB/src/hooks/useGridMetrics.ts) 改为 `useSyncExternalStore` 共享单一 `resize` 监听器；[ScreenGrid.tsx](file:///e:/Web/MYTAB/src/components/desktop/ScreenGrid.tsx) 与 [BookmarkWidget.tsx](file:///e:/Web/MYTAB/src/components/widgets/BookmarkWidget.tsx) 补充 `React.memo` 与稳定回调。
 - **存储与媒体缓存生命周期**：[storage.ts](file:///e:/Web/MYTAB/src/platform/storage.ts) 为 IndexedDB 增加 `onclose`/`onversionchange` 连接自愈；[useStoredImage.ts](file:///e:/Web/MYTAB/src/hooks/useStoredImage.ts) 为内存缓存增加 48 条 LRU 上限与定点淘汰；[useAppStore.ts](file:///e:/Web/MYTAB/src/store/useAppStore.ts) 在媒体引用变更后自动回收不再被引用的 IndexedDB 孤儿图片。
 - **双端习惯调度收敛与测试**：抽离 [habits.ts](file:///e:/Web/MYTAB/src/engine/habits.ts) 供 Web 与扩展后台复用，新增 [habits.test.ts](file:///e:/Web/MYTAB/src/engine/habits.test.ts)（`npm test` 29/29 通过，`npm run build` 双端构建通过）。
+- **文件夹弹窗改为静态导入**：[App.tsx](file:///e:/Web/MYTAB/src/App.tsx) 将 `FolderModal` 由 `React.lazy` 按需加载改为随主包静态导入（其余弹窗保持按需加载）。原因：`lazy` 组件首次显示时尚未初始化，React 会先提交 `<Suspense fallback={null}>` 的空 fallback，再把 fallback→正式内容的提交延后约 300ms（Suspense 节流）；实测每次刷新后首次打开文件夹约 305ms、第二次约 14ms，期间主线程无长任务、也无新的资源加载，说明预加载代码块无法绕开这段延迟。代价是主包体积增大约 10KB（仍低于 500KB）。

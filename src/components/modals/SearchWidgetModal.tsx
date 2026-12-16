@@ -171,7 +171,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
     setEnginesOpen(false);
     setIsClosing(false);
     isClosingRef.current = false;
-    const id = setTimeout(() => inputRef.current?.focus(), 40);
+    const rafId = requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
 
     (async () => {
       const [tabs, canBookmarks, canHistory, canFavicon] = await Promise.all([
@@ -209,7 +209,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
 
     return () => {
       cancelled = true;
-      clearTimeout(id);
+      cancelAnimationFrame(rafId);
       if (debounceRef.current) clearTimeout(debounceRef.current);
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current);

@@ -22,6 +22,8 @@ import { BookmarkWidget } from './components/widgets/BookmarkWidget';
 import { FolderWidget } from './components/widgets/FolderWidget';
 import { ClockWidget, ClockWidgetModal } from './components/widgets/ClockWidget';
 import { SearchWidget, type SearchOriginRect } from './components/widgets/SearchWidget';
+import { SearchWidgetModal } from './components/modals/SearchWidgetModal';
+import { FolderModal } from './components/modals/FolderModal';
 import { TodoWidget } from './components/widgets/TodoWidget';
 import { NotepadWidget } from './components/widgets/NotepadWidget';
 import { HabitsWidget } from './components/widgets/HabitsWidget';
@@ -49,9 +51,6 @@ const AddWidgetModal = lazy(() =>
 const BookmarkEditModal = lazy(() =>
   import('./components/modals/BookmarkEditModal').then((m) => ({ default: m.BookmarkEditModal }))
 );
-const FolderModal = lazy(() =>
-  import('./components/modals/FolderModal').then((m) => ({ default: m.FolderModal }))
-);
 const SettingsModal = lazy(() =>
   import('./components/modals/SettingsModal').then((m) => ({ default: m.SettingsModal }))
 );
@@ -63,9 +62,6 @@ const NotepadModal = lazy(() =>
 );
 const HabitsModal = lazy(() =>
   import('./components/modals/HabitsModal').then((m) => ({ default: m.HabitsModal }))
-);
-const SearchWidgetModal = lazy(() =>
-  import('./components/modals/SearchWidgetModal').then((m) => ({ default: m.SearchWidgetModal }))
 );
 const ImageConfigModal = lazy(() =>
   import('./components/modals/ImageConfigModal').then((m) => ({ default: m.ImageConfigModal }))
@@ -826,19 +822,6 @@ export const App: React.FC = () => {
         {habitsModalOpen && (
           <HabitsModal open={habitsModalOpen} onClose={() => setHabitsModalOpen(false)} />
         )}
-        {liveSearchData && (
-          <SearchWidgetModal
-            open
-            data={liveSearchData}
-            originRect={activeSearchModal?.originRect ?? null}
-            onUpdate={(patch) => {
-              if (activeSearchModal) {
-                updateScreenItem(activeSearchModal.screenId, activeSearchModal.itemId, patch);
-              }
-            }}
-            onClose={() => setActiveSearchModal(null)}
-          />
-        )}
         {liveImageData && (
           <ImageConfigModal
             open
@@ -880,6 +863,20 @@ export const App: React.FC = () => {
           />
         )}
       </Suspense>
+
+      {liveSearchData && (
+        <SearchWidgetModal
+          open
+          data={liveSearchData}
+          originRect={activeSearchModal?.originRect ?? null}
+          onUpdate={(patch) => {
+            if (activeSearchModal) {
+              updateScreenItem(activeSearchModal.screenId, activeSearchModal.itemId, patch);
+            }
+          }}
+          onClose={() => setActiveSearchModal(null)}
+        />
+      )}
 
       {clockModalOpen && (
         <ClockWidgetModal open={clockModalOpen} onClose={() => setClockModalOpen(false)} />

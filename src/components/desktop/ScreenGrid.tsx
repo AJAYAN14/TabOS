@@ -66,66 +66,67 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
   };
 
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      {...attributes}
-      {...listeners}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onEnterEditMode();
-      }}
-      className="rounded-[3vmin]"
-    >
+    <div style={style} className="rounded-[3vmin]">
       <div
-        className={`relative h-full w-full rounded-[inherit] transition-transform duration-150 ${
-          isMergeTarget ? 'scale-105' : ''
-        } ${
-          editMode && !isDragging
-            ? isSmallIcon
-              ? 'edit-jiggle-bookmark'
-              : 'edit-jiggle-widget'
-            : ''
-        }`}
+        ref={setNodeRef}
+        {...attributes}
+        {...listeners}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onEnterEditMode();
+        }}
+        className="h-full w-full rounded-[inherit]"
       >
-        <div className="relative h-full w-full rounded-[inherit]">
-          <WidgetErrorBoundary resetKey={item.id}>
-            {renderWidget(displayItem)}
-          </WidgetErrorBoundary>
-        </div>
+        <div
+          className={`relative h-full w-full rounded-[inherit] transition-transform duration-150 ${
+            isMergeTarget ? 'scale-105' : ''
+          } ${
+            editMode && !isDragging
+              ? isSmallIcon
+                ? 'edit-jiggle-bookmark'
+                : 'edit-jiggle-widget'
+              : ''
+          }`}
+        >
+          <div className="relative h-full w-full rounded-[inherit]">
+            <WidgetErrorBoundary resetKey={item.id}>
+              {renderWidget(displayItem)}
+            </WidgetErrorBoundary>
+          </div>
 
-        {/* Exact Tabrr remove button: 5vmin for widgets, 3vmin for bookmarks/folders */}
-        {editMode && !isDragging && (
-          <button
-            type="button"
-            data-widget-editmode-button="true"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onRemoveItem(item.id);
-            }}
-            style={
-              isSmallIcon
-                ? {
-                    width: '3vmin',
-                    height: '3vmin',
-                    right: '24%',
-                    top: '10%',
-                  }
-                : {
-                    width: '5vmin',
-                    height: '5vmin',
-                    right: '-2vmin',
-                    top: '-1.8vmin',
-                  }
-            }
-            className="absolute z-30 flex items-center justify-center rounded-full bg-[#f7f7f7] text-[#6946ff] shadow-md hover:bg-white transition cursor-pointer"
-            aria-label="Remove"
-          >
-            <X className={isSmallIcon ? 'h-[55%] w-[55%] stroke-[2.6]' : 'h-[45%] w-[45%] stroke-[2.4]'} />
-          </button>
-        )}
+          {/* Exact Tabrr remove button: 5vmin for widgets, 3vmin for bookmarks/folders */}
+          {editMode && !isDragging && (
+            <button
+              type="button"
+              data-widget-editmode-button="true"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onRemoveItem(item.id);
+              }}
+              style={
+                isSmallIcon
+                  ? {
+                      width: '3vmin',
+                      height: '3vmin',
+                      right: '24%',
+                      top: '10%',
+                    }
+                  : {
+                      width: '5vmin',
+                      height: '5vmin',
+                      right: '-2vmin',
+                      top: '-1.8vmin',
+                    }
+              }
+              className="absolute z-30 flex items-center justify-center rounded-full bg-[#f7f7f7] text-[#6946ff] shadow-md hover:bg-white transition cursor-pointer"
+              aria-label="Remove"
+            >
+              <X className={isSmallIcon ? 'h-[55%] w-[55%] stroke-[2.6]' : 'h-[45%] w-[45%] stroke-[2.4]'} />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

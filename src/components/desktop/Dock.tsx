@@ -36,26 +36,24 @@ interface DockProps {
 
 interface DraggableDockTileProps {
   item: DockItem;
-  dockItemSize: number;
   editMode: boolean;
   onSetEditMode: (active: boolean) => void;
   onOpenFolder: (id: string) => void;
   onEditBookmark?: (id: string) => void;
   onRemove: (id: string) => void;
-  slotRef: (el: HTMLElement | null) => void;
-  contentRef: (el: HTMLElement | null) => void;
+  onRegisterSlot: (key: string, el: HTMLElement | null) => void;
+  onRegisterContent: (key: string, el: HTMLElement | null) => void;
 }
 
 const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
   item,
-  dockItemSize,
   editMode,
   onSetEditMode,
   onOpenFolder,
   onEditBookmark,
   onRemove,
-  slotRef,
-  contentRef,
+  onRegisterSlot,
+  onRegisterContent,
 }) => {
   const { attributes, listeners, setNodeRef: setDragRef, isDragging } = useDraggable({
     id: `dock_${item.id}`,
@@ -68,16 +66,21 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
     data: { kind: 'dock-slot', dockId: item.id },
   });
 
-  const setRef = (el: HTMLElement | null) => {
-    setDragRef(el);
-    setDropRef(el);
-    slotRef(el);
-  };
+  const setRef = useCallback(
+    (el: HTMLElement | null) => {
+      setDragRef(el);
+      setDropRef(el);
+      onRegisterSlot(item.id, el);
+    },
+    [setDragRef, setDropRef, onRegisterSlot, item.id],
+  );
 
-  const itemBoxStyle: React.CSSProperties = {
-    width: `${dockItemSize}px`,
-    height: `${dockItemSize}px`,
-  };
+  const setContentRef = useCallback(
+    (el: HTMLElement | null) => {
+      onRegisterContent(item.id, el);
+    },
+    [onRegisterContent, item.id],
+  );
 
   const dragStyle: React.CSSProperties = {
     opacity: isDragging ? 0 : 1,
@@ -93,15 +96,15 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
   return (
     <div
       ref={setRef}
-      style={{ ...dragStyle, ...itemBoxStyle }}
+      style={dragStyle}
       {...attributes}
       {...listeners}
       onContextMenu={handleContextMenu}
-      className={`relative shrink-0 transition-transform ${
+      className={`relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)] transition-transform ${
         isOver && !isDragging ? 'scale-105' : ''
       } ${editMode && !isDragging ? 'edit-jiggle-bookmark' : ''}`}
     >
-      <div ref={contentRef} className="absolute bottom-0 left-0 h-full w-full">
+      <div ref={setContentRef} className="absolute bottom-0 left-0 h-full w-full">
         {item.data.type === 'folder' ? (
           <FolderWidget
             data={item.data}
@@ -234,7 +237,7 @@ export const Dock: React.FC<DockProps> = ({
       }
 
       if (state.scale <= 1.0005 && state.scale >= 0.9995) {
-        slot.style.width = `${baseSize}px`;
+        if (slot.style.width) slot.style.width = '';
         if (content.style.width) content.style.width = '';
         if (content.style.height) content.style.height = '';
         if (content.style.zIndex) content.style.zIndex = '';
@@ -283,6 +286,23 @@ export const Dock: React.FC<DockProps> = ({
       itemTargetsRef.current.set(key, existing);
     }
   }, []);
+
+  const addSlotRef = useCallback(
+    (el: HTMLElement | null) => registerMagnifySlot('__dock_add__', el),
+    [registerMagnifySlot],
+  );
+  const addContentRef = useCallback(
+    (el: HTMLElement | null) => registerMagnifyContent('__dock_add__', el),
+    [registerMagnifyContent],
+  );
+  const settingsSlotRef = useCallback(
+    (el: HTMLElement | null) => registerMagnifySlot('__dock_settings__', el),
+    [registerMagnifySlot],
+  );
+  const settingsContentRef = useCallback(
+    (el: HTMLElement | null) => registerMagnifyContent('__dock_settings__', el),
+    [registerMagnifyContent],
+  );
 
   const handleDockMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
@@ -337,6 +357,7 @@ export const Dock: React.FC<DockProps> = ({
 
   return (
     <div
+      style={{ '--dock-item-size': `${dockItemSize}px` } as React.CSSProperties}
       className={`fixed bottom-[3vmin] left-1/2 z-30 -translate-x-1/2 max-w-[94vw] ${
         isMobile ? 'w-[94vw]' : ''
       }`}
@@ -368,14 +389,13 @@ export const Dock: React.FC<DockProps> = ({
                 )}
                 <DraggableDockTile
                   item={item}
-                  dockItemSize={dockItemSize}
                   editMode={editMode}
                   onSetEditMode={onSetEditMode}
                   onOpenFolder={onOpenFolder}
                   onEditBookmark={onEditBookmark}
                   onRemove={removeDockItem}
-                  slotRef={(el) => registerMagnifySlot(item.id, el)}
-                  contentRef={(el) => registerMagnifyContent(item.id, el)}
+                  onRegisterSlot={registerMagnifySlot}
+                  onRegisterContent={registerMagnifyContent}
                 />
               </React.Fragment>
             ))}
@@ -400,12 +420,11 @@ export const Dock: React.FC<DockProps> = ({
 
         <div className={`flex items-center shrink-0 ${isMobile ? 'gap-2' : 'gap-[1.5vmin]'}`}>
           <div
-            ref={(el) => registerMagnifySlot('__dock_add__', el)}
-            style={itemBoxStyle}
-            className="relative shrink-0"
+            ref={addSlotRef}
+            className="relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
           >
             <button
-              ref={(el) => registerMagnifyContent('__dock_add__', el)}
+              ref={addContentRef}
               type="button"
               onClick={onOpenAddModal}
               title={t.addWidget}
@@ -417,12 +436,11 @@ export const Dock: React.FC<DockProps> = ({
           </div>
 
           <div
-            ref={(el) => registerMagnifySlot('__dock_settings__', el)}
-            style={itemBoxStyle}
-            className="relative shrink-0"
+            ref={settingsSlotRef}
+            className="relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
           >
             <button
-              ref={(el) => registerMagnifyContent('__dock_settings__', el)}
+              ref={settingsContentRef}
               type="button"
               onClick={onOpenSettings}
               title={t.settings}
