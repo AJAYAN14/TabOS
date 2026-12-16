@@ -1,6 +1,6 @@
 import React from 'react';
 import type { PresetSite } from '../../../data/presets';
-import { getFaviconUrl, openLink } from '../../../platform/browser';
+import { getFaviconUrl, isFullBleedSvgIcon, openLink } from '../../../platform/browser';
 import { useT } from '../../../i18n';
 import type { BookmarkPreviewType } from '../../../types';
 import { BookmarkPreviewSelect } from '../BookmarkPreviewSelect';
@@ -121,6 +121,7 @@ export const PresetSitesPane: React.FC<PresetSitesPaneProps> = ({
         {sites.map((site) => {
           const key = `site-${site.url}`;
           const iconSrc = site.icon || getFaviconUrl(site.url);
+          const fallbackBg = site.iconBg || site.background || '#ffffff';
           return (
             <a
               key={`${site.category}-${site.url}`}
@@ -141,7 +142,9 @@ export const PresetSitesPane: React.FC<PresetSitesPaneProps> = ({
             >
               <div
                 className="flex h-[7.5vmin] w-[7.5vmin] min-h-[54px] min-w-[54px] items-center justify-center rounded-[25%] overflow-hidden shadow-sm"
-                style={{ backgroundColor: site.iconBg || site.background || '#ffffff' }}
+                style={{
+                  backgroundColor: isFullBleedSvgIcon(site.icon) ? 'transparent' : fallbackBg,
+                }}
               >
                 <img
                   src={iconSrc}
@@ -154,6 +157,9 @@ export const PresetSitesPane: React.FC<PresetSitesPaneProps> = ({
                     if (site.icon && img.src !== getFaviconUrl(site.url)) {
                       img.src = getFaviconUrl(site.url);
                       img.className = 'h-[60%] w-[60%] object-contain';
+                      if (img.parentElement) {
+                        img.parentElement.style.backgroundColor = fallbackBg;
+                      }
                     }
                   }}
                 />

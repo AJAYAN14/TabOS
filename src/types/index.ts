@@ -210,10 +210,29 @@ export interface HabitItem {
 
 export type ScreenSaverStyle = 'digital' | 'flip';
 
+export type UnsplashChangeMode = 'static' | 'newtab' | 'day';
+
+export interface UnsplashPhotoMeta {
+  id: string;
+  rawUrl: string;
+  thumbUrl: string;
+  color?: string;
+  alt?: string;
+  photographerName: string;
+  photographerUrl: string;
+  photoUrl: string;
+  downloadLocation: string;
+}
+
 export interface AppSettings {
   background: {
-    type: 'preset' | 'custom';
+    type: 'preset' | 'custom' | 'unsplash';
     src: string;
+    unsplashMeta?: UnsplashPhotoMeta;
+    unsplashChangeMode?: UnsplashChangeMode;
+    unsplashLastChangedAt?: number;
+    unsplashQuery?: string;
+    unsplashAccessKey?: string;
   };
   backgroundBlur: number; // 0 - 50 (Tabrr RangePicker max: 50)
   fontColor: string;

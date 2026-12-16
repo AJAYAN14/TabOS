@@ -76,6 +76,33 @@ function findAdjacentFreeSlot(
   return null;
 }
 
+function placeWithPushAside(
+  baseItems: ScreenItem[],
+  placedItem: ScreenItem,
+  nextPos: GridPosition,
+  colliding: ScreenItem[]
+): ScreenItem[] | null {
+  const placed: ScreenItem[] = [
+    ...baseItems.filter((it) => !colliding.some((c) => c.id === it.id)),
+    { ...placedItem, position: nextPos },
+  ];
+
+  for (const displaced of colliding) {
+    const adjacent =
+      displaced.position.w === 1 && displaced.position.h === 1
+        ? findAdjacentFreeSlot(placed, displaced.position)
+        : null;
+    const free =
+      adjacent ?? findFirstFreeSlot(placed, displaced.position.w, displaced.position.h);
+    if (!free) {
+      return null;
+    }
+    placed.push({ ...displaced, position: free });
+  }
+
+  return placed;
+}
+
 /**
  * Pure move / swap / push-aside algorithm matching Tabrr DroppableContainer.
  */
@@ -120,25 +147,31 @@ export function resolveGridMove(
     });
   }
 
-  // Push-aside (try adjacent cell first for 1x1 items, then first free slot)
-  const placed: ScreenItem[] = [
-    ...others.filter((it) => !colliding.some((c) => c.id === it.id)),
-    { ...dragged, position: nextPos },
-  ];
-
-  for (const displaced of colliding) {
-    const adjacent =
-      displaced.position.w === 1 && displaced.position.h === 1
-        ? findAdjacentFreeSlot(placed, displaced.position)
-        : null;
-    const free =
-      adjacent ?? findFirstFreeSlot(placed, displaced.position.w, displaced.position.h);
-    if (!free) {
-      return null;
-    }
-    placed.push({ ...displaced, position: free });
-  }
+  const placed = placeWithPushAside(others, dragged, nextPos, colliding);
+  if (!placed) return null;
 
   const mapById = new Map(placed.map((it) => [it.id, it]));
   return items.map((it) => mapById.get(it.id) ?? it);
+}
+
+/**
+ * Insert a new item at its target position, pushing colliding existing items aside.
+ */
+export function resolveGridInsert(
+  items: ScreenItem[],
+  newItem: ScreenItem
+): ScreenItem[] | null {
+  const nextPos = clampPosition(newItem.position);
+  const colliding = items.filter((it) => rectsOverlap(nextPos, it.position));
+  const inserted: ScreenItem = { ...newItem, position: nextPos };
+
+  if (colliding.length === 0) {
+    return [...items, inserted];
+  }
+
+  const placed = placeWithPushAside(items, inserted, nextPos, colliding);
+  if (!placed) return null;
+
+  const mapById = new Map(placed.map((it) => [it.id, it]));
+  return [...items.map((it) => mapById.get(it.id) ?? it), inserted];
 }

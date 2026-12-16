@@ -1,8 +1,33 @@
-import React, { useEffect, useState } from 'react';
-import { Check, Minus, Plus, X } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Minus,
+  Plus,
+  RefreshCw,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import type { UnsplashChangeMode, UnsplashPhotoMeta } from '../../types';
 import { useAppStore, uid } from '../../store/useAppStore';
 import { FONT_COLOR_SWATCHES, WALLPAPER_PRESETS } from '../../data/presets';
 import { compressImageFile, saveImageToDB } from '../../platform/storage';
+import {
+  UnsplashApiError,
+  buildUnsplashAttributionUrls,
+  buildUnsplashThumbUrl,
+  buildUnsplashWallpaperUrl,
+  clearUnsplashMemoryPoolCache,
+  fetchUnsplashPool,
+  getCachedUnsplashPool,
+  pickNextUnsplashPhoto,
+  preloadImageUrl,
+  scheduleNextPhotoPreload,
+  triggerUnsplashDownload,
+} from '../../platform/unsplash';
 import { useStoredImage } from '../../hooks/useStoredImage';
 import { useT } from '../../i18n';
 import { FlipClockDisplay } from '../widgets/FlipClockDisplay';
@@ -42,19 +67,83 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [now, setNow] = useState(() => new Date());
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [unsplashPhotos, setUnsplashPhotos] = useState<UnsplashPhotoMeta[]>([]);
+  const [unsplashLoading, setUnsplashLoading] = useState(false);
+  const [unsplashError, setUnsplashError] = useState<string | null>(null);
+  const [unsplashQueryDraft, setUnsplashQueryDraft] = useState('');
+  const [showUnsplashKeyConfig, setShowUnsplashKeyConfig] = useState(false);
+  const [unsplashKeyDraft, setUnsplashKeyDraft] = useState('');
 
   const customBgSrc = useStoredImage(
     settings.background.type === 'custom' ? settings.background.src : null
   );
   const currentPreset =
     WALLPAPER_PRESETS.find((p) => p.id === settings.background.src) ?? WALLPAPER_PRESETS[0];
-  const activeBgPreviewUrl =
-    settings.background.type === 'custom' && customBgSrc ? customBgSrc : currentPreset.src;
+  const activeBgPreviewUrl = (() => {
+    if (settings.background.type === 'custom' && customBgSrc) {
+      return customBgSrc;
+    }
+    if (settings.background.type === 'unsplash' && settings.background.unsplashMeta) {
+      return (
+        settings.background.unsplashMeta.thumbUrl ||
+        buildUnsplashWallpaperUrl(settings.background.unsplashMeta.rawUrl)
+      );
+    }
+    return currentPreset.src;
+  })();
+
+  const mapUnsplashError = useCallback(
+    (err: unknown): string => {
+      if (err instanceof UnsplashApiError) {
+        if (err.code === 'MISSING_KEY') return t.unsplashErrorMissingKey;
+        if (err.code === 'INVALID_KEY') return t.unsplashErrorInvalidKey;
+        if (err.code === 'RATE_LIMITED') return t.unsplashErrorRateLimited;
+      }
+      return t.unsplashErrorNetwork;
+    },
+    [t]
+  );
+
+  const loadUnsplashBatch = useCallback(
+    async (query: string, forceRefresh: boolean, keyOverride?: string) => {
+      setUnsplashLoading(true);
+      setUnsplashError(null);
+      try {
+        const res = await fetchUnsplashPool({
+          query,
+          accessKey: keyOverride ?? settings.background.unsplashAccessKey,
+          forceRefresh,
+        });
+        setUnsplashPhotos(res.photos);
+        if (res.photos.length === 0) {
+          setUnsplashError(t.unsplashEmptyResults);
+        } else {
+          scheduleNextPhotoPreload(
+            res.photos,
+            settings.background.unsplashMeta?.id ?? settings.background.src
+          );
+        }
+      } catch (err) {
+        setUnsplashError(mapUnsplashError(err));
+      } finally {
+        setUnsplashLoading(false);
+      }
+    },
+    [
+      settings.background.unsplashAccessKey,
+      settings.background.unsplashMeta?.id,
+      settings.background.src,
+      t.unsplashEmptyResults,
+      mapUnsplashError,
+    ]
+  );
 
   useEffect(() => {
     if (!open) return;
     setTab(initialTab);
     setStatusMsg(null);
+    setUnsplashQueryDraft(settings.background.unsplashQuery ?? '');
+    setUnsplashKeyDraft(settings.background.unsplashAccessKey ?? '');
     registerModal();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -65,6 +154,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       unregisterModal();
     };
   }, [open, initialTab, onClose, registerModal, unregisterModal]);
+
+  useEffect(() => {
+    if (!open || tab !== 'background') return;
+    let active = true;
+    const targetQuery = settings.background.unsplashQuery ?? '';
+    void getCachedUnsplashPool(targetQuery).then((cached) => {
+      if (!active) return;
+      if (cached?.photos.length) {
+        setUnsplashPhotos(cached.photos);
+        setUnsplashError(null);
+        scheduleNextPhotoPreload(
+          cached.photos,
+          settings.background.unsplashMeta?.id ?? settings.background.src
+        );
+      } else {
+        void loadUnsplashBatch(targetQuery, false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, tab]);
 
   useEffect(() => {
     if (!open) return;
@@ -83,7 +194,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const dataUrl = await compressImageFile(file, 1920, 0.85);
       const id = uid('bg');
       await saveImageToDB(id, dataUrl);
-      updateSettings({ background: { type: 'custom', src: id } });
+      updateSettings({
+        background: {
+          ...settings.background,
+          type: 'custom',
+          src: id,
+        },
+      });
       setStatusMsg({
         type: 'ok',
         text: settings.lang === 'zh-CN' ? '自定义壁纸已应用' : 'Custom wallpaper applied',
@@ -97,6 +214,100 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       e.target.value = '';
     }
   };
+
+  const applyUnsplashPhoto = (
+    photo: UnsplashPhotoMeta,
+    pool: UnsplashPhotoMeta[] = unsplashPhotos,
+    extraPatch?: Partial<typeof settings.background>
+  ) => {
+    const highResUrl = buildUnsplashWallpaperUrl(photo.rawUrl);
+    if (highResUrl) {
+      void preloadImageUrl(highResUrl);
+    }
+    updateSettings({
+      background: {
+        ...settings.background,
+        ...extraPatch,
+        type: 'unsplash',
+        src: photo.id,
+        unsplashMeta: photo,
+        unsplashLastChangedAt: Date.now(),
+      },
+    });
+    void triggerUnsplashDownload(
+      photo.downloadLocation,
+      photo.id,
+      settings.background.unsplashAccessKey
+    );
+    scheduleNextPhotoPreload(pool, photo.id);
+  };
+
+  const handleSelectUnsplashCategory = async (categoryQuery: string) => {
+    setUnsplashQueryDraft(categoryQuery);
+    updateSettings({
+      background: {
+        ...settings.background,
+        unsplashQuery: categoryQuery,
+      },
+    });
+    await loadUnsplashBatch(categoryQuery, false);
+  };
+
+  const handleSearchUnsplash = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = unsplashQueryDraft.trim();
+    updateSettings({
+      background: {
+        ...settings.background,
+        unsplashQuery: q,
+      },
+    });
+    await loadUnsplashBatch(q, true);
+  };
+
+  const handleNextUnsplash = async () => {
+    if (unsplashPhotos.length > 0) {
+      const next = pickNextUnsplashPhoto(
+        unsplashPhotos,
+        settings.background.unsplashMeta?.id ?? settings.background.src
+      );
+      if (next) {
+        applyUnsplashPhoto(next, unsplashPhotos);
+        return;
+      }
+    }
+    await loadUnsplashBatch(settings.background.unsplashQuery ?? '', true);
+  };
+
+  const handleSaveUnsplashKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedKey = unsplashKeyDraft.trim();
+    clearUnsplashMemoryPoolCache();
+    updateSettings({
+      background: {
+        ...settings.background,
+        unsplashAccessKey: cleanedKey || undefined,
+      },
+    });
+    setStatusMsg({ type: 'ok', text: t.unsplashKeySaved });
+    await loadUnsplashBatch(settings.background.unsplashQuery ?? '', true, cleanedKey);
+  };
+
+  const activeUnsplashMeta =
+    settings.background.type === 'unsplash' ? settings.background.unsplashMeta : undefined;
+  const activeAttribution = activeUnsplashMeta
+    ? buildUnsplashAttributionUrls(activeUnsplashMeta)
+    : null;
+  const currentUnsplashQuery = (settings.background.unsplashQuery ?? '').trim().toLowerCase();
+
+  const unsplashCategories = [
+    { query: '', label: t.unsplashCatFeatured },
+    { query: 'nature landscape', label: t.unsplashCatNature },
+    { query: 'minimalist wallpaper', label: t.unsplashCatMinimal },
+    { query: 'architecture', label: t.unsplashCatArch },
+    { query: 'night sky', label: t.unsplashCatNight },
+    { query: 'ocean mountain', label: t.unsplashCatOcean },
+  ];
 
   const handleExport = async () => {
     const json = await exportBackupJSON(true);
@@ -347,48 +558,256 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* Presets Grid + current custom wallpaper indicator */}
-              <div className="grid grid-cols-3 gap-3.5">
-                {settings.background.type === 'custom' && customBgSrc && (
-                  <div className="relative aspect-[16/10] overflow-hidden rounded-2xl ring-2 ring-[#6946ff]">
-                    <img
-                      src={customBgSrc}
-                      alt="Custom"
-                      className="h-full w-full object-cover"
-                    />
-                    <span className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#6946ff] text-white shadow">
-                      <Check className="h-3.5 w-3.5 stroke-[3]" />
-                    </span>
+              {/* Unsplash HD Wallpapers */}
+              <div className="space-y-3.5 border-b border-slate-200/70 pb-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-medium text-[#363636]">
+                    <Sparkles className="h-4 w-4 text-[#6946ff]" />
+                    <span>{t.unsplashSectionTitle}</span>
                   </div>
-                )}
-                {WALLPAPER_PRESETS.map((wp) => {
-                  const active =
-                    settings.background.type === 'preset' &&
-                    settings.background.src === wp.id;
-                  return (
-                    <button
-                      key={wp.id}
-                      type="button"
-                      onClick={() =>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-[#6e748a]">{t.unsplashChangeFreq}</span>
+                    <select
+                      value={settings.background.unsplashChangeMode ?? 'static'}
+                      onChange={(e) =>
                         updateSettings({
-                          background: { type: 'preset', src: wp.id },
+                          background: {
+                            ...settings.background,
+                            unsplashChangeMode: e.target.value as UnsplashChangeMode,
+                          },
                         })
                       }
-                      className="relative aspect-[16/10] overflow-hidden rounded-2xl cursor-pointer group"
+                      className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-[#363636] outline-none focus:border-[#6946ff]"
                     >
+                      <option value="static">{t.unsplashFreqStatic}</option>
+                      <option value="newtab">{t.unsplashFreqNewTab}</option>
+                      <option value="day">{t.unsplashFreqDay}</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => void loadUnsplashBatch(settings.background.unsplashQuery ?? '', true)}
+                      disabled={unsplashLoading}
+                      className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white hover:bg-[#f2f4ff] disabled:opacity-50 px-2.5 py-1.5 text-xs font-medium text-[#555b70] transition cursor-pointer"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${unsplashLoading ? 'animate-spin' : ''}`} />
+                      <span>{t.unsplashRefreshBatch}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {activeUnsplashMeta && activeAttribution && (
+                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#6946ff]/20 bg-white px-3.5 py-2.5">
+                    <div className="flex min-w-0 items-center gap-3">
                       <img
-                        src={wp.src}
-                        alt={wp.nameEn}
+                        src={buildUnsplashThumbUrl(activeUnsplashMeta)}
+                        alt={activeUnsplashMeta.alt ?? 'Unsplash wallpaper'}
+                        className="h-10 w-16 shrink-0 rounded-lg object-cover"
+                      />
+                      <div className="min-w-0 text-xs text-[#555b70]">
+                        <div className="flex flex-wrap items-center gap-1 truncate">
+                          <span>{t.unsplashPhotoBy}</span>
+                          <a
+                            href={activeAttribution.photographerHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-0.5 font-medium text-[#6946ff] hover:underline"
+                          >
+                            <span>{activeUnsplashMeta.photographerName}</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                          <span>·</span>
+                          <a
+                            href={activeAttribution.unsplashHomeHref}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[#6e748a] hover:text-[#363636] hover:underline"
+                          >
+                            {t.unsplashOnUnsplash}
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleNextUnsplash()}
+                      className="shrink-0 rounded-xl bg-[#f2f4ff] hover:bg-[#e5e9ff] px-3 py-1.5 text-xs font-medium text-[#6946ff] transition cursor-pointer"
+                    >
+                      {t.unsplashNextWallpaper}
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  {unsplashCategories.map((cat) => {
+                    const active = currentUnsplashQuery === cat.query;
+                    return (
+                      <button
+                        key={cat.query || 'featured'}
+                        type="button"
+                        onClick={() => void handleSelectUnsplashCategory(cat.query)}
+                        className={`rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
+                          active
+                            ? 'bg-[#6946ff] text-white'
+                            : 'bg-white border border-slate-200 text-[#555b70] hover:bg-slate-50'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <form onSubmit={handleSearchUnsplash} className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={unsplashQueryDraft}
+                      onChange={(e) => setUnsplashQueryDraft(e.target.value)}
+                      placeholder={t.unsplashSearchPlaceholder}
+                      className="w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs text-[#363636] outline-none focus:border-[#6946ff]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={unsplashLoading}
+                    className="rounded-xl bg-[#6946ff] hover:bg-[#5835ec] disabled:opacity-50 px-4 py-1.5 text-xs font-medium text-white transition cursor-pointer shrink-0"
+                  >
+                    {t.unsplashSearchBtn}
+                  </button>
+                </form>
+
+                {unsplashError && (
+                  <div className="rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                    {unsplashError}
+                  </div>
+                )}
+
+                {unsplashLoading && unsplashPhotos.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-[#6e748a]">
+                    {t.unsplashLoading}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-3.5">
+                    {unsplashPhotos.map((photo) => {
+                      const active =
+                        settings.background.type === 'unsplash' &&
+                        (settings.background.unsplashMeta?.id ?? settings.background.src) === photo.id;
+                      return (
+                        <button
+                          key={photo.id}
+                          type="button"
+                          onClick={() => applyUnsplashPhoto(photo)}
+                          className={`relative aspect-[16/10] overflow-hidden rounded-2xl cursor-pointer group bg-slate-200 ${
+                            active ? 'ring-2 ring-[#6946ff]' : ''
+                          }`}
+                        >
+                          <img
+                            src={buildUnsplashThumbUrl(photo)}
+                            alt={photo.alt ?? photo.photographerName}
+                            loading="lazy"
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent px-2.5 py-1.5 text-left opacity-0 transition-opacity group-hover:opacity-100">
+                            <span className="block truncate text-[11px] font-medium text-white">
+                              {photo.photographerName}
+                            </span>
+                          </div>
+                          {active && (
+                            <span className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#6946ff] text-white shadow">
+                              <Check className="h-3.5 w-3.5 stroke-[3]" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowUnsplashKeyConfig((prev) => !prev)}
+                    className="flex items-center gap-1.5 text-xs font-medium text-[#6e748a] hover:text-[#363636] transition cursor-pointer"
+                  >
+                    {showUnsplashKeyConfig ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                    <span>{t.unsplashKeyConfigToggle}</span>
+                  </button>
+                  {showUnsplashKeyConfig && (
+                    <form onSubmit={handleSaveUnsplashKey} className="mt-2.5 flex items-center gap-2">
+                      <input
+                        type="password"
+                        value={unsplashKeyDraft}
+                        onChange={(e) => setUnsplashKeyDraft(e.target.value)}
+                        placeholder={t.unsplashKeyPlaceholder}
+                        className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#363636] outline-none focus:border-[#6946ff]"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-xl bg-[#6946ff] hover:bg-[#5835ec] px-3.5 py-1.5 text-xs font-medium text-white transition cursor-pointer shrink-0"
+                      >
+                        {t.save}
+                      </button>
+                    </form>
+                  )}
+                </div>
+              </div>
+
+              {/* Presets Grid + current custom wallpaper indicator */}
+              <div className="space-y-3">
+                <div className="text-sm font-medium text-[#363636]">
+                  {t.unsplashPresetSectionTitle}
+                </div>
+                <div className="grid grid-cols-3 gap-3.5">
+                  {settings.background.type === 'custom' && customBgSrc && (
+                    <div className="relative aspect-[16/10] overflow-hidden rounded-2xl ring-2 ring-[#6946ff]">
+                      <img
+                        src={customBgSrc}
+                        alt="Custom"
                         className="h-full w-full object-cover"
                       />
-                      {active && (
-                        <span className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#6946ff] text-white shadow">
-                          <Check className="h-3.5 w-3.5 stroke-[3]" />
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+                      <span className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#6946ff] text-white shadow">
+                        <Check className="h-3.5 w-3.5 stroke-[3]" />
+                      </span>
+                    </div>
+                  )}
+                  {WALLPAPER_PRESETS.map((wp) => {
+                    const active =
+                      settings.background.type === 'preset' &&
+                      settings.background.src === wp.id;
+                    return (
+                      <button
+                        key={wp.id}
+                        type="button"
+                        onClick={() =>
+                          updateSettings({
+                            background: {
+                              ...settings.background,
+                              type: 'preset',
+                              src: wp.id,
+                            },
+                          })
+                        }
+                        className="relative aspect-[16/10] overflow-hidden rounded-2xl cursor-pointer group"
+                      >
+                        <img
+                          src={wp.src}
+                          alt={wp.nameEn}
+                          className="h-full w-full object-cover"
+                        />
+                        {active && (
+                          <span className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#6946ff] text-white shadow">
+                            <Check className="h-3.5 w-3.5 stroke-[3]" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Exact Tabrr Upload Image section at BOTTOM (PNG/JPEG) */}

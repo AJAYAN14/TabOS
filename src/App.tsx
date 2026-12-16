@@ -33,7 +33,7 @@ import { WeatherWidget } from './components/widgets/WeatherWidget';
 import { useGridMetrics } from './hooks/useGridMetrics';
 import { useGlobalDesktopEffects } from './hooks/useGlobalDesktopEffects';
 import { useViewportMode } from './hooks/useViewportMode';
-import { GRID_COLS, GRID_ROWS, resolveGridMove } from './engine/grid';
+import { GRID_COLS, GRID_ROWS, resolveGridInsert, resolveGridMove } from './engine/grid';
 import type {
   BookmarkData,
   CountdownWidgetData,
@@ -112,6 +112,7 @@ export const App: React.FC = () => {
   const latestPreviewRef = useRef<ScreenItem[] | null>(null);
   const mergeTargetRef = useRef<string | null>(null);
   const dockInsertIndexRef = useRef<number | null>(null);
+  const dockPreviewKeyRef = useRef<string | null>(null);
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -235,6 +236,22 @@ export const App: React.FC = () => {
     return Math.max(0, Math.min(dock.length, Math.round(raw)));
   };
 
+  const getGridCellFromRect = (
+    screenId: string,
+    rect: { left: number; top: number; width: number; height: number } | null | undefined
+  ): { x: number; y: number } | undefined => {
+    const gridEl = document.getElementById(`screen-grid-${screenId}`);
+    const step = cellSize + gap;
+    if (!gridEl || !rect || step <= 0) return undefined;
+    const gRect = gridEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2 - gRect.left;
+    const cy = rect.top + rect.height / 2 - gRect.top;
+    return {
+      x: Math.max(0, Math.min(GRID_COLS - 1, Math.floor(cx / step))),
+      y: Math.max(0, Math.min(GRID_ROWS - 1, Math.floor(cy / step))),
+    };
+  };
+
   const handleDragStart = (e: DragStartEvent) => {
     clearDwellTimer();
     clearEdgeTimer();
@@ -243,6 +260,7 @@ export const App: React.FC = () => {
     mergeTargetRef.current = null;
     setDockInsertIndex(null);
     dockInsertIndexRef.current = null;
+    dockPreviewKeyRef.current = null;
     const activeData = e.active.data.current as
       | { kind: 'grid-item'; screenId: string; item: ScreenItem }
       | { kind: 'dock-item'; dockId: string; item: DockItem }
@@ -262,9 +280,45 @@ export const App: React.FC = () => {
     if (crossScreenMovedRef.current) return;
     const activeData = e.active.data.current as
       | { kind: 'grid-item'; screenId: string; item: ScreenItem }
-      | { kind: 'dock-item'; dockId: string }
+      | { kind: 'dock-item'; dockId: string; item: DockItem }
       | undefined;
-    if (!activeData || activeData.kind !== 'grid-item') return;
+    if (!activeData) return;
+
+    if (activeData.kind === 'dock-item') {
+      const overData = e.over?.data.current as
+        | { kind: 'dock' }
+        | { kind: 'dock-slot'; dockId: string }
+        | { kind: 'screen'; screenId: string }
+        | undefined;
+      if (overData?.kind === 'screen') {
+        const targetPos = getGridCellFromRect(overData.screenId, e.active.rect.current.translated);
+        const dockItem = dock.find((d) => d.id === activeData.dockId) ?? activeData.item;
+        if (targetPos && dockItem) {
+          const nextKey = `${overData.screenId}:${targetPos.x}:${targetPos.y}`;
+          if (dockPreviewKeyRef.current === nextKey) return;
+          dockPreviewKeyRef.current = nextKey;
+
+          const targetScreen = screens.find((sc) => sc.id === overData.screenId) ?? activeScreen;
+          const preview = resolveGridInsert(targetScreen.layout, {
+            id: '__dock_preview__',
+            position: { x: targetPos.x, y: targetPos.y, w: 1, h: 1 },
+            data: dockItem.data,
+          });
+          if (preview) {
+            const existingOnly = preview.filter((it) => it.id !== '__dock_preview__');
+            latestPreviewRef.current = existingOnly;
+            setPreviewLayout(existingOnly);
+            return;
+          }
+        }
+      }
+      if (dockPreviewKeyRef.current !== null || latestPreviewRef.current !== null) {
+        dockPreviewKeyRef.current = null;
+        latestPreviewRef.current = null;
+        setPreviewLayout(null);
+      }
+      return;
+    }
 
     const item = activeData.item;
     const rect = e.active.rect.current.translated;
@@ -445,6 +499,7 @@ export const App: React.FC = () => {
     setActiveDrag(null);
     setDockInsertIndex(null);
     dockInsertIndexRef.current = null;
+    dockPreviewKeyRef.current = null;
     setMergeTargetId(null);
     mergeTargetRef.current = null;
     setPreviewLayout(null);
@@ -457,19 +512,7 @@ export const App: React.FC = () => {
       if (overData?.kind === 'dock-slot') {
         reorderDock(activeData.dockId, overData.dockId);
       } else if (overData?.kind === 'screen') {
-        let targetPos: { x: number; y: number } | undefined;
-        const gridEl = document.getElementById(`screen-grid-${overData.screenId}`);
-        const rect = e.active.rect.current.translated;
-        if (gridEl && rect) {
-          const gRect = gridEl.getBoundingClientRect();
-          const step = cellSize + gap;
-          const cx = rect.left + rect.width / 2 - gRect.left;
-          const cy = rect.top + rect.height / 2 - gRect.top;
-          targetPos = {
-            x: Math.max(0, Math.min(GRID_COLS - 1, Math.floor(cx / step))),
-            y: Math.max(0, Math.min(GRID_ROWS - 1, Math.floor(cy / step))),
-          };
-        }
+        const targetPos = getGridCellFromRect(overData.screenId, e.active.rect.current.translated);
         moveDockItemToScreen(activeData.dockId, overData.screenId, targetPos);
       }
       return;
@@ -508,6 +551,7 @@ export const App: React.FC = () => {
     setActiveDrag(null);
     setDockInsertIndex(null);
     dockInsertIndexRef.current = null;
+    dockPreviewKeyRef.current = null;
     setMergeTargetId(null);
     mergeTargetRef.current = null;
     setPreviewLayout(null);

@@ -157,6 +157,15 @@ export function formatDisplayDomain(raw: string): string {
   }
 }
 
+const BUILTIN_BOOKMARK_SVG_RE = /^(?:\.\/|\/)?static\/images\/bookmarks\/[^?#]+\.svg(?:[?#].*)?$/i;
+
+/**
+ * 判断图标路径是否为自带全幅不透明底色的内置 SVG 资产。
+ */
+export function isFullBleedSvgIcon(icon?: string | null): boolean {
+  return typeof icon === 'string' && BUILTIN_BOOKMARK_SVG_RE.test(icon.trim());
+}
+
 export function getFaviconUrl(url: string): string {
   try {
     const parsed = new URL(normalizeUrl(url));

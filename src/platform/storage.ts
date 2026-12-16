@@ -48,6 +48,33 @@ export async function savePersistedState<T>(state: T): Promise<void> {
   }
 }
 
+export async function loadAuxData<T>(key: string): Promise<T | null> {
+  try {
+    if (isExtensionStorageAvailable()) {
+      const result = await chrome.storage.local.get(key);
+      return (result?.[key] as T) ?? null;
+    }
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAuxData<T>(key: string, value: T): Promise<void> {
+  try {
+    if (isExtensionStorageAvailable()) {
+      await chrome.storage.local.set({ [key]: value });
+      return;
+    }
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore auxiliary cache storage errors
+  }
+}
+
 export function isStoredMediaKey(id?: string | null): id is string {
   if (!id) return false;
   return !(

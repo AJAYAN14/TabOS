@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GRID_COLS,
+  GRID_ROWS,
   findFirstFreeSlot,
   rectsOverlap,
+  resolveGridInsert,
   resolveGridMove,
 } from './grid';
 import type { ScreenItem } from '../types';
@@ -54,5 +57,50 @@ describe('grid layout engine (Tabrr 1:1 rules)', () => {
     const res = resolveGridMove(items, 'c1', 2, 0);
     expect(res?.find((i) => i.id === 'c1')?.position).toEqual({ x: 2, y: 0, w: 2, h: 1 });
     expect(res?.find((i) => i.id === 'c2')?.position).toEqual({ x: 0, y: 0, w: 2, h: 1 });
+  });
+
+  it('inserts an external item into an empty slot without modifying existing items', () => {
+    const items = [makeBookmark('qq', 0, 0)];
+    const folder = makeBookmark('folder_1', 2, 1);
+    const res = resolveGridInsert(items, folder);
+    expect(res).toHaveLength(2);
+    expect(res?.find((i) => i.id === 'qq')?.position).toEqual({ x: 0, y: 0, w: 1, h: 1 });
+    expect(res?.find((i) => i.id === 'folder_1')?.position).toEqual({ x: 2, y: 1, w: 1, h: 1 });
+  });
+
+  it('pushes aside an occupied bookmark when inserting at the same coordinate', () => {
+    const items = [makeBookmark('qq', 1, 1)];
+    const folder = makeBookmark('folder_1', 1, 1);
+    const res = resolveGridInsert(items, folder);
+    expect(res).not.toBeNull();
+    const placedFolder = res?.find((i) => i.id === 'folder_1');
+    const displacedQq = res?.find((i) => i.id === 'qq');
+    expect(placedFolder?.position).toEqual({ x: 1, y: 1, w: 1, h: 1 });
+    expect(displacedQq?.position).toBeDefined();
+    expect(rectsOverlap(placedFolder!.position, displacedQq!.position)).toBe(false);
+    expect(displacedQq!.position.x).toBeGreaterThanOrEqual(0);
+    expect(displacedQq!.position.y).toBeGreaterThanOrEqual(0);
+  });
+
+  it('pushes aside a multi-cell widget when inserting on top of it', () => {
+    const items = [makeClock('c1', 0, 0, 2, 1)];
+    const folder = makeBookmark('folder_1', 1, 0);
+    const res = resolveGridInsert(items, folder);
+    expect(res).not.toBeNull();
+    const placedFolder = res?.find((i) => i.id === 'folder_1');
+    const displacedClock = res?.find((i) => i.id === 'c1');
+    expect(placedFolder?.position).toEqual({ x: 1, y: 0, w: 1, h: 1 });
+    expect(displacedClock?.position).toEqual({ x: 2, y: 0, w: 2, h: 1 });
+  });
+
+  it('returns null when the grid is completely full on insert', () => {
+    const items: ScreenItem[] = [];
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        items.push(makeBookmark(`b_${x}_${y}`, x, y));
+      }
+    }
+    const res = resolveGridInsert(items, makeBookmark('folder_1', 0, 0));
+    expect(res).toBeNull();
   });
 });

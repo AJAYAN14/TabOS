@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { BookmarkData } from '../../types';
-import { getFaviconUrl, normalizeUrl, openLink, warmUpOrigin } from '../../platform/browser';
+import { getFaviconUrl, isFullBleedSvgIcon, normalizeUrl, openLink, warmUpOrigin } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
 import { useStoredImage } from '../../hooks/useStoredImage';
 
@@ -39,10 +39,14 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
     (data.previewType === 'created' || data.previewType === 'uploaded') && !!previewSrc;
   const showLetter = data.previewType === 'text' || (!showFullImage && (imgFailed || !favicon));
 
+  const useFullBleedSvg = !showFullImage && !showLetter && isFullBleedSvgIcon(data.icon);
+
   const tileBg = showFullImage
     ? '#1e2025'
     : showLetter
     ? data.background || '#f1f1f1'
+    : useFullBleedSvg
+    ? 'transparent'
     : data.iconBg || '#ffffff';
 
   const targetHref = normalizeUrl(data.url) || '#';

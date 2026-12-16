@@ -1,6 +1,6 @@
 import React from 'react';
 import type { FolderData } from '../../types';
-import { getFaviconUrl } from '../../platform/browser';
+import { getFaviconUrl, isFullBleedSvgIcon } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
 
 interface FolderWidgetProps {
@@ -45,7 +45,10 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
             }}
           >
             {data.items.slice(0, 9).map((item) => {
-              const tileBg = item.data.iconBg || item.data.background || '#ffffff';
+              const fallbackBg = item.data.iconBg || item.data.background || '#ffffff';
+              const useFullBleedSvg =
+                item.data.previewType !== 'text' && isFullBleedSvgIcon(item.data.icon);
+              const tileBg = useFullBleedSvg ? 'transparent' : fallbackBg;
               const iconSrc = item.data.icon || getFaviconUrl(item.data.url);
 
               return (
@@ -72,6 +75,9 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
                         if (item.data.icon && img.src !== getFaviconUrl(item.data.url)) {
                           img.src = getFaviconUrl(item.data.url);
                           img.className = 'w-[65%] h-[65%] object-contain';
+                          if (img.parentElement) {
+                            img.parentElement.style.backgroundColor = fallbackBg;
+                          }
                         } else {
                           img.style.display = 'none';
                         }

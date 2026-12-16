@@ -1,4 +1,4 @@
-import type { DockItem, PersistedState, Screen } from '../../types';
+import type { BookmarkData, DockItem, PersistedState, Screen, WidgetData } from '../../types';
 import {
   DEFAULT_DOCK_ITEMS,
   DEFAULT_NOTES,
@@ -14,6 +14,38 @@ import type { AppStore } from './types';
 
 export const DOCK_MAX_LENGTH = 14;
 export const CURRENT_SCHEMA_VERSION = 6;
+
+const BUILTIN_ICON_BG_UPDATES: Record<string, string> = {
+  './static/images/bookmarks/iqiyi.svg': '#42bc56',
+  './static/images/bookmarks/github.svg': '#040000',
+};
+
+function normalizeBookmarkData(data: BookmarkData): BookmarkData {
+  if (!data.icon) return data;
+  const targetBg = BUILTIN_ICON_BG_UPDATES[data.icon];
+  if (!targetBg) return data;
+  const currentBg = data.iconBg?.trim().toLowerCase();
+  if (currentBg && currentBg !== '#ffffff' && currentBg !== '#fff') {
+    return data;
+  }
+  return { ...data, iconBg: targetBg };
+}
+
+function normalizeWidgetIconBg<T extends WidgetData>(data: T): T {
+  if (!data || typeof data !== 'object') return data;
+  if (data.type === 'bookmark') {
+    return normalizeBookmarkData(data) as T;
+  }
+  if (data.type === 'folder' && Array.isArray(data.items)) {
+    return {
+      ...data,
+      items: data.items.map((sub) =>
+        sub?.data?.type === 'bookmark' ? { ...sub, data: normalizeBookmarkData(sub.data) } : sub
+      ),
+    } as T;
+  }
+  return data;
+}
 
 export function uid(prefix = 'id'): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
@@ -186,7 +218,9 @@ export function migrateAndNormalizePersistedState(raw: unknown): PersistedState 
   const sanitizedScreens = migrated.screens.map((sc) => ({
     ...sc,
     layout: Array.isArray(sc.layout)
-      ? sc.layout.filter((it) => (it.data as { type?: string })?.type !== 'chatgpt')
+      ? sc.layout
+          .filter((it) => (it.data as { type?: string })?.type !== 'chatgpt')
+          .map((it) => ({ ...it, data: normalizeWidgetIconBg(it.data) }))
       : [],
   }));
   const validActiveId = sanitizedScreens.some((sc) => sc.id === migrated.activeScreenId)
@@ -209,7 +243,9 @@ export function migrateAndNormalizePersistedState(raw: unknown): PersistedState 
     version: CURRENT_SCHEMA_VERSION,
     screens: cleaned.screens,
     activeScreenId: cleaned.activeScreenId,
-    dock: Array.isArray(migrated.dock) ? migrated.dock : [],
+    dock: Array.isArray(migrated.dock)
+      ? migrated.dock.map((d) => ({ ...d, data: normalizeWidgetIconBg(d.data) }))
+      : [],
     todos: Array.isArray(migrated.todos) ? migrated.todos : [],
     todosHistory: Array.isArray(migrated.todosHistory) ? migrated.todosHistory : [],
     notes: sanitizedNotes,
@@ -218,10 +254,20 @@ export function migrateAndNormalizePersistedState(raw: unknown): PersistedState 
     settings: {
       ...defaultStateSnapshot.settings,
       ...(migrated.settings || {}),
-      background: {
-        ...defaultStateSnapshot.settings.background,
-        ...(migrated.settings?.background || {}),
-      },
+      background: (() => {
+        const mergedBg = {
+          ...defaultStateSnapshot.settings.background,
+          ...(migrated.settings?.background || {}),
+        };
+        if (mergedBg.type === 'unsplash' && !mergedBg.src && !mergedBg.unsplashMeta?.rawUrl) {
+          return {
+            ...mergedBg,
+            type: 'preset' as const,
+            src: defaultStateSnapshot.settings.background.src,
+          };
+        }
+        return mergedBg;
+      })(),
       screenSaver: {
         ...defaultStateSnapshot.settings.screenSaver,
         ...(migrated.settings?.screenSaver || {}),

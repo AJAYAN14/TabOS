@@ -1,5 +1,5 @@
 import type { DockItem, FolderData, GridPosition, ScreenItem, WidgetData } from '../../types';
-import { findFirstFreeSlot, resolveGridMove } from '../../engine/grid';
+import { findFirstFreeSlot, resolveGridInsert } from '../../engine/grid';
 import {
   DOCK_MAX_LENGTH,
   cleanupEmptyScreens,
@@ -97,7 +97,7 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
           ...item,
           position: { x: targetPos.x, y: targetPos.y, w: item.position.w, h: item.position.h },
         };
-        nextToLayout = resolveGridMove([...to.layout, tempItem], item.id, targetPos.x, targetPos.y);
+        nextToLayout = resolveGridInsert(to.layout, tempItem);
       }
       if (!nextToLayout) {
         const free = findFirstFreeSlot(to.layout, item.position.w, item.position.h);
@@ -324,12 +324,11 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
         const active = s.screens.find((sc) => sc.id === s.activeScreenId) ?? s.screens[0];
         const newId = uid('item');
         const tempPos: GridPosition = { x: targetPos.x, y: targetPos.y, w: 1, h: 1 };
-        const resolved = resolveGridMove(
-          [...active.layout, { id: newId, position: tempPos, data: target.data }],
-          newId,
-          targetPos.x,
-          targetPos.y
-        );
+        const resolved = resolveGridInsert(active.layout, {
+          id: newId,
+          position: tempPos,
+          data: target.data,
+        });
         if (resolved) {
           commit((state) => ({
             screens: state.screens.map((sc) =>
@@ -413,7 +412,7 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
           position: { x: targetPos.x, y: targetPos.y, w: 1, h: 1 },
           data: item.data,
         };
-        nextLayout = resolveGridMove([...sc.layout, tempItem], newId, targetPos.x, targetPos.y);
+        nextLayout = resolveGridInsert(sc.layout, tempItem);
       }
       if (!nextLayout) {
         const slot = findFirstFreeSlot(sc.layout, 1, 1);

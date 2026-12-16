@@ -3,6 +3,7 @@ import type { BookmarkPreviewType } from '../../types';
 import {
   getFaviconUrl,
   isExtensionEnv,
+  isFullBleedSvgIcon,
   isValidUrl,
   requestHostOriginPermission,
   startBookmarkScreenshotCapture,
@@ -124,7 +125,9 @@ export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
           }`}
           style={{
             background: liveLogo
-              ? iconBg || '#ffffff'
+              ? isFullBleedSvgIcon(icon)
+                ? 'transparent'
+                : iconBg || '#ffffff'
               : 'linear-gradient(135deg, #8b5cf6, #6366f1)',
           }}
         >

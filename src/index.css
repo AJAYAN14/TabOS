@@ -213,11 +213,13 @@
   background: rgba(0, 0, 0, 0.32);
 }
 
-/* Exact Tabrr .app-dock surface */
+/* Frosted glass dock surface */
 .glass-dock {
-  background: rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(7px);
-  -webkit-backdrop-filter: blur(7px);
+  background: rgba(255, 255, 255, 0.35);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
 
 /* Exact Tabrr edit-mode jiggle animations */
