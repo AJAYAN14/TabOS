@@ -3,6 +3,7 @@ import { Check, ChevronDown, ChevronRight, Layers, LayoutGrid, SlidersHorizontal
 import type { ScreenItem } from '../../types';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
+import { useSquircle } from '../../hooks/useSquircle';
 import {
   getStackSupportedSizes,
   getWidgetSupportedSizes,
@@ -41,6 +42,18 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
   const t = useT();
   const systemDark = useSystemDark();
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuSurfaceRef = useSquircle<HTMLDivElement>(null, {
+    radius: 14,
+    enabled: open && Boolean(position) && Boolean(item),
+  });
+  const menuBorderRef = useSquircle<HTMLDivElement>(null, {
+    radius: 14,
+    enabled: open && Boolean(position) && Boolean(item),
+    border: {
+      width: 1,
+      color: systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)',
+    },
+  });
   const [coords, setCoords] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
   const [stackListOpen, setStackListOpen] = useState(false);
 
@@ -118,8 +131,12 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
   };
 
   const menuSurfaceClass = systemDark
-    ? 'border border-white/15 bg-[#242426]/86 text-white/92 shadow-[0_18px_46px_rgba(0,0,0,0.48)]'
-    : 'border border-black/8 bg-white/86 text-[#1d1d1f] shadow-[0_16px_42px_rgba(15,23,42,0.18)]';
+    ? 'bg-[#242426]/86 text-white/92'
+    : 'bg-white/86 text-[#1d1d1f]';
+
+  const menuShadowClass = systemDark
+    ? 'drop-shadow-[0_18px_36px_rgba(0,0,0,0.48)]'
+    : 'drop-shadow-[0_16px_32px_rgba(15,23,42,0.18)]';
 
   const itemHoverClass = systemDark
     ? 'hover:bg-[#0a84ff] hover:text-white'
@@ -142,8 +159,17 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
         top: `${coords.top}px`,
         fontFamily: MAC_SYSTEM_FONT,
       }}
-      className={`fixed z-[11050] min-w-[196px] rounded-[14px] p-1.5 backdrop-blur-2xl select-none animate-fade ${menuSurfaceClass}`}
+      className={`fixed z-[11050] min-w-[196px] select-none animate-fade ${menuShadowClass}`}
     >
+      <div
+        ref={menuSurfaceRef}
+        className={`relative rounded-[14px] p-1.5 backdrop-blur-2xl ${menuSurfaceClass}`}
+      >
+        <div
+          ref={menuBorderRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10"
+        />
       <button
         type="button"
         role="menuitem"
@@ -265,6 +291,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
         <Trash2 className="h-3.5 w-3.5 shrink-0" />
         <span className="truncate">{t.widgetRemove}</span>
       </button>
+      </div>
     </div>
   );
 };

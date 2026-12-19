@@ -6,8 +6,25 @@ import type { DockItem } from '../../types';
 import { useT } from '../../i18n';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useViewportMode } from '../../hooks/useViewportMode';
+import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { BookmarkWidget } from '../widgets/BookmarkWidget';
 import { FolderWidget } from '../widgets/FolderWidget';
+
+const getQuarterSquircleRadius = (w: number, h: number) => Math.min(w, h) * 0.25;
+const getDesktopDockRadius = () => getViewportVminPx(3.2);
+
+const DockInsertSlot: React.FC<{ style: React.CSSProperties }> = ({ style }) => {
+  const slotRef = useSquircle<HTMLDivElement>(null, {
+    radius: getQuarterSquircleRadius,
+  });
+  return (
+    <div
+      ref={slotRef}
+      style={style}
+      className="shrink-0 rounded-[25%] bg-white/30"
+    />
+  );
+};
 
 const DOCK_MAX_SCALE = 1.4;
 const DOCK_SPRING_MASS = 0.1;
@@ -169,6 +186,28 @@ export const Dock: React.FC<DockProps> = ({
     data: { kind: 'dock' },
   });
 
+  const dockRadius = isMobile ? 16 : getDesktopDockRadius;
+  const dockSurfaceRef = useSquircle<HTMLDivElement>(null, {
+    radius: dockRadius,
+  });
+  const dockBorderRef = useSquircle<HTMLDivElement>(null, {
+    radius: dockRadius,
+    border: { width: 1, color: 'rgba(255, 255, 255, 0.28)' },
+  });
+  const setDockRefs = useCallback(
+    (el: HTMLDivElement | null) => {
+      dockSurfaceRef.current = el;
+      setNodeRef(el);
+    },
+    [dockSurfaceRef, setNodeRef],
+  );
+  const addButtonSquircleRef = useSquircle<HTMLButtonElement>(null, {
+    radius: getQuarterSquircleRadius,
+  });
+  const settingsButtonSquircleRef = useSquircle<HTMLButtonElement>(null, {
+    radius: getQuarterSquircleRadius,
+  });
+
   const itemTargetsRef = useRef<Map<string, MagnifyTarget>>(new Map());
   const springStatesRef = useRef<Map<string, SpringState>>(new Map());
   const mouseXRef = useRef<number | null>(null);
@@ -304,6 +343,22 @@ export const Dock: React.FC<DockProps> = ({
     [registerMagnifyContent],
   );
 
+  const setAddButtonRefs = useCallback(
+    (el: HTMLButtonElement | null) => {
+      addButtonSquircleRef.current = el;
+      addContentRef(el);
+    },
+    [addButtonSquircleRef, addContentRef],
+  );
+
+  const setSettingsButtonRefs = useCallback(
+    (el: HTMLButtonElement | null) => {
+      settingsButtonSquircleRef.current = el;
+      settingsContentRef(el);
+    },
+    [settingsButtonSquircleRef, settingsContentRef],
+  );
+
   const handleDockMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (!canMagnifyRef.current) return;
@@ -364,102 +419,108 @@ export const Dock: React.FC<DockProps> = ({
       }`}
     >
       <div
-        ref={setNodeRef}
-        onMouseMove={handleDockMouseMove}
-        onMouseLeave={handleDockMouseLeave}
-        className={`glass-dock flex items-center transition-all duration-200 ${
-          isMobile
-            ? 'w-full gap-2.5 rounded-2xl px-2.5 py-2'
-            : 'gap-[5vmin] rounded-[3.2vmin] p-[1.4vmin]'
+        className={`drop-shadow-[0_8px_22px_rgba(0,0,0,0.14)] ${
+          isMobile ? 'w-full' : ''
         } ${showDockFullAlert ? 'dock-full-shake' : ''}`}
       >
-        {(dock.length > 0 || showDockInsertSlot) && (
+        <div
+          ref={setDockRefs}
+          onMouseMove={handleDockMouseMove}
+          onMouseLeave={handleDockMouseLeave}
+          className={`glass-dock relative flex items-center transition-all duration-200 ${
+            isMobile
+              ? 'w-full gap-2.5 rounded-2xl px-2.5 py-2'
+              : 'gap-[5vmin] rounded-[3.2vmin] p-[1.4vmin]'
+          }`}
+          style={{ border: 'none', boxShadow: 'none' }}
+        >
           <div
-            id="dock-items-list"
-            className={`relative flex items-center ${
-              isMobile ? 'min-w-0 flex-1 overflow-x-auto gap-2.5 py-0.5' : 'gap-[2vmin]'
-            }`}
-          >
-            {dock.map((item, idx) => (
-              <React.Fragment key={item.id}>
-                {effectiveInsertIndex === idx && (
-                  <div
-                    style={itemBoxStyle}
-                    className="shrink-0 rounded-[25%] bg-white/30"
+            ref={dockBorderRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10"
+          />
+          {(dock.length > 0 || showDockInsertSlot) && (
+            <div
+              id="dock-items-list"
+              className={`relative flex items-center ${
+                isMobile ? 'min-w-0 flex-1 overflow-x-auto gap-2.5 py-0.5' : 'gap-[2vmin]'
+              }`}
+            >
+              {dock.map((item, idx) => (
+                <React.Fragment key={item.id}>
+                  {effectiveInsertIndex === idx && (
+                    <DockInsertSlot style={itemBoxStyle} />
+                  )}
+                  <DraggableDockTile
+                    item={item}
+                    editMode={editMode}
+                    onSetEditMode={onSetEditMode}
+                    onOpenFolder={onOpenFolder}
+                    onEditBookmark={onEditBookmark}
+                    onRemove={removeDockItem}
+                    onRegisterSlot={registerMagnifySlot}
+                    onRegisterContent={registerMagnifyContent}
                   />
-                )}
-                <DraggableDockTile
-                  item={item}
-                  editMode={editMode}
-                  onSetEditMode={onSetEditMode}
-                  onOpenFolder={onOpenFolder}
-                  onEditBookmark={onEditBookmark}
-                  onRemove={removeDockItem}
-                  onRegisterSlot={registerMagnifySlot}
-                  onRegisterContent={registerMagnifyContent}
+                </React.Fragment>
+              ))}
+              {effectiveInsertIndex === dock.length && (
+                <DockInsertSlot style={itemBoxStyle} />
+              )}
+              {!isMobile && (
+                <span
+                  className="pointer-events-none absolute top-[30%] h-[40%] w-px bg-white/60"
+                  style={{ right: '-2.5vmin' }}
                 />
-              </React.Fragment>
-            ))}
-            {effectiveInsertIndex === dock.length && (
-              <div
-                style={itemBoxStyle}
-                className="shrink-0 rounded-[25%] bg-white/30"
-              />
-            )}
-            {!isMobile && (
-              <span
-                className="pointer-events-none absolute top-[30%] h-[40%] w-px bg-white/60"
-                style={{ right: '-2.5vmin' }}
-              />
-            )}
-          </div>
-        )}
+              )}
+            </div>
+          )}
 
-        {isMobile && (dock.length > 0 || showDockInsertSlot) && (
-          <span className="h-5 w-px shrink-0 bg-white/45" />
-        )}
+          {isMobile && (dock.length > 0 || showDockInsertSlot) && (
+            <span className="h-5 w-px shrink-0 bg-white/45" />
+          )}
 
-        <div className={`flex items-center shrink-0 ${isMobile ? 'gap-2' : 'gap-[1.5vmin]'}`}>
-          <div
-            ref={addSlotRef}
-            className="relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
-          >
-            <button
-              ref={addContentRef}
-              type="button"
-              onClick={onOpenAddModal}
-              title={t.addWidget}
-              style={{ color: 'var(--dock-icon-color)' }}
-              className="absolute bottom-0 left-0 flex h-full w-full items-center justify-center rounded-[25%] bg-white cursor-pointer"
+          <div className={`flex items-center shrink-0 ${isMobile ? 'gap-2' : 'gap-[1.5vmin]'}`}>
+            <div
+              ref={addSlotRef}
+              className="relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
             >
-              <Plus className="w-[40%] h-[40%] stroke-[2.2]" />
-            </button>
-          </div>
+              <button
+                ref={setAddButtonRefs}
+                type="button"
+                onClick={onOpenAddModal}
+                title={t.addWidget}
+                style={{ color: 'var(--dock-icon-color)' }}
+                className="absolute bottom-0 left-0 flex h-full w-full items-center justify-center rounded-[25%] bg-white cursor-pointer"
+              >
+                <Plus className="w-[40%] h-[40%] stroke-[2.2]" />
+              </button>
+            </div>
 
-          <div
-            ref={settingsSlotRef}
-            className="relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
-          >
-            <button
-              ref={settingsContentRef}
-              type="button"
-              onClick={onOpenSettings}
-              title={t.settings}
-              style={{ color: 'var(--dock-icon-color)' }}
-              className="absolute bottom-0 left-0 flex h-full w-full items-center justify-center rounded-[25%] bg-white cursor-pointer"
+            <div
+              ref={settingsSlotRef}
+              className="relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
             >
-              <svg viewBox="0 0 24 24" fill="currentColor" className="w-[42%] h-[42%]">
-                <circle cx="5" cy="5" r="2.1" />
-                <circle cx="12" cy="5" r="2.1" />
-                <circle cx="19" cy="5" r="2.1" />
-                <circle cx="5" cy="12" r="2.1" />
-                <circle cx="12" cy="12" r="2.1" />
-                <circle cx="19" cy="12" r="2.1" />
-                <circle cx="5" cy="19" r="2.1" />
-                <circle cx="12" cy="19" r="2.1" />
-                <circle cx="19" cy="19" r="2.1" />
-              </svg>
-            </button>
+              <button
+                ref={setSettingsButtonRefs}
+                type="button"
+                onClick={onOpenSettings}
+                title={t.settings}
+                style={{ color: 'var(--dock-icon-color)' }}
+                className="absolute bottom-0 left-0 flex h-full w-full items-center justify-center rounded-[25%] bg-white cursor-pointer"
+              >
+                <svg viewBox="0 0 24 24" fill="currentColor" className="w-[42%] h-[42%]">
+                  <circle cx="5" cy="5" r="2.1" />
+                  <circle cx="12" cy="5" r="2.1" />
+                  <circle cx="19" cy="5" r="2.1" />
+                  <circle cx="5" cy="12" r="2.1" />
+                  <circle cx="12" cy="12" r="2.1" />
+                  <circle cx="19" cy="12" r="2.1" />
+                  <circle cx="5" cy="19" r="2.1" />
+                  <circle cx="12" cy="19" r="2.1" />
+                  <circle cx="19" cy="19" r="2.1" />
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
       </div>

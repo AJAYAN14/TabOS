@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { StackChildWidgetData, WidgetStackData } from '../../types';
 import { prefersReducedMotion, sampleSpringProgress } from '../../utils/spring';
+import { getMacWidgetRadiusPx, useSquircle } from '../../hooks/useSquircle';
 import { MAC_WIDGET_RADIUS_CLASS } from './widgetTheme';
 
 interface WidgetStackProps {
@@ -41,6 +42,9 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
   const indicatorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeCardRef = useRef<HTMLDivElement>(null);
   const leavingCardRef = useRef<HTMLDivElement>(null);
+  const stackRef = useSquircle<HTMLDivElement>(null, {
+    radius: getMacWidgetRadiusPx,
+  });
   const lastAnimatedSeqRef = useRef(0);
 
   const [indicatorVisible, setIndicatorVisible] = useState(false);
@@ -220,6 +224,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
 
   return (
     <div
+      ref={stackRef}
       data-widget-stack={items.length > 1 && !preview ? 'true' : undefined}
       onWheel={handleWheel}
       className={`group/stack relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS}`}

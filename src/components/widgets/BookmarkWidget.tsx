@@ -3,7 +3,10 @@ import type { BookmarkData } from '../../types';
 import { getFaviconUrl, isFullBleedSvgIcon, normalizeUrl, openLink, warmUpOrigin } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
 import { useStoredImage } from '../../hooks/useStoredImage';
+import { useSquircle } from '../../hooks/useSquircle';
 import { MAC_ROUNDED_FONT } from './widgetTheme';
+
+const getIconSquircleRadius = (w: number, h: number) => Math.min(w, h) * 0.25;
 
 interface BookmarkWidgetProps {
   data: BookmarkData;
@@ -24,6 +27,13 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
   const fontColor = useAppStore((s) => s.settings.fontColor);
   const setEditMode = useAppStore((s) => s.setEditMode);
   const [imgFailed, setImgFailed] = useState(false);
+  const iconTileRef = useSquircle<HTMLAnchorElement>(null, {
+    radius: getIconSquircleRadius,
+  });
+  const editOverlayRef = useSquircle<HTMLButtonElement>(null, {
+    radius: getIconSquircleRadius,
+    enabled: editMode && Boolean(onEdit),
+  });
 
   useEffect(() => {
     setImgFailed(false);
@@ -79,6 +89,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
         className={`relative shrink-0 ${compact ? 'h-full w-full' : 'w-[40%] aspect-square'}`}
       >
         <a
+          ref={iconTileRef}
           href={targetHref}
           onClick={handleClick}
           onAuxClick={handleAuxClick}
@@ -128,6 +139,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
         {/* Exact Tabrr edit-mode hover pencil overlay (.edit-button) */}
         {editMode && onEdit && (
           <button
+            ref={editOverlayRef}
             type="button"
             data-widget-editmode-button="true"
             onPointerDown={(e) => e.stopPropagation()}

@@ -6,6 +6,7 @@ import type { Screen, ScreenItem } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
+import { getMacWidgetRadiusPx, useSquircle } from '../../hooks/useSquircle';
 import { WidgetErrorBoundary } from '../ui/WidgetErrorBoundary';
 import { MAC_WIDGET_RADIUS_CLASS } from '../widgets/widgetTheme';
 
@@ -64,6 +65,21 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
 
   const isSmallIcon = item.data.type === 'bookmark' || item.data.type === 'folder';
 
+  const contentSquircleRef = useSquircle<HTMLDivElement>(null, {
+    radius: getMacWidgetRadiusPx,
+    enabled: !isSmallIcon,
+  });
+
+  const overlayBorder = isStackMergeTarget
+    ? { width: 3, color: '#007aff' }
+    : { width: 1, color: 'rgba(255, 255, 255, 0.24)' };
+
+  const borderOverlayRef = useSquircle<HTMLDivElement>(null, {
+    radius: getMacWidgetRadiusPx,
+    enabled: !isSmallIcon,
+    border: overlayBorder,
+  });
+
   const style: React.CSSProperties = {
     position: 'absolute',
     left: 0,
@@ -113,9 +129,11 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
         <div
           className={`relative h-full w-full rounded-[inherit] transition-all duration-150 ${
             isStackMergeTarget
-              ? 'scale-[1.03] ring-[3px] ring-[#007aff] shadow-[0_0_0_6px_rgba(0,122,255,0.20),0_16px_38px_rgba(0,122,255,0.25)]'
+              ? 'scale-[1.03] drop-shadow-[0_14px_30px_rgba(0,122,255,0.30)]'
               : isMergeTarget
               ? 'scale-105'
+              : !isSmallIcon
+              ? 'drop-shadow-[0_12px_26px_rgba(15,23,42,0.16)]'
               : ''
           } ${
             editMode && !isDragging && !isStackMergeTarget
@@ -125,11 +143,22 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
               : ''
           }`}
         >
-          <div className="relative h-full w-full rounded-[inherit]">
+          <div
+            ref={contentSquircleRef}
+            className="relative h-full w-full rounded-[inherit]"
+          >
             <WidgetErrorBoundary resetKey={item.id}>
               {renderWidget(displayItem)}
             </WidgetErrorBoundary>
           </div>
+
+          {!isSmallIcon && (
+            <div
+              ref={borderOverlayRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-20"
+            />
+          )}
 
           {isStackMergeTarget && (
             <div className="pointer-events-none absolute inset-x-0 -bottom-2.5 z-40 flex justify-center">

@@ -2,6 +2,31 @@ import React from 'react';
 import type { FolderData } from '../../types';
 import { getFaviconUrl, isFullBleedSvgIcon } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
+import { useSquircle } from '../../hooks/useSquircle';
+
+const getFolderOuterRadius = (w: number, h: number) => Math.min(w, h) * 0.2;
+const getFolderMiniIconRadius = (w: number, h: number) => Math.min(w, h) * 0.3;
+
+const FolderMiniIconTile: React.FC<{
+  tileBg: string;
+  children: React.ReactNode;
+}> = ({ tileBg, children }) => {
+  const tileRef = useSquircle<HTMLDivElement>(null, {
+    radius: getFolderMiniIconRadius,
+  });
+  return (
+    <div
+      ref={tileRef}
+      className="relative flex h-full w-full min-h-0 min-w-0 items-center justify-center overflow-hidden"
+      style={{
+        borderRadius: '30%',
+        backgroundColor: tileBg,
+      }}
+    >
+      {children}
+    </div>
+  );
+};
 
 interface FolderWidgetProps {
   data: FolderData;
@@ -15,6 +40,9 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
   compact = false,
 }) => {
   const fontColor = useAppStore((s) => s.settings.fontColor);
+  const folderSurfaceRef = useSquircle<HTMLDivElement>(null, {
+    radius: getFolderOuterRadius,
+  });
 
   return (
     <div
@@ -32,6 +60,7 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
         className={`shrink-0 ${compact ? 'h-full w-full' : 'w-[40%] aspect-square'}`}
       >
         <div
+          ref={folderSurfaceRef}
           className="h-full w-full overflow-hidden backdrop-blur-md"
           style={{
             borderRadius: '20%',
@@ -55,14 +84,7 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
               const iconSrc = item.data.icon || getFaviconUrl(item.data.url);
 
               return (
-                <div
-                  key={item.id}
-                  className="relative flex h-full w-full min-h-0 min-w-0 items-center justify-center overflow-hidden"
-                  style={{
-                    borderRadius: '30%',
-                    backgroundColor: tileBg,
-                  }}
-                >
+                <FolderMiniIconTile key={item.id} tileBg={tileBg}>
                   {item.data.previewType === 'text' ? (
                     <span className="text-[0.8vmin] font-semibold text-white">
                       {(item.data.title || '?').slice(0, 1).toUpperCase()}
@@ -87,7 +109,7 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
                       }}
                     />
                   )}
-                </div>
+                </FolderMiniIconTile>
               );
             })}
           </div>

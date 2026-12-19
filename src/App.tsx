@@ -31,6 +31,7 @@ import { DesktopContextMenu } from './components/desktop/DesktopContextMenu';
 import { WidgetContextMenu } from './components/desktop/WidgetContextMenu';
 import { ScreenSaverOverlay } from './components/desktop/ScreenSaverOverlay';
 import { MAC_WIDGET_RADIUS_CLASS } from './components/widgets/widgetTheme';
+import { getMacWidgetRadiusPx, useSquircle } from './hooks/useSquircle';
 import { BookmarkWidget } from './components/widgets/BookmarkWidget';
 import { FolderWidget } from './components/widgets/FolderWidget';
 import { ClockWidget } from './components/widgets/ClockWidget';
@@ -249,6 +250,22 @@ function buildSpringDropKeyframes(
   const durationMs = Math.max(180, xSample.durationMs, ySample.durationMs, scaleSample.durationMs);
   return { overlayKeyframes, cardKeyframes, durationMs };
 }
+
+const SquircleClipBox: React.FC<{
+  enabled: boolean;
+  className?: string;
+  children: React.ReactNode;
+}> = ({ enabled, className = 'h-full w-full', children }) => {
+  const clipRef = useSquircle<HTMLDivElement>(null, {
+    radius: getMacWidgetRadiusPx,
+    enabled,
+  });
+  return (
+    <div ref={clipRef} className={className}>
+      {children}
+    </div>
+  );
+};
 
 export const App: React.FC = () => {
   const t = useT();
@@ -1891,7 +1908,7 @@ export const App: React.FC = () => {
                     ? 'opacity-85'
                     : isSmallIcon
                     ? 'drop-shadow-[0_14px_24px_rgba(0,0,0,0.24)]'
-                    : 'shadow-[0_22px_48px_rgba(0,0,0,0.22),0_6px_16px_rgba(0,0,0,0.12)]'
+                    : 'drop-shadow-[0_22px_36px_rgba(0,0,0,0.24)]'
                 }`}
                 style={{
                   width: `${
@@ -1906,7 +1923,9 @@ export const App: React.FC = () => {
                   transition: 'opacity 150ms ease-out',
                 }}
               >
-                {renderWidget(activeDrag.item)}
+                <SquircleClipBox enabled={!isSmallIcon}>
+                  {renderWidget(activeDrag.item)}
+                </SquircleClipBox>
               </div>
             );
           })() : activeDrag?.kind === 'dock-item' ? (
@@ -1937,7 +1956,7 @@ export const App: React.FC = () => {
           }}
         >
           <div
-            className={`opacity-90 shadow-[0_18px_42px_rgba(15,23,42,0.28)] transition-transform duration-100 ${MAC_WIDGET_RADIUS_CLASS}`}
+            className={`opacity-90 drop-shadow-[0_18px_32px_rgba(15,23,42,0.28)] transition-transform duration-100 ${MAC_WIDGET_RADIUS_CLASS}`}
             style={{
               width: `${
                 rightDrag.item.position.w * cellSize +
@@ -1950,7 +1969,14 @@ export const App: React.FC = () => {
               transform: mergeTargetId && mergeTargetKind === 'stack' ? 'scale(0.76)' : 'scale(0.84)',
             }}
           >
-            {renderWidget(rightDrag.item)}
+            <SquircleClipBox
+              enabled={
+                rightDrag.item.data.type !== 'bookmark' &&
+                rightDrag.item.data.type !== 'folder'
+              }
+            >
+              {renderWidget(rightDrag.item)}
+            </SquircleClipBox>
           </div>
           {rightDrag.hint && (
             <div className="mt-1 flex justify-center">

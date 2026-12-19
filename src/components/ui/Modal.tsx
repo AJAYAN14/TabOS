@@ -2,6 +2,9 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { prefersReducedMotion, sampleSpringProgress } from '../../utils/spring';
+import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
+
+const getModalSquircleRadius = () => getViewportVminPx(3);
 
 interface MacTrafficLightsProps {
   onClose: () => void;
@@ -139,6 +142,10 @@ export const Modal: React.FC<ModalProps> = ({
   const [fullscreen, setFullscreen] = useState(false);
   const backdropRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const modalSurfaceRef = useSquircle<HTMLDivElement>(null, {
+    radius: getModalSquircleRadius,
+    enabled: open && !fullscreen,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -224,36 +231,43 @@ export const Modal: React.FC<ModalProps> = ({
     >
       <div
         ref={dialogRef}
-        className={`flex flex-col bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.28)] overflow-hidden ${
+        className={`flex flex-col ${
           fullscreen
-            ? 'h-screen w-screen max-w-none max-h-none rounded-none'
-            : `w-full ${maxWidthClass} max-h-[90vh] rounded-[3vmin]`
+            ? 'h-screen w-screen max-w-none max-h-none'
+            : `w-full ${maxWidthClass} max-h-[90vh] drop-shadow-[0_24px_48px_rgba(0,0,0,0.28)]`
         }`}
       >
-        {!hideHeader && (
-          <div
-            className={`grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-5 py-3.5 shrink-0 ${headerClassName}`}
-          >
-            <div className="flex items-center justify-start">
-              <MacTrafficLights
-                onClose={onClose}
-                onMinimize={onClose}
-                onToggleFullscreen={allowFullscreen ? () => setFullscreen((v) => !v) : undefined}
-                fullscreen={fullscreen}
-              />
+        <div
+          ref={modalSurfaceRef}
+          className={`flex min-h-0 flex-1 flex-col bg-[#f9faff] text-[#363636] overflow-hidden ${
+            fullscreen ? 'rounded-none' : 'rounded-[3vmin]'
+          }`}
+        >
+          {!hideHeader && (
+            <div
+              className={`grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-5 py-3.5 shrink-0 ${headerClassName}`}
+            >
+              <div className="flex items-center justify-start">
+                <MacTrafficLights
+                  onClose={onClose}
+                  onMinimize={onClose}
+                  onToggleFullscreen={allowFullscreen ? () => setFullscreen((v) => !v) : undefined}
+                  fullscreen={fullscreen}
+                />
+              </div>
+              <div className="flex items-center justify-center min-w-0">
+                {headerCenter ??
+                  (title ? (
+                    <h2 className="truncate text-[14px] font-semibold tracking-tight text-[#363636]">
+                      {title}
+                    </h2>
+                  ) : null)}
+              </div>
+              <div className="flex items-center justify-end">{headerRight}</div>
             </div>
-            <div className="flex items-center justify-center min-w-0">
-              {headerCenter ??
-                (title ? (
-                  <h2 className="truncate text-[14px] font-semibold tracking-tight text-[#363636]">
-                    {title}
-                  </h2>
-                ) : null)}
-            </div>
-            <div className="flex items-center justify-end">{headerRight}</div>
-          </div>
-        )}
-        <div className={`flex-1 min-h-0 overflow-y-auto ${bodyClassName}`}>{children}</div>
+          )}
+          <div className={`flex-1 min-h-0 overflow-y-auto ${bodyClassName}`}>{children}</div>
+        </div>
       </div>
     </div>
   );
