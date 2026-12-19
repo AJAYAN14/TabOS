@@ -9,6 +9,7 @@ import { useViewportMode } from '../../hooks/useViewportMode';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { BookmarkWidget } from '../widgets/BookmarkWidget';
 import { FolderWidget } from '../widgets/FolderWidget';
+import type { OriginRect } from '../../utils/originRect';
 
 const getQuarterSquircleRadius = (w: number, h: number) => Math.min(w, h) * 0.25;
 const getDesktopDockRadius = () => getViewportVminPx(3.2);
@@ -44,8 +45,10 @@ interface MagnifyTarget {
 interface DockProps {
   editMode: boolean;
   insertIndex?: number | null;
+  hiddenFolderId?: string | null;
+  folderClosing?: boolean;
   onSetEditMode: (active: boolean) => void;
-  onOpenFolder: (folderId: string) => void;
+  onOpenFolder: (folderId: string, originRect?: OriginRect | null) => void;
   onEditBookmark?: (dockId: string) => void;
   onOpenAddModal: () => void;
   onOpenSettings: () => void;
@@ -54,8 +57,10 @@ interface DockProps {
 interface DraggableDockTileProps {
   item: DockItem;
   editMode: boolean;
+  hiddenFolder?: boolean;
+  revealingFolder?: boolean;
   onSetEditMode: (active: boolean) => void;
-  onOpenFolder: (id: string) => void;
+  onOpenFolder: (id: string, originRect?: OriginRect | null) => void;
   onEditBookmark?: (id: string) => void;
   onRemove: (id: string) => void;
   onRegisterSlot: (key: string, el: HTMLElement | null) => void;
@@ -65,6 +70,8 @@ interface DraggableDockTileProps {
 const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
   item,
   editMode,
+  hiddenFolder = false,
+  revealingFolder = false,
   onSetEditMode,
   onOpenFolder,
   onEditBookmark,
@@ -126,8 +133,11 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
           <FolderWidget
             data={item.data}
             compact
-            onOpen={() => {
-              if (!editMode) onOpenFolder(item.id);
+            originKey={`dock:${item.id}`}
+            hidden={hiddenFolder}
+            revealing={revealingFolder}
+            onOpen={(originRect) => {
+              if (!editMode) onOpenFolder(item.id, originRect);
             }}
           />
         ) : (
@@ -168,6 +178,8 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
 export const Dock: React.FC<DockProps> = ({
   editMode,
   insertIndex = null,
+  hiddenFolderId = null,
+  folderClosing = false,
   onSetEditMode,
   onOpenFolder,
   onEditBookmark,
@@ -194,13 +206,6 @@ export const Dock: React.FC<DockProps> = ({
     radius: dockRadius,
     border: { width: 1, color: 'rgba(255, 255, 255, 0.28)' },
   });
-  const setDockRefs = useCallback(
-    (el: HTMLDivElement | null) => {
-      dockSurfaceRef.current = el;
-      setNodeRef(el);
-    },
-    [dockSurfaceRef, setNodeRef],
-  );
   const addButtonSquircleRef = useSquircle<HTMLButtonElement>(null, {
     radius: getQuarterSquircleRadius,
   });
@@ -424,25 +429,32 @@ export const Dock: React.FC<DockProps> = ({
         } ${showDockFullAlert ? 'dock-full-shake' : ''}`}
       >
         <div
-          ref={setDockRefs}
+          ref={setNodeRef}
           onMouseMove={handleDockMouseMove}
           onMouseLeave={handleDockMouseLeave}
-          className={`glass-dock relative flex items-center transition-all duration-200 ${
+          className={`relative flex items-center transition-all duration-200 ${
             isMobile
-              ? 'w-full gap-2.5 rounded-2xl px-2.5 py-2'
-              : 'gap-[5vmin] rounded-[3.2vmin] p-[1.4vmin]'
+              ? 'w-full gap-2.5 px-2.5 py-2'
+              : 'gap-[5vmin] p-[1.4vmin]'
           }`}
-          style={{ border: 'none', boxShadow: 'none' }}
         >
+          <div
+            ref={dockSurfaceRef}
+            aria-hidden="true"
+            className={`glass-dock pointer-events-none absolute inset-0 z-0 ${
+              isMobile ? 'rounded-2xl' : 'rounded-[3.2vmin]'
+            }`}
+            style={{ border: 'none', boxShadow: 'none' }}
+          />
           <div
             ref={dockBorderRef}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10"
+            className="pointer-events-none absolute inset-0 z-0"
           />
           {(dock.length > 0 || showDockInsertSlot) && (
             <div
               id="dock-items-list"
-              className={`relative flex items-center ${
+              className={`relative z-10 flex items-center ${
                 isMobile ? 'min-w-0 flex-1 overflow-x-auto gap-2.5 py-0.5' : 'gap-[2vmin]'
               }`}
             >
@@ -454,6 +466,8 @@ export const Dock: React.FC<DockProps> = ({
                   <DraggableDockTile
                     item={item}
                     editMode={editMode}
+                    hiddenFolder={hiddenFolderId === item.id && !folderClosing}
+                    revealingFolder={hiddenFolderId === item.id && folderClosing}
                     onSetEditMode={onSetEditMode}
                     onOpenFolder={onOpenFolder}
                     onEditBookmark={onEditBookmark}
@@ -479,7 +493,7 @@ export const Dock: React.FC<DockProps> = ({
             <span className="h-5 w-px shrink-0 bg-white/45" />
           )}
 
-          <div className={`flex items-center shrink-0 ${isMobile ? 'gap-2' : 'gap-[1.5vmin]'}`}>
+          <div className={`relative z-10 flex items-center shrink-0 ${isMobile ? 'gap-2' : 'gap-[1.5vmin]'}`}>
             <div
               ref={addSlotRef}
               className="relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"

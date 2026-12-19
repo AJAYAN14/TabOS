@@ -7,6 +7,7 @@ import { requestNotificationPermission } from '../../platform/browser';
 import { getLocalDateKey } from '../../engine/todo';
 import { useT } from '../../i18n';
 import { MacTrafficLights } from '../ui/Modal';
+import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 
 const WEEKDAY_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const WEEKDAY_ZH = ['一', '二', '三', '四', '五', '六', '日'];
@@ -149,6 +150,17 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
   const [notifDenied, setNotifDenied] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
 
+  const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
+    open,
+    onClose,
+    fullscreen,
+    offsetDamp: 0.24,
+    initialScale: 0.91,
+    response: 0.28,
+    dampingRatio: 1.0,
+    exitDurationMs: 190,
+  });
+
   useEffect(() => {
     if (!open) return;
     registerModal();
@@ -166,11 +178,11 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
       if (e.key !== 'Escape') return;
       if (iconPickerOpen) setIconPickerOpen(false);
       else if (draft) setDraft(null);
-      else onClose();
+      else requestClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, iconPickerOpen, draft, onClose]);
+  }, [open, iconPickerOpen, draft, requestClose]);
 
   if (!open) return null;
 
@@ -269,15 +281,17 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
 
   return (
     <div
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
+      ref={backdropRef}
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
-      }`}
+      } ${isClosing ? 'pointer-events-none' : ''}`}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
-        className={`animate-fade relative flex flex-col bg-[#202328] text-white shadow-[0_24px_64px_rgba(0,0,0,0.45)] overflow-hidden ${
+        ref={dialogRef}
+        className={`relative flex flex-col bg-[#202328] text-white shadow-[0_24px_64px_rgba(0,0,0,0.45)] overflow-hidden will-change-transform ${
           fullscreen
             ? 'h-screen w-screen rounded-none'
             : 'w-[min(126vmin,94vw)] h-[min(80vmin,86vh)] min-w-[min(680px,94vw)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin]'
@@ -287,8 +301,8 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
           <div className="flex items-center justify-start">
             <MacTrafficLights
               variant="dark"
-              onClose={onClose}
-              onMinimize={onClose}
+              onClose={requestClose}
+              onMinimize={requestClose}
               onToggleFullscreen={() => setFullscreen((v) => !v)}
               fullscreen={fullscreen}
             />

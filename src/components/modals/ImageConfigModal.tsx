@@ -6,6 +6,7 @@ import { useAppStore, uid } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { CroppedImageView } from '../widgets/ImageWidget';
 import { MacTrafficLights } from '../ui/Modal';
+import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 
 const ImageEditCropModal: React.FC<{
   open: boolean;
@@ -32,6 +33,22 @@ const ImageEditCropModal: React.FC<{
     rectH: number;
   } | null>(null);
 
+  const {
+    dialogRef: cropDialogRef,
+    backdropRef: cropBackdropRef,
+    isClosing: cropClosing,
+    requestClose: requestCancel,
+  } = useMacWindowMotion({
+    open,
+    onClose: onCancel,
+    fullscreen,
+    offsetDamp: 0.22,
+    initialScale: 0.91,
+    response: 0.26,
+    dampingRatio: 1.0,
+    exitDurationMs: 185,
+  });
+
   useEffect(() => {
     if (!open) return;
     setFullscreen(false);
@@ -40,12 +57,12 @@ const ImageEditCropModal: React.FC<{
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onCancel();
+        requestCancel();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, imageUrl, onCancel]);
+  }, [open, imageUrl, requestCancel]);
 
   if (!open) return null;
 
@@ -140,15 +157,17 @@ const ImageEditCropModal: React.FC<{
 
   return (
     <div
-      className={`fixed inset-0 z-[10010] flex items-center justify-center bg-[#303030]/60 ${
+      ref={cropBackdropRef}
+      className={`fixed inset-0 z-[10010] flex items-center justify-center bg-[#1c1c20]/50 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
-      }`}
+      } ${cropClosing ? 'pointer-events-none' : ''}`}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onCancel();
+        if (e.target === e.currentTarget) requestCancel();
       }}
     >
       <div
-        className={`animate-fade flex flex-col overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.45)] ${
+        ref={cropDialogRef}
+        className={`flex flex-col overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.45)] will-change-transform ${
           fullscreen ? 'h-screen w-screen rounded-none' : 'w-[110vmin] h-[76vmin] max-w-[94vw] max-h-[88vh] rounded-[3vmin]'
         }`}
       >
@@ -156,8 +175,8 @@ const ImageEditCropModal: React.FC<{
           <div className="flex items-center justify-start">
             <MacTrafficLights
               variant="dark"
-              onClose={onCancel}
-              onMinimize={onCancel}
+              onClose={requestCancel}
+              onMinimize={requestCancel}
               onToggleFullscreen={() => setFullscreen((v) => !v)}
               fullscreen={fullscreen}
             />
@@ -226,7 +245,7 @@ const ImageEditCropModal: React.FC<{
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={onCancel}
+              onClick={requestCancel}
               className="rounded-xl bg-[#e9ecf7] hover:bg-[#dce1f2] px-6 py-2.5 text-sm font-medium text-[#555b70] transition cursor-pointer"
             >
               {t.cancel}
@@ -278,6 +297,17 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
     cropData?: ImageCropData;
   } | null>(null);
 
+  const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
+    open: Boolean(open && data),
+    onClose,
+    fullscreen,
+    offsetDamp: 0.24,
+    initialScale: 0.91,
+    response: 0.28,
+    dampingRatio: 1.0,
+    exitDurationMs: 190,
+  });
+
   useEffect(() => {
     if (!open) return;
     registerModal();
@@ -285,14 +315,14 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
     setUrlInput('');
     setCropState(null);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') requestClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
       unregisterModal();
     };
-  }, [open, onClose, registerModal, unregisterModal]);
+  }, [open, requestClose, registerModal, unregisterModal]);
 
   if (!open || !data) return null;
 
@@ -354,15 +384,17 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
   return (
     <>
       <div
-        className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
+        ref={backdropRef}
+        className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
           fullscreen ? 'p-0' : 'p-4'
-        }`}
+        } ${isClosing ? 'pointer-events-none' : ''}`}
         onMouseDown={(e) => {
-          if (e.target === e.currentTarget) onClose();
+          if (e.target === e.currentTarget) requestClose();
         }}
       >
         <div
-          className={`animate-fade relative flex flex-col bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden ${
+          ref={dialogRef}
+          className={`relative flex flex-col bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden will-change-transform ${
             fullscreen
               ? 'h-screen w-screen rounded-none'
               : 'w-[min(90vmin,94vw)] min-w-[min(660px,94vw)] h-[min(66vmin,86vh)] min-h-[min(460px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin]'
@@ -371,8 +403,8 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
           <header className="grid grid-cols-[1fr_auto_1fr] items-center border-b border-slate-200/70 bg-white px-5 py-3.5 shrink-0">
             <div className="flex items-center justify-start">
               <MacTrafficLights
-                onClose={onClose}
-                onMinimize={onClose}
+                onClose={requestClose}
+                onMinimize={requestClose}
                 onToggleFullscreen={() => setFullscreen((v) => !v)}
                 fullscreen={fullscreen}
               />

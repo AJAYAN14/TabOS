@@ -34,6 +34,7 @@ import { MAC_WIDGET_RADIUS_CLASS } from './components/widgets/widgetTheme';
 import { getMacWidgetRadiusPx, useSquircle } from './hooks/useSquircle';
 import { BookmarkWidget } from './components/widgets/BookmarkWidget';
 import { FolderWidget } from './components/widgets/FolderWidget';
+import type { OriginRect } from './utils/originRect';
 import { ClockWidget } from './components/widgets/ClockWidget';
 import { SearchWidget, type SearchOriginRect } from './components/widgets/SearchWidget';
 import { SearchWidgetModal } from './components/modals/SearchWidgetModal';
@@ -86,54 +87,21 @@ import type {
   WidgetStackData,
 } from './types';
 
-const AddWidgetModal = lazy(() =>
-  import('./components/modals/AddWidgetModal').then((m) => ({ default: m.AddWidgetModal }))
-);
-const BookmarkEditModal = lazy(() =>
-  import('./components/modals/BookmarkEditModal').then((m) => ({ default: m.BookmarkEditModal }))
-);
-import type { SettingsTab } from './components/modals/SettingsModal';
-const SettingsModal = lazy(() =>
-  import('./components/modals/SettingsModal').then((m) => ({ default: m.SettingsModal }))
-);
-const TodoModal = lazy(() =>
-  import('./components/modals/TodoModal').then((m) => ({ default: m.TodoModal }))
-);
-const NotepadModal = lazy(() =>
-  import('./components/modals/NotepadModal').then((m) => ({ default: m.NotepadModal }))
-);
-const HabitsModal = lazy(() =>
-  import('./components/modals/HabitsModal').then((m) => ({ default: m.HabitsModal }))
-);
-const ImageConfigModal = lazy(() =>
-  import('./components/modals/ImageConfigModal').then((m) => ({ default: m.ImageConfigModal }))
-);
-const CountdownModal = lazy(() =>
-  import('./components/modals/CountdownModal').then((m) => ({ default: m.CountdownModal }))
-);
-const WeatherModal = lazy(() =>
-  import('./components/modals/WeatherModal').then((m) => ({ default: m.WeatherModal }))
-);
-const CalendarModal = lazy(() =>
-  import('./components/modals/CalendarModal').then((m) => ({ default: m.CalendarModal }))
-);
-const ClockWidgetModal = lazy(() =>
-  import('./components/modals/ClockWidgetModal').then((m) => ({ default: m.ClockWidgetModal }))
-);
-const ShortcutsModal = lazy(() =>
-  import('./components/modals/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal }))
-);
-const RssModal = lazy(() =>
-  import('./components/modals/RssModal').then((m) => ({ default: m.RssModal }))
-);
-const BookmarkFolderModal = lazy(() =>
-  import('./components/modals/BookmarkFolderModal').then((m) => ({
-    default: m.BookmarkFolderModal,
-  }))
-);
-const WidgetStackModal = lazy(() =>
-  import('./components/modals/WidgetStackModal').then((m) => ({ default: m.WidgetStackModal }))
-);
+import { AddWidgetModal } from './components/modals/AddWidgetModal';
+import { BookmarkEditModal } from './components/modals/BookmarkEditModal';
+import { SettingsModal, type SettingsTab } from './components/modals/SettingsModal';
+import { TodoModal } from './components/modals/TodoModal';
+import { NotepadModal } from './components/modals/NotepadModal';
+import { HabitsModal } from './components/modals/HabitsModal';
+import { ImageConfigModal } from './components/modals/ImageConfigModal';
+import { CountdownModal } from './components/modals/CountdownModal';
+import { WeatherModal } from './components/modals/WeatherModal';
+import { CalendarModal } from './components/modals/CalendarModal';
+import { ClockWidgetModal } from './components/modals/ClockWidgetModal';
+import { ShortcutsModal } from './components/modals/ShortcutsModal';
+import { RssModal } from './components/modals/RssModal';
+import { BookmarkFolderModal } from './components/modals/BookmarkFolderModal';
+import { WidgetStackModal } from './components/modals/WidgetStackModal';
 const ShortcutsWidget = lazy(() =>
   import('./components/widgets/ShortcutsWidget').then((m) => ({ default: m.ShortcutsWidget }))
 );
@@ -362,7 +330,10 @@ export const App: React.FC = () => {
   const [openFolderState, setOpenFolderState] = useState<{
     location: 'grid' | 'dock';
     id: string;
+    originKey: string;
+    originRect: OriginRect | null;
   } | null>(null);
+  const [folderClosing, setFolderClosing] = useState(false);
 
   const [editingBookmark, setEditingBookmark] = useState<
     | { location: 'grid'; screenId: string; itemId: string; data: BookmarkData }
@@ -1160,15 +1131,29 @@ export const App: React.FC = () => {
               }
             />
           );
-        case 'folder':
+        case 'folder': {
+          const isFolderTarget =
+            openFolderState?.location === 'grid' && openFolderState.id === itemId;
           return (
             <FolderWidget
               data={widgetData}
-              onOpen={() => {
-                if (!editMode) setOpenFolderState({ location: 'grid', id: itemId });
+              originKey={`grid:${itemId}`}
+              hidden={isFolderTarget && !folderClosing}
+              revealing={isFolderTarget && folderClosing}
+              onOpen={(originRect) => {
+                if (!editMode) {
+                  setFolderClosing(false);
+                  setOpenFolderState({
+                    location: 'grid',
+                    id: itemId,
+                    originKey: `grid:${itemId}`,
+                    originRect: originRect ?? null,
+                  });
+                }
               }}
             />
           );
+        }
         case 'clock':
           return (
             <ClockWidget
@@ -1389,6 +1374,9 @@ export const App: React.FC = () => {
       activeSearchModal?.screenId,
       activeSearchModal?.stackChildIndex,
       editMode,
+      folderClosing,
+      openFolderState?.id,
+      openFolderState?.location,
       setStackActiveIndex,
       updateWidgetTarget,
     ]
@@ -1839,7 +1827,11 @@ export const App: React.FC = () => {
         onDragEnd={handleDragEnd}
         onDragCancel={handleDragCancel}
       >
-        <div className="h-full w-full overflow-hidden">
+        <div
+          className={`folder-depth-layer h-full w-full overflow-hidden ${
+            openFolderData && !folderClosing ? 'folder-depth-active' : ''
+          }`}
+        >
           <div
             ref={screenTrackRef}
             className="flex h-full w-full will-change-transform"
@@ -1878,8 +1870,18 @@ export const App: React.FC = () => {
         <Dock
           editMode={editMode}
           insertIndex={dockInsertIndex}
+          hiddenFolderId={openFolderState?.location === 'dock' ? openFolderState.id : null}
+          folderClosing={folderClosing}
           onSetEditMode={setEditMode}
-          onOpenFolder={(id) => setOpenFolderState({ location: 'dock', id })}
+          onOpenFolder={(id, originRect) => {
+            setFolderClosing(false);
+            setOpenFolderState({
+              location: 'dock',
+              id,
+              originKey: `dock:${id}`,
+              originRect: originRect ?? null,
+            });
+          }}
           onEditBookmark={(dockId) => {
             const found = dock.find((d) => d.id === dockId);
             if (found?.data.type === 'bookmark') {
@@ -1988,7 +1990,6 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <Suspense fallback={null}>
         {addModalOpen && (
           <AddWidgetModal open={addModalOpen} onClose={() => setAddModalOpen(false)} />
         )}
@@ -2005,7 +2006,13 @@ export const App: React.FC = () => {
             location={openFolderState?.location ?? 'grid'}
             folderId={openFolderState?.id ?? null}
             folder={openFolderData}
-            onClose={() => setOpenFolderState(null)}
+            originKey={openFolderState?.originKey ?? null}
+            originRect={openFolderState?.originRect ?? null}
+            onExitStart={() => setFolderClosing(true)}
+            onClose={() => {
+              setFolderClosing(false);
+              setOpenFolderState(null);
+            }}
           />
         )}
         {editingBookmark && (
@@ -2158,7 +2165,6 @@ export const App: React.FC = () => {
             onClose={() => setActiveStackModal(null)}
           />
         )}
-      </Suspense>
 
       {liveSearchData && (
         <SearchWidgetModal

@@ -4,6 +4,7 @@ import type { NotepadWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { MacTrafficLights } from '../ui/Modal';
+import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 
 interface NotepadModalProps {
   open: boolean;
@@ -34,6 +35,17 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
+    open,
+    onClose,
+    fullscreen,
+    offsetDamp: 0.24,
+    initialScale: 0.91,
+    response: 0.28,
+    dampingRatio: 1.0,
+    exitDurationMs: 190,
+  });
+
   useEffect(() => {
     if (!open) return;
     registerModal();
@@ -47,14 +59,14 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
       setActiveId(null);
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') requestClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
       unregisterModal();
     };
-  }, [open, onClose, registerModal, unregisterModal]);
+  }, [open, requestClose, registerModal, unregisterModal]);
 
   const filteredNotes = useMemo(() => {
     if (!searchQuery) return notes;
@@ -107,15 +119,17 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
+      ref={backdropRef}
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
-      }`}
+      } ${isClosing ? 'pointer-events-none' : ''}`}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
-        className={`animate-fade flex bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden ${
+        ref={dialogRef}
+        className={`flex bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden will-change-transform ${
           fullscreen
             ? 'h-screen w-screen rounded-none'
             : 'w-[min(120vmin,94vw)] h-[min(80vmin,86vh)] min-w-[min(680px,94vw)] min-h-[min(460px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin]'
@@ -128,8 +142,8 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
         >
           <div className="px-4 pt-4 pb-1 shrink-0">
             <MacTrafficLights
-              onClose={onClose}
-              onMinimize={onClose}
+              onClose={requestClose}
+              onMinimize={requestClose}
               onToggleFullscreen={() => setFullscreen((v) => !v)}
               fullscreen={fullscreen}
             />

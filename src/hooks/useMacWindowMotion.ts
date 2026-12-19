@@ -1,0 +1,416 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { prefersReducedMotion, sampleSpringProgress } from '../utils/spring';
+import {
+  computeOriginOffset,
+  computeOriginScale,
+  consumeRecentOriginRect,
+  getElementOriginRect,
+  type OriginRect,
+} from '../utils/originRect';
+
+export interface UseMacWindowMotionOptions {
+  open: boolean;
+  onClose: () => void;
+  originRect?: OriginRect | null;
+  resolveOriginRect?: () => OriginRect | null;
+  offsetDamp?: number;
+  maxOffsetPx?: number;
+  matchOriginScale?: boolean;
+  initialScale?: number;
+  response?: number;
+  dampingRatio?: number;
+  exitDurationMs?: number;
+  fullscreen?: boolean;
+  autoCaptureOrigin?: boolean;
+  onExitStart?: () => void;
+  onEnterComplete?: () => void;
+}
+
+export interface UseMacWindowMotionResult {
+  dialogRef: React.RefObject<HTMLDivElement | null>;
+  backdropRef: React.RefObject<HTMLDivElement | null>;
+  isClosing: boolean;
+  requestClose: () => void;
+}
+
+export function useMacWindowMotion({
+  open,
+  onClose,
+  originRect = null,
+  resolveOriginRect,
+  offsetDamp = 0.26,
+  maxOffsetPx = 220,
+  matchOriginScale = false,
+  initialScale = 0.9,
+  response = 0.28,
+  dampingRatio = 1.0,
+  exitDurationMs = 190,
+  fullscreen = false,
+  autoCaptureOrigin = true,
+  onExitStart,
+  onEnterComplete,
+}: UseMacWindowMotionOptions): UseMacWindowMotionResult {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+
+  const [isClosing, setIsClosing] = useState(false);
+  const isClosingRef = useRef(false);
+  const prevOpenRef = useRef(false);
+  const capturedOriginRef = useRef<OriginRect | null>(null);
+  const baseRectRef = useRef<OriginRect | null>(null);
+  const activeAnimsRef = useRef<Animation[]>([]);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const onCloseRef = useRef(onClose);
+  const onExitStartRef = useRef(onExitStart);
+  const onEnterCompleteRef = useRef(onEnterComplete);
+  const resolveOriginRef = useRef(resolveOriginRect);
+  const originRectRef = useRef(originRect);
+  const fullscreenRef = useRef(fullscreen);
+  const configRef = useRef({
+    offsetDamp,
+    maxOffsetPx,
+    matchOriginScale,
+    initialScale,
+    response,
+    dampingRatio,
+    exitDurationMs,
+    autoCaptureOrigin,
+  });
+
+  onCloseRef.current = onClose;
+  onExitStartRef.current = onExitStart;
+  onEnterCompleteRef.current = onEnterComplete;
+  resolveOriginRef.current = resolveOriginRect;
+  originRectRef.current = originRect;
+  fullscreenRef.current = fullscreen;
+  configRef.current = {
+    offsetDamp,
+    maxOffsetPx,
+    matchOriginScale,
+    initialScale,
+    response,
+    dampingRatio,
+    exitDurationMs,
+    autoCaptureOrigin,
+  };
+
+  const clearPendingAnimations = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (activeAnimsRef.current.length > 0) {
+      activeAnimsRef.current.forEach((a) => a.cancel());
+      activeAnimsRef.current = [];
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      prevOpenRef.current = false;
+      capturedOriginRef.current = null;
+      baseRectRef.current = null;
+      isClosingRef.current = false;
+      setIsClosing(false);
+      clearPendingAnimations();
+      if (dialogRef.current) {
+        dialogRef.current.style.opacity = '';
+        dialogRef.current.style.visibility = '';
+      }
+      if (backdropRef.current) {
+        backdropRef.current.style.opacity = '';
+      }
+    }
+  }, [open, clearPendingAnimations]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (prevOpenRef.current) return;
+    prevOpenRef.current = true;
+    isClosingRef.current = false;
+    setIsClosing(false);
+
+    const cfg = configRef.current;
+    // 在 StrictMode 二次挂载时保留首次锁存的源矩形，避免 consumeRecentOriginRect 返回 null
+    if (!capturedOriginRef.current) {
+      capturedOriginRef.current =
+        originRectRef.current ??
+        resolveOriginRef.current?.() ??
+        (cfg.autoCaptureOrigin ? consumeRecentOriginRect() : null);
+    }
+    const resolvedOrigin = capturedOriginRef.current;
+
+    const dialogEl = dialogRef.current;
+    const backdropEl = backdropRef.current;
+    if (!dialogEl || typeof dialogEl.animate !== 'function') {
+      onEnterCompleteRef.current?.();
+      return;
+    }
+
+    dialogEl.style.opacity = '';
+    dialogEl.style.visibility = '';
+    if (backdropEl) {
+      backdropEl.style.opacity = '';
+    }
+
+    clearPendingAnimations();
+    const anims: Animation[] = [];
+
+    if (prefersReducedMotion()) {
+      const dialogAnim = dialogEl.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 150,
+        easing: 'ease-out',
+      });
+      anims.push(dialogAnim);
+      if (backdropEl && typeof backdropEl.animate === 'function') {
+        anims.push(
+          backdropEl.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 150,
+            easing: 'ease-out',
+          })
+        );
+      }
+      dialogAnim.onfinish = () => onEnterCompleteRef.current?.();
+      activeAnimsRef.current = anims;
+      return () => {
+        if (!isClosingRef.current) {
+          prevOpenRef.current = false;
+          clearPendingAnimations();
+        } else if (closeTimerRef.current !== null) {
+          window.clearTimeout(closeTimerRef.current);
+          closeTimerRef.current = null;
+        }
+      };
+    }
+
+    const targetRect = getElementOriginRect(dialogEl);
+    baseRectRef.current = targetRect;
+    const hasOrigin = Boolean(!fullscreenRef.current && resolvedOrigin && targetRect);
+    const { dx, dy } = hasOrigin
+      ? computeOriginOffset(
+          resolvedOrigin,
+          targetRect,
+          cfg.offsetDamp,
+          cfg.matchOriginScale ? undefined : cfg.maxOffsetPx
+        )
+      : { dx: 0, dy: fullscreenRef.current ? 0 : 12 };
+    const startScale =
+      hasOrigin && cfg.matchOriginScale
+        ? computeOriginScale(resolvedOrigin, targetRect)
+        : fullscreenRef.current
+        ? 0.97
+        : cfg.initialScale;
+
+    const { values, durationMs } = sampleSpringProgress({
+      dampingRatio: cfg.dampingRatio,
+      response: cfg.response,
+      maxDurationMs: cfg.matchOriginScale ? 460 : 420,
+    });
+
+    const keyframes: Keyframe[] = values.map((p) => {
+      const tx = dx * (1 - p);
+      const ty = dy * (1 - p);
+      const sc = startScale + (1 - startScale) * p;
+      const op = cfg.matchOriginScale
+        ? Math.min(1, 0.58 + p * 0.95)
+        : Math.min(1, 0.15 + p * 1.45);
+      return {
+        transform: `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`,
+        opacity: Math.max(0, op),
+      };
+    });
+    keyframes[keyframes.length - 1] = {
+      transform: 'translate3d(0, 0, 0) scale(1)',
+      opacity: 1,
+    };
+
+    const dialogAnim = dialogEl.animate(keyframes, {
+      duration: durationMs,
+      easing: 'linear',
+    });
+    anims.push(dialogAnim);
+    dialogAnim.onfinish = () => {
+      onEnterCompleteRef.current?.();
+    };
+
+    if (backdropEl && typeof backdropEl.animate === 'function') {
+      anims.push(
+        backdropEl.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: Math.min(240, durationMs),
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        })
+      );
+    }
+
+    activeAnimsRef.current = anims;
+
+    return () => {
+      if (!isClosingRef.current) {
+        prevOpenRef.current = false;
+        clearPendingAnimations();
+      } else if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, [open, clearPendingAnimations]);
+
+  const requestClose = useCallback(() => {
+    if (isClosingRef.current) return;
+    const dialogEl = dialogRef.current;
+    const backdropEl = backdropRef.current;
+
+    if (!dialogEl || typeof dialogEl.animate !== 'function') {
+      onExitStartRef.current?.();
+      onCloseRef.current();
+      return;
+    }
+
+    isClosingRef.current = true;
+    setIsClosing(true);
+    onExitStartRef.current?.();
+
+    const cfg = configRef.current;
+    const reduced = prefersReducedMotion();
+
+    // 在取消进行中的入场动画前读取当前视觉呈现值，确保中途打断时无缝衔接
+    const computedDialog = window.getComputedStyle(dialogEl);
+    const currentTransform =
+      computedDialog.transform && computedDialog.transform !== 'none'
+        ? computedDialog.transform
+        : 'translate3d(0, 0, 0) scale(1)';
+    const currentOpacity = parseFloat(computedDialog.opacity);
+    const startOpacity = Number.isFinite(currentOpacity) ? currentOpacity : 1;
+
+    const currentBackdropOpacity = backdropEl
+      ? parseFloat(window.getComputedStyle(backdropEl).opacity)
+      : 1;
+    const startBackdropOpacity = Number.isFinite(currentBackdropOpacity)
+      ? currentBackdropOpacity
+      : 1;
+
+    clearPendingAnimations();
+
+    let finished = false;
+    const finishClose = () => {
+      if (finished) return;
+      finished = true;
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      // 保留 fill: forwards 并先锁定隐藏样式，避免卸载前一帧闪回原尺寸与不透明度
+      dialogEl.style.opacity = '0';
+      dialogEl.style.visibility = 'hidden';
+      if (backdropEl) {
+        backdropEl.style.opacity = '0';
+      }
+      onCloseRef.current();
+    };
+
+    const duration = reduced
+      ? 140
+      : cfg.matchOriginScale
+      ? Math.max(230, cfg.exitDurationMs)
+      : cfg.exitDurationMs;
+
+    if (reduced) {
+      const dialogAnim = dialogEl.animate([{ opacity: startOpacity }, { opacity: 0 }], {
+        duration,
+        easing: 'ease-out',
+        fill: 'forwards',
+      });
+      const anims: Animation[] = [dialogAnim];
+      if (backdropEl && typeof backdropEl.animate === 'function') {
+        anims.push(
+          backdropEl.animate([{ opacity: startBackdropOpacity }, { opacity: 0 }], {
+            duration,
+            easing: 'ease-out',
+            fill: 'forwards',
+          })
+        );
+      }
+      activeAnimsRef.current = anims;
+      dialogAnim.onfinish = finishClose;
+      closeTimerRef.current = window.setTimeout(finishClose, duration + 50);
+      return;
+    }
+
+    const latestOrigin = resolveOriginRef.current?.() ?? capturedOriginRef.current;
+    const currentTargetRect: OriginRect | null =
+      baseRectRef.current ??
+      (dialogEl.offsetWidth > 0 && dialogEl.offsetHeight > 0
+        ? {
+            left: (window.innerWidth - dialogEl.offsetWidth) / 2,
+            top: (window.innerHeight - dialogEl.offsetHeight) / 2,
+            width: dialogEl.offsetWidth,
+            height: dialogEl.offsetHeight,
+          }
+        : null);
+
+    const hasOrigin = Boolean(!fullscreenRef.current && latestOrigin && currentTargetRect);
+    const { dx, dy } = hasOrigin
+      ? computeOriginOffset(
+          latestOrigin,
+          currentTargetRect,
+          cfg.offsetDamp,
+          cfg.matchOriginScale ? undefined : cfg.maxOffsetPx
+        )
+      : { dx: 0, dy: fullscreenRef.current ? 0 : 10 };
+    const endScale =
+      hasOrigin && cfg.matchOriginScale
+        ? computeOriginScale(latestOrigin, currentTargetRect)
+        : fullscreenRef.current
+        ? 0.96
+        : Math.max(0.88, cfg.initialScale);
+
+    const dialogAnim = dialogEl.animate(
+      cfg.matchOriginScale
+        ? [
+            { transform: currentTransform, opacity: startOpacity, offset: 0 },
+            {
+              transform: `translate3d(${(dx * 0.45).toFixed(2)}px, ${(dy * 0.45).toFixed(2)}px, 0) scale(${(1 + (endScale - 1) * 0.45).toFixed(4)})`,
+              opacity: Math.min(startOpacity, 0.72),
+              offset: 0.45,
+            },
+            {
+              transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${endScale.toFixed(4)})`,
+              opacity: 0,
+              offset: 1,
+            },
+          ]
+        : [
+            { transform: currentTransform, opacity: startOpacity },
+            {
+              transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${endScale.toFixed(4)})`,
+              opacity: 0,
+            },
+          ],
+      {
+        duration,
+        easing: cfg.matchOriginScale
+          ? 'cubic-bezier(0.32, 0.08, 0.24, 1)'
+          : 'cubic-bezier(0.4, 0, 0.2, 1)',
+        fill: 'forwards',
+      }
+    );
+
+    const anims: Animation[] = [dialogAnim];
+    if (backdropEl && typeof backdropEl.animate === 'function') {
+      anims.push(
+        backdropEl.animate([{ opacity: startBackdropOpacity }, { opacity: 0 }], {
+          duration,
+          easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+          fill: 'forwards',
+        })
+      );
+    }
+
+    activeAnimsRef.current = anims;
+    dialogAnim.onfinish = finishClose;
+    closeTimerRef.current = window.setTimeout(finishClose, duration + 60);
+  }, [clearPendingAnimations]);
+
+  return { dialogRef, backdropRef, isClosing, requestClose };
+}

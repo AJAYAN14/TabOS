@@ -1,9 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import type { BookmarkData, FolderData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
+import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
+import {
+  getElementOriginRect,
+  getFolderOriginElement,
+  type OriginRect,
+} from '../../utils/originRect';
 import { BookmarkWidget } from '../widgets/BookmarkWidget';
 import { BookmarkEditModal } from './BookmarkEditModal';
 
@@ -12,6 +18,9 @@ interface FolderModalProps {
   location: 'grid' | 'dock';
   folderId: string | null;
   folder: FolderData | null;
+  originKey?: string | null;
+  originRect?: OriginRect | null;
+  onExitStart?: () => void;
   onClose: () => void;
 }
 
@@ -20,6 +29,9 @@ export const FolderModal: React.FC<FolderModalProps> = ({
   location,
   folderId,
   folder,
+  originKey = null,
+  originRect = null,
+  onExitStart,
   onClose,
 }) => {
   const t = useT();
@@ -35,24 +47,41 @@ export const FolderModal: React.FC<FolderModalProps> = ({
   const moveBookmarkOutOfFolder = useAppStore((s) => s.moveBookmarkOutOfFolder);
 
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const modalBoxRef = useRef<HTMLDivElement | null>(null);
   const [editingChild, setEditingChild] = useState<{
     id: string;
     data: BookmarkData;
   } | null>(null);
 
+  const resolveOriginRect = useCallback(
+    () => getElementOriginRect(getFolderOriginElement(originKey)) ?? originRect,
+    [originKey, originRect]
+  );
+
+  const { dialogRef: modalBoxRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
+    open: Boolean(open && folder && folderId),
+    onClose,
+    originRect,
+    resolveOriginRect,
+    offsetDamp: 1,
+    matchOriginScale: true,
+    response: 0.3,
+    dampingRatio: 1.0,
+    exitDurationMs: 220,
+    onExitStart,
+  });
+
   useEffect(() => {
     if (!open) return;
     registerModal();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !editingChild) onClose();
+      if (e.key === 'Escape' && !editingChild) requestClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
       unregisterModal();
     };
-  }, [open, editingChild, onClose, registerModal, unregisterModal]);
+  }, [open, editingChild, requestClose, registerModal, unregisterModal]);
 
   // Auto-close if folder dissolved (1 item left -> store turned folder back into bookmark)
   useEffect(() => {
@@ -72,14 +101,17 @@ export const FolderModal: React.FC<FolderModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 p-6"
+        ref={backdropRef}
+        className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/32 backdrop-blur-[12px] p-6 ${
+          isClosing ? 'pointer-events-none' : ''
+        }`}
         onMouseDown={(e) => {
-          if (e.target === e.currentTarget) onClose();
+          if (e.target === e.currentTarget) requestClose();
         }}
       >
         <div
           ref={modalBoxRef}
-          className="animate-fade flex flex-col rounded-[5vmin] bg-white text-[#363636] shadow-[0_24px_70px_rgba(0,0,0,0.28)] overflow-hidden max-w-[94vw]"
+          className="flex flex-col rounded-[5vmin] bg-white/95 text-[#363636] shadow-[0_28px_72px_rgba(0,0,0,0.28),inset_0_0_0_1px_rgba(255,255,255,0.65)] overflow-hidden max-w-[94vw] will-change-transform"
           style={{
             maxHeight: '72vh',
             width: 'auto',

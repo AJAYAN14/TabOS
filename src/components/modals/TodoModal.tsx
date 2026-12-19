@@ -23,6 +23,7 @@ import type {
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { MacTrafficLights } from '../ui/Modal';
+import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { TodoListGlyph, TodoSmartGlyph } from '../widgets/TodoWidget';
 import {
   APPLE_REMINDERS_COLORS,
@@ -449,6 +450,17 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   const listNameRef = useRef<HTMLInputElement | null>(null);
   const timersRef = useRef<number[]>([]);
 
+  const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
+    open,
+    onClose,
+    fullscreen,
+    offsetDamp: 0.24,
+    initialScale: 0.91,
+    response: 0.28,
+    dampingRatio: 1.0,
+    exitDurationMs: 190,
+  });
+
   useEffect(() => {
     return () => {
       for (const id of timersRef.current) {
@@ -497,12 +509,12 @@ export const TodoModal: React.FC<TodoModalProps> = ({
       } else if (expandedId) {
         setExpandedId(null);
       } else {
-        onClose();
+        requestClose();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, listDialog, widgetConfigOpen, creatingInline, expandedId, onClose]);
+  }, [open, listDialog, widgetConfigOpen, creatingInline, expandedId, requestClose]);
 
   useEffect(() => {
     if (creatingInline) {
@@ -725,15 +737,17 @@ export const TodoModal: React.FC<TodoModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 backdrop-blur-[2px] ${
+      ref={backdropRef}
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
-      }`}
+      } ${isClosing ? 'pointer-events-none' : ''}`}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
-        className={`animate-fade relative flex overflow-hidden shadow-[0_24px_68px_rgba(0,0,0,0.34)] ${shellClass} ${
+        ref={dialogRef}
+        className={`relative flex overflow-hidden shadow-[0_24px_68px_rgba(0,0,0,0.34)] will-change-transform ${shellClass} ${
           fullscreen
             ? 'h-screen w-screen rounded-none'
             : 'w-[min(118vmin,94vw)] h-[min(80vmin,86vh)] min-w-[min(680px,94vw)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[20px]'
@@ -747,8 +761,8 @@ export const TodoModal: React.FC<TodoModalProps> = ({
           <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
             <MacTrafficLights
               variant={isDark ? 'dark' : 'light'}
-              onClose={onClose}
-              onMinimize={onClose}
+              onClose={requestClose}
+              onMinimize={requestClose}
               onToggleFullscreen={() => setFullscreen((v) => !v)}
               fullscreen={fullscreen}
             />

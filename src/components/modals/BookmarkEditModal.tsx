@@ -5,6 +5,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { BookmarkPreviewSelect } from './BookmarkPreviewSelect';
 import { MacTrafficLights } from '../ui/Modal';
+import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 
 interface BookmarkEditModalProps {
   open: boolean;
@@ -32,6 +33,17 @@ export const BookmarkEditModal: React.FC<BookmarkEditModalProps> = ({
   const [icon, setIcon] = useState<string | undefined>(undefined);
   const [fullscreen, setFullscreen] = useState(false);
 
+  const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
+    open: Boolean(open && initial),
+    onClose,
+    fullscreen,
+    offsetDamp: 0.24,
+    initialScale: 0.91,
+    response: 0.26,
+    dampingRatio: 1.0,
+    exitDurationMs: 185,
+  });
+
   useEffect(() => {
     if (!open) return;
     setFullscreen(false);
@@ -39,7 +51,7 @@ export const BookmarkEditModal: React.FC<BookmarkEditModalProps> = ({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        requestClose();
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -47,7 +59,7 @@ export const BookmarkEditModal: React.FC<BookmarkEditModalProps> = ({
       window.removeEventListener('keydown', onKey, true);
       unregisterModal();
     };
-  }, [open, onClose, registerModal, unregisterModal]);
+  }, [open, requestClose, registerModal, unregisterModal]);
 
   useEffect(() => {
     if (open && initial) {
@@ -80,20 +92,22 @@ export const BookmarkEditModal: React.FC<BookmarkEditModalProps> = ({
       previewImageId,
       icon: url.trim() === initial.url.trim() ? icon : undefined,
     });
-    onClose();
+    requestClose();
   };
 
   return (
     <div
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
+      ref={backdropRef}
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
-      }`}
+      } ${isClosing ? 'pointer-events-none' : ''}`}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
-        className={`animate-fade flex flex-col bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.28)] overflow-hidden ${
+        ref={dialogRef}
+        className={`flex flex-col bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.28)] overflow-hidden will-change-transform ${
           fullscreen
             ? 'h-screen w-screen rounded-none'
             : 'w-full max-w-[520px] max-h-[90vh] rounded-[3vmin]'
@@ -102,8 +116,8 @@ export const BookmarkEditModal: React.FC<BookmarkEditModalProps> = ({
         <header className="grid grid-cols-[1fr_auto_1fr] items-center border-b border-slate-200/70 bg-white px-5 py-3.5 shrink-0">
           <div className="flex items-center justify-start">
             <MacTrafficLights
-              onClose={onClose}
-              onMinimize={onClose}
+              onClose={requestClose}
+              onMinimize={requestClose}
               onToggleFullscreen={() => setFullscreen((v) => !v)}
               fullscreen={fullscreen}
             />
@@ -160,7 +174,7 @@ export const BookmarkEditModal: React.FC<BookmarkEditModalProps> = ({
           <div className="flex items-center justify-center gap-4 pt-3">
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               className="flex items-center gap-2 rounded-[1.2vmin] bg-[#e9ecf7] hover:bg-[#dce1f2] px-6 py-2.5 text-sm font-medium text-[#555b70] transition"
             >
               <img src="./static/svg/cancel-icon.svg" alt="" className="h-4 w-4" />

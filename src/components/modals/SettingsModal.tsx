@@ -31,6 +31,7 @@ import { useStoredImage } from '../../hooks/useStoredImage';
 import { useT } from '../../i18n';
 import { FlipClockDisplay } from '../widgets/FlipClockDisplay';
 import { MacTrafficLights } from '../ui/Modal';
+import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 
 export type SettingsTab = 'general' | 'background' | 'screensaver';
 
@@ -74,6 +75,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [unsplashQueryDraft, setUnsplashQueryDraft] = useState('');
   const [showUnsplashKeyConfig, setShowUnsplashKeyConfig] = useState(false);
   const [unsplashKeyDraft, setUnsplashKeyDraft] = useState('');
+
+  const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
+    open,
+    onClose,
+    fullscreen,
+    offsetDamp: 0.24,
+    initialScale: 0.91,
+    response: 0.28,
+    dampingRatio: 1.0,
+    exitDurationMs: 190,
+  });
 
   const customBgSrc = useStoredImage(
     settings.background.type === 'custom' ? settings.background.src : null
@@ -148,14 +160,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setUnsplashKeyDraft(settings.background.unsplashAccessKey ?? '');
     registerModal();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') requestClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
       unregisterModal();
     };
-  }, [open, initialTab, onClose, registerModal, unregisterModal]);
+  }, [open, initialTab, requestClose, registerModal, unregisterModal]);
 
   useEffect(() => {
     if (!open || tab !== 'background') return;
@@ -355,15 +367,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
+      ref={backdropRef}
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
-      }`}
+      } ${isClosing ? 'pointer-events-none' : ''}`}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
-        className={`animate-fade relative flex bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden ${
+        ref={dialogRef}
+        className={`relative flex bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden will-change-transform ${
           fullscreen
             ? 'h-screen w-screen rounded-none'
             : 'w-[min(90vmin,94vw)] min-w-[min(680px,94vw)] h-[min(66vmin,86vh)] min-h-[min(460px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin]'
@@ -373,8 +387,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <aside className="flex w-[24vmin] min-w-[180px] shrink-0 flex-col bg-white border-r border-slate-200/70 pb-6 px-4">
           <div className="pt-4 pb-3 px-1">
             <MacTrafficLights
-              onClose={onClose}
-              onMinimize={onClose}
+              onClose={requestClose}
+              onMinimize={requestClose}
               onToggleFullscreen={() => setFullscreen((v) => !v)}
               fullscreen={fullscreen}
             />

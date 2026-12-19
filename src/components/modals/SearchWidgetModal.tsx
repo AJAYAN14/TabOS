@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Bookmark, Check, ChevronDown, Globe, History, Search } from 'lucide-react';
 import type { SearchCategory, SearchData } from '../../types';
 import {
@@ -24,7 +24,7 @@ import {
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
-import { prefersReducedMotion, sampleSpringProgress } from '../../utils/spring';
+import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import {
   EngineSvg,
   SEARCH_CATEGORIES,
@@ -151,17 +151,28 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
   const [hasFaviconPerm, setHasFaviconPerm] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
   const [enginesOpen, setEnginesOpen] = useState(false);
-  const [isClosing, setIsClosing] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const modalCardRef = useRef<HTMLDivElement | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const closeTimerRef = useRef<number | null>(null);
-  const closeAnimRef = useRef<Animation | null>(null);
-  const isClosingRef = useRef(false);
   const requestSeqRef = useRef(0);
   const hasHistoryPermRef = useRef(false);
   const queryRef = useRef('');
+
+  const {
+    dialogRef: modalCardRef,
+    backdropRef,
+    isClosing,
+    requestClose,
+  } = useMacWindowMotion({
+    open: Boolean(open && data),
+    onClose,
+    originRect,
+    offsetDamp: 0.24,
+    initialScale: 0.88,
+    response: 0.26,
+    dampingRatio: 1.0,
+    exitDurationMs: 185,
+  });
 
   const desktopBookmarks = useMemo(
     () => collectExistingBookmarks(screens, dock),
@@ -182,8 +193,6 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
     setHasFaviconPerm(false);
     setActiveIdx(-1);
     setEnginesOpen(false);
-    setIsClosing(false);
-    isClosingRef.current = false;
     const rafId = requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
 
     (async () => {
@@ -224,14 +233,6 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
       cancelled = true;
       cancelAnimationFrame(rafId);
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      if (closeTimerRef.current !== null) {
-        window.clearTimeout(closeTimerRef.current);
-        closeTimerRef.current = null;
-      }
-      if (closeAnimRef.current) {
-        closeAnimRef.current.cancel();
-        closeAnimRef.current = null;
-      }
       hasHistoryPermRef.current = false;
       unregisterModal();
     };
@@ -375,75 +376,6 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
     requestAnimationFrame(() => inputRef.current?.focus());
   }, []);
 
-  const requestClose = useCallback(() => {
-    if (isClosingRef.current) return;
-    const el = modalCardRef.current;
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (!el || reduceMotion || typeof el.animate !== 'function') {
-      onClose();
-      return;
-    }
-
-    isClosingRef.current = true;
-    setIsClosing(true);
-
-    let shiftX = 0;
-    let shiftY = 8;
-    if (originRect) {
-      const currentRect = el.getBoundingClientRect();
-      if (currentRect.width > 0 && currentRect.height > 0) {
-        const dx =
-          originRect.left + originRect.width / 2 - (currentRect.left + currentRect.width / 2);
-        const dy =
-          originRect.top + originRect.height / 2 - (currentRect.top + currentRect.height / 2);
-        shiftX = Math.round(dx * 0.22);
-        shiftY = Math.round(dy * 0.22);
-      }
-    }
-
-    let finished = false;
-    const finishClose = () => {
-      if (finished) return;
-      finished = true;
-      if (closeTimerRef.current !== null) {
-        window.clearTimeout(closeTimerRef.current);
-        closeTimerRef.current = null;
-      }
-      closeAnimRef.current = null;
-      onClose();
-    };
-
-    const anim = prefersReducedMotion()
-      ? el.animate([{ opacity: 1 }, { opacity: 0 }], {
-          duration: 140,
-          easing: 'ease-out',
-          fill: 'forwards',
-        })
-      : (() => {
-          const { values, durationMs } = sampleSpringProgress({
-            dampingRatio: 1.0,
-            response: 0.2,
-            maxDurationMs: 360,
-          });
-          const keyframes: Keyframe[] = values.map((p) => ({
-            transform: `translate3d(${(shiftX * p).toFixed(2)}px, ${(shiftY * p).toFixed(2)}px, 0) scale(${(1 - 0.14 * p).toFixed(4)})`,
-            opacity: Math.max(0, 1 - p),
-          }));
-          keyframes[keyframes.length - 1] = {
-            transform: `translate3d(${shiftX}px, ${shiftY}px, 0) scale(0.86)`,
-            opacity: 0,
-          };
-          return el.animate(keyframes, {
-            duration: durationMs,
-            easing: 'linear',
-            fill: 'forwards',
-          });
-        })();
-    closeAnimRef.current = anim;
-    anim.onfinish = finishClose;
-    closeTimerRef.current = window.setTimeout(finishClose, 420);
-  }, [originRect, onClose]);
-
   useEffect(() => {
     if (!open) return;
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
@@ -479,48 +411,6 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
     if (!open) return;
     warmUpOrigin(getSearchEngineOrigin(activeEngine));
   }, [open, activeEngine]);
-
-  useLayoutEffect(() => {
-    const el = modalCardRef.current;
-    if (!open || !el || typeof el.animate !== 'function') return;
-    if (prefersReducedMotion()) return;
-
-    let shiftX = 0;
-    let shiftY = -10;
-    if (originRect) {
-      const targetRect = el.getBoundingClientRect();
-      if (targetRect.width > 0 && targetRect.height > 0) {
-        const dx =
-          originRect.left + originRect.width / 2 - (targetRect.left + targetRect.width / 2);
-        const dy =
-          originRect.top + originRect.height / 2 - (targetRect.top + targetRect.height / 2);
-        shiftX = Math.round(dx * 0.22);
-        shiftY = Math.round(dy * 0.22);
-      }
-    }
-
-    const { values, durationMs } = sampleSpringProgress({
-      dampingRatio: 1.0,
-      response: 0.26,
-      maxDurationMs: 420,
-    });
-    const keyframes: Keyframe[] = values.map((p) => ({
-      transform: `translate3d(${(shiftX * (1 - p)).toFixed(2)}px, ${(shiftY * (1 - p)).toFixed(2)}px, 0) scale(${(0.86 + 0.14 * p).toFixed(4)})`,
-      opacity: Math.max(0, Math.min(1, p * 1.45)),
-    }));
-    keyframes[keyframes.length - 1] = {
-      transform: 'translate3d(0, 0, 0) scale(1)',
-      opacity: 1,
-    };
-    const anim = el.animate(keyframes, {
-      duration: durationMs,
-      easing: 'linear',
-    });
-
-    return () => {
-      anim.cancel();
-    };
-  }, [open, originRect]);
 
   if (!open || !data) return null;
 
@@ -623,8 +513,9 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
   return (
     <div className="fixed inset-0 z-[10000] flex items-center justify-center px-4">
       <div
-        className={`absolute inset-0 bg-black/28 backdrop-blur-[6px] transition-opacity duration-[180ms] ${
-          isClosing ? 'opacity-0 pointer-events-none' : 'animate-fade opacity-100'
+        ref={backdropRef}
+        className={`absolute inset-0 bg-black/28 backdrop-blur-[8px] ${
+          isClosing ? 'pointer-events-none' : ''
         }`}
         onMouseDown={requestClose}
       />

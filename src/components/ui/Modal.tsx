@@ -1,7 +1,7 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
-import { prefersReducedMotion, sampleSpringProgress } from '../../utils/spring';
+import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 
 const getModalSquircleRadius = () => getViewportVminPx(3);
@@ -140,11 +140,20 @@ export const Modal: React.FC<ModalProps> = ({
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
   const [fullscreen, setFullscreen] = useState(false);
-  const backdropRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const modalSurfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: getModalSquircleRadius,
     enabled: open && !fullscreen,
+  });
+
+  const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
+    open,
+    onClose,
+    fullscreen,
+    offsetDamp: 0.24,
+    initialScale: 0.91,
+    response: 0.27,
+    dampingRatio: 1.0,
+    exitDurationMs: 185,
   });
 
   useEffect(() => {
@@ -152,86 +161,30 @@ export const Modal: React.FC<ModalProps> = ({
     setFullscreen(false);
     registerModal();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') requestClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
       unregisterModal();
     };
-  }, [open, onClose, registerModal, unregisterModal]);
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    const dialogEl = dialogRef.current;
-    const backdropEl = backdropRef.current;
-    if (!dialogEl || typeof dialogEl.animate !== 'function') return;
-
-    const anims: Animation[] = [];
-    if (prefersReducedMotion()) {
-      anims.push(
-        dialogEl.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: 160,
-          easing: 'ease-out',
-        })
-      );
-      if (backdropEl && typeof backdropEl.animate === 'function') {
-        anims.push(
-          backdropEl.animate([{ opacity: 0 }, { opacity: 1 }], {
-            duration: 160,
-            easing: 'ease-out',
-          })
-        );
-      }
-      return () => {
-        anims.forEach((a) => a.cancel());
-      };
-    }
-
-    const { values, durationMs } = sampleSpringProgress({
-      dampingRatio: 1.0,
-      response: 0.26,
-      maxDurationMs: 420,
-    });
-    const keyframes: Keyframe[] = values.map((p) => ({
-      transform: `translate3d(0, ${(10 * (1 - p)).toFixed(2)}px, 0) scale(${(0.94 + 0.06 * p).toFixed(4)})`,
-      opacity: Math.min(1, p * 1.4),
-    }));
-    keyframes[keyframes.length - 1] = {
-      transform: 'translate3d(0, 0, 0) scale(1)',
-      opacity: 1,
-    };
-    anims.push(dialogEl.animate(keyframes, { duration: durationMs, easing: 'linear' }));
-
-    if (backdropEl && typeof backdropEl.animate === 'function') {
-      anims.push(
-        backdropEl.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: Math.min(220, durationMs),
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-        })
-      );
-    }
-
-    return () => {
-      anims.forEach((a) => a.cancel());
-    };
-  }, [open]);
+  }, [open, requestClose, registerModal, unregisterModal]);
 
   if (!open) return null;
 
   return (
     <div
       ref={backdropRef}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
-      }`}
+      } ${isClosing ? 'pointer-events-none' : ''}`}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
         ref={dialogRef}
-        className={`flex flex-col ${
+        className={`flex flex-col will-change-transform ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none'
             : `w-full ${maxWidthClass} max-h-[90vh] drop-shadow-[0_24px_48px_rgba(0,0,0,0.28)]`
@@ -249,8 +202,8 @@ export const Modal: React.FC<ModalProps> = ({
             >
               <div className="flex items-center justify-start">
                 <MacTrafficLights
-                  onClose={onClose}
-                  onMinimize={onClose}
+                  onClose={requestClose}
+                  onMinimize={requestClose}
                   onToggleFullscreen={allowFullscreen ? () => setFullscreen((v) => !v) : undefined}
                   fullscreen={fullscreen}
                 />

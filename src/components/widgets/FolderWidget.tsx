@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import type { FolderData } from '../../types';
 import { getFaviconUrl, isFullBleedSvgIcon } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
+import { getElementOriginRect, type OriginRect } from '../../utils/originRect';
 import { useSquircle } from '../../hooks/useSquircle';
 
 const getFolderOuterRadius = (w: number, h: number) => Math.min(w, h) * 0.2;
@@ -30,33 +31,52 @@ const FolderMiniIconTile: React.FC<{
 
 interface FolderWidgetProps {
   data: FolderData;
-  onOpen: () => void;
+  onOpen: (originRect?: OriginRect | null) => void;
   compact?: boolean;
+  originKey?: string;
+  hidden?: boolean;
+  revealing?: boolean;
 }
 
 export const FolderWidget: React.FC<FolderWidgetProps> = ({
   data,
   onOpen,
   compact = false,
+  originKey,
+  hidden = false,
+  revealing = false,
 }) => {
   const fontColor = useAppStore((s) => s.settings.fontColor);
+  const iconBoxRef = useRef<HTMLDivElement | null>(null);
   const folderSurfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: getFolderOuterRadius,
   });
 
+  const handleOpen = () => {
+    onOpen(getElementOriginRect(iconBoxRef.current));
+  };
+
+  const visibilityClass = revealing
+    ? 'folder-origin-revealing'
+    : hidden
+    ? 'folder-origin-hidden'
+    : '';
+
   return (
     <div
-      onClick={onOpen}
+      onClick={handleOpen}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') onOpen();
+        if (e.key === 'Enter' || e.key === ' ') handleOpen();
       }}
-      className="flex h-full w-full flex-col items-center justify-center cursor-pointer select-none focus:outline-none"
+      className={`flex h-full w-full flex-col items-center justify-center cursor-pointer select-none focus:outline-none ${visibilityClass}`}
     >
       {/* Outer 40%x40% .icon-container so inner padding: 16% is relative to the icon box, not the full grid cell */}
       <div
+        ref={iconBoxRef}
         data-icon-hitbox="true"
+        data-folder-origin-key={originKey}
         className={`shrink-0 ${compact ? 'h-full w-full' : 'w-[40%] aspect-square'}`}
       >
         <div
