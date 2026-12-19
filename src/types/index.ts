@@ -9,7 +9,17 @@ export type WidgetType =
   | 'image'
   | 'countdown'
   | 'weather'
-  | 'calendar';
+  | 'calendar'
+  | 'shortcuts'
+  | 'audio'
+  | 'calculator'
+  | 'rss'
+  | 'tabs'
+  | 'history'
+  | 'bookmarks-folder'
+  | 'screen-time'
+  | 'downloads'
+  | 'stack';
 
 export interface GridPosition {
   x: number;
@@ -44,11 +54,15 @@ export interface FolderData {
   items: FolderItem[];
 }
 
+export type WidgetAppearance = 'auto' | 'light' | 'dark';
+
 export type ClockViewType = 'analog' | 'analog-1' | 'analog-2' | 'digital-1' | 'flip';
 
 export interface ClockData {
   type: 'clock';
   viewType: ClockViewType;
+  appearance?: WidgetAppearance;
+  cityLabel?: string;
 }
 
 export type SearchEngine = 'google' | 'bing' | 'baidu';
@@ -58,22 +72,54 @@ export interface SearchData {
   type: 'search';
   searchEngine: SearchEngine;
   searchCategory: SearchCategory;
+  appearance?: WidgetAppearance;
+}
+
+export type TodoAppearance = WidgetAppearance | 'glass';
+
+export type TodoSmartView = 'today' | 'scheduled' | 'all' | 'flagged';
+
+export type TodoPriority = 'none' | 'low' | 'medium' | 'high';
+
+export type TodoListIcon =
+  | 'list'
+  | 'briefcase'
+  | 'home'
+  | 'graduation'
+  | 'heart'
+  | 'cart'
+  | 'star'
+  | 'bookmark';
+
+export interface TodoList {
+  id: string;
+  name: string;
+  color: string;
+  icon: TodoListIcon;
+  createdAt: number;
 }
 
 export interface TodoWidgetData {
   type: 'todo';
   name?: 'glass';
+  appearance?: TodoAppearance;
+  filterMode?: 'smart' | 'list';
+  smartView?: TodoSmartView;
+  listId?: string;
 }
 
 export interface NotepadWidgetData {
   type: 'notepad';
   viewType: 'open' | 'closed';
   previewData?: string;
+  appearance?: WidgetAppearance;
+  pinnedNoteId?: string;
 }
 
 export interface HabitsWidgetData {
   type: 'habits';
   name?: 'slider' | 'list';
+  appearance?: WidgetAppearance;
 }
 
 export interface ImageCropData {
@@ -104,20 +150,26 @@ export interface ImageWidgetData {
   cropData?: ImageCropData;
 }
 
-export type CountdownMode = 'date' | 'timer';
+export type CountdownMode = 'date' | 'timer' | 'stopwatch';
 
 export type CountdownTimerStatus = 'idle' | 'running' | 'paused' | 'done';
+
+export type CountdownAppearance = WidgetAppearance | 'tinted';
 
 export interface CountdownWidgetData {
   type: 'countdown';
   mode: CountdownMode;
   title: string;
   accentColor: string;
+  appearance?: CountdownAppearance;
   targetDate?: string;
   durationSec?: number;
   remainingSec?: number;
   endTime?: number | null;
   status?: CountdownTimerStatus;
+  stopwatchElapsedMs?: number;
+  stopwatchStartMs?: number | null;
+  stopwatchLaps?: number[];
 }
 
 export interface WeatherHourlyItem {
@@ -142,8 +194,21 @@ export interface WeatherDailyItem {
   sunset?: string;
 }
 
+export interface WeatherMinutelyItem {
+  fxTime: string;
+  precip: string;
+  type?: string;
+}
+
+export interface WeatherMinutelyData {
+  summary: string;
+  updateTime?: string;
+  items: WeatherMinutelyItem[];
+}
+
 export interface WeatherSnapshot {
   location: string;
+  coord?: string;
   temp: string;
   tempMax: string;
   tempMin: string;
@@ -160,11 +225,19 @@ export interface WeatherSnapshot {
   sunset?: string;
   hourly?: WeatherHourlyItem[];
   daily?: WeatherDailyItem[];
+  minutely?: WeatherMinutelyData;
+  isFallbackLocation?: boolean;
   updatedAt: number;
 }
 
+export type WeatherWidgetViewMode = 'forecast' | 'sunset' | 'precip';
+
+export type WeatherDetailSlot = 'overview' | 'metrics' | 'hourly' | 'daily' | 'sun';
+
 export interface WeatherWidgetData {
   type: 'weather';
+  viewMode?: WeatherWidgetViewMode;
+  detailSlot?: WeatherDetailSlot;
   locationMode: 'auto' | 'custom';
   customLocationId?: string;
   customLocationName?: string;
@@ -173,7 +246,7 @@ export interface WeatherWidgetData {
   cached?: WeatherSnapshot | null;
 }
 
-export type CalendarAppearance = 'light' | 'dark';
+export type CalendarAppearance = WidgetAppearance;
 
 export interface CalendarWidgetData {
   type: 'calendar';
@@ -181,9 +254,95 @@ export interface CalendarWidgetData {
   weekStartsOn?: 0 | 1;
 }
 
-export type WidgetData =
-  | BookmarkData
-  | FolderData
+export type ShortcutActionType =
+  | 'open_urls'
+  | 'toggle_theme'
+  | 'open_settings'
+  | 'start_screensaver';
+
+export interface ShortcutActionItem {
+  id: string;
+  label: string;
+  color: string;
+  actionType: ShortcutActionType;
+  urls?: string[];
+}
+
+export interface ShortcutsWidgetData {
+  type: 'shortcuts';
+  title?: string;
+  appearance?: WidgetAppearance;
+  items: ShortcutActionItem[];
+}
+
+export type NoiseSoundId = 'rain' | 'forest' | 'cafe' | 'fireplace' | 'white';
+
+export interface AudioWidgetData {
+  type: 'audio';
+  soundId: NoiseSoundId;
+  volume?: number;
+  appearance?: WidgetAppearance;
+}
+
+export type CalculatorMode = 'calc' | 'unit' | 'currency';
+export type UnitCategory = 'length' | 'weight' | 'temp' | 'storage';
+
+export interface CalculatorWidgetData {
+  type: 'calculator';
+  mode?: CalculatorMode;
+  appearance?: WidgetAppearance;
+  baseCurrency?: string;
+  targetCurrency?: string;
+  unitCategory?: UnitCategory;
+}
+
+export interface RssFeedItem {
+  title: string;
+  link: string;
+  pubDate?: string;
+  source?: string;
+}
+
+export interface RssWidgetData {
+  type: 'rss';
+  title?: string;
+  feedUrl: string;
+  appearance?: WidgetAppearance;
+  cachedItems?: RssFeedItem[];
+  updatedAt?: number;
+}
+
+export interface TabsWidgetData {
+  type: 'tabs';
+  scope?: 'current' | 'all';
+  appearance?: WidgetAppearance;
+}
+
+export interface HistoryWidgetData {
+  type: 'history';
+  sortBy?: 'recent' | 'frequent';
+  range?: 'today' | 'week' | 'all';
+  appearance?: WidgetAppearance;
+}
+
+export interface BookmarkFolderWidgetData {
+  type: 'bookmarks-folder';
+  folderId?: string;
+  folderTitle?: string;
+  appearance?: WidgetAppearance;
+}
+
+export interface ScreenTimeWidgetData {
+  type: 'screen-time';
+  appearance?: WidgetAppearance;
+}
+
+export interface DownloadsWidgetData {
+  type: 'downloads';
+  appearance?: WidgetAppearance;
+}
+
+export type StackChildWidgetData =
   | ClockData
   | SearchData
   | TodoWidgetData
@@ -192,7 +351,28 @@ export type WidgetData =
   | ImageWidgetData
   | CountdownWidgetData
   | WeatherWidgetData
-  | CalendarWidgetData;
+  | CalendarWidgetData
+  | ShortcutsWidgetData
+  | AudioWidgetData
+  | CalculatorWidgetData
+  | RssWidgetData
+  | TabsWidgetData
+  | HistoryWidgetData
+  | BookmarkFolderWidgetData
+  | ScreenTimeWidgetData
+  | DownloadsWidgetData;
+
+export interface WidgetStackData {
+  type: 'stack';
+  items: StackChildWidgetData[];
+  activeIndex?: number;
+}
+
+export type WidgetData =
+  | BookmarkData
+  | FolderData
+  | StackChildWidgetData
+  | WidgetStackData;
 
 export interface ScreenItem {
   id: string;
@@ -215,6 +395,11 @@ export interface TodoItem {
   id: string;
   title: string;
   text?: string;
+  listId?: string;
+  dueDate?: string;
+  dueTime?: string;
+  flagged?: boolean;
+  priority?: TodoPriority;
   dateAdded: number;
   dateCompleted?: number;
 }
@@ -246,6 +431,7 @@ export interface HabitItem {
   weekDays: number[]; // 0 (Mon) - 6 (Sun) — exact Tabrr indexing
   monthDays: number[]; // 1 - 31
   reminders: HabitReminder[];
+  completedDates?: string[];
   createdAt: number;
 }
 
@@ -298,6 +484,7 @@ export interface PersistedState {
   dock: DockItem[];
   todos: TodoItem[];
   todosHistory: TodoItem[];
+  todoLists?: TodoList[];
   notes: NoteItem[];
   habits: HabitItem[];
   loadedImages: LoadedCustomImage[];

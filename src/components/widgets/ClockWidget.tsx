@@ -1,73 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { ClockData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
+import { useT } from '../../i18n';
+import { useSystemDark } from '../../hooks/useSystemDark';
 import { FlipClockDisplay } from './FlipClockDisplay';
+import {
+  getMacWidgetSurfaceStyle,
+  MAC_ROUNDED_FONT,
+  MAC_SYSTEM_FONT,
+  MAC_WIDGET_RADIUS_CLASS,
+  resolveMacSurface,
+} from './widgetTheme';
 
 interface ClockWidgetProps {
   data: ClockData;
+  widthCells?: number;
+  heightCells?: number;
+  preview?: boolean;
   onOpenModal?: () => void;
 }
-
-/** Exact Tabrr Analog (dark neumorphic / white flat) using clock-mask.png */
-const ClassicAnalogFace: React.FC<{ now: Date; white?: boolean }> = ({ now, white = false }) => {
-  const secDeg = now.getSeconds() * 6;
-  const minDeg = now.getMinutes() * 6 + now.getSeconds() * 0.1;
-  const hrDeg = (now.getHours() % 12) * 30 + now.getMinutes() * 0.5;
-
-  return (
-    <div
-      className="flex h-full w-full items-center justify-center rounded-[3vmin]"
-      style={{ backgroundColor: white ? '#ffffff' : '#1e1f26' }}
-    >
-      <div
-        className="relative rounded-full bg-contain bg-center bg-no-repeat"
-        style={{
-          width: white ? '94%' : '82%',
-          height: white ? '94%' : '82%',
-          backgroundImage: 'url("./static/images/clock-mask.png")',
-          boxShadow: white
-            ? 'none'
-            : '0 -10px 15px rgba(255,255,255,0.05), inset 0 -10px 15px rgba(255,255,255,0.05), 0 10px 15px rgba(0,0,0,0.35), inset 0 10px 15px rgba(0,0,0,0.35)',
-        }}
-      >
-        {/* Hour hand */}
-        <div
-          className="absolute left-1/2 top-1/2 origin-bottom rounded-full"
-          style={{
-            width: '4%',
-            height: '24%',
-            backgroundColor: white ? '#888888' : '#cccccc',
-            transform: `translate(-50%, -100%) rotate(${hrDeg}deg)`,
-          }}
-        />
-        {/* Minute hand */}
-        <div
-          className="absolute left-1/2 top-1/2 origin-bottom rounded-full"
-          style={{
-            width: '3%',
-            height: '33%',
-            backgroundColor: white ? '#888888' : '#cccccc',
-            transform: `translate(-50%, -100%) rotate(${minDeg}deg)`,
-          }}
-        />
-        {/* Second hand */}
-        <div
-          className="absolute left-1/2 top-1/2 origin-bottom rounded-full bg-red-500"
-          style={{
-            width: '1.5%',
-            height: '38%',
-            transform: `translate(-50%, -100%) rotate(${secDeg}deg)`,
-          }}
-        />
-        {/* Center dot */}
-        <div
-          className="absolute left-1/2 top-1/2 h-[7%] w-[7%] -translate-x-1/2 -translate-y-1/2 rounded-full"
-          style={{ backgroundColor: white ? '#888888' : '#cccccc' }}
-        />
-      </div>
-    </div>
-  );
-};
 
 function getClockHandAngles(date: Date) {
   const sec = date.getSeconds() + date.getMilliseconds() / 1000;
@@ -123,24 +74,24 @@ function useSmoothClockHands(center: number) {
   };
 }
 
-const AppleClockStaticDial: React.FC = React.memo(() => (
+const AppleClockStaticDial: React.FC<{ dark?: boolean }> = React.memo(({ dark = true }) => (
   <>
     {Array.from({ length: 12 }, (_, idx) => {
       const hour = idx === 0 ? 12 : idx;
       const angle = (idx * 30 - 90) * (Math.PI / 180);
 
       if (idx % 3 === 0) {
-        const tx = 100 + Math.cos(angle) * 75;
-        const ty = 100 + Math.sin(angle) * 75;
+        const tx = 100 + Math.cos(angle) * 74;
+        const ty = 100 + Math.sin(angle) * 74;
         return (
           <text
             key={hour}
             x={tx}
             y={ty}
-            fill="#80838b"
+            fill={dark ? '#98989d' : '#6c6c70'}
             fontSize="21"
             fontWeight="600"
-            fontFamily='"SF Pro Rounded", "SF Pro Display", "Poppins", -apple-system, BlinkMacSystemFont, sans-serif'
+            fontFamily={MAC_ROUNDED_FONT}
             textAnchor="middle"
             dominantBaseline="central"
           >
@@ -149,10 +100,10 @@ const AppleClockStaticDial: React.FC = React.memo(() => (
         );
       }
 
-      const x1 = 100 + Math.cos(angle) * 73.5;
-      const y1 = 100 + Math.sin(angle) * 73.5;
-      const x2 = 100 + Math.cos(angle) * 80.5;
-      const y2 = 100 + Math.sin(angle) * 80.5;
+      const x1 = 100 + Math.cos(angle) * 73;
+      const y1 = 100 + Math.sin(angle) * 73;
+      const x2 = 100 + Math.cos(angle) * 80;
+      const y2 = 100 + Math.sin(angle) * 80;
       return (
         <line
           key={hour}
@@ -160,7 +111,7 @@ const AppleClockStaticDial: React.FC = React.memo(() => (
           y1={y1}
           x2={x2}
           y2={y2}
-          stroke="#7b7e86"
+          stroke={dark ? '#636366' : '#aeaeb2'}
           strokeWidth="2.8"
           strokeLinecap="round"
         />
@@ -169,69 +120,159 @@ const AppleClockStaticDial: React.FC = React.memo(() => (
   </>
 ));
 
-const AppleClockAnalogFace: React.FC = () => {
+export const AppleClockAnalogFace: React.FC<{ dark?: boolean; compact?: boolean }> = ({
+  dark = true,
+  compact = false,
+}) => {
   const { hourRef, minRef, secRef, initialAngles } = useSmoothClockHands(100);
+  const handColor = dark ? '#f2f2f7' : '#1c1c1e';
+  const secondColor = dark ? '#ff453a' : '#ff3b30';
 
   return (
     <div
-      className="flex h-full w-full items-center justify-center rounded-[3vmin] overflow-hidden"
-      style={{ backgroundColor: '#1d1f26' }}
+      className={`relative flex items-center justify-center rounded-full ${
+        compact ? 'h-[78%] aspect-square' : 'h-[82%] aspect-square'
+      }`}
+      style={{
+        background: dark
+          ? 'radial-gradient(circle at 50% 40%, #2c2c2e 0%, #1c1c1e 85%)'
+          : 'radial-gradient(circle at 50% 40%, #ffffff 0%, #f2f2f7 88%)',
+        boxShadow: dark
+          ? '0 4px 12px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.08)'
+          : '0 4px 12px rgba(15, 23, 42, 0.08), inset 0 0 0 1px rgba(0, 0, 0, 0.06)',
+      }}
     >
-      <div
-        className="relative flex h-[84%] w-[84%] items-center justify-center rounded-full"
-        style={{
-          background: 'radial-gradient(circle at 50% 42%, #23252d 0%, #1e2027 72%, #1b1d24 100%)',
-          boxShadow:
-            '0 5px 14px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.04)',
-        }}
-      >
-        <svg viewBox="0 0 200 200" className="h-full w-full">
-          <AppleClockStaticDial />
+      <svg viewBox="0 0 200 200" className="h-full w-full">
+        <AppleClockStaticDial dark={dark} />
 
-          <g ref={hourRef} transform={`rotate(${initialAngles.hrDeg} 100 100)`}>
-            <line
-              x1="100"
-              y1="100"
-              x2="100"
-              y2="54"
-              stroke="#e3e5e9"
-              strokeWidth="7.5"
-              strokeLinecap="round"
-            />
-          </g>
+        <g ref={hourRef} transform={`rotate(${initialAngles.hrDeg} 100 100)`}>
+          <line
+            x1="100"
+            y1="100"
+            x2="100"
+            y2="54"
+            stroke={handColor}
+            strokeWidth="7.5"
+            strokeLinecap="round"
+          />
+        </g>
 
-          <g ref={minRef} transform={`rotate(${initialAngles.minDeg} 100 100)`}>
-            <line
-              x1="100"
-              y1="100"
-              x2="100"
-              y2="25"
-              stroke="#e3e5e9"
-              strokeWidth="7.5"
-              strokeLinecap="round"
-            />
-          </g>
+        <g ref={minRef} transform={`rotate(${initialAngles.minDeg} 100 100)`}>
+          <line
+            x1="100"
+            y1="100"
+            x2="100"
+            y2="25"
+            stroke={handColor}
+            strokeWidth="7"
+            strokeLinecap="round"
+          />
+        </g>
 
-          <g ref={secRef} transform={`rotate(${initialAngles.secDeg} 100 100)`}>
-            <line
-              x1="100"
-              y1="100"
-              x2="100"
-              y2="19"
-              stroke="#f42a29"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-            />
-          </g>
+        <g ref={secRef} transform={`rotate(${initialAngles.secDeg} 100 100)`}>
+          <line
+            x1="100"
+            y1="112"
+            x2="100"
+            y2="19"
+            stroke={secondColor}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+        </g>
 
-          <circle cx="100" cy="100" r="5.5" fill="#e3e5e9" />
-        </svg>
-      </div>
+        <circle cx="100" cy="100" r="5" fill={secondColor} />
+        <circle cx="100" cy="100" r="2.2" fill={dark ? '#1c1c1e' : '#ffffff'} />
+      </svg>
     </div>
   );
 };
 
-const AppleWatchStaticDial: React.FC = React.memo(() => (
+const MacMinimalNumericDial: React.FC<{ dark?: boolean }> = React.memo(({ dark = false }) => (
+  <>
+    {Array.from({ length: 60 }, (_, idx) => {
+      if (idx % 5 === 0) return null;
+      const angle = (idx * 6 - 90) * (Math.PI / 180);
+      const x1 = 100 + Math.cos(angle) * 86;
+      const y1 = 100 + Math.sin(angle) * 86;
+      const x2 = 100 + Math.cos(angle) * 90;
+      const y2 = 100 + Math.sin(angle) * 90;
+      return (
+        <line
+          key={`tick-${idx}`}
+          x1={x1}
+          y1={y1}
+          x2={x2}
+          y2={y2}
+          stroke={dark ? 'rgba(255,255,255,0.2)' : 'rgba(28,28,30,0.16)'}
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+      );
+    })}
+    {Array.from({ length: 12 }, (_, idx) => {
+      const num = idx === 0 ? 12 : idx;
+      const angle = (idx * 30 - 90) * (Math.PI / 180);
+      const tx = 100 + Math.cos(angle) * 72;
+      const ty = 100 + Math.sin(angle) * 72;
+      return (
+        <text
+          key={num}
+          x={tx}
+          y={ty}
+          fill={dark ? '#f2f2f7' : '#1c1c1e'}
+          fontSize="16"
+          fontWeight="600"
+          fontFamily={MAC_ROUNDED_FONT}
+          textAnchor="middle"
+          dominantBaseline="central"
+        >
+          {num}
+        </text>
+      );
+    })}
+  </>
+));
+
+export const MacMinimalAnalogFace: React.FC<{ dark?: boolean; compact?: boolean }> = ({
+  dark = false,
+  compact = false,
+}) => {
+  const { hourRef, minRef, secRef, initialAngles } = useSmoothClockHands(100);
+  const handColor = dark ? '#ffffff' : '#1c1c1e';
+  const secondColor = '#ff9500';
+
+  return (
+    <div
+      className={`relative flex items-center justify-center rounded-full ${
+        compact ? 'h-[78%] aspect-square' : 'h-[82%] aspect-square'
+      }`}
+      style={{
+        backgroundColor: dark ? '#1c1c1e' : '#ffffff',
+        boxShadow: dark
+          ? '0 4px 12px rgba(0, 0, 0, 0.36), inset 0 0 0 1px rgba(255, 255, 255, 0.1)'
+          : '0 4px 12px rgba(15, 23, 42, 0.08), inset 0 0 0 1px rgba(0, 0, 0, 0.06)',
+      }}
+    >
+      <svg viewBox="0 0 200 200" className="h-full w-full">
+        <MacMinimalNumericDial dark={dark} />
+        <g ref={hourRef} transform={`rotate(${initialAngles.hrDeg} 100 100)`}>
+          <line x1="100" y1="100" x2="100" y2="56" stroke={handColor} strokeWidth="6.5" strokeLinecap="round" />
+        </g>
+        <g ref={minRef} transform={`rotate(${initialAngles.minDeg} 100 100)`}>
+          <line x1="100" y1="100" x2="100" y2="28" stroke={handColor} strokeWidth="5.2" strokeLinecap="round" />
+        </g>
+        <g ref={secRef} transform={`rotate(${initialAngles.secDeg} 100 100)`}>
+          <line x1="100" y1="114" x2="100" y2="22" stroke={secondColor} strokeWidth="2.2" strokeLinecap="round" />
+        </g>
+        <circle cx="100" cy="100" r="4.5" fill={secondColor} />
+        <circle cx="100" cy="100" r="2" fill={dark ? '#1c1c1e' : '#ffffff'} />
+      </svg>
+    </div>
+  );
+};
+
+const AppleWatchStaticDial: React.FC<{ dark?: boolean }> = React.memo(({ dark = true }) => (
   <>
     {Array.from({ length: 60 }, (_, i) => {
       const angle = (i * 6 - 90) * (Math.PI / 180);
@@ -244,9 +285,10 @@ const AppleWatchStaticDial: React.FC = React.memo(() => (
             key={i}
             x={tx}
             y={ty}
-            fill="#8e8e93"
+            fill={dark ? '#8e8e93' : '#6c6c70'}
             fontSize="13"
             fontWeight="500"
+            fontFamily={MAC_SYSTEM_FONT}
             textAnchor="middle"
             dominantBaseline="central"
           >
@@ -265,7 +307,7 @@ const AppleWatchStaticDial: React.FC = React.memo(() => (
           y1={y1}
           x2={x2}
           y2={y2}
-          stroke="#636366"
+          stroke={dark ? '#636366' : '#c7c7cc'}
           strokeWidth="2"
           strokeLinecap="round"
         />
@@ -282,10 +324,10 @@ const AppleWatchStaticDial: React.FC = React.memo(() => (
           key={num}
           x={x}
           y={y}
-          fill="#ffffff"
+          fill={dark ? '#ffffff' : '#1c1c1e'}
           fontSize="34"
-          fontWeight="500"
-          fontFamily="Helvetica, Arial, sans-serif"
+          fontWeight="600"
+          fontFamily={MAC_ROUNDED_FONT}
           textAnchor="middle"
           dominantBaseline="central"
         >
@@ -296,102 +338,73 @@ const AppleWatchStaticDial: React.FC = React.memo(() => (
   </>
 ));
 
-const AppleWatchAnalogFace: React.FC = () => {
+export const AppleWatchAnalogFace: React.FC<{ dark?: boolean; compact?: boolean }> = ({
+  dark = true,
+  compact = false,
+}) => {
   const { hourRef, minRef, secRef, initialAngles } = useSmoothClockHands(162.5);
+  const handColor = dark ? '#ffffff' : '#1c1c1e';
+  const secondColor = dark ? '#ff9f0a' : '#ff9500';
+  const innerDotColor = dark ? '#1c1c1e' : '#ffffff';
 
   return (
-    <div className="flex h-full w-full items-center justify-center rounded-[3vmin] bg-black overflow-hidden">
-      <svg viewBox="0 0 325 325" className="h-[94%] w-[94%]">
-        <AppleWatchStaticDial />
+    <div
+      className={`relative flex items-center justify-center rounded-full ${
+        compact ? 'h-[82%] aspect-square' : 'h-[86%] aspect-square'
+      }`}
+    >
+      <svg viewBox="0 0 325 325" className="h-full w-full">
+        <AppleWatchStaticDial dark={dark} />
 
         <g ref={hourRef} transform={`rotate(${initialAngles.hrDeg} 162.5 162.5)`}>
-          <line x1="162.5" y1="162.5" x2="162.5" y2="128" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
-          <line x1="162.5" y1="132" x2="162.5" y2="88" stroke="#ffffff" strokeWidth="10" strokeLinecap="round" />
+          <line x1="162.5" y1="162.5" x2="162.5" y2="128" stroke={handColor} strokeWidth="4" strokeLinecap="round" />
+          <line x1="162.5" y1="132" x2="162.5" y2="88" stroke={handColor} strokeWidth="10" strokeLinecap="round" />
         </g>
 
         <g ref={minRef} transform={`rotate(${initialAngles.minDeg} 162.5 162.5)`}>
-          <line x1="162.5" y1="162.5" x2="162.5" y2="128" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
-          <line x1="162.5" y1="132" x2="162.5" y2="46" stroke="#ffffff" strokeWidth="9" strokeLinecap="round" />
+          <line x1="162.5" y1="162.5" x2="162.5" y2="128" stroke={handColor} strokeWidth="4" strokeLinecap="round" />
+          <line x1="162.5" y1="132" x2="162.5" y2="46" stroke={handColor} strokeWidth="9" strokeLinecap="round" />
         </g>
 
         <g ref={secRef} transform={`rotate(${initialAngles.secDeg} 162.5 162.5)`}>
-          <line x1="162.5" y1="186" x2="162.5" y2="30" stroke="#fa9f22" strokeWidth="3" strokeLinecap="round" />
+          <line x1="162.5" y1="186" x2="162.5" y2="30" stroke={secondColor} strokeWidth="3" strokeLinecap="round" />
         </g>
 
-        <circle cx="162.5" cy="162.5" r="8" fill="#ffffff" />
-        <circle cx="162.5" cy="162.5" r="5" fill="#fa9f22" />
-        <circle cx="162.5" cy="162.5" r="2.2" fill="#000000" />
+        <circle cx="162.5" cy="162.5" r="8" fill={handColor} />
+        <circle cx="162.5" cy="162.5" r="5" fill={secondColor} />
+        <circle cx="162.5" cy="162.5" r="2.2" fill={innerDotColor} />
       </svg>
     </div>
   );
 };
 
-export const ClockWidget: React.FC<ClockWidgetProps> = ({ data, onOpenModal }) => {
+export const ClockWidget: React.FC<ClockWidgetProps> = ({
+  data,
+  widthCells = 1,
+  heightCells = 1,
+  preview = false,
+  onOpenModal,
+}) => {
+  const t = useT();
   const timeFormat = useAppStore((s) => s.settings.timeFormat);
-  const clockColor = useAppStore((s) => s.settings.clockWidgetFontColor);
   const lang = useAppStore((s) => s.settings.lang);
+  const systemDark = useSystemDark();
   const [now, setNow] = useState(() => new Date());
 
+  const surface = resolveMacSurface(data.appearance, systemDark, true);
+  const isDark = surface === 'dark';
+  const isWide = widthCells >= 2;
+  const isLarge = widthCells >= 2 && heightCells >= 2;
+
   useEffect(() => {
-    if (data.viewType === 'analog' || data.viewType === 'analog-2') return;
+    if (preview) return;
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
-  }, [data.viewType]);
+  }, [preview]);
 
   const locale = lang === 'zh-CN' ? 'zh-CN' : 'en-US';
+  const cityLabel = data.cityLabel?.trim() || t.clockLocalCity;
 
-  if (data.viewType === 'analog') {
-    return (
-      <div
-        onClick={onOpenModal}
-        className="h-full w-full cursor-pointer select-none overflow-hidden rounded-[3vmin]"
-      >
-        <AppleClockAnalogFace />
-      </div>
-    );
-  }
-
-  if (data.viewType === 'analog-1') {
-    return (
-      <div
-        onClick={onOpenModal}
-        className="h-full w-full cursor-pointer select-none overflow-hidden rounded-[3vmin]"
-      >
-        <ClassicAnalogFace now={now} white />
-      </div>
-    );
-  }
-
-  if (data.viewType === 'analog-2') {
-    return (
-      <div
-        onClick={onOpenModal}
-        className="h-full w-full cursor-pointer select-none overflow-hidden rounded-[3vmin]"
-      >
-        <AppleWatchAnalogFace />
-      </div>
-    );
-  }
-
-  if (data.viewType === 'flip') {
-    return (
-      <div
-        onClick={onOpenModal}
-        className="h-full w-full cursor-pointer select-none overflow-hidden rounded-[3vmin]"
-      >
-        <FlipClockDisplay
-          now={now}
-          timeFormat={timeFormat}
-          textColor={clockColor}
-          compact
-          showDate
-          locale={locale}
-        />
-      </div>
-    );
-  }
-
-  // digital-1: Exact Tabrr transparent background, Barlow thin HH:MM:SS + full date below
   const rawH = now.getHours();
   const isPM = rawH >= 12;
   const h = timeFormat === 12 ? (rawH % 12 || 12) : rawH;
@@ -400,137 +413,201 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({ data, onOpenModal }) =
   const ss = String(now.getSeconds()).padStart(2, '0');
   const ampm = timeFormat === 12 ? (isPM ? 'PM' : 'AM') : '';
   const dateStr = now.toLocaleDateString(locale, {
-    weekday: 'long',
-    month: 'long',
+    weekday: 'short',
+    month: 'short',
     day: 'numeric',
   });
+
+  const surfaceStyle: React.CSSProperties = {
+    ...getMacWidgetSurfaceStyle(surface),
+    fontFamily: MAC_SYSTEM_FONT,
+  };
+
+  if (data.viewType === 'flip') {
+    return (
+      <div
+        onClick={onOpenModal}
+        className={`h-full w-full cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS}`}
+      >
+        <FlipClockDisplay
+          now={now}
+          timeFormat={timeFormat}
+          compact
+          showDate
+          locale={locale}
+          theme={isDark ? 'dark' : 'light'}
+        />
+      </div>
+    );
+  }
+
+  if (data.viewType === 'digital-1') {
+    return (
+      <div
+        onClick={onOpenModal}
+        style={surfaceStyle}
+        className={`flex h-full w-full flex-col justify-between px-[2.1vmin] py-[1.7vmin] cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
+          isDark ? 'text-white' : 'text-[#1d1d1f]'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className={`truncate text-[1.25vmin] font-semibold tracking-tight ${
+              isDark ? 'text-white/75' : 'text-[#1d1d1f]/75'
+            }`}
+          >
+            {cityLabel}
+          </span>
+          {ampm && (
+            <span
+              className={`shrink-0 rounded-full px-[0.8vmin] py-[0.15vmin] text-[1vmin] font-semibold ${
+                isDark ? 'bg-white/12 text-white/80' : 'bg-black/6 text-[#1d1d1f]/70'
+              }`}
+            >
+              {ampm}
+            </span>
+          )}
+        </div>
+
+        <div
+          className={`flex items-baseline font-semibold leading-none tabular-nums tracking-tight ${
+            isLarge ? 'text-[6.2vmin]' : isWide ? 'text-[5.2vmin]' : 'text-[3.7vmin]'
+          }`}
+        >
+          <span>{hh}</span>
+          <span className="mx-[0.2vmin] opacity-65">:</span>
+          <span>{mm}</span>
+          {isWide && (
+            <>
+              <span className="mx-[0.2vmin] opacity-65">:</span>
+              <span className="font-normal opacity-75">{ss}</span>
+            </>
+          )}
+        </div>
+
+        <div
+          className={`truncate text-[1.22vmin] font-medium ${
+            isDark ? 'text-white/55' : 'text-[#8e8e93]'
+          }`}
+        >
+          {dateStr}
+        </div>
+      </div>
+    );
+  }
+
+  const renderDial = (compactDial: boolean) => {
+    if (data.viewType === 'analog-1') {
+      return <MacMinimalAnalogFace dark={isDark} compact={compactDial} />;
+    }
+    if (data.viewType === 'analog-2') {
+      return <AppleWatchAnalogFace dark={isDark} compact={compactDial} />;
+    }
+    return <AppleClockAnalogFace dark={isDark} compact={compactDial} />;
+  };
+
+  if (isLarge) {
+    return (
+      <div
+        onClick={onOpenModal}
+        style={surfaceStyle}
+        className={`flex h-full w-full flex-col items-center justify-between px-[2.2vmin] py-[1.8vmin] cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
+          isDark ? 'text-white' : 'text-[#1d1d1f]'
+        }`}
+      >
+        <div className="flex w-full items-center justify-between gap-2">
+          <span
+            className={`truncate text-[1.35vmin] font-semibold ${
+              isDark ? 'text-white/75' : 'text-[#6e6e73]'
+            }`}
+          >
+            {cityLabel}
+          </span>
+          <span
+            className={`shrink-0 text-[1.25vmin] font-medium ${
+              isDark ? 'text-white/55' : 'text-[#8e8e93]'
+            }`}
+          >
+            {dateStr}
+          </span>
+        </div>
+
+        <div className="flex flex-1 min-h-0 w-full items-center justify-center py-[0.5vmin]">
+          <div className="flex h-full aspect-square items-center justify-center">
+            {renderDial(false)}
+          </div>
+        </div>
+
+        <div className="flex items-baseline gap-[0.5vmin] font-semibold leading-none tabular-nums tracking-tight">
+          <span className="text-[2.8vmin]">
+            {hh}:{mm}
+          </span>
+          <span className="text-[1.9vmin] font-normal opacity-70">:{ss}</span>
+          {ampm && <span className="text-[1.25vmin] font-semibold opacity-70">{ampm}</span>}
+        </div>
+      </div>
+    );
+  }
+
+  if (isWide) {
+    return (
+      <div
+        onClick={onOpenModal}
+        style={surfaceStyle}
+        className={`flex h-full w-full items-center justify-between gap-[1.8vmin] px-[2.2vmin] py-[1.6vmin] cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
+          isDark ? 'text-white' : 'text-[#1d1d1f]'
+        }`}
+      >
+        <div className="flex h-full aspect-square shrink-0 items-center justify-center">
+          {renderDial(false)}
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-[0.4vmin]">
+          <span
+            className={`truncate text-[1.35vmin] font-semibold ${
+              isDark ? 'text-white/70' : 'text-[#8e8e93]'
+            }`}
+          >
+            {cityLabel}
+          </span>
+          <div className="flex items-baseline gap-[0.5vmin] font-semibold leading-none tabular-nums tracking-tight">
+            <span className={isLarge ? 'text-[4.6vmin]' : 'text-[3.8vmin]'}>
+              {hh}:{mm}
+            </span>
+            {ampm && (
+              <span className="text-[1.4vmin] font-semibold opacity-70">{ampm}</span>
+            )}
+          </div>
+          <span
+            className={`truncate text-[1.25vmin] font-medium ${
+              isDark ? 'text-white/55' : 'text-[#8e8e93]'
+            }`}
+          >
+            {dateStr}
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
       onClick={onOpenModal}
-      className="flex h-full w-full flex-col items-center justify-center cursor-pointer select-none bg-transparent"
-      style={{ color: clockColor, fontFamily: '"Barlow", sans-serif' }}
+      style={surfaceStyle}
+      className={`flex h-full w-full flex-col items-center justify-between px-[1.4vmin] py-[1.15vmin] cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
+        isDark ? 'text-white' : 'text-[#1d1d1f]'
+      }`}
     >
-      <div className="flex items-baseline font-thin leading-none text-[7.5vmin]">
-        <span>{hh}</span>
-        <span className="mx-[0.3vmin]">:</span>
-        <span>{mm}</span>
-        <span className="mx-[0.3vmin]">:</span>
-        <span>{ss}</span>
+      <div className="flex flex-1 min-h-0 w-full items-center justify-center">
+        {renderDial(true)}
       </div>
-      <div className="mt-[0.8vmin] text-[1.7vmin] font-light opacity-90">
-        {ampm ? `${ampm}, ` : ''}
-        {dateStr}
-      </div>
-    </div>
-  );
-};
-
-interface ClockWidgetModalProps {
-  open: boolean;
-  onClose: () => void;
-}
-
-/** Exact Tabrr ClockWidgetModal: 140vmin x 54vmin translucent frosted bar, DAY : HOURS : MINUTES : SECONDS + single top-right color picker */
-export const ClockWidgetModal: React.FC<ClockWidgetModalProps> = ({ open, onClose }) => {
-  const timeFormat = useAppStore((s) => s.settings.timeFormat);
-  const clockColor = useAppStore((s) => s.settings.clockWidgetFontColor);
-  const updateSettings = useAppStore((s) => s.updateSettings);
-  const registerModal = useAppStore((s) => s.registerModal);
-  const unregisterModal = useAppStore((s) => s.unregisterModal);
-
-  const [now, setNow] = useState(() => new Date());
-
-  useEffect(() => {
-    if (!open) return;
-    registerModal();
-    setNow(new Date());
-    const id = setInterval(() => setNow(new Date()), 1000);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      clearInterval(id);
-      window.removeEventListener('keydown', onKey);
-      unregisterModal();
-    };
-  }, [open, onClose, registerModal, unregisterModal]);
-
-  if (!open) return null;
-
-  const dayCode = now
-    .toLocaleDateString('en-US', { weekday: 'short' })
-    .slice(0, 2)
-    .toUpperCase();
-  const rawH = now.getHours();
-  const isPM = rawH >= 12;
-  const h = timeFormat === 12 ? (rawH % 12 || 12) : rawH;
-  const hh = String(h).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  const ss = String(now.getSeconds()).padStart(2, '0');
-  const ampm = timeFormat === 12 ? (isPM ? 'PM' : 'AM') : '';
-
-  const Separator = () => (
-    <div className="flex flex-col items-center justify-center gap-[3.2vmin] pb-[4vmin]">
-      <span className="h-[1.2vmin] w-[1.2vmin] rounded-full bg-current opacity-85" />
-      <span className="h-[1.2vmin] w-[1.2vmin] rounded-full bg-current opacity-85" />
-    </div>
-  );
-
-  const cols = [
-    { val: dayCode, label: 'DAY' },
-    { val: hh, label: 'HOURS' },
-    { val: mm, label: 'MINUTES' },
-    { val: ss, label: 'SECONDS' },
-  ];
-
-  return (
-    <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/15 p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        className="animate-fade relative flex w-[140vmin] h-[54vmin] max-w-[94vw] max-h-[80vh] items-center justify-center rounded-[5vmin] bg-black/10 backdrop-blur-[5px] select-none"
-        style={{ color: clockColor, fontFamily: '"Barlow", sans-serif' }}
+      <span
+        className={`max-w-full truncate text-[1.12vmin] font-semibold leading-none ${
+          isDark ? 'text-white/72' : 'text-[#6e6e73]'
+        }`}
       >
-        {/* Single top-right circular ColorPicker trigger (3.6vmin) */}
-        <label
-          className="absolute right-[3vmin] top-[3vmin] h-[3.6vmin] w-[3.6vmin] rounded-full border-2 border-white/70 cursor-pointer overflow-hidden shadow"
-          style={{ backgroundColor: clockColor }}
-        >
-          <input
-            type="color"
-            value={clockColor}
-            onChange={(e) => updateSettings({ clockWidgetFontColor: e.target.value })}
-            className="opacity-0 h-full w-full cursor-pointer"
-          />
-        </label>
-
-        <div className="flex items-center justify-center gap-[4vmin]">
-          {cols.map((col, idx) => (
-            <React.Fragment key={col.label}>
-              <div className="flex flex-col items-center">
-                <span className="text-[20vmin] font-thin leading-none tracking-tight">
-                  {col.val}
-                </span>
-                <span className="mt-[2vmin] text-[2.4vmin] font-light tracking-[0.2em] opacity-80">
-                  {col.label}
-                </span>
-              </div>
-              {idx < cols.length - 1 && <Separator />}
-            </React.Fragment>
-          ))}
-        </div>
-
-        {ampm && (
-          <span className="absolute right-[3.5vmin] bottom-[3vmin] text-[3.4vmin] font-light opacity-90">
-            {ampm}
-          </span>
-        )}
-      </div>
+        {cityLabel}
+      </span>
     </div>
   );
 };

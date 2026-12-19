@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  Monitor,
   Moon,
   Sparkles,
   Sun,
@@ -52,7 +53,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
   }, [open]);
 
   const weekStartsOn: 0 | 1 = data?.weekStartsOn ?? 1;
-  const appearance: CalendarAppearance = data?.appearance ?? 'light';
+  const appearance: CalendarAppearance = data?.appearance ?? 'auto';
 
   const cells = useMemo(
     () => buildMonthGrid(viewYear, viewMonth, today, weekStartsOn),
@@ -307,11 +308,23 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
               <div className="mb-1.5 text-[11px] font-semibold text-slate-500">
                 {t.calendarAppearance}
               </div>
-              <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-white p-1 border border-slate-200/70">
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-white p-1 border border-slate-200/70">
+                <button
+                  type="button"
+                  onClick={() => onUpdate({ appearance: 'auto' })}
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-medium transition cursor-pointer ${
+                    appearance === 'auto'
+                      ? 'bg-[#1c1c1e] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Monitor className="h-3.5 w-3.5" />
+                  <span>{t.widgetAppearanceAuto}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => onUpdate({ appearance: 'light' })}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium transition cursor-pointer ${
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-medium transition cursor-pointer ${
                     appearance === 'light'
                       ? 'bg-[#1c1c1e] text-white shadow-xs'
                       : 'text-slate-600 hover:bg-slate-50'
@@ -323,7 +336,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onUpdate({ appearance: 'dark' })}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium transition cursor-pointer ${
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-medium transition cursor-pointer ${
                     appearance === 'dark'
                       ? 'bg-[#1c1c1e] text-white shadow-xs'
                       : 'text-slate-600 hover:bg-slate-50'
@@ -345,7 +358,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                   onClick={() => onUpdate({ weekStartsOn: 1 })}
                   className={`rounded-lg py-1.5 text-xs font-medium transition cursor-pointer ${
                     weekStartsOn === 1
-                      ? 'bg-[#6946ff] text-white shadow-xs'
+                      ? 'bg-[#ff3b30] text-white shadow-xs'
                       : 'text-slate-600 hover:bg-slate-50'
                   }`}
                 >
@@ -356,7 +369,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                   onClick={() => onUpdate({ weekStartsOn: 0 })}
                   className={`rounded-lg py-1.5 text-xs font-medium transition cursor-pointer ${
                     weekStartsOn === 0
-                      ? 'bg-[#6946ff] text-white shadow-xs'
+                      ? 'bg-[#ff3b30] text-white shadow-xs'
                       : 'text-slate-600 hover:bg-slate-50'
                   }`}
                 >

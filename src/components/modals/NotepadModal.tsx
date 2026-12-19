@@ -1,15 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal, Pin } from 'lucide-react';
+import type { NotepadWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { MacTrafficLights } from '../ui/Modal';
 
 interface NotepadModalProps {
   open: boolean;
+  widgetData?: NotepadWidgetData | null;
+  onUpdateWidget?: (patch: Partial<NotepadWidgetData>) => void;
   onClose: () => void;
 }
 
-export const NotepadModal: React.FC<NotepadModalProps> = ({ open, onClose }) => {
+export const NotepadModal: React.FC<NotepadModalProps> = ({
+  open,
+  widgetData,
+  onUpdateWidget,
+  onClose,
+}) => {
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
   const notes = useAppStore((s) => s.notes);
@@ -133,7 +141,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({ open, onClose }) => 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={lang === 'zh-CN' ? '搜索笔记...' : 'Search...'}
-                className="w-full rounded-xl bg-[#f4f7fc] pl-3.5 pr-9 py-2.5 text-xs text-[#363636] outline-none focus:ring-1 focus:ring-[#6946ff]"
+                className="w-full rounded-xl bg-[#f4f7fc] pl-3.5 pr-9 py-2.5 text-xs text-[#363636] outline-none focus:ring-1 focus:ring-[#007aff]"
               />
               <img
                 src="./static/svg/search.svg"
@@ -163,7 +171,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({ open, onClose }) => 
                     }}
                     className={`w-full border-b border-dashed border-[#e4e7ee] px-3 py-3 text-left text-xs transition cursor-pointer ${
                       isActive
-                        ? 'bg-[#f2f4ff] text-[#6946ff] font-medium rounded-xl border-b-transparent'
+                        ? 'bg-[#007aff]/10 text-[#007aff] font-medium rounded-xl border-b-transparent'
                         : 'text-[#363636] hover:bg-slate-50'
                     }`}
                   >
@@ -178,7 +186,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({ open, onClose }) => 
             <button
               type="button"
               onClick={handleNewNote}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#6946ff] hover:bg-[#5835ec] py-2.5 text-xs font-medium text-white transition cursor-pointer"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#007aff] hover:bg-[#0066d6] py-2.5 text-xs font-medium text-white transition cursor-pointer"
             >
               <img
                 src="./static/svg/annotation-plus.svg"
@@ -192,6 +200,31 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({ open, onClose }) => 
 
         <main className="flex flex-1 flex-col bg-[#f9faff] overflow-hidden">
           <header className="flex items-center justify-end gap-2 px-5 pt-4 pb-2 shrink-0">
+            {activeNote && onUpdateWidget && (
+              <button
+                type="button"
+                onClick={() => {
+                  const isPinned = widgetData?.pinnedNoteId === activeNote.id;
+                  onUpdateWidget(
+                    isPinned
+                      ? { pinnedNoteId: undefined, viewType: 'open' }
+                      : { pinnedNoteId: activeNote.id, viewType: 'closed' }
+                  );
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+                  widgetData?.pinnedNoteId === activeNote.id
+                    ? 'bg-[#ff9f0a]/15 text-[#d97706]'
+                    : 'bg-slate-200/70 text-[#555b70] hover:bg-slate-200'
+                }`}
+              >
+                <Pin className="h-3.5 w-3.5" />
+                <span>
+                  {widgetData?.pinnedNoteId === activeNote.id
+                    ? t.notepadPinnedBadge
+                    : t.notepadPinNote}
+                </span>
+              </button>
+            )}
             {activeNote && (
               <div className="relative">
                 <button
@@ -200,7 +233,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({ open, onClose }) => 
                     setMenuOpen((v) => !v);
                     setConfirmDelete(false);
                   }}
-                  className="flex h-[3.2vmin] w-[3.2vmin] min-h-[28px] min-w-[28px] items-center justify-center rounded-[1.1vmin] bg-[#dae0f8] text-[#5254e4] hover:bg-[#cdd5f5] transition cursor-pointer"
+                  className="flex h-[3.2vmin] w-[3.2vmin] min-h-[28px] min-w-[28px] items-center justify-center rounded-[1.1vmin] bg-slate-200/75 text-[#1d1d1f] hover:bg-slate-300/70 transition cursor-pointer"
                   aria-label="Note actions"
                 >
                   <MoreHorizontal className="h-4 w-4" />

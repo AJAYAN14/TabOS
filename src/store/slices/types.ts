@@ -5,6 +5,11 @@ import type {
   LoadedCustomImage,
   PersistedState,
   ScreenItem,
+  StackChildWidgetData,
+  TodoItem,
+  TodoList,
+  TodoListIcon,
+  WeatherWidgetData,
   WidgetData,
 } from '../../types';
 
@@ -16,6 +21,15 @@ export interface DesktopSlice {
 
   addItemToActiveScreen: (data: WidgetData, w?: number, h?: number) => boolean;
   updateScreenItem: (screenId: string, itemId: string, patch: Partial<WidgetData>) => void;
+  syncWeatherWidgets: (
+    patch: Partial<WeatherWidgetData>,
+    matchSource?: WeatherWidgetData
+  ) => void;
+  syncWidgetsByType: <K extends StackChildWidgetData['type']>(
+    type: K,
+    patch: Partial<Extract<StackChildWidgetData, { type: K }>>
+  ) => void;
+  resizeScreenItem: (screenId: string, itemId: string, w: number, h: number) => boolean;
   removeScreenItem: (screenId: string, itemId: string) => void;
   moveScreenItemToScreen: (
     fromScreenId: string,
@@ -25,6 +39,10 @@ export interface DesktopSlice {
   ) => boolean;
   commitGridLayout: (screenId: string, layout: ScreenItem[]) => void;
   mergeBookmarkIntoTarget: (screenId: string, draggedId: string, targetId: string) => void;
+  mergeWidgetsIntoStack: (screenId: string, draggedId: string, targetId: string) => void;
+  unstackWidget: (screenId: string, stackItemId: string) => void;
+  releaseStackChildToScreen: (screenId: string, stackItemId: string, childIndex: number) => void;
+  setStackActiveIndex: (screenId: string, stackItemId: string, index: number) => void;
 
   updateFolderTitle: (location: 'grid' | 'dock', folderId: string, title: string) => void;
   updateBookmarkInFolder: (
@@ -59,13 +77,24 @@ export interface DesktopSlice {
   ) => boolean;
 }
 
+export type TodoCreateOptions = Partial<
+  Pick<TodoItem, 'listId' | 'dueDate' | 'dueTime' | 'flagged' | 'priority'>
+>;
+
 export interface WidgetsSlice {
-  addTodo: (title: string, text?: string) => void;
+  addTodo: (title: string, text?: string, options?: TodoCreateOptions) => string;
   editTodo: (id: string, title: string, text?: string) => void;
+  updateTodo: (id: string, patch: Partial<Omit<TodoItem, 'id' | 'dateAdded'>>) => void;
   completeTodo: (id: string) => void;
   uncompleteTodo: (id: string) => void;
   removeTodo: (id: string) => void;
+  removeTodoHistory: (id: string) => void;
+  clearTodoHistory: () => void;
   reorderTodos: (fromId: string, toId: string) => void;
+
+  addTodoList: (name: string, color?: string, icon?: TodoListIcon) => string;
+  editTodoList: (id: string, patch: Partial<Pick<TodoList, 'name' | 'color' | 'icon'>>) => void;
+  removeTodoList: (id: string) => void;
 
   addNote: (text?: string) => string;
   editNote: (id: string, text: string) => void;
@@ -75,6 +104,7 @@ export interface WidgetsSlice {
   editHabit: (id: string, patch: Partial<HabitItem>) => void;
   removeHabit: (id: string) => void;
   reorderHabits: (fromId: string, toId: string) => void;
+  toggleHabitCheckIn: (id: string, dateKey: string) => void;
 
   addLoadedImage: (img: LoadedCustomImage) => void;
   editLoadedImage: (id: string, patch: Partial<LoadedCustomImage>) => void;
@@ -99,7 +129,11 @@ export interface SettingsSlice {
   importBackupJSON: (raw: string) => Promise<boolean>;
 }
 
-export type AppStore = PersistedState & DesktopSlice & WidgetsSlice & SettingsSlice;
+export type AppStore = Omit<PersistedState, 'todoLists'> & {
+  todoLists: TodoList[];
+} & DesktopSlice &
+  WidgetsSlice &
+  SettingsSlice;
 
 export type StoreSet = (
   partial: Partial<AppStore> | ((state: AppStore) => Partial<AppStore>)

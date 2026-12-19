@@ -2,6 +2,71 @@ import type { GridPosition, ScreenItem } from '../types';
 
 export const GRID_COLS = 6;
 export const GRID_ROWS = 3;
+export const MAX_STACK_ITEMS = 8;
+
+export function getStackItemCount(data: ScreenItem['data']): number {
+  if (data.type === 'stack') {
+    return Array.isArray(data.items) ? data.items.length : 0;
+  }
+  if (data.type === 'bookmark' || data.type === 'folder') {
+    return 0;
+  }
+  return 1;
+}
+
+export function canStackWidgets(dragged: ScreenItem, target: ScreenItem): boolean {
+  if (dragged.id === target.id) return false;
+  if (
+    dragged.data.type === 'bookmark' ||
+    dragged.data.type === 'folder' ||
+    target.data.type === 'bookmark' ||
+    target.data.type === 'folder'
+  ) {
+    return false;
+  }
+  if (
+    dragged.position.w !== target.position.w ||
+    dragged.position.h !== target.position.h
+  ) {
+    return false;
+  }
+  return getStackItemCount(dragged.data) + getStackItemCount(target.data) <= MAX_STACK_ITEMS;
+}
+
+/**
+ * Find the nearest stack-eligible widget whose center hot zone contains the dragged position.
+ * Coordinates outside this zone are treated as swap / push-aside moves.
+ */
+export function findStackMergeCandidate(
+  items: ScreenItem[],
+  dragged: ScreenItem,
+  rawX: number,
+  rawY: number
+): ScreenItem | null {
+  if (dragged.data.type === 'bookmark' || dragged.data.type === 'folder') {
+    return null;
+  }
+
+  let best: ScreenItem | null = null;
+  let bestScore = Infinity;
+
+  for (const other of items) {
+    if (!canStackWidgets(dragged, other)) continue;
+    const dx = Math.abs(rawX - other.position.x);
+    const dy = Math.abs(rawY - other.position.y);
+    const thresholdX = other.position.w * 0.5;
+    const thresholdY = other.position.h * 0.5;
+    if (dx <= thresholdX && dy <= thresholdY) {
+      const score = dx / thresholdX + dy / thresholdY;
+      if (score < bestScore) {
+        bestScore = score;
+        best = other;
+      }
+    }
+  }
+
+  return best;
+}
 
 export function rectsOverlap(a: GridPosition, b: GridPosition): boolean {
   return (
@@ -174,4 +239,40 @@ export function resolveGridInsert(
 
   const mapById = new Map(placed.map((it) => [it.id, it]));
   return [...items.map((it) => mapById.get(it.id) ?? it), inserted];
+}
+
+/**
+ * Resize an existing grid item to `nextW x nextH`, keeping its anchor when possible or finding a free slot.
+ */
+export function resolveGridResize(
+  items: ScreenItem[],
+  itemId: string,
+  nextW: number,
+  nextH: number
+): ScreenItem[] | null {
+  const target = items.find((it) => it.id === itemId);
+  if (!target) return null;
+  if (target.position.w === nextW && target.position.h === nextH) {
+    return items;
+  }
+
+  const others = items.filter((it) => it.id !== itemId);
+  const clamped = clampPosition({
+    x: target.position.x,
+    y: target.position.y,
+    w: nextW,
+    h: nextH,
+  });
+
+  const resized: ScreenItem = { ...target, position: clamped };
+  const insertedAtAnchor = resolveGridInsert(others, resized);
+  if (insertedAtAnchor) {
+    const mapById = new Map(insertedAtAnchor.map((it) => [it.id, it]));
+    return items.map((it) => mapById.get(it.id) ?? it);
+  }
+
+  const freeSlot = findFirstFreeSlot(others, clamped.w, clamped.h);
+  if (!freeSlot) return null;
+
+  return items.map((it) => (it.id === itemId ? { ...it, position: freeSlot } : it));
 }

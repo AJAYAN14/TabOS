@@ -13,7 +13,7 @@ import {
   Sunset,
   Thermometer,
 } from 'lucide-react';
-import type { WeatherWidgetData } from '../../types';
+import type { WeatherDetailSlot, WeatherWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import {
@@ -85,8 +85,18 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
 
   if (!open || !data) return null;
 
-  const runRefresh = async (nextConfig?: Partial<WeatherWidgetData>) => {
+  const runRefresh = async (nextConfig?: Partial<WeatherWidgetData>, explicitCoord?: string) => {
     const merged = { ...data, ...nextConfig };
+    const syncConfig: Partial<WeatherWidgetData> = {
+      locationMode: merged.locationMode,
+      customLocationId: merged.customLocationId,
+      customLocationName: merged.customLocationName,
+      apiHost: merged.apiHost,
+      apiKey: merged.apiKey,
+    };
+    const locationChanged =
+      Boolean(nextConfig) &&
+      ('locationMode' in nextConfig! || 'customLocationId' in nextConfig!);
     setRefreshing(true);
     setErrorMsg(null);
     try {
@@ -96,12 +106,13 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
         customLocationName: merged.customLocationName,
         apiHost: merged.apiHost,
         apiKey: merged.apiKey,
+        coord: explicitCoord ?? (locationChanged ? undefined : data.cached?.coord),
       });
-      onUpdate({ ...nextConfig, cached: fresh });
+      onUpdate({ ...syncConfig, cached: fresh });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setErrorMsg(msg === 'MISSING_CONFIG' ? t.weatherMissingConfig : t.weatherLoadFailed);
-      if (nextConfig) onUpdate(nextConfig);
+      if (nextConfig) onUpdate(syncConfig);
     } finally {
       setRefreshing(false);
     }
@@ -133,11 +144,20 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
   const handleSelectCity = (city: WeatherCityOption) => {
     setCityResults([]);
     setCityQuery('');
-    void runRefresh({
-      locationMode: 'custom',
-      customLocationId: city.id,
-      customLocationName: city.name,
-    });
+    const lonNum = Number(city.lon);
+    const latNum = Number(city.lat);
+    const coord =
+      Number.isFinite(lonNum) && Number.isFinite(latNum)
+        ? `${lonNum.toFixed(2)},${latNum.toFixed(2)}`
+        : undefined;
+    void runRefresh(
+      {
+        locationMode: 'custom',
+        customLocationId: city.id,
+        customLocationName: city.name,
+      },
+      coord
+    );
   };
 
   const handleUseAutoLocation = () => {
@@ -158,7 +178,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
     });
   };
 
-  const isAuto = data.locationMode === 'auto';
+  const isAuto = data.locationMode === 'auto' && !snapshot?.isFallbackLocation;
   const currentNum = snapshot ? Number(snapshot.temp) : NaN;
 
   return (
@@ -234,6 +254,9 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
                     </div>
                     <div className="flex items-center gap-4 overflow-x-auto pb-1">
                       {hourlyList.map((hour, idx) => {
+                        const isNow = idx === 0;
+                        const hourKind = isNow ? theme.kind : getWeatherIconKind(hour.icon);
+                        const hourTemp = isNow ? snapshot.temp : hour.temp;
                         const popVal = Number(hour.pop ?? 0);
                         return (
                           <div
@@ -241,21 +264,18 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
                             className="flex shrink-0 flex-col items-center gap-1.5 min-w-[40px]"
                           >
                             <span className="text-[11px] font-medium text-white/80 tabular-nums">
-                              {idx === 0 ? t.weatherNow : formatHourlyLabel(hour.fxTime, lang)}
+                              {isNow ? t.weatherNow : formatHourlyLabel(hour.fxTime, lang)}
                             </span>
                             <div className="flex flex-col items-center">
-                              <WeatherIcon
-                                kind={getWeatherIconKind(hour.icon)}
-                                className="h-6 w-6"
-                              />
+                              <WeatherIcon kind={hourKind} className="h-6 w-6" />
                               {popVal >= 30 && (
-                                <span className="text-[9px] font-semibold text-[#7dd3fc] tabular-nums">
+                                <span className="text-[9px] font-semibold text-[#8AD4FF] tabular-nums">
                                   {popVal}%
                                 </span>
                               )}
                             </div>
-                            <span className="text-[13px] font-semibold tabular-nums">
-                              {hour.temp}°
+                            <span className="pl-[0.22em] text-[13px] font-semibold tabular-nums">
+                              {hourTemp}°
                             </span>
                           </div>
                         );
@@ -409,6 +429,41 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
 
         {/* 城市搜索与 API 配置 */}
         <div className="space-y-3 px-5 pb-5">
+          {(data.viewMode === undefined || data.viewMode === 'forecast') && (
+            <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+              <div className="mb-2 text-[11px] font-semibold text-slate-500">
+                {t.weatherDetailSlotTitle}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'overview', label: t.weatherSlotOverview },
+                    { id: 'metrics', label: t.weatherSlotMetrics },
+                    { id: 'hourly', label: t.weatherSlotHourly },
+                    { id: 'daily', label: t.weatherSlotDaily },
+                    { id: 'sun', label: t.weatherSlotSun },
+                  ] as Array<{ id: WeatherDetailSlot; label: string }>
+                ).map((opt) => {
+                  const active = (data.detailSlot ?? 'overview') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onUpdate({ detailSlot: opt.id })}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                        active
+                          ? 'bg-[#007aff] text-white shadow-sm'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <form onSubmit={handleSearchCity} className="flex gap-2">
             <input
               type="text"

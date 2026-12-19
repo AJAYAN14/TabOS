@@ -69,6 +69,7 @@ export function createSettingsSlice(
           dock: s.dock,
           todos: s.todos,
           todosHistory: s.todosHistory,
+          todoLists: s.todoLists,
           notes: s.notes,
           habits: s.habits,
           loadedImages: s.loadedImages,

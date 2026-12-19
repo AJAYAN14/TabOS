@@ -1,6 +1,7 @@
 import type {
   WeatherDailyItem,
   WeatherHourlyItem,
+  WeatherMinutelyData,
   WeatherSnapshot,
   WeatherWidgetData,
 } from '../types';
@@ -12,6 +13,8 @@ export interface WeatherCityOption {
   name: string;
   adm1: string;
   adm2: string;
+  lon?: string;
+  lat?: string;
 }
 
 export interface WeatherCredentials {
@@ -65,6 +68,24 @@ interface QWeather24HResponse {
 interface QWeatherGeoResponse {
   code: string;
   location?: WeatherCityOption[];
+}
+
+interface QWeatherMinutelyResponse {
+  code: string;
+  updateTime?: string;
+  summary?: string;
+  minutely?: Array<{
+    fxTime: string;
+    precip: string;
+    type?: string;
+  }>;
+}
+
+function formatCoord(lon?: string | number, lat?: string | number): string | undefined {
+  const lonNum = Number(lon);
+  const latNum = Number(lat);
+  if (!Number.isFinite(lonNum) || !Number.isFinite(latNum)) return undefined;
+  return `${lonNum.toFixed(2)},${latNum.toFixed(2)}`;
 }
 
 function normalizeHost(raw: string): string {
@@ -177,11 +198,56 @@ async function fetchHourlyForecast(
   }
 }
 
+async function fetchMinutelyForecast(
+  apiHost: string,
+  apiKey: string,
+  coord?: string
+): Promise<WeatherMinutelyData | undefined> {
+  if (!coord) return undefined;
+  try {
+    const url = `https://${apiHost}/v7/minutely/5m?location=${encodeURIComponent(coord)}&key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url);
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as QWeatherMinutelyResponse;
+    if (data.code !== '200' || !Array.isArray(data.minutely) || data.minutely.length === 0) {
+      return undefined;
+    }
+    return {
+      summary: data.summary ?? '',
+      updateTime: data.updateTime,
+      items: data.minutely.slice(0, 24).map((m) => ({
+        fxTime: m.fxTime,
+        precip: m.precip,
+        type: m.type,
+      })),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+async function resolveCityCoordById(
+  apiHost: string,
+  apiKey: string,
+  locationId: string
+): Promise<string | undefined> {
+  try {
+    const geoUrl = `https://${apiHost}/geo/v2/city/lookup?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(geoUrl);
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as QWeatherGeoResponse;
+    const first = data.code === '200' ? data.location?.[0] : undefined;
+    return first ? formatCoord(first.lon, first.lat) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function fetchWeatherSnapshot(
   config: Pick<
     WeatherWidgetData,
     'locationMode' | 'customLocationId' | 'customLocationName' | 'apiHost' | 'apiKey'
-  >
+  > & { coord?: string }
 ): Promise<WeatherSnapshot> {
   const { apiHost, apiKey } = resolveWeatherCredentials({
     apiHost: config.apiHost,
@@ -193,22 +259,31 @@ export async function fetchWeatherSnapshot(
 
   let locationId = '';
   let locationName = '';
+  let locationCoord = config.coord;
+  let isFallbackLocation = false;
 
   if (config.locationMode === 'custom' && config.customLocationId && config.customLocationName) {
     locationId = config.customLocationId;
     locationName = config.customLocationName;
+    if (!locationCoord) {
+      locationCoord = await resolveCityCoordById(apiHost, apiKey, locationId);
+    }
   } else {
     try {
       const pos = await getBrowserGeolocation();
-      const coord = `${pos.coords.longitude.toFixed(2)},${pos.coords.latitude.toFixed(2)}`;
-      const geoUrl = `https://${apiHost}/geo/v2/city/lookup?location=${encodeURIComponent(coord)}&key=${encodeURIComponent(apiKey)}`;
-      const geoRes = await fetch(geoUrl);
-      if (geoRes.ok) {
-        const geoData = (await geoRes.json()) as QWeatherGeoResponse;
-        const first = geoData.code === '200' ? geoData.location?.[0] : undefined;
-        if (first) {
-          locationId = first.id;
-          locationName = first.name || first.adm2 || first.adm1;
+      const coord = formatCoord(pos.coords.longitude, pos.coords.latitude);
+      if (coord) {
+        locationCoord = coord;
+        const geoUrl = `https://${apiHost}/geo/v2/city/lookup?location=${encodeURIComponent(coord)}&key=${encodeURIComponent(apiKey)}`;
+        const geoRes = await fetch(geoUrl);
+        if (geoRes.ok) {
+          const geoData = (await geoRes.json()) as QWeatherGeoResponse;
+          const first = geoData.code === '200' ? geoData.location?.[0] : undefined;
+          if (first) {
+            locationId = first.id;
+            locationName = first.name || first.adm2 || first.adm1;
+            locationCoord = formatCoord(first.lon, first.lat) ?? coord;
+          }
         }
       }
     } catch {
@@ -217,15 +292,18 @@ export async function fetchWeatherSnapshot(
     if (!locationId) {
       locationId = '101010100';
       locationName = '北京';
+      locationCoord = '116.41,39.90';
+      isFallbackLocation = true;
     }
   }
 
   const nowUrl = `https://${apiHost}/v7/weather/now?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
 
-  const [nowRes, dailyData, hourly] = await Promise.all([
+  const [nowRes, dailyData, hourly, minutely] = await Promise.all([
     fetch(nowUrl),
     fetchDailyForecast(apiHost, apiKey, locationId),
     fetchHourlyForecast(apiHost, apiKey, locationId),
+    fetchMinutelyForecast(apiHost, apiKey, locationCoord),
   ]);
 
   if (!nowRes.ok) {
@@ -258,6 +336,7 @@ export async function fetchWeatherSnapshot(
 
   return {
     location: locationName,
+    coord: locationCoord,
     temp: nowData.now.temp,
     tempMax: today.tempMax,
     tempMin: today.tempMin,
@@ -274,6 +353,8 @@ export async function fetchWeatherSnapshot(
     sunset: today.sunset,
     hourly,
     daily,
+    minutely,
+    isFallbackLocation,
     updatedAt: Date.now(),
   };
 }
@@ -355,98 +436,253 @@ export function getWeatherTheme(
       return {
         kind,
         isNight: false,
-        gradient: 'linear-gradient(180deg, #1b6bc2 0%, #3088d8 48%, #5aa9eb 100%)',
-        glowColor: 'rgba(255, 224, 130, 0.24)',
+        gradient: 'linear-gradient(180deg, #005aff 0%, #2b79fb 50%, #5d95fb 100%)',
+        glowColor: 'rgba(255, 224, 130, 0.16)',
       };
     case 'moon':
       return {
         kind,
         isNight: true,
-        gradient: 'linear-gradient(180deg, #0b1126 0%, #162348 52%, #243866 100%)',
-        glowColor: 'rgba(147, 197, 253, 0.16)',
+        gradient: 'linear-gradient(180deg, #0b1b3f 0%, #1a2f59 52%, #2c4374 100%)',
+        glowColor: 'rgba(147, 197, 253, 0.14)',
       };
     case 'partly-cloudy':
       return {
         kind,
         isNight: false,
-        gradient: 'linear-gradient(180deg, #2768ad 0%, #4481be 50%, #6ea1cf 100%)',
-        glowColor: 'rgba(255, 255, 255, 0.2)',
+        gradient: 'linear-gradient(180deg, #2764c8 0%, #4d85d2 50%, #7aa3da 100%)',
+        glowColor: 'rgba(255, 255, 255, 0.14)',
       };
     case 'partly-cloudy-night':
       return {
         kind,
         isNight: true,
-        gradient: 'linear-gradient(180deg, #121b33 0%, #202e50 55%, #314369 100%)',
-        glowColor: 'rgba(186, 210, 255, 0.14)',
+        gradient: 'linear-gradient(180deg, #162139 0%, #263452 54%, #3b4a69 100%)',
+        glowColor: 'rgba(186, 210, 255, 0.12)',
       };
     case 'cloud':
       return {
         kind,
         isNight: night,
         gradient: night
-          ? 'linear-gradient(180deg, #1d2536 0%, #2b3549 55%, #3d495e 100%)'
-          : 'linear-gradient(180deg, #4b627a 0%, #627a93 52%, #7d94ab 100%)',
-        glowColor: 'rgba(226, 232, 240, 0.14)',
+          ? 'linear-gradient(180deg, #1e2531 0%, #2f3848 54%, #464f5e 100%)'
+          : 'linear-gradient(180deg, #516d89 0%, #6d88a3 52%, #8ca1b8 100%)',
+        glowColor: 'rgba(226, 232, 240, 0.12)',
       };
     case 'storm':
       return {
         kind,
         isNight: true,
-        gradient: 'linear-gradient(180deg, #1b2234 0%, #2a334a 52%, #3d4862 100%)',
-        glowColor: 'rgba(167, 139, 250, 0.18)',
+        gradient: 'linear-gradient(180deg, #181a26 0%, #26293b 52%, #363a50 100%)',
+        glowColor: 'rgba(167, 139, 250, 0.16)',
       };
     case 'rain':
       return {
         kind,
         isNight: night,
         gradient: night
-          ? 'linear-gradient(180deg, #1a2638 0%, #27374f 55%, #374a64 100%)'
-          : 'linear-gradient(180deg, #324a63 0%, #45607c 52%, #5e7994 100%)',
-        glowColor: 'rgba(125, 211, 252, 0.14)',
+          ? 'linear-gradient(180deg, #1b2330 0%, #2a3444 54%, #3b4555 100%)'
+          : 'linear-gradient(180deg, #3c5067 0%, #546980 52%, #728497 100%)',
+        glowColor: 'rgba(138, 212, 255, 0.12)',
       };
     case 'snow':
       return {
         kind,
         isNight: night,
         gradient: night
-          ? 'linear-gradient(180deg, #1f2b42 0%, #2f405e 55%, #445879 100%)'
-          : 'linear-gradient(180deg, #567696 0%, #7191b0 52%, #92aec9 100%)',
-        glowColor: 'rgba(241, 245, 249, 0.2)',
+          ? 'linear-gradient(180deg, #233044 0%, #374861 54%, #506177 100%)'
+          : 'linear-gradient(180deg, #627fa0 0%, #7e98b6 52%, #a0b4c9 100%)',
+        glowColor: 'rgba(241, 245, 249, 0.16)',
       };
     case 'fog':
       return {
         kind,
         isNight: night,
         gradient: night
-          ? 'linear-gradient(180deg, #27303d 0%, #374252 55%, #495668 100%)'
-          : 'linear-gradient(180deg, #5d6a78 0%, #73808e 52%, #8e9aa7 100%)',
-        glowColor: 'rgba(226, 232, 240, 0.16)',
+          ? 'linear-gradient(180deg, #272d36 0%, #39404b 54%, #4f5762 100%)'
+          : 'linear-gradient(180deg, #637381 0%, #7c8b97 52%, #9aa7b2 100%)',
+        glowColor: 'rgba(226, 232, 240, 0.14)',
       };
   }
 }
 
-const TEMP_COLOR_STOPS: Array<{ temp: number; color: string }> = [
-  { temp: -10, color: '#3b82f6' },
-  { temp: 5, color: '#38bdf8' },
-  { temp: 15, color: '#4ade80' },
-  { temp: 22, color: '#facc15' },
-  { temp: 30, color: '#fb923c' },
-  { temp: 38, color: '#f87171' },
+const TEMP_COLOR_STOPS: Array<{ temp: number; rgb: [number, number, number] }> = [
+  { temp: -8, rgb: [90, 200, 250] },
+  { temp: 5, rgb: [100, 210, 255] },
+  { temp: 15, rgb: [165, 227, 122] },
+  { temp: 24, rgb: [255, 214, 10] },
+  { temp: 32, rgb: [255, 159, 10] },
+  { temp: 39, rgb: [255, 105, 97] },
 ];
 
+function formatRgb([r, g, b]: [number, number, number]): string {
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
 function tempToColor(temp: number): string {
-  if (temp <= TEMP_COLOR_STOPS[0].temp) return TEMP_COLOR_STOPS[0].color;
+  if (temp <= TEMP_COLOR_STOPS[0].temp) return formatRgb(TEMP_COLOR_STOPS[0].rgb);
   const last = TEMP_COLOR_STOPS[TEMP_COLOR_STOPS.length - 1];
-  if (temp >= last.temp) return last.color;
+  if (temp >= last.temp) return formatRgb(last.rgb);
   for (let i = 0; i < TEMP_COLOR_STOPS.length - 1; i++) {
     const a = TEMP_COLOR_STOPS[i];
     const b = TEMP_COLOR_STOPS[i + 1];
     if (temp >= a.temp && temp <= b.temp) {
       const ratio = (temp - a.temp) / (b.temp - a.temp);
-      return ratio < 0.5 ? a.color : b.color;
+      const rgb: [number, number, number] = [
+        Math.round(a.rgb[0] + (b.rgb[0] - a.rgb[0]) * ratio),
+        Math.round(a.rgb[1] + (b.rgb[1] - a.rgb[1]) * ratio),
+        Math.round(a.rgb[2] + (b.rgb[2] - a.rgb[2]) * ratio),
+      ];
+      return formatRgb(rgb);
     }
   }
-  return '#facc15';
+  return formatRgb(TEMP_COLOR_STOPS[3].rgb);
+}
+
+export interface SunCycleState {
+  sunrise: string;
+  sunset: string;
+  nextEvent: 'sunrise' | 'sunset';
+  minutesUntil: number;
+  isDaytime: boolean;
+  curveU: number;
+}
+
+export function getSunCycleState(
+  sunrise?: string,
+  sunset?: string,
+  nextSunrise?: string,
+  now = new Date()
+): SunCycleState | null {
+  const riseMin = parseHmMinutes(sunrise);
+  const setMin = parseHmMinutes(sunset);
+  if (riseMin === null || setMin === null || setMin <= riseMin || !sunrise || !sunset) {
+    return null;
+  }
+
+  const curMin = now.getHours() * 60 + now.getMinutes();
+
+  if (curMin >= riseMin && curMin < setMin) {
+    const daySpan = Math.max(1, setMin - riseMin);
+    const dayProgress = (curMin - riseMin) / daySpan;
+    return {
+      sunrise,
+      sunset,
+      nextEvent: 'sunset',
+      minutesUntil: setMin - curMin,
+      isDaytime: true,
+      curveU: 0.25 + dayProgress * 0.5,
+    };
+  }
+
+  if (curMin < riseMin) {
+    const nightSpan = Math.max(1, 1440 - setMin + riseMin);
+    const nightProgress = (1440 - setMin + curMin) / nightSpan;
+    const curveU = nightProgress < 0.5 ? 0.75 + nightProgress * 0.5 : (nightProgress - 0.5) * 0.5;
+    return {
+      sunrise,
+      sunset,
+      nextEvent: 'sunrise',
+      minutesUntil: riseMin - curMin,
+      isDaytime: false,
+      curveU,
+    };
+  }
+
+  const targetRiseMin = parseHmMinutes(nextSunrise) ?? riseMin;
+  const nightSpan = Math.max(1, 1440 - setMin + targetRiseMin);
+  const nightProgress = (curMin - setMin) / nightSpan;
+  const curveU = nightProgress < 0.5 ? 0.75 + nightProgress * 0.5 : (nightProgress - 0.5) * 0.5;
+  return {
+    sunrise,
+    sunset,
+    nextEvent: 'sunrise',
+    minutesUntil: 1440 - curMin + targetRiseMin,
+    isDaytime: false,
+    curveU,
+  };
+}
+
+export function formatSunCountdown(
+  minutesUntil: number,
+  lang: 'zh-CN' | 'en',
+  labels: { soon: string; min: string; hr: string }
+): string {
+  const safeMin = Math.max(0, Math.round(minutesUntil));
+  if (safeMin <= 1) return labels.soon;
+  if (safeMin < 60) {
+    return lang === 'zh-CN' ? `${safeMin}${labels.min}` : `in ${safeMin} ${labels.min}`;
+  }
+  const hours = Math.max(1, Math.round(safeMin / 60));
+  return lang === 'zh-CN' ? `${hours}${labels.hr}` : `in ${hours} ${labels.hr}`;
+}
+
+export type HourlyTimelineEntry =
+  | { kind: 'hour'; item: WeatherHourlyItem; isNow: boolean; ts: number }
+  | { kind: 'sun'; event: 'sunrise' | 'sunset'; timeLabel: string; ts: number };
+
+function buildDayEventTs(baseDate: Date, dayOffset: number, hm?: string): number | null {
+  const mins = parseHmMinutes(hm);
+  if (mins === null) return null;
+  const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + dayOffset, Math.floor(mins / 60), mins % 60, 0, 0);
+  return d.getTime();
+}
+
+export function buildHourlyTimeline(
+  hourly: WeatherHourlyItem[],
+  sunrise?: string,
+  sunset?: string,
+  nextSunrise?: string,
+  maxCount = 6
+): HourlyTimelineEntry[] {
+  const slice = hourly.slice(0, maxCount);
+  if (slice.length === 0) return [];
+
+  const entries: HourlyTimelineEntry[] = slice.map((item, idx) => ({
+    kind: 'hour',
+    item,
+    isNow: idx === 0,
+    ts: Date.parse(item.fxTime),
+  }));
+
+  const firstTs = entries[0].ts;
+  const lastTs = entries[entries.length - 1].ts;
+  if (!Number.isFinite(firstTs) || !Number.isFinite(lastTs) || lastTs <= firstTs) {
+    return entries;
+  }
+
+  const baseDate = new Date(firstTs);
+  const candidates: Array<{ event: 'sunrise' | 'sunset'; timeLabel: string; ts: number | null }> = [
+    ...(sunrise ? [{ event: 'sunrise' as const, timeLabel: sunrise, ts: buildDayEventTs(baseDate, 0, sunrise) }] : []),
+    ...(sunset ? [{ event: 'sunset' as const, timeLabel: sunset, ts: buildDayEventTs(baseDate, 0, sunset) }] : []),
+    ...(nextSunrise || sunrise
+      ? [
+          {
+            event: 'sunrise' as const,
+            timeLabel: nextSunrise || sunrise || '',
+            ts: buildDayEventTs(baseDate, 1, nextSunrise || sunrise),
+          },
+        ]
+      : []),
+  ];
+
+  const sunEntries: HourlyTimelineEntry[] = [];
+  for (const c of candidates) {
+    if (c.ts !== null && c.ts > firstTs && c.ts <= lastTs) {
+      sunEntries.push({
+        kind: 'sun',
+        event: c.event,
+        timeLabel: c.timeLabel,
+        ts: c.ts,
+      });
+    }
+  }
+
+  if (sunEntries.length === 0) return entries;
+
+  return [...entries, ...sunEntries]
+    .sort((a, b) => a.ts - b.ts)
+    .slice(0, maxCount);
 }
 
 export function getAppleTempBarStyle(

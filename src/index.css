@@ -307,3 +307,138 @@
 .flip-bottom-anim {
   animation: flipBottomAnim 0.6s cubic-bezier(0.15, 0.45, 0.28, 1) both;
 }
+
+@keyframes weatherRainFall {
+  0% {
+    transform: translate3d(0, -18px, 0) rotate(13deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.72;
+  }
+  82% {
+    opacity: 0.56;
+  }
+  100% {
+    transform: translate3d(-24px, 118px, 0) rotate(13deg);
+    opacity: 0;
+  }
+}
+
+@keyframes weatherSnowDrift {
+  0% {
+    transform: translate3d(0, -14px, 0);
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(6px, 46px, 0);
+    opacity: 0.68;
+  }
+  85% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(-5px, 112px, 0);
+    opacity: 0;
+  }
+}
+
+.weather-rain-drop {
+  animation-name: weatherRainFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.weather-snow-flake {
+  animation-name: weatherSnowDrift;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes stackCardEnterNext {
+  0% {
+    transform: translate3d(0, 72%, 0) scale(0.92);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes stackCardLeaveNext {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -34%, 0) scale(0.88);
+    opacity: 0;
+  }
+}
+
+@keyframes stackCardEnterPrev {
+  0% {
+    transform: translate3d(0, -72%, 0) scale(0.92);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes stackCardLeavePrev {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 34%, 0) scale(0.88);
+    opacity: 0;
+  }
+}
+
+.stack-card-enter-next {
+  animation: stackCardEnterNext 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.stack-card-leave-next {
+  animation: stackCardLeaveNext 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.stack-card-enter-prev {
+  animation: stackCardEnterPrev 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.stack-card-leave-prev {
+  animation: stackCardLeavePrev 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-rain-drop {
+    animation: none;
+    transform: translate3d(0, 28px, 0) rotate(13deg);
+    opacity: 0.36;
+  }
+  .weather-snow-flake {
+    animation: none;
+    transform: translate3d(0, 24px, 0);
+    opacity: 0.45;
+  }
+  .stack-card-enter-next,
+  .stack-card-leave-next,
+  .stack-card-enter-prev,
+  .stack-card-leave-prev {
+    animation: none;
+  }
+}

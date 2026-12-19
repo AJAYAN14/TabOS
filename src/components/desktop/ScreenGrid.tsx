@@ -4,8 +4,10 @@ import { X } from 'lucide-react';
 import { GRID_COLS, GRID_ROWS } from '../../engine/grid';
 import type { Screen, ScreenItem } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
+import { useT } from '../../i18n';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { WidgetErrorBoundary } from '../ui/WidgetErrorBoundary';
+import { MAC_WIDGET_RADIUS_CLASS } from '../widgets/widgetTheme';
 
 interface DraggableItemProps {
   screenId: string;
@@ -15,9 +17,13 @@ interface DraggableItemProps {
   gap: number;
   editMode: boolean;
   isMergeTarget: boolean;
+  isStackMergeTarget: boolean;
+  isRightDragSource: boolean;
+  stackDropHint: string;
   renderWidget: (item: ScreenItem) => React.ReactNode;
   onRemoveItem: (itemId: string) => void;
   onEnterEditMode: () => void;
+  onOpenWidgetMenu?: (item: ScreenItem, x: number, y: number) => void;
 }
 
 const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
@@ -28,14 +34,17 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
   gap,
   editMode,
   isMergeTarget,
+  isStackMergeTarget,
+  isRightDragSource,
+  stackDropHint,
   renderWidget,
   onRemoveItem,
   onEnterEditMode,
+  onOpenWidgetMenu,
 }) => {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: item.id,
     data: { kind: 'grid-item', screenId, item },
-    disabled: editMode,
   });
 
   const displayPosition = displayItem.position;
@@ -60,15 +69,17 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
       ? 'none'
       : 'transform 200ms cubic-bezier(0.2, 0.85, 0.25, 1), width 200ms ease, height 200ms ease',
     willChange: isDragging ? 'auto' : 'transform',
-    opacity: isDragging ? 0 : 1,
+    opacity: isDragging ? 0 : isRightDragSource ? 0.45 : 1,
     pointerEvents: isDragging ? 'none' : undefined,
     zIndex: isMergeTarget ? 30 : 10,
   };
 
   return (
-    <div style={style} className="rounded-[3vmin]">
+    <div style={style} className={MAC_WIDGET_RADIUS_CLASS}>
       <div
         ref={setNodeRef}
+        data-draggable-grid-item="true"
+        data-item-id={item.id}
         {...attributes}
         {...listeners}
         onContextMenu={(e) => {
@@ -77,18 +88,30 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
             if (!target?.closest('[data-icon-hitbox="true"]')) {
               return;
             }
+            e.preventDefault();
+            e.stopPropagation();
+            onEnterEditMode();
+            return;
           }
           e.preventDefault();
           e.stopPropagation();
-          onEnterEditMode();
+          if (!editMode && onOpenWidgetMenu) {
+            onOpenWidgetMenu(item, e.clientX, e.clientY);
+          } else {
+            onEnterEditMode();
+          }
         }}
         className="h-full w-full rounded-[inherit]"
       >
         <div
-          className={`relative h-full w-full rounded-[inherit] transition-transform duration-150 ${
-            isMergeTarget ? 'scale-105' : ''
+          className={`relative h-full w-full rounded-[inherit] transition-all duration-150 ${
+            isStackMergeTarget
+              ? 'scale-[1.03] ring-[3px] ring-[#007aff] shadow-[0_0_0_6px_rgba(0,122,255,0.20),0_16px_38px_rgba(0,122,255,0.25)]'
+              : isMergeTarget
+              ? 'scale-105'
+              : ''
           } ${
-            editMode && !isDragging
+            editMode && !isDragging && !isStackMergeTarget
               ? isSmallIcon
                 ? 'edit-jiggle-bookmark'
                 : 'edit-jiggle-widget'
@@ -101,7 +124,14 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
             </WidgetErrorBoundary>
           </div>
 
-          {/* Exact Tabrr remove button: 5vmin for widgets, 3vmin for bookmarks/folders */}
+          {isStackMergeTarget && (
+            <div className="pointer-events-none absolute inset-x-0 -bottom-2.5 z-40 flex justify-center">
+              <span className="rounded-full bg-[#007aff] px-2.5 py-0.5 text-[11px] font-semibold leading-tight text-white shadow-[0_4px_12px_rgba(0,122,255,0.4)] whitespace-nowrap">
+                {stackDropHint}
+              </span>
+            </div>
+          )}
+
           {editMode && !isDragging && (
             <button
               type="button"
@@ -114,22 +144,26 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
               style={
                 isSmallIcon
                   ? {
-                      width: '3vmin',
-                      height: '3vmin',
+                      width: '2.8vmin',
+                      height: '2.8vmin',
+                      minWidth: '20px',
+                      minHeight: '20px',
                       right: '24%',
                       top: '10%',
                     }
                   : {
-                      width: '5vmin',
-                      height: '5vmin',
-                      right: '-2vmin',
-                      top: '-1.8vmin',
+                      width: '3.6vmin',
+                      height: '3.6vmin',
+                      minWidth: '24px',
+                      minHeight: '24px',
+                      right: '-1vmin',
+                      top: '-1vmin',
                     }
               }
-              className="absolute z-30 flex items-center justify-center rounded-full bg-[#f7f7f7] text-[#6946ff] shadow-md hover:bg-white transition cursor-pointer"
+              className="absolute z-30 flex items-center justify-center rounded-full bg-white/92 text-[#1d1d1f] shadow-[0_4px_12px_rgba(0,0,0,0.2)] ring-1 ring-black/8 backdrop-blur-md hover:bg-[#ff3b30] hover:text-white transition cursor-pointer"
               aria-label="Remove"
             >
-              <X className={isSmallIcon ? 'h-[55%] w-[55%] stroke-[2.6]' : 'h-[45%] w-[45%] stroke-[2.4]'} />
+              <X className="h-[52%] w-[52%] stroke-[2.5]" />
             </button>
           )}
         </div>
@@ -142,8 +176,11 @@ interface ScreenGridProps {
   screen: Screen;
   previewLayout: ScreenItem[] | null;
   mergeTargetId: string | null;
+  mergeTargetKind?: 'folder' | 'stack' | null;
+  rightDragSourceId?: string | null;
   editMode: boolean;
   onSetEditMode: (active: boolean) => void;
+  onOpenWidgetMenu?: (item: ScreenItem, x: number, y: number) => void;
   onNavigateEdge?: (direction: 'prev' | 'next') => void;
   renderWidget: (item: ScreenItem) => React.ReactNode;
 }
@@ -152,12 +189,16 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
   screen,
   previewLayout,
   mergeTargetId,
+  mergeTargetKind = null,
+  rightDragSourceId = null,
   editMode,
   onSetEditMode,
+  onOpenWidgetMenu,
   onNavigateEdge,
   renderWidget,
 }) => {
   const { cellSize, gap } = useGridMetrics();
+  const t = useT();
   const removeScreenItem = useAppStore((s) => s.removeScreenItem);
 
   const { setNodeRef: setGridDropRef } = useDroppable({
@@ -216,9 +257,13 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
             gap={gap}
             editMode={editMode}
             isMergeTarget={mergeTargetId === item.id}
+            isStackMergeTarget={mergeTargetId === item.id && mergeTargetKind === 'stack'}
+            isRightDragSource={rightDragSourceId === item.id}
+            stackDropHint={t.stackDropHint}
             renderWidget={renderWidget}
             onRemoveItem={handleRemoveItem}
             onEnterEditMode={handleEnterEditMode}
+            onOpenWidgetMenu={onOpenWidgetMenu}
           />
         ))}
       </div>

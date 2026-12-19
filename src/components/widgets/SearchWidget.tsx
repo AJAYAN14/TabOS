@@ -1,8 +1,17 @@
-import React, { useRef, useState } from 'react';
-import { Search } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Search } from 'lucide-react';
 import type { SearchCategory, SearchData, SearchEngine } from '../../types';
 import { getSearchEngineOrigin, warmUpOrigin } from '../../platform/browser';
 import { useT } from '../../i18n';
+import { useSystemDark } from '../../hooks/useSystemDark';
+import {
+  getMacWidgetSurfaceStyle,
+  MAC_BLUE,
+  MAC_BLUE_DARK,
+  MAC_SYSTEM_FONT,
+  MAC_WIDGET_RADIUS_CLASS,
+  resolveMacSurface,
+} from './widgetTheme';
 
 export interface SearchOriginRect {
   left: number;
@@ -20,9 +29,12 @@ interface SearchWidgetProps {
 
 export const SEARCH_ENGINES: SearchEngine[] = ['google', 'bing', 'baidu'];
 export const SEARCH_CATEGORIES: SearchCategory[] = ['web', 'images', 'news', 'videos'];
-export const SEARCH_CARD_BG = '#4C89E5';
-export const SEARCH_INPUT_BG = '#579FE4';
-export const SEARCH_FONT_COLOR = '#FFFFFF';
+
+export const SEARCH_ENGINE_LABELS: Record<SearchEngine, string> = {
+  google: 'Google',
+  bing: 'Bing',
+  baidu: '百度',
+};
 
 export function resolveSearchEngine(engine: string | undefined): SearchEngine {
   return SEARCH_ENGINES.includes(engine as SearchEngine) ? (engine as SearchEngine) : 'bing';
@@ -47,14 +59,26 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
   onOpenModal,
 }) => {
   const t = useT();
+  const systemDark = useSystemDark();
   const [enginesOpen, setEnginesOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
-  const bg = SEARCH_CARD_BG;
-  const inputBg = SEARCH_INPUT_BG;
-  const fontColor = SEARCH_FONT_COLOR;
+  const surface = resolveMacSurface(data.appearance, systemDark, true);
+  const isDark = surface === 'dark';
+  const accentBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
   const activeEngine = resolveSearchEngine(data.searchEngine);
   const activeCatIdx = Math.max(0, SEARCH_CATEGORIES.indexOf(data.searchCategory));
+
+  useEffect(() => {
+    if (!enginesOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (cardRef.current && !cardRef.current.contains(e.target as Node)) {
+        setEnginesOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown, true);
+    return () => window.removeEventListener('mousedown', onPointerDown, true);
+  }, [enginesOpen]);
 
   const catLabels: Record<SearchCategory, string> = {
     web: t.web,
@@ -68,105 +92,156 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
       ref={cardRef}
       onMouseEnter={() => warmUpOrigin(getSearchEngineOrigin(activeEngine))}
       aria-hidden={hidden || undefined}
-      className={`relative flex h-full w-full flex-col justify-center gap-[1.8vmin] rounded-[3vmin] px-[2.4vmin] py-[1.6vmin] select-none shadow-[0_14px_34px_rgba(0,0,0,0.22)] transition-opacity duration-150 ${
+      className={`relative flex h-full w-full flex-col justify-center gap-[1.5vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[2.2vmin] py-[1.5vmin] select-none transition-opacity duration-150 ${
         hidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
-      style={{ backgroundColor: bg }}
+      style={{
+        ...getMacWidgetSurfaceStyle(surface),
+        fontFamily: MAC_SYSTEM_FONT,
+      }}
     >
-      <div className="relative shrink-0 rounded-full bg-black/15 p-[0.4vmin]">
+      {/* macOS Segmented Control */}
+      <div
+        className={`relative shrink-0 rounded-full p-[0.35vmin] ${
+          isDark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
+        }`}
+      >
         <div className="relative grid grid-cols-4 items-center">
           <div
-            className="pointer-events-none absolute inset-y-0 left-0 w-1/4 rounded-full bg-white/22 transition-transform duration-200 ease-out"
+            className={`pointer-events-none absolute inset-y-0 left-0 w-1/4 rounded-full shadow-xs transition-transform duration-200 ease-out ${
+              isDark ? 'bg-white/20' : 'bg-white'
+            }`}
             style={{ transform: `translateX(${activeCatIdx * 100}%)` }}
           />
-          {SEARCH_CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onUpdate({ searchCategory: cat });
-              }}
-              style={{ color: fontColor }}
-              className={`relative z-10 rounded-full py-[0.8vmin] text-center text-[1.6vmin] leading-none transition-opacity duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-current/60 ${
-                data.searchCategory === cat
-                  ? 'opacity-100 font-semibold'
-                  : 'opacity-70 hover:opacity-100 font-medium'
-              }`}
-            >
-              {catLabels[cat]}
-            </button>
-          ))}
+          {SEARCH_CATEGORIES.map((cat) => {
+            const active = data.searchCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onUpdate({ searchCategory: cat });
+                }}
+                className={`relative z-10 rounded-full py-[0.7vmin] text-center text-[1.35vmin] leading-none transition-colors duration-200 cursor-pointer focus:outline-none ${
+                  active
+                    ? isDark
+                      ? 'text-white font-semibold'
+                      : 'text-[#1d1d1f] font-semibold'
+                    : isDark
+                    ? 'text-white/60 hover:text-white/90 font-medium'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] font-medium'
+                }`}
+              >
+                {catLabels[cat]}
+              </button>
+            );
+          })}
         </div>
       </div>
 
+      {/* Spotlight 风格搜索栏 */}
       <div
         onClick={() => {
-          if (!enginesOpen) {
-            const rect = cardRef.current?.getBoundingClientRect();
-            onOpenModal?.(
-              rect
-                ? {
-                    left: rect.left,
-                    top: rect.top,
-                    width: rect.width,
-                    height: rect.height,
-                  }
-                : undefined
-            );
-          }
+          setEnginesOpen(false);
+          const rect = cardRef.current?.getBoundingClientRect();
+          onOpenModal?.(
+            rect
+              ? {
+                  left: rect.left,
+                  top: rect.top,
+                  width: rect.width,
+                  height: rect.height,
+                }
+              : undefined
+          );
         }}
-        className="group relative flex h-[6.4vmin] min-h-[38px] shrink-0 w-full items-center rounded-[1.8vmin] px-[1.3vmin] cursor-text overflow-hidden transition duration-200 hover:brightness-108"
-        style={{ backgroundColor: inputBg }}
+        className={`group relative flex h-[5.6vmin] min-h-[36px] shrink-0 w-full items-center rounded-[1.5vmin] px-[1.1vmin] cursor-text transition duration-200 ${
+          isDark
+            ? 'bg-white/[0.1] hover:bg-white/[0.14] ring-1 ring-white/[0.08]'
+            : 'bg-black/[0.05] hover:bg-black/[0.08] ring-1 ring-black/[0.05]'
+        }`}
       >
-        {enginesOpen ? (
-          <div
-            className="flex w-full items-center justify-around px-1"
-            onClick={(e) => e.stopPropagation()}
+        <div className="relative flex items-center shrink-0">
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              setEnginesOpen((v) => !v);
+            }}
+            aria-label={t.searchEngine}
+            aria-expanded={enginesOpen}
+            className={`flex h-[3.8vmin] items-center gap-[0.4vmin] rounded-[1.1vmin] px-[0.75vmin] transition duration-150 cursor-pointer ${
+              isDark ? 'bg-white/12 hover:bg-white/20' : 'bg-white/80 hover:bg-white shadow-xs'
+            }`}
           >
-            {SEARCH_ENGINES.map((eng) => (
-              <button
-                key={eng}
-                type="button"
-                onClick={() => {
-                  onUpdate({ searchEngine: eng });
-                  setEnginesOpen(false);
-                }}
-                className={`flex h-[4.4vmin] w-[4.4vmin] items-center justify-center rounded-full transition duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-current/60 ${
-                  activeEngine === eng ? 'bg-white/25' : 'hover:bg-white/15'
-                }`}
-              >
-                <EngineSvg engine={eng} className="h-[2.6vmin] w-[2.6vmin]" />
-              </button>
-            ))}
-          </div>
-        ) : (
-          <>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setEnginesOpen(true);
-              }}
-              aria-label={t.searchEngine}
-              className="flex h-[4.4vmin] w-[4.4vmin] shrink-0 items-center justify-center rounded-full bg-white/12 hover:bg-white/22 transition duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-current/60"
-            >
-              <EngineSvg engine={activeEngine} className="h-[2.6vmin] w-[2.6vmin]" />
-            </button>
-            <span
-              className="ml-[1.3vmin] flex-1 truncate text-[1.75vmin] font-medium opacity-85"
-              style={{ color: fontColor }}
-            >
-              {t.searchPlaceholder}
-            </span>
+            <EngineSvg engine={activeEngine} className="h-[2.2vmin] w-[2.2vmin]" />
+            <ChevronDown
+              className={`h-[1.3vmin] w-[1.3vmin] transition-transform ${
+                enginesOpen ? 'rotate-180' : ''
+              } ${isDark ? 'text-white/70' : 'text-[#6e6e73]'}`}
+            />
+          </button>
+
+          {enginesOpen && (
             <div
-              className="flex h-[4.2vmin] w-[4.2vmin] shrink-0 items-center justify-center rounded-[1.2vmin] bg-white/12 group-hover:bg-white/22 transition duration-200"
-              style={{ color: fontColor }}
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              className={`animate-fade absolute left-0 bottom-full mb-[0.7vmin] z-40 min-w-[136px] rounded-[12px] p-1 backdrop-blur-2xl ${
+                isDark
+                  ? 'border border-white/15 bg-[#242426]/92 text-white shadow-[0_14px_34px_rgba(0,0,0,0.45)]'
+                  : 'border border-black/8 bg-white/92 text-[#1d1d1f] shadow-[0_12px_30px_rgba(15,23,42,0.16)]'
+              }`}
             >
-              <Search className="h-[2.1vmin] w-[2.1vmin] opacity-90" />
+              {SEARCH_ENGINES.map((eng) => {
+                const selected = activeEngine === eng;
+                return (
+                  <button
+                    key={eng}
+                    type="button"
+                    onClick={() => {
+                      onUpdate({ searchEngine: eng });
+                      setEnginesOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                      isDark
+                        ? 'hover:bg-[#0a84ff] hover:text-white'
+                        : 'hover:bg-[#007aff] hover:text-white'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <EngineSvg engine={eng} className="h-4 w-4" />
+                      <span>{SEARCH_ENGINE_LABELS[eng]}</span>
+                    </span>
+                    {selected && (
+                      <Check
+                        className="h-3.5 w-3.5 stroke-[2.4]"
+                        style={selected ? undefined : { color: accentBlue }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
             </div>
-          </>
-        )}
+          )}
+        </div>
+
+        <span
+          className={`ml-[1.1vmin] flex-1 truncate text-[1.55vmin] font-normal ${
+            isDark ? 'text-white/55' : 'text-[#8e8e93]'
+          }`}
+        >
+          {t.searchPlaceholder}
+        </span>
+
+        <div
+          className={`flex h-[3.6vmin] w-[3.6vmin] shrink-0 items-center justify-center rounded-[1vmin] transition duration-150 ${
+            isDark ? 'text-white/75 group-hover:text-white' : 'text-[#6e6e73] group-hover:text-[#1d1d1f]'
+          }`}
+        >
+          <Search className="h-[1.9vmin] w-[1.9vmin]" />
+        </div>
       </div>
     </div>
   );

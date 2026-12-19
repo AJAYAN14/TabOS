@@ -8,6 +8,8 @@ import {
 } from '../../../platform/browser';
 import type { WidgetData } from '../../../types';
 import { getOffsetDateString } from '../../widgets/CountdownWidget';
+import { createDefaultShortcutItems } from '../../widgets/ShortcutsWidget';
+import { PRESET_RSS_FEEDS } from '../../../platform/rss';
 
 export type WidgetKey =
   | 'calendar'
@@ -18,7 +20,17 @@ export type WidgetKey =
   | 'todo'
   | 'habits'
   | 'countdown'
-  | 'weather';
+  | 'weather'
+  | 'shortcuts'
+  | 'audio'
+  | 'calculator'
+  | 'rss'
+  | 'tabs'
+  | 'history'
+  | 'bookmarks-folder'
+  | 'screen-time'
+  | 'downloads'
+  | 'stack';
 
 export type SidebarPage =
   | 'new'
@@ -43,19 +55,20 @@ const NOTEPAD_PREVIEW_TEXT = '记录今日待办、临时灵感与常用片段�
 
 export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
   calendar: [
-    { w: 1, h: 1, data: { type: 'calendar', appearance: 'light', weekStartsOn: 1 } },
-    { w: 1, h: 1, data: { type: 'calendar', appearance: 'dark', weekStartsOn: 1 } },
-    { w: 2, h: 1, data: { type: 'calendar', appearance: 'light', weekStartsOn: 1 } },
-    { w: 2, h: 1, data: { type: 'calendar', appearance: 'dark', weekStartsOn: 1 } },
-    { w: 2, h: 2, data: { type: 'calendar', appearance: 'light', weekStartsOn: 1 } },
+    { w: 1, h: 1, data: { type: 'calendar', appearance: 'auto', weekStartsOn: 1 } },
+    { w: 2, h: 1, data: { type: 'calendar', appearance: 'auto', weekStartsOn: 1 } },
+    { w: 2, h: 2, data: { type: 'calendar', appearance: 'auto', weekStartsOn: 1 } },
     { w: 2, h: 2, data: { type: 'calendar', appearance: 'dark', weekStartsOn: 1 } },
   ],
   clock: [
-    { w: 1, h: 1, data: { type: 'clock', viewType: 'analog' } },
-    { w: 1, h: 1, data: { type: 'clock', viewType: 'analog-1' } },
-    { w: 1, h: 1, data: { type: 'clock', viewType: 'analog-2' } },
-    { w: 2, h: 1, data: { type: 'clock', viewType: 'flip' } },
-    { w: 2, h: 1, data: { type: 'clock', viewType: 'digital-1' } },
+    { w: 1, h: 1, data: { type: 'clock', viewType: 'analog', appearance: 'auto' } },
+    { w: 1, h: 1, data: { type: 'clock', viewType: 'analog-1', appearance: 'auto' } },
+    { w: 1, h: 1, data: { type: 'clock', viewType: 'analog-2', appearance: 'auto' } },
+    { w: 2, h: 1, data: { type: 'clock', viewType: 'analog', appearance: 'auto' } },
+    { w: 2, h: 1, data: { type: 'clock', viewType: 'digital-1', appearance: 'auto' } },
+    { w: 2, h: 1, data: { type: 'clock', viewType: 'flip', appearance: 'auto' } },
+    { w: 2, h: 2, data: { type: 'clock', viewType: 'analog', appearance: 'auto' } },
+    { w: 2, h: 2, data: { type: 'clock', viewType: 'digital-1', appearance: 'auto' } },
   ],
   search: [
     {
@@ -65,30 +78,32 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
         type: 'search',
         searchEngine: 'google',
         searchCategory: 'web',
+        appearance: 'auto',
       },
     },
   ],
   notepad: [
-    { w: 1, h: 1, data: { type: 'notepad', viewType: 'open', previewData: NOTEPAD_PREVIEW_TEXT } },
-    { w: 1, h: 1, data: { type: 'notepad', viewType: 'closed' } },
-    { w: 2, h: 2, data: { type: 'notepad', viewType: 'open', previewData: NOTEPAD_PREVIEW_TEXT } },
-    { w: 2, h: 2, data: { type: 'notepad', viewType: 'closed' } },
+    { w: 1, h: 1, data: { type: 'notepad', viewType: 'open', appearance: 'auto', previewData: NOTEPAD_PREVIEW_TEXT } },
+    { w: 2, h: 1, data: { type: 'notepad', viewType: 'open', appearance: 'auto', previewData: NOTEPAD_PREVIEW_TEXT } },
+    { w: 2, h: 2, data: { type: 'notepad', viewType: 'open', appearance: 'auto', previewData: NOTEPAD_PREVIEW_TEXT } },
+    { w: 2, h: 1, data: { type: 'notepad', viewType: 'closed', appearance: 'auto', previewData: NOTEPAD_PREVIEW_TEXT } },
   ],
   image: [
     { w: 1, h: 1, data: { type: 'image', sourceType: 'preset', presetId: '1.svg', change: 'static' } },
-    { w: 2, h: 2, data: { type: 'image', sourceType: 'preset', presetId: '2.svg', change: 'static' } },
+    { w: 2, h: 1, data: { type: 'image', sourceType: 'preset', presetId: '2.svg', change: 'static' } },
+    { w: 2, h: 2, data: { type: 'image', sourceType: 'preset', presetId: '3.svg', change: 'static' } },
   ],
   todo: [
-    { w: 1, h: 1, data: { type: 'todo' } },
-    { w: 2, h: 1, data: { type: 'todo' } },
-    { w: 2, h: 1, data: { type: 'todo', name: 'glass' } },
-    { w: 2, h: 2, data: { type: 'todo' } },
+    { w: 1, h: 1, data: { type: 'todo', appearance: 'auto', filterMode: 'smart', smartView: 'all' } },
+    { w: 2, h: 1, data: { type: 'todo', appearance: 'auto', filterMode: 'smart', smartView: 'today' } },
+    { w: 2, h: 1, data: { type: 'todo', appearance: 'glass', filterMode: 'smart', smartView: 'all' } },
+    { w: 2, h: 2, data: { type: 'todo', appearance: 'auto', filterMode: 'smart', smartView: 'all' } },
+    { w: 2, h: 2, data: { type: 'todo', appearance: 'dark', filterMode: 'smart', smartView: 'all' } },
   ],
   habits: [
-    { w: 1, h: 1, data: { type: 'habits' } },
-    { w: 2, h: 1, data: { type: 'habits', name: 'slider' } },
-    { w: 2, h: 1, data: { type: 'habits', name: 'list' } },
-    { w: 2, h: 2, data: { type: 'habits' } },
+    { w: 1, h: 1, data: { type: 'habits', appearance: 'auto', name: 'list' } },
+    { w: 2, h: 1, data: { type: 'habits', appearance: 'auto', name: 'list' } },
+    { w: 2, h: 2, data: { type: 'habits', appearance: 'auto', name: 'list' } },
   ],
   countdown: [
     {
@@ -98,7 +113,8 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
         type: 'countdown',
         mode: 'date',
         title: '目标倒计时',
-        accentColor: '#6946ff',
+        accentColor: '#007aff',
+        appearance: 'auto',
         targetDate: getOffsetDateString(30),
       },
     },
@@ -109,7 +125,20 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
         type: 'countdown',
         mode: 'date',
         title: '目标倒计时',
-        accentColor: '#4C89E5',
+        accentColor: '#007aff',
+        appearance: 'auto',
+        targetDate: getOffsetDateString(30),
+      },
+    },
+    {
+      w: 2,
+      h: 2,
+      data: {
+        type: 'countdown',
+        mode: 'date',
+        title: '目标倒计时',
+        accentColor: '#007aff',
+        appearance: 'tinted',
         targetDate: getOffsetDateString(30),
       },
     },
@@ -120,7 +149,8 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
         type: 'countdown',
         mode: 'timer',
         title: '专注番茄钟',
-        accentColor: '#10b981',
+        accentColor: '#34c759',
+        appearance: 'auto',
         durationSec: 1500,
         remainingSec: 1500,
         endTime: null,
@@ -134,11 +164,57 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
         type: 'countdown',
         mode: 'timer',
         title: '专注番茄钟',
-        accentColor: '#f59e0b',
+        accentColor: '#ff9500',
+        appearance: 'auto',
         durationSec: 1500,
         remainingSec: 1500,
         endTime: null,
         status: 'idle',
+      },
+    },
+    {
+      w: 2,
+      h: 2,
+      data: {
+        type: 'countdown',
+        mode: 'timer',
+        title: '专注番茄钟',
+        accentColor: '#007aff',
+        appearance: 'auto',
+        durationSec: 1500,
+        remainingSec: 1500,
+        endTime: null,
+        status: 'idle',
+      },
+    },
+    {
+      w: 1,
+      h: 1,
+      data: {
+        type: 'countdown',
+        mode: 'stopwatch',
+        title: '秒表计时',
+        accentColor: '#ff9500',
+        appearance: 'auto',
+        status: 'idle',
+        stopwatchElapsedMs: 0,
+        stopwatchStartMs: null,
+        stopwatchLaps: [],
+      },
+    },
+    {
+      w: 2,
+      h: 1,
+      data: {
+        type: 'countdown',
+        mode: 'stopwatch',
+        title: '秒表计时',
+        accentColor: '#ff9500',
+        appearance: 'auto',
+        status: 'idle',
+        stopwatchElapsedMs: 0,
+        stopwatchStartMs: null,
+        stopwatchLaps: [],
       },
     },
   ],
@@ -152,6 +228,33 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       },
     },
     {
+      w: 1,
+      h: 1,
+      data: {
+        type: 'weather',
+        detailSlot: 'metrics',
+        locationMode: 'auto',
+      },
+    },
+    {
+      w: 1,
+      h: 1,
+      data: {
+        type: 'weather',
+        viewMode: 'sunset',
+        locationMode: 'auto',
+      },
+    },
+    {
+      w: 1,
+      h: 1,
+      data: {
+        type: 'weather',
+        viewMode: 'precip',
+        locationMode: 'auto',
+      },
+    },
+    {
       w: 2,
       h: 1,
       data: {
@@ -161,10 +264,153 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
     },
     {
       w: 2,
+      h: 1,
+      data: {
+        type: 'weather',
+        viewMode: 'precip',
+        locationMode: 'auto',
+      },
+    },
+    {
+      w: 2,
       h: 2,
       data: {
         type: 'weather',
         locationMode: 'auto',
+      },
+    },
+  ],
+  shortcuts: [
+    {
+      w: 1,
+      h: 1,
+      data: {
+        type: 'shortcuts',
+        appearance: 'auto',
+        items: createDefaultShortcutItems(),
+      },
+    },
+    {
+      w: 2,
+      h: 1,
+      data: {
+        type: 'shortcuts',
+        appearance: 'auto',
+        items: createDefaultShortcutItems(),
+      },
+    },
+    {
+      w: 2,
+      h: 2,
+      data: {
+        type: 'shortcuts',
+        appearance: 'auto',
+        items: createDefaultShortcutItems(),
+      },
+    },
+  ],
+  audio: [
+    { w: 1, h: 1, data: { type: 'audio', soundId: 'rain', volume: 0.55, appearance: 'auto' } },
+    { w: 2, h: 1, data: { type: 'audio', soundId: 'rain', volume: 0.55, appearance: 'auto' } },
+    { w: 2, h: 2, data: { type: 'audio', soundId: 'forest', volume: 0.55, appearance: 'auto' } },
+  ],
+  calculator: [
+    { w: 1, h: 1, data: { type: 'calculator', mode: 'calc', appearance: 'auto' } },
+    { w: 2, h: 1, data: { type: 'calculator', mode: 'calc', appearance: 'auto' } },
+    { w: 2, h: 2, data: { type: 'calculator', mode: 'calc', appearance: 'auto' } },
+    {
+      w: 2,
+      h: 2,
+      data: {
+        type: 'calculator',
+        mode: 'currency',
+        baseCurrency: 'USD',
+        targetCurrency: 'CNY',
+        appearance: 'auto',
+      },
+    },
+  ],
+  rss: [
+    {
+      w: 2,
+      h: 1,
+      data: {
+        type: 'rss',
+        title: PRESET_RSS_FEEDS[0].titleZh,
+        feedUrl: PRESET_RSS_FEEDS[0].url,
+        appearance: 'auto',
+      },
+    },
+    {
+      w: 2,
+      h: 2,
+      data: {
+        type: 'rss',
+        title: PRESET_RSS_FEEDS[0].titleZh,
+        feedUrl: PRESET_RSS_FEEDS[0].url,
+        appearance: 'auto',
+      },
+    },
+  ],
+  tabs: [
+    { w: 2, h: 1, data: { type: 'tabs', scope: 'all', appearance: 'auto' } },
+    { w: 2, h: 2, data: { type: 'tabs', scope: 'all', appearance: 'auto' } },
+  ],
+  history: [
+    { w: 2, h: 1, data: { type: 'history', sortBy: 'recent', range: 'week', appearance: 'auto' } },
+    { w: 2, h: 2, data: { type: 'history', sortBy: 'frequent', range: 'week', appearance: 'auto' } },
+  ],
+  'bookmarks-folder': [
+    { w: 2, h: 1, data: { type: 'bookmarks-folder', appearance: 'auto' } },
+    { w: 2, h: 2, data: { type: 'bookmarks-folder', appearance: 'auto' } },
+  ],
+  'screen-time': [
+    { w: 1, h: 1, data: { type: 'screen-time', appearance: 'auto' } },
+    { w: 2, h: 1, data: { type: 'screen-time', appearance: 'auto' } },
+    { w: 2, h: 2, data: { type: 'screen-time', appearance: 'auto' } },
+  ],
+  downloads: [
+    { w: 2, h: 1, data: { type: 'downloads', appearance: 'auto' } },
+    { w: 2, h: 2, data: { type: 'downloads', appearance: 'auto' } },
+  ],
+  stack: [
+    {
+      w: 1,
+      h: 1,
+      data: {
+        type: 'stack',
+        activeIndex: 0,
+        items: [
+          { type: 'weather', locationMode: 'auto' },
+          { type: 'calendar', appearance: 'auto', weekStartsOn: 1 },
+          { type: 'screen-time', appearance: 'auto' },
+        ],
+      },
+    },
+    {
+      w: 2,
+      h: 1,
+      data: {
+        type: 'stack',
+        activeIndex: 0,
+        items: [
+          { type: 'weather', locationMode: 'auto' },
+          { type: 'todo', appearance: 'auto', filterMode: 'smart', smartView: 'today' },
+          { type: 'shortcuts', appearance: 'auto', items: createDefaultShortcutItems() },
+        ],
+      },
+    },
+    {
+      w: 2,
+      h: 2,
+      data: {
+        type: 'stack',
+        activeIndex: 0,
+        items: [
+          { type: 'calendar', appearance: 'auto', weekStartsOn: 1 },
+          { type: 'weather', locationMode: 'auto' },
+          { type: 'calculator', mode: 'calc', appearance: 'auto' },
+        ],
       },
     },
   ],

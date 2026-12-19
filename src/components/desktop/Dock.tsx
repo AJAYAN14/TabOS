@@ -138,7 +138,7 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
             right: '-0.7vmin',
             top: '-0.7vmin',
           }}
-          className="absolute z-30 flex items-center justify-center rounded-full bg-[#f7f7f7] text-[#6946ff] shadow cursor-pointer"
+          className="absolute z-30 flex items-center justify-center rounded-full bg-white/92 text-[#1d1d1f] shadow ring-1 ring-black/8 hover:bg-[#ff3b30] hover:text-white transition cursor-pointer"
           aria-label="Remove from Dock"
         >
           <X className="h-[55%] w-[55%] stroke-[2.8]" />

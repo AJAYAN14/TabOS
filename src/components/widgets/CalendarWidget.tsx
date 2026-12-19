@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { CalendarWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
+import { useSystemDark } from '../../hooks/useSystemDark';
 import {
   buildMonthGrid,
   getAppleMonthLabel,
@@ -9,6 +10,14 @@ import {
   getWeekdayHeaders,
   type CalendarCell,
 } from '../../engine/calendar';
+import {
+  getMacWidgetSurfaceStyle,
+  MAC_RED,
+  MAC_RED_DARK,
+  MAC_ROUNDED_FONT,
+  MAC_WIDGET_RADIUS_CLASS,
+  resolveMacSurface,
+} from './widgetTheme';
 
 interface CalendarWidgetProps {
   data: CalendarWidgetData;
@@ -17,11 +26,6 @@ interface CalendarWidgetProps {
   preview?: boolean;
   onOpenModal?: () => void;
 }
-
-const APPLE_RED = '#ff3b30';
-const APPLE_RED_DARK = '#ff453a';
-const APPLE_ROUNDED_FONT =
-  'ui-rounded, "SF Pro Rounded", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
 
 function getMsUntilNextMidnight(now: Date): number {
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2);
@@ -83,6 +87,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
   onOpenModal,
 }) => {
   const lang = useAppStore((s) => s.settings.lang);
+  const systemDark = useSystemDark();
   const [today, setToday] = useState(() => new Date());
 
   useEffect(() => {
@@ -111,7 +116,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
     };
   }, [preview]);
 
-  const isDark = data.appearance === 'dark';
+  const surface = resolveMacSurface(data.appearance, systemDark, true);
+  const isDark = surface === 'dark';
   const weekStartsOn: 0 | 1 = data.weekStartsOn ?? 1;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
   const is2x1 = widthCells >= 2 && heightCells === 1;
@@ -123,11 +129,13 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
   const todayLunar = useMemo(() => getLunarDateInfo(today), [today]);
   const shortWeekday = getAppleShortWeekday(today, lang);
   const monthLabel = getAppleMonthLabel(today, lang);
-  const accentRed = isDark ? APPLE_RED_DARK : APPLE_RED;
+  const accentRed = isDark ? MAC_RED_DARK : MAC_RED;
 
-  const cardSurfaceClass = isDark
-    ? 'bg-[#1c1c1e] text-white border border-white/10 shadow-[0_14px_34px_rgba(0,0,0,0.34)]'
-    : 'bg-white text-[#000000] shadow-[0_12px_30px_rgba(15,23,42,0.12)]';
+  const cardSurfaceClass = isDark ? 'text-white' : 'text-[#1c1c1e]';
+  const cardSurfaceStyle: React.CSSProperties = {
+    ...getMacWidgetSurfaceStyle(surface),
+    fontFamily: MAC_ROUNDED_FONT,
+  };
 
   const weeks = useMemo(() => {
     if (!is2x1 && !is2x2) return [];
@@ -148,8 +156,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
     return (
       <div
         onClick={onOpenModal}
-        className={`flex h-full w-full flex-col justify-between rounded-[3vmin] px-[2.2vmin] py-[1.9vmin] cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
-        style={{ fontFamily: APPLE_ROUNDED_FONT }}
+        className={`flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} px-[2.2vmin] py-[1.9vmin] cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
+        style={cardSurfaceStyle}
       >
         <div className="flex items-baseline justify-between gap-2 shrink-0">
           <div className="flex items-baseline gap-[0.9vmin] min-w-0">
@@ -265,16 +273,16 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
     return (
       <div
         onClick={onOpenModal}
-        className={`flex h-full w-full items-stretch justify-between gap-[1.4vmin] rounded-[3vmin] px-[2vmin] py-[1.4vmin] cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
-        style={{ fontFamily: APPLE_ROUNDED_FONT }}
+        className={`flex h-full w-full items-stretch justify-between gap-[1.4vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[2vmin] py-[1.4vmin] cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
+        style={cardSurfaceStyle}
       >
-        <div className="flex w-[44%] shrink-0 flex-col items-center justify-center gap-[0.55vmin] pb-[0.2vmin]">
+        <div className="flex w-[42%] shrink-0 flex-col items-center justify-center gap-[0.45vmin]">
           <div className="flex items-baseline justify-center gap-[0.45vmin] leading-none">
-            <span className="text-[1.55vmin] font-bold" style={{ color: accentRed }}>
+            <span className="text-[1.48vmin] font-bold" style={{ color: accentRed }}>
               {shortWeekday}
             </span>
             <span
-              className={`text-[1.55vmin] font-bold ${
+              className={`text-[1.48vmin] font-bold ${
                 isDark ? 'text-white/55' : 'text-[#8e8e93]'
               }`}
             >
@@ -283,13 +291,25 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
           </div>
 
           <div className="flex items-center justify-center gap-[0.45vmin]">
-            <span className="text-[5.8vmin] font-bold leading-[0.88] tracking-tight tabular-nums">
+            <span className="text-[5.4vmin] font-bold leading-[0.88] tracking-tight tabular-nums">
               {dayNum}
             </span>
             {lang === 'zh-CN' && (
               <VerticalLunarText text={verticalLunarLabel} isDark={isDark} compact />
             )}
           </div>
+
+          {todayEventText && (
+            <span
+              className="mt-[0.1vmin] max-w-full truncate rounded-full px-[0.8vmin] py-[0.15vmin] text-[1vmin] font-semibold"
+              style={{
+                backgroundColor: isDark ? 'rgba(255,69,58,0.18)' : 'rgba(255,59,48,0.1)',
+                color: accentRed,
+              }}
+            >
+              {todayEventText}
+            </span>
+          )}
         </div>
 
         <div className="flex flex-1 min-w-0 flex-col justify-between py-[0.1vmin]">
@@ -297,8 +317,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
             {weekHeaders.map((label, idx) => (
               <div
                 key={`${label}-${idx}`}
-                className={`text-center text-[0.95vmin] font-semibold ${
-                  isDark ? 'text-white/40' : 'text-[#aeaeb2]'
+                className={`text-center text-[0.98vmin] font-semibold ${
+                  isDark ? 'text-white/45' : 'text-[#8e8e93]'
                 }`}
               >
                 {label}
@@ -315,17 +335,17 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                 {row.map((cell) => (
                   <div key={cell.dateKey} className="flex items-center justify-center">
                     <span
-                      className={`flex h-[1.9vmin] w-[1.9vmin] items-center justify-center rounded-full text-[1.05vmin] tabular-nums leading-none ${
+                      className={`flex h-[2vmin] w-[2vmin] items-center justify-center rounded-full text-[1.08vmin] tabular-nums leading-none ${
                         cell.isToday
                           ? 'text-white font-bold'
                           : !cell.isCurrentMonth
                           ? 'opacity-0 pointer-events-none'
                           : cell.isWeekend
                           ? isDark
-                            ? 'text-white/45'
+                            ? 'text-white/50'
                             : 'text-[#8e8e93]'
                           : isDark
-                          ? 'text-white/90 font-medium'
+                          ? 'text-white/92 font-medium'
                           : 'text-[#1c1c1e] font-medium'
                       }`}
                       style={cell.isToday ? { backgroundColor: accentRed } : undefined}
@@ -345,8 +365,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
   return (
     <div
       onClick={onOpenModal}
-      className={`flex h-full w-full flex-col items-center justify-center gap-[0.65vmin] rounded-[3vmin] px-[1.4vmin] pb-[0.35vmin] cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
-      style={{ fontFamily: APPLE_ROUNDED_FONT }}
+      className={`flex h-full w-full flex-col items-center justify-center gap-[0.65vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[1.4vmin] pb-[0.35vmin] cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
+      style={cardSurfaceStyle}
     >
       <div className="flex items-baseline justify-center gap-[0.48vmin] leading-none">
         <span className="text-[1.78vmin] font-bold tracking-tight" style={{ color: accentRed }}>

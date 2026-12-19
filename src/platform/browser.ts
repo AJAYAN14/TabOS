@@ -8,9 +8,20 @@ import type {
 } from '../types';
 import { getRandomBookmarkColor } from '../data/presets';
 
-export type BrowserPermissionName = 'history' | 'bookmarks' | 'favicon';
+export type BrowserPermissionName = 'history' | 'bookmarks' | 'favicon' | 'downloads';
 export type HistoryTimeRange = 'today' | 'yesterday' | 'week' | 'all';
 export type HistorySortBy = 'recent' | 'frequent';
+
+export interface BrowserDownloadEntry {
+  id: number;
+  filename: string;
+  url: string;
+  state: 'in_progress' | 'interrupted' | 'complete';
+  bytesReceived: number;
+  totalBytes: number;
+  startTime: string;
+  exists?: boolean;
+}
 
 export interface BrowserTabEntry {
   id?: number;
@@ -379,6 +390,70 @@ export async function activateBrowserTab(tabId: number, windowId?: number): Prom
       await chrome.windows.update(windowId, { focused: true }).catch(() => {});
     }
     return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function closeBrowserTab(tabId: number): Promise<boolean> {
+  if (!isExtensionEnv() || !chrome.tabs?.remove) {
+    return false;
+  }
+  try {
+    await chrome.tabs.remove(tabId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function queryBrowserDownloads(limit = 16): Promise<BrowserDownloadEntry[]> {
+  if (!isExtensionEnv() || !chrome.downloads?.search) {
+    return [];
+  }
+  try {
+    const items = await chrome.downloads.search({
+      orderBy: ['-startTime'],
+      limit,
+    });
+    return items.map((item) => {
+      const normalizedPath = (item.filename || '').replace(/\\/g, '/');
+      const baseName = normalizedPath.split('/').filter(Boolean).pop() || item.url || 'download';
+      const state =
+        item.state === 'complete' || item.state === 'interrupted' ? item.state : 'in_progress';
+      return {
+        id: item.id,
+        filename: baseName,
+        url: item.url || '',
+        state,
+        bytesReceived: item.bytesReceived ?? 0,
+        totalBytes: item.totalBytes ?? 0,
+        startTime: item.startTime || '',
+        exists: item.exists,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function openDownloadedItem(
+  downloadId: number,
+  action: 'open' | 'show'
+): Promise<boolean> {
+  if (!isExtensionEnv() || !chrome.downloads) {
+    return false;
+  }
+  try {
+    if (action === 'show' && chrome.downloads.show) {
+      chrome.downloads.show(downloadId);
+      return true;
+    }
+    if (action === 'open' && chrome.downloads.open) {
+      chrome.downloads.open(downloadId);
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }

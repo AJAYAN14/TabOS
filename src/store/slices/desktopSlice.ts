@@ -1,5 +1,23 @@
-import type { DockItem, FolderData, GridPosition, ScreenItem, WidgetData } from '../../types';
-import { findFirstFreeSlot, resolveGridInsert } from '../../engine/grid';
+import type {
+  AudioWidgetData,
+  CalendarWidgetData,
+  DockItem,
+  FolderData,
+  GridPosition,
+  Screen,
+  ScreenItem,
+  SearchData,
+  StackChildWidgetData,
+  WeatherWidgetData,
+  WidgetData,
+  WidgetStackData,
+} from '../../types';
+import {
+  MAX_STACK_ITEMS,
+  findFirstFreeSlot,
+  resolveGridInsert,
+  resolveGridResize,
+} from '../../engine/grid';
 import {
   DOCK_MAX_LENGTH,
   cleanupEmptyScreens,
@@ -7,6 +25,141 @@ import {
   uid,
 } from './persistence';
 import type { CommitFn, DesktopSlice, StoreGet } from './types';
+
+function collectWidgetsByType<K extends StackChildWidgetData['type']>(
+  screens: Screen[],
+  type: K
+): Array<Extract<StackChildWidgetData, { type: K }>> {
+  const list: Array<Extract<StackChildWidgetData, { type: K }>> = [];
+  for (const sc of screens) {
+    for (const item of sc.layout) {
+      if (item.data.type === type) {
+        list.push(item.data as Extract<StackChildWidgetData, { type: K }>);
+      } else if (item.data.type === 'stack') {
+        for (const sub of item.data.items) {
+          if (sub.type === type) {
+            list.push(sub as Extract<StackChildWidgetData, { type: K }>);
+          }
+        }
+      }
+    }
+  }
+  return list;
+}
+
+function findLinkedDefaults<K extends StackChildWidgetData['type']>(
+  screens: Screen[],
+  type: K
+): Partial<Extract<StackChildWidgetData, { type: K }>> | null {
+  const list = collectWidgetsByType(screens, type);
+  if (list.length === 0) return null;
+
+  switch (type) {
+    case 'weather': {
+      const weatherList = list as WeatherWidgetData[];
+      const tpl =
+        weatherList.find((w) => w.locationMode === 'custom' && Boolean(w.customLocationId)) ??
+        weatherList.find((w) => Boolean(w.apiHost || w.apiKey || w.cached)) ??
+        weatherList[0];
+      return {
+        locationMode: tpl.locationMode,
+        customLocationId: tpl.customLocationId,
+        customLocationName: tpl.customLocationName,
+        apiHost: tpl.apiHost,
+        apiKey: tpl.apiKey,
+        cached: tpl.cached,
+      } as Partial<Extract<StackChildWidgetData, { type: K }>>;
+    }
+    case 'search': {
+      const tpl = (list as SearchData[])[0];
+      return {
+        searchEngine: tpl.searchEngine,
+        searchCategory: tpl.searchCategory,
+      } as Partial<Extract<StackChildWidgetData, { type: K }>>;
+    }
+    case 'calendar': {
+      const calendarList = list as CalendarWidgetData[];
+      const tpl = calendarList.find((c) => c.weekStartsOn !== undefined) ?? calendarList[0];
+      return (tpl.weekStartsOn !== undefined
+        ? { weekStartsOn: tpl.weekStartsOn }
+        : null) as Partial<Extract<StackChildWidgetData, { type: K }>> | null;
+    }
+    case 'audio': {
+      const audioList = list as AudioWidgetData[];
+      const tpl = audioList.find((a) => a.volume !== undefined) ?? audioList[0];
+      return {
+        soundId: tpl.soundId,
+        ...(tpl.volume !== undefined ? { volume: tpl.volume } : {}),
+      } as Partial<Extract<StackChildWidgetData, { type: K }>>;
+    }
+    default:
+      return null;
+  }
+}
+
+function applyLinkedDefaultsToChild(
+  sub: StackChildWidgetData,
+  screens: Screen[]
+): StackChildWidgetData {
+  if (
+    sub.type !== 'weather' &&
+    sub.type !== 'search' &&
+    sub.type !== 'calendar' &&
+    sub.type !== 'audio'
+  ) {
+    return sub;
+  }
+  const defaults = findLinkedDefaults(screens, sub.type);
+  return defaults ? ({ ...sub, ...defaults } as StackChildWidgetData) : sub;
+}
+
+function applyLinkedDefaultsToData(data: WidgetData, screens: Screen[]): WidgetData {
+  if (data.type === 'bookmark' || data.type === 'folder') return data;
+  if (data.type === 'stack') {
+    const nextItems = data.items.map((sub) => applyLinkedDefaultsToChild(sub, screens));
+    return { ...data, items: nextItems };
+  }
+  return applyLinkedDefaultsToChild(data, screens);
+}
+
+function isSameWeatherSource(a: WeatherWidgetData, b: WeatherWidgetData): boolean {
+  return (
+    a.locationMode === b.locationMode &&
+    (a.customLocationId ?? '') === (b.customLocationId ?? '') &&
+    (a.apiHost ?? '') === (b.apiHost ?? '') &&
+    (a.apiKey ?? '') === (b.apiKey ?? '')
+  );
+}
+
+function mapWidgetsByType<K extends StackChildWidgetData['type']>(
+  screens: Screen[],
+  type: K,
+  patch: Partial<Extract<StackChildWidgetData, { type: K }>>,
+  predicate?: (widget: Extract<StackChildWidgetData, { type: K }>) => boolean
+): Screen[] {
+  return screens.map((sc) => ({
+    ...sc,
+    layout: sc.layout.map((it) => {
+      if (it.data.type === type) {
+        const typed = it.data as Extract<StackChildWidgetData, { type: K }>;
+        if (predicate && !predicate(typed)) return it;
+        return { ...it, data: { ...typed, ...patch } as WidgetData };
+      }
+      if (it.data.type === 'stack') {
+        let changed = false;
+        const nextItems = it.data.items.map((sub) => {
+          if (sub.type !== type) return sub;
+          const typed = sub as Extract<StackChildWidgetData, { type: K }>;
+          if (predicate && !predicate(typed)) return sub;
+          changed = true;
+          return { ...typed, ...patch } as StackChildWidgetData;
+        });
+        return changed ? { ...it, data: { ...it.data, items: nextItems } } : it;
+      }
+      return it;
+    }),
+  }));
+}
 
 export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlice {
   return {
@@ -38,10 +191,11 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
 
     addItemToActiveScreen: (data, w = 1, h = 1) => {
       const s = get();
+      const linkedData = applyLinkedDefaultsToData(data, s.screens);
       const active = s.screens.find((sc) => sc.id === s.activeScreenId) ?? s.screens[0];
       const slot = findFirstFreeSlot(active.layout, w, h);
       if (slot) {
-        const newItem: ScreenItem = { id: uid('item'), position: slot, data };
+        const newItem: ScreenItem = { id: uid('item'), position: slot, data: linkedData };
         commit((state) => ({
           screens: state.screens.map((sc) =>
             sc.id === active.id ? { ...sc, layout: [...sc.layout, newItem] } : sc
@@ -50,7 +204,7 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
         return true;
       }
       const newScreenId = uid('screen');
-      const newItem: ScreenItem = { id: uid('item'), position: { x: 0, y: 0, w, h }, data };
+      const newItem: ScreenItem = { id: uid('item'), position: { x: 0, y: 0, w, h }, data: linkedData };
       commit((state) => ({
         screens: [
           ...state.screens,
@@ -74,6 +228,35 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
               }
         ),
       })),
+
+    syncWeatherWidgets: (patch, matchSource) =>
+      commit((s) => ({
+        screens: mapWidgetsByType(
+          s.screens,
+          'weather',
+          patch,
+          matchSource ? (w) => isSameWeatherSource(w, matchSource) : undefined
+        ),
+      })),
+
+    syncWidgetsByType: (type, patch) =>
+      commit((s) => ({
+        screens: mapWidgetsByType(s.screens, type, patch),
+      })),
+
+    resizeScreenItem: (screenId, itemId, w, h) => {
+      const s = get();
+      const targetScreen = s.screens.find((sc) => sc.id === screenId);
+      if (!targetScreen) return false;
+      const nextLayout = resolveGridResize(targetScreen.layout, itemId, w, h);
+      if (!nextLayout) return false;
+      commit((state) => ({
+        screens: state.screens.map((sc) =>
+          sc.id === screenId ? { ...sc, layout: nextLayout } : sc
+        ),
+      }));
+      return true;
+    },
 
     removeScreenItem: (screenId, itemId) =>
       commit((s) => {
@@ -184,6 +367,208 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
 
         return {};
       }),
+
+    mergeWidgetsIntoStack: (screenId, draggedId, targetId) =>
+      commit((s) => {
+        if (draggedId === targetId) return {};
+        const sc = s.screens.find((x) => x.id === screenId);
+        if (!sc) return {};
+        const dragged = sc.layout.find((i) => i.id === draggedId);
+        const target = sc.layout.find((i) => i.id === targetId);
+        if (!dragged || !target) return {};
+        if (
+          dragged.data.type === 'bookmark' ||
+          dragged.data.type === 'folder' ||
+          target.data.type === 'bookmark' ||
+          target.data.type === 'folder'
+        ) {
+          return {};
+        }
+        if (
+          dragged.position.w !== target.position.w ||
+          dragged.position.h !== target.position.h
+        ) {
+          return {};
+        }
+
+        const expandChildren = (data: WidgetData): StackChildWidgetData[] => {
+          if (data.type === 'stack') return data.items;
+          if (data.type === 'bookmark' || data.type === 'folder') return [];
+          return [data];
+        };
+
+        const targetItems = expandChildren(target.data);
+        const draggedItems = expandChildren(dragged.data);
+        if (targetItems.length + draggedItems.length > MAX_STACK_ITEMS) return {};
+        const mergedItems = [...targetItems, ...draggedItems];
+        if (mergedItems.length < 2) return {};
+
+        const nextStack: WidgetStackData = {
+          type: 'stack',
+          items: mergedItems,
+          activeIndex: Math.min(targetItems.length, mergedItems.length - 1),
+        };
+
+        return {
+          screens: s.screens.map((x) =>
+            x.id !== screenId
+              ? x
+              : {
+                  ...x,
+                  layout: x.layout
+                    .filter((i) => i.id !== draggedId)
+                    .map((i) => (i.id === targetId ? { ...i, data: nextStack } : i)),
+                }
+          ),
+        };
+      }),
+
+    unstackWidget: (screenId, stackItemId) => {
+      const s = get();
+      const sc = s.screens.find((x) => x.id === screenId);
+      const stackItem = sc?.layout.find((i) => i.id === stackItemId);
+      if (!sc || !stackItem || stackItem.data.type !== 'stack') return;
+
+      const children = stackItem.data.items;
+      if (children.length === 0) return;
+      if (children.length === 1) {
+        commit((state) => ({
+          screens: state.screens.map((x) =>
+            x.id !== screenId
+              ? x
+              : {
+                  ...x,
+                  layout: x.layout.map((it) =>
+                    it.id === stackItemId ? { ...it, data: children[0] } : it
+                  ),
+                }
+          ),
+        }));
+        return;
+      }
+
+      const activeIdx = Math.max(
+        0,
+        Math.min(stackItem.data.activeIndex ?? 0, children.length - 1)
+      );
+      const primary = children[activeIdx];
+      const others = children.filter((_, idx) => idx !== activeIdx);
+      const { w, h } = stackItem.position;
+
+      let nextCurrentLayout: ScreenItem[] = sc.layout.map((it) =>
+        it.id === stackItemId ? { ...it, data: primary } : it
+      );
+      const overflowScreens: { id: string; name: string; layout: ScreenItem[] }[] = [];
+      let nextScreenNum = s.screens.length + 1;
+
+      for (const child of others) {
+        const slot = findFirstFreeSlot(nextCurrentLayout, w, h);
+        if (slot) {
+          nextCurrentLayout = [...nextCurrentLayout, { id: uid('item'), position: slot, data: child }];
+        } else {
+          const newScId = uid('screen');
+          overflowScreens.push({
+            id: newScId,
+            name: `Screen ${nextScreenNum++}`,
+            layout: [{ id: uid('item'), position: { x: 0, y: 0, w, h }, data: child }],
+          });
+        }
+      }
+
+      commit((state) => ({
+        screens: [
+          ...state.screens.map((x) =>
+            x.id === screenId ? { ...x, layout: nextCurrentLayout } : x
+          ),
+          ...overflowScreens,
+        ],
+      }));
+    },
+
+    releaseStackChildToScreen: (screenId, stackItemId, childIndex) => {
+      const s = get();
+      const sc = s.screens.find((x) => x.id === screenId);
+      const stackItem = sc?.layout.find((i) => i.id === stackItemId);
+      if (!sc || !stackItem || stackItem.data.type !== 'stack') return;
+
+      const children = stackItem.data.items;
+      if (children.length <= 1 || childIndex < 0 || childIndex >= children.length) return;
+
+      const released = children[childIndex];
+      const remaining = children.filter((_, idx) => idx !== childIndex);
+      const prevActive = Math.max(
+        0,
+        Math.min(stackItem.data.activeIndex ?? 0, children.length - 1)
+      );
+      const nextActive =
+        childIndex < prevActive
+          ? prevActive - 1
+          : Math.min(prevActive, remaining.length - 1);
+
+      const updatedStackData: WidgetData =
+        remaining.length === 1
+          ? remaining[0]
+          : {
+              type: 'stack',
+              items: remaining,
+              activeIndex: nextActive,
+            };
+
+      const { w, h } = stackItem.position;
+      const nextCurrentLayout: ScreenItem[] = sc.layout.map((it) =>
+        it.id === stackItemId ? { ...it, data: updatedStackData } : it
+      );
+      const slot = findFirstFreeSlot(nextCurrentLayout, w, h);
+
+      if (slot) {
+        commit((state) => ({
+          screens: state.screens.map((x) =>
+            x.id === screenId
+              ? {
+                  ...x,
+                  layout: [
+                    ...nextCurrentLayout,
+                    { id: uid('item'), position: slot, data: released },
+                  ],
+                }
+              : x
+          ),
+        }));
+      } else {
+        const newScId = uid('screen');
+        const nextScreenNum = s.screens.length + 1;
+        commit((state) => ({
+          screens: [
+            ...state.screens.map((x) =>
+              x.id === screenId ? { ...x, layout: nextCurrentLayout } : x
+            ),
+            {
+              id: newScId,
+              name: `Screen ${nextScreenNum}`,
+              layout: [{ id: uid('item'), position: { x: 0, y: 0, w, h }, data: released }],
+            },
+          ],
+        }));
+      }
+    },
+
+    setStackActiveIndex: (screenId, stackItemId, index) =>
+      commit((s) => ({
+        screens: s.screens.map((sc) =>
+          sc.id !== screenId
+            ? sc
+            : {
+                ...sc,
+                layout: sc.layout.map((it) => {
+                  if (it.id !== stackItemId || it.data.type !== 'stack') return it;
+                  const len = it.data.items.length;
+                  if (len === 0) return it;
+                  const safeIndex = ((index % len) + len) % len;
+                  return { ...it, data: { ...it.data, activeIndex: safeIndex } };
+                }),
+              }
+        ),
+      })),
 
     updateFolderTitle: (location, folderId, title) =>
       commit((s) => {

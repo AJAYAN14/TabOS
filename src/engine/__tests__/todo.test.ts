@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import type { TodoItem, TodoList } from '../../types';
+import {
+  computeTodoCounts,
+  createDefaultTodoLists,
+  DEFAULT_TODO_LIST_ID,
+  filterTodos,
+  formatDueBadge,
+  resolveTodoAppearance,
+  resolveTodoFilter,
+} from '../todo';
+import { migrateAndNormalizePersistedState } from '../../store/slices/persistence';
+
+describe('todo engine', () => {
+  const lists: TodoList[] = [
+    ...createDefaultTodoLists('zh-CN'),
+    {
+      id: 'work',
+      name: '工作',
+      color: '#ff9500',
+      icon: 'briefcase',
+      createdAt: 100,
+    },
+  ];
+
+  const today = '2026-12-18';
+  const sampleTodos: TodoItem[] = [
+    { id: 't1', title: '无清单旧任务', dateAdded: 1 },
+    {
+      id: 't2',
+      title: '今日任务',
+      listId: 'work',
+      dueDate: '2026-12-18',
+      dueTime: '14:00',
+      flagged: true,
+      dateAdded: 2,
+    },
+    {
+      id: 't3',
+      title: '逾期任务',
+      listId: 'work',
+      dueDate: '2026-12-17',
+      dateAdded: 3,
+    },
+    {
+      id: 't4',
+      title: '未来计划',
+      listId: DEFAULT_TODO_LIST_ID,
+      dueDate: '2026-12-20',
+      dueTime: '09:30',
+      dateAdded: 4,
+    },
+  ];
+
+  it('resolves legacy and explicit todo widget appearance', () => {
+    expect(resolveTodoAppearance(undefined)).toBe('light');
+    expect(resolveTodoAppearance({ type: 'todo' })).toBe('light');
+    expect(resolveTodoAppearance({ type: 'todo', name: 'glass' })).toBe('glass');
+    expect(resolveTodoAppearance({ type: 'todo', appearance: 'dark' })).toBe('dark');
+    expect(resolveTodoAppearance({ type: 'todo', appearance: 'auto' })).toBe('auto');
+  });
+
+  it('resolves list filter and falls back to smart all when list is missing', () => {
+    expect(
+      resolveTodoFilter({ type: 'todo', filterMode: 'list', listId: 'work' }, lists)
+    ).toEqual({ mode: 'list', list: lists[1] });
+
+    expect(
+      resolveTodoFilter({ type: 'todo', filterMode: 'list', listId: 'deleted' }, lists)
+    ).toEqual({ mode: 'smart', smartView: 'all' });
+  });
+
+  it('filters smart views and sorts scheduled items chronologically', () => {
+    expect(
+      filterTodos(sampleTodos, { mode: 'smart', smartView: 'today' }, lists, today).map(
+        (t) => t.id
+      )
+    ).toEqual(['t2', 't3']);
+
+    expect(
+      filterTodos(sampleTodos, { mode: 'smart', smartView: 'scheduled' }, lists, today).map(
+        (t) => t.id
+      )
+    ).toEqual(['t3', 't2', 't4']);
+
+    expect(
+      filterTodos(sampleTodos, { mode: 'smart', smartView: 'flagged' }, lists, today).map(
+        (t) => t.id
+      )
+    ).toEqual(['t2']);
+
+    expect(
+      filterTodos(sampleTodos, { mode: 'list', list: lists[0] }, lists, today).map(
+        (t) => t.id
+      )
+    ).toEqual(['t1', 't4']);
+  });
+
+  it('computes smart and per-list counts including legacy items without listId', () => {
+    const counts = computeTodoCounts(sampleTodos, lists, today);
+    expect(counts.smart).toEqual({
+      today: 2,
+      scheduled: 3,
+      all: 4,
+      flagged: 1,
+    });
+    expect(counts.byList[DEFAULT_TODO_LIST_ID]).toBe(2);
+    expect(counts.byList.work).toBe(2);
+  });
+
+  it('formats localized due badges and detects overdue state', () => {
+    const now = new Date(2026, 11, 18, 13, 0);
+    expect(formatDueBadge('2026-12-18', '15:00', 'zh-CN', now)).toEqual({
+      label: '今天 15:00',
+      overdue: false,
+    });
+    expect(formatDueBadge('2026-12-17', undefined, 'zh-CN', now)).toEqual({
+      label: '昨天',
+      overdue: true,
+    });
+  });
+
+  it('normalizes legacy persisted state with missing todoLists and legacy glass widget', () => {
+    const migrated = migrateAndNormalizePersistedState({
+      version: 6,
+      activeScreenId: 's1',
+      screens: [
+        {
+          id: 's1',
+          name: 'Main',
+          layout: [
+            {
+              id: 'todo-1',
+              position: { x: 0, y: 0, w: 2, h: 1 },
+              data: { type: 'todo', name: 'glass' },
+            },
+          ],
+        },
+      ],
+      todos: [{ id: 'old-1', title: '旧任务', dateAdded: 100 }],
+      todosHistory: [],
+    });
+
+    expect(migrated).not.toBeNull();
+    expect(migrated!.todoLists.length).toBeGreaterThanOrEqual(1);
+    expect(migrated!.todos).toHaveLength(1);
+    expect(migrated!.screens[0].layout[0].data).toEqual({
+      type: 'todo',
+      name: 'glass',
+      appearance: 'glass',
+    });
+  });
+});

@@ -1,0 +1,335 @@
+import { describe, expect, it } from 'vitest';
+import { useAppStore } from '../useAppStore';
+import { migrateAndNormalizePersistedState } from '../slices/persistence';
+import type { ScreenItem } from '../../types';
+
+describe('widget stack store actions', () => {
+  it('merges same-size functional widgets into a stack and unstacks cleanly', () => {
+    const screenId = 'test-screen';
+    const itemA: ScreenItem = {
+      id: 'w-a',
+      position: { x: 0, y: 0, w: 2, h: 1 },
+      data: { type: 'weather', locationMode: 'auto' },
+    };
+    const itemB: ScreenItem = {
+      id: 'w-b',
+      position: { x: 2, y: 0, w: 2, h: 1 },
+      data: { type: 'clock', viewType: 'digital-1', appearance: 'auto' },
+    };
+
+    useAppStore.setState({
+      hydrated: false,
+      activeScreenId: screenId,
+      screens: [{ id: screenId, name: 'Test', layout: [itemA, itemB] }],
+    });
+
+    useAppStore.getState().mergeWidgetsIntoStack(screenId, 'w-b', 'w-a');
+    let layout = useAppStore.getState().screens[0].layout;
+    expect(layout).toHaveLength(1);
+    expect(layout[0].data.type).toBe('stack');
+    if (layout[0].data.type === 'stack') {
+      expect(layout[0].data.items).toHaveLength(2);
+      expect(layout[0].data.activeIndex).toBe(1);
+    }
+
+    useAppStore.getState().setStackActiveIndex(screenId, 'w-a', 2);
+    layout = useAppStore.getState().screens[0].layout;
+    if (layout[0].data.type === 'stack') {
+      expect(layout[0].data.activeIndex).toBe(0);
+    }
+
+    useAppStore.getState().unstackWidget(screenId, 'w-a');
+    layout = useAppStore.getState().screens[0].layout;
+    expect(layout).toHaveLength(2);
+    expect(layout.some((it) => it.data.type === 'weather')).toBe(true);
+    expect(layout.some((it) => it.data.type === 'clock')).toBe(true);
+  });
+
+  it('does not merge mismatched sizes or bookmark/folder items', () => {
+    const screenId = 'test-screen-2';
+    const small: ScreenItem = {
+      id: 'w-1',
+      position: { x: 0, y: 0, w: 1, h: 1 },
+      data: { type: 'clock', viewType: 'analog' },
+    };
+    const wide: ScreenItem = {
+      id: 'w-2',
+      position: { x: 2, y: 0, w: 2, h: 1 },
+      data: { type: 'weather', locationMode: 'auto' },
+    };
+
+    useAppStore.setState({
+      hydrated: false,
+      activeScreenId: screenId,
+      screens: [{ id: screenId, name: 'Test', layout: [small, wide] }],
+    });
+
+    useAppStore.getState().mergeWidgetsIntoStack(screenId, 'w-1', 'w-2');
+    expect(useAppStore.getState().screens[0].layout).toHaveLength(2);
+  });
+
+  it('refuses merging when combined cards would exceed 8 items without dropping cards', () => {
+    const screenId = 'test-screen-limit';
+    const fullStack: ScreenItem = {
+      id: 'stk-8',
+      position: { x: 0, y: 0, w: 2, h: 1 },
+      data: {
+        type: 'stack',
+        activeIndex: 0,
+        items: Array.from({ length: 8 }, () => ({
+          type: 'clock' as const,
+          viewType: 'digital-1' as const,
+        })),
+      },
+    };
+    const extra: ScreenItem = {
+      id: 'w-extra',
+      position: { x: 2, y: 0, w: 2, h: 1 },
+      data: { type: 'weather', locationMode: 'auto' },
+    };
+
+    useAppStore.setState({
+      hydrated: false,
+      activeScreenId: screenId,
+      screens: [{ id: screenId, name: 'Limit Test', layout: [fullStack, extra] }],
+    });
+
+    useAppStore.getState().mergeWidgetsIntoStack(screenId, 'w-extra', 'stk-8');
+    const layout = useAppStore.getState().screens[0].layout;
+    expect(layout).toHaveLength(2);
+    const stk = layout.find((it) => it.id === 'stk-8');
+    expect(stk?.data.type === 'stack' && stk.data.items).toHaveLength(8);
+  });
+
+  it('releases a single card from a stack and unwraps when only one card remains', () => {
+    const screenId = 'test-release';
+    const stack3: ScreenItem = {
+      id: 'stk-3',
+      position: { x: 0, y: 0, w: 2, h: 1 },
+      data: {
+        type: 'stack',
+        activeIndex: 2,
+        items: [
+          { type: 'weather', locationMode: 'auto' },
+          { type: 'clock', viewType: 'digital-1' },
+          { type: 'calendar', weekStartsOn: 1 },
+        ],
+      },
+    };
+
+    useAppStore.setState({
+      hydrated: false,
+      activeScreenId: screenId,
+      screens: [{ id: screenId, name: 'Release Test', layout: [stack3] }],
+    });
+
+    useAppStore.getState().releaseStackChildToScreen(screenId, 'stk-3', 0);
+    let layout = useAppStore.getState().screens[0].layout;
+    expect(layout).toHaveLength(2);
+    const remainingStack = layout.find((it) => it.id === 'stk-3');
+    expect(remainingStack?.data.type).toBe('stack');
+    if (remainingStack?.data.type === 'stack') {
+      expect(remainingStack.data.items).toHaveLength(2);
+      expect(remainingStack.data.activeIndex).toBe(1);
+    }
+    expect(layout.some((it) => it.data.type === 'weather')).toBe(true);
+
+    useAppStore.getState().releaseStackChildToScreen(screenId, 'stk-3', 0);
+    layout = useAppStore.getState().screens[0].layout;
+    expect(layout).toHaveLength(3);
+    const unwrapped = layout.find((it) => it.id === 'stk-3');
+    expect(unwrapped?.data.type).toBe('calendar');
+  });
+
+  it('preserves stack items during persistence normalization', () => {
+    const normalized = migrateAndNormalizePersistedState({
+      version: 6,
+      activeScreenId: 'sc1',
+      screens: [
+        {
+          id: 'sc1',
+          name: 'Screen 1',
+          layout: [
+            {
+              id: 'stk-1',
+              position: { x: 0, y: 0, w: 2, h: 1 },
+              data: {
+                type: 'stack',
+                activeIndex: 0,
+                items: [
+                  { type: 'todo', name: 'glass' },
+                  { type: 'rss', feedUrl: 'https://www.v2ex.com/api/topics/hot.json' },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+      dock: [],
+    });
+
+    expect(normalized).not.toBeNull();
+    const stk = normalized?.screens[0].layout[0].data;
+    expect(stk?.type).toBe('stack');
+    if (stk?.type === 'stack') {
+      expect(stk.items[0].type).toBe('todo');
+      if (stk.items[0].type === 'todo') {
+        expect(stk.items[0].appearance).toBe('glass');
+      }
+    }
+  });
+
+  it('inherits existing custom weather config on add and syncs across all weather widgets', () => {
+    const screenId = 'test-weather-sync';
+    useAppStore.setState({
+      hydrated: false,
+      activeScreenId: screenId,
+      screens: [
+        {
+          id: screenId,
+          name: 'Weather Sync',
+          layout: [
+            {
+              id: 'w-1x1',
+              position: { x: 0, y: 0, w: 1, h: 1 },
+              data: {
+                type: 'weather',
+                locationMode: 'custom',
+                customLocationId: '101010100',
+                customLocationName: '北京',
+              },
+            },
+            {
+              id: 'w-stack',
+              position: { x: 1, y: 0, w: 1, h: 1 },
+              data: {
+                type: 'stack',
+                activeIndex: 0,
+                items: [
+                  { type: 'weather', locationMode: 'auto' },
+                  { type: 'clock', viewType: 'analog' },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    const added = useAppStore
+      .getState()
+      .addItemToActiveScreen({ type: 'weather', locationMode: 'auto' }, 2, 1);
+    expect(added).toBe(true);
+
+    let layout = useAppStore.getState().screens[0].layout;
+    const newItem = layout.find((it) => it.position.w === 2 && it.position.h === 1);
+    expect(newItem?.data.type).toBe('weather');
+    if (newItem?.data.type === 'weather') {
+      expect(newItem.data.locationMode).toBe('custom');
+      expect(newItem.data.customLocationName).toBe('北京');
+    }
+
+    useAppStore.getState().syncWeatherWidgets({
+      locationMode: 'custom',
+      customLocationId: '101020100',
+      customLocationName: '上海',
+    });
+
+    layout = useAppStore.getState().screens[0].layout;
+    const item1x1 = layout.find((it) => it.id === 'w-1x1');
+    const itemStack = layout.find((it) => it.id === 'w-stack');
+    const item2x1 = layout.find((it) => it.position.w === 2);
+
+    expect(item1x1?.data.type === 'weather' && item1x1.data.customLocationName).toBe('上海');
+    expect(item2x1?.data.type === 'weather' && item2x1.data.customLocationName).toBe('上海');
+    if (itemStack?.data.type === 'stack') {
+      const subWeather = itemStack.data.items[0];
+      expect(subWeather.type === 'weather' && subWeather.customLocationName).toBe('上海');
+    }
+  });
+
+  it('inherits and syncs search, calendar weekStartsOn, and audio settings across widgets', () => {
+    const screenId = 'test-shared-widgets';
+    useAppStore.setState({
+      hydrated: false,
+      activeScreenId: screenId,
+      screens: [
+        {
+          id: screenId,
+          name: 'Shared Widgets',
+          layout: [
+            {
+              id: 'search-1',
+              position: { x: 0, y: 0, w: 2, h: 1 },
+              data: { type: 'search', searchEngine: 'google', searchCategory: 'images', appearance: 'light' },
+            },
+            {
+              id: 'cal-1',
+              position: { x: 2, y: 0, w: 1, h: 1 },
+              data: { type: 'calendar', weekStartsOn: 0, appearance: 'dark' },
+            },
+            {
+              id: 'stk-shared',
+              position: { x: 3, y: 0, w: 1, h: 1 },
+              data: {
+                type: 'stack',
+                activeIndex: 0,
+                items: [
+                  { type: 'calendar', weekStartsOn: 1, appearance: 'light' },
+                  { type: 'audio', soundId: 'forest', volume: 0.75, appearance: 'auto' },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    useAppStore
+      .getState()
+      .addItemToActiveScreen({ type: 'search', searchEngine: 'bing', searchCategory: 'web' }, 2, 1);
+    useAppStore
+      .getState()
+      .addItemToActiveScreen({ type: 'calendar', weekStartsOn: 1, appearance: 'light' }, 1, 1);
+    useAppStore
+      .getState()
+      .addItemToActiveScreen({ type: 'audio', soundId: 'rain', volume: 0.55 }, 1, 1);
+
+    let layout = useAppStore.getState().screens[0].layout;
+    const search2 = layout.find((it) => it.data.type === 'search' && it.id !== 'search-1');
+    const cal2 = layout.find((it) => it.data.type === 'calendar' && it.id !== 'cal-1');
+    const audio1 = layout.find((it) => it.data.type === 'audio');
+
+    expect(search2?.data.type === 'search' && search2.data.searchEngine).toBe('google');
+    expect(search2?.data.type === 'search' && search2.data.searchCategory).toBe('images');
+    expect(cal2?.data.type === 'calendar' && cal2.data.weekStartsOn).toBe(0);
+    expect(audio1?.data.type === 'audio' && audio1.data.soundId).toBe('forest');
+    expect(audio1?.data.type === 'audio' && audio1.data.volume).toBe(0.75);
+
+    useAppStore.getState().syncWidgetsByType('search', { searchEngine: 'baidu' });
+    useAppStore.getState().syncWidgetsByType('calendar', { weekStartsOn: 1 });
+    useAppStore.getState().syncWidgetsByType('audio', { volume: 0.35, soundId: 'cafe' });
+
+    layout = useAppStore.getState().screens[0].layout;
+    const s1 = layout.find((it) => it.id === 'search-1');
+    const s2 = layout.find((it) => it.data.type === 'search' && it.id !== 'search-1');
+    const c1 = layout.find((it) => it.id === 'cal-1');
+    const c2 = layout.find((it) => it.data.type === 'calendar' && it.id !== 'cal-1');
+    const stk = layout.find((it) => it.id === 'stk-shared');
+    const a1 = layout.find((it) => it.data.type === 'audio');
+
+    expect(s1?.data.type === 'search' && s1.data.searchEngine).toBe('baidu');
+    expect(s2?.data.type === 'search' && s2.data.searchEngine).toBe('baidu');
+    expect(c1?.data.type === 'calendar' && c1.data.weekStartsOn).toBe(1);
+    expect(c1?.data.type === 'calendar' && c1.data.appearance).toBe('dark');
+    expect(c2?.data.type === 'calendar' && c2.data.weekStartsOn).toBe(1);
+    expect(c2?.data.type === 'calendar' && c2.data.appearance).toBe('light');
+    expect(a1?.data.type === 'audio' && a1.data.volume).toBe(0.35);
+    expect(a1?.data.type === 'audio' && a1.data.soundId).toBe('cafe');
+    if (stk?.data.type === 'stack') {
+      expect(stk.data.items[0].type === 'calendar' && stk.data.items[0].weekStartsOn).toBe(1);
+      expect(stk.data.items[1].type === 'audio' && stk.data.items[1].volume).toBe(0.35);
+      expect(stk.data.items[1].type === 'audio' && stk.data.items[1].soundId).toBe('cafe');
+    }
+  });
+});

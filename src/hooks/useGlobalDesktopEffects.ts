@@ -79,7 +79,8 @@ export function useGlobalDesktopEffects(): void {
       const target = e.target as HTMLElement | null;
       if (
         target?.closest('[data-widget-editmode-button]') ||
-        target?.closest('[data-bookmark-widget]')
+        target?.closest('[data-bookmark-widget]') ||
+        target?.closest('[data-draggable-grid-item]')
       ) {
         return;
       }
@@ -117,6 +118,9 @@ export function useGlobalDesktopEffects(): void {
     const onWheel = (e: WheelEvent) => {
       if (openModalCount > 0 || screens.length <= 1) return;
       let el = e.target as HTMLElement | null;
+      if (el?.closest('[data-widget-stack="true"]')) {
+        return;
+      }
       while (el && el !== document.body) {
         const overflowY = getComputedStyle(el).overflowY;
         if (

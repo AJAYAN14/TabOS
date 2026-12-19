@@ -1,15 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { getMacWidgetSurfaceStyle, MAC_SYSTEM_FONT } from './widgetTheme';
 
 interface FlipPieceProps {
   value: string;
   compact?: boolean;
   textColor?: string;
+  theme?: 'light' | 'dark';
 }
 
-const FlipPiece: React.FC<FlipPieceProps> = ({ value, compact = false, textColor }) => {
+const FlipPiece: React.FC<FlipPieceProps> = ({
+  value,
+  compact = false,
+  textColor,
+  theme = 'dark',
+}) => {
   const [prev, setPrev] = useState(value);
   const [flipping, setFlipping] = useState(false);
   const lastRef = useRef(value);
+  const isLight = theme === 'light';
+  const topSurfaceClass = isLight
+    ? 'bg-[#ffffff] border-b border-black/10'
+    : 'bg-[#1b1b1b] border-b border-black/70';
+  const bottomSurfaceClass = isLight ? 'bg-[#f4f4f6]' : 'bg-[#222222]';
+  const pieceColor = isLight ? '#1c1c1e' : textColor || '#ffffff';
 
   useEffect(() => {
     if (value !== lastRef.current) {
@@ -29,17 +42,17 @@ const FlipPiece: React.FC<FlipPieceProps> = ({ value, compact = false, textColor
     <div
       className={`flip-clock-piece relative select-none font-bold leading-none ${cardSizeClass}`}
       style={{
-        fontFamily: '"Barlow", sans-serif',
-        color: textColor || '#ffffff',
+        fontFamily: MAC_SYSTEM_FONT,
+        color: pieceColor,
       }}
     >
       {/* Static upper half (current value) */}
-      <div className="absolute inset-x-0 top-0 h-1/2 overflow-hidden rounded-t-[inherit] bg-[#1b1b1b] border-b border-black/70">
+      <div className={`absolute inset-x-0 top-0 h-1/2 overflow-hidden rounded-t-[inherit] ${topSurfaceClass}`}>
         <span className="flex h-[200%] w-full items-center justify-center">{value}</span>
       </div>
 
       {/* Static lower half (prev while flipping, else current) */}
-      <div className="absolute inset-x-0 bottom-0 h-1/2 overflow-hidden rounded-b-[inherit] bg-[#222222]">
+      <div className={`absolute inset-x-0 bottom-0 h-1/2 overflow-hidden rounded-b-[inherit] ${bottomSurfaceClass}`}>
         <span className="flex h-[200%] -translate-y-1/2 w-full items-center justify-center">
           {flipping ? prev : value}
         </span>
@@ -49,7 +62,7 @@ const FlipPiece: React.FC<FlipPieceProps> = ({ value, compact = false, textColor
       {flipping && (
         <div
           key={`top-${value}`}
-          className="flip-top-anim absolute inset-x-0 top-0 h-1/2 origin-bottom overflow-hidden rounded-t-[inherit] bg-[#1b1b1b] border-b border-black/70"
+          className={`flip-top-anim absolute inset-x-0 top-0 h-1/2 origin-bottom overflow-hidden rounded-t-[inherit] ${topSurfaceClass}`}
         >
           <span className="flex h-[200%] w-full items-center justify-center">{prev}</span>
         </div>
@@ -59,7 +72,7 @@ const FlipPiece: React.FC<FlipPieceProps> = ({ value, compact = false, textColor
       {flipping && (
         <div
           key={`bot-${value}`}
-          className="flip-bottom-anim absolute inset-x-0 bottom-0 h-1/2 origin-top overflow-hidden rounded-b-[inherit] bg-[#222222]"
+          className={`flip-bottom-anim absolute inset-x-0 bottom-0 h-1/2 origin-top overflow-hidden rounded-b-[inherit] ${bottomSurfaceClass}`}
         >
           <span className="flex h-[200%] -translate-y-1/2 w-full items-center justify-center">
             {value}
@@ -77,6 +90,7 @@ interface FlipClockDisplayProps {
   compact?: boolean;
   showDate?: boolean;
   locale?: string;
+  theme?: 'light' | 'dark';
 }
 
 export const FlipClockDisplay: React.FC<FlipClockDisplayProps> = ({
@@ -86,7 +100,10 @@ export const FlipClockDisplay: React.FC<FlipClockDisplayProps> = ({
   compact = false,
   showDate = false,
   locale = 'en-US',
+  theme = 'dark',
 }) => {
+  const isLight = theme === 'light';
+  const effectiveTextColor = isLight ? '#1c1c1e' : textColor;
   const rawH = now.getHours();
   const isPM = rawH >= 12;
   const h = timeFormat === 12 ? (rawH % 12 || 12) : rawH;
@@ -101,32 +118,42 @@ export const FlipClockDisplay: React.FC<FlipClockDisplayProps> = ({
     day: 'numeric',
   });
 
+  const containerStyle: React.CSSProperties = compact
+    ? {
+        ...getMacWidgetSurfaceStyle(isLight ? 'light' : 'dark'),
+        color: effectiveTextColor,
+      }
+    : {
+        color: effectiveTextColor,
+      };
+
   return (
     <div
-      className={`flex h-full w-full flex-col items-center justify-center bg-black ${
-        compact ? 'gap-[0.9vmin] px-[1.2vmin]' : 'gap-[3vmin]'
+      className={`flex h-full w-full flex-col items-center justify-center ${
+        compact
+          ? 'gap-[0.9vmin] px-[1.2vmin]'
+          : `gap-[3vmin] ${isLight ? 'bg-[#f2f2f7]' : 'bg-black'}`
       }`}
-      style={{ color: textColor }}
+      style={containerStyle}
     >
       {showDate && (
         <div
-          className={compact ? 'text-[1.4vmin] font-normal opacity-90' : 'text-[2.6vmin] font-light opacity-90'}
-          style={{ fontFamily: '"Barlow", sans-serif' }}
+          className={compact ? 'text-[1.3vmin] font-medium opacity-80' : 'text-[2.6vmin] font-light opacity-90'}
+          style={{ fontFamily: MAC_SYSTEM_FONT }}
         >
           {ampm ? `${ampm}, ` : ''}
           {dateStr}
         </div>
       )}
 
-      {/* Exact Tabrr Flip: 3 cards (Hours, Minutes, Seconds), NO colons */}
       <div className={`relative flex items-center justify-center ${compact ? 'gap-[1vmin]' : 'gap-[3vmin]'}`}>
-        <FlipPiece value={hh} compact={compact} textColor={textColor} />
-        <FlipPiece value={mm} compact={compact} textColor={textColor} />
-        <FlipPiece value={ss} compact={compact} textColor={textColor} />
+        <FlipPiece value={hh} compact={compact} textColor={effectiveTextColor} theme={theme} />
+        <FlipPiece value={mm} compact={compact} textColor={effectiveTextColor} theme={theme} />
+        <FlipPiece value={ss} compact={compact} textColor={effectiveTextColor} theme={theme} />
         {!showDate && ampm && (
           <span
             className="absolute right-[-6vmin] bottom-[1vmin] text-[3vmin] font-semibold"
-            style={{ fontFamily: '"Barlow", sans-serif', color: textColor }}
+            style={{ fontFamily: MAC_SYSTEM_FONT, color: effectiveTextColor }}
           >
             {ampm}
           </span>

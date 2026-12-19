@@ -1,4 +1,5 @@
-import type { BookmarkData, DockItem, PersistedState, Screen, WidgetData } from '../../types';
+import type { BookmarkData, DockItem, PersistedState, Screen, TodoList, WidgetData } from '../../types';
+import { createDefaultTodoLists, normalizeTodoLists, resolveTodoAppearance } from '../../engine/todo';
 import {
   DEFAULT_DOCK_ITEMS,
   DEFAULT_NOTES,
@@ -33,6 +34,13 @@ function normalizeBookmarkData(data: BookmarkData): BookmarkData {
 
 function normalizeWidgetIconBg<T extends WidgetData>(data: T): T {
   if (!data || typeof data !== 'object') return data;
+  if (data.type === 'todo') {
+    const appearance = resolveTodoAppearance(data);
+    if (data.appearance !== appearance) {
+      return { ...data, appearance } as T;
+    }
+    return data;
+  }
   if (data.type === 'bookmark') {
     return normalizeBookmarkData(data) as T;
   }
@@ -44,6 +52,12 @@ function normalizeWidgetIconBg<T extends WidgetData>(data: T): T {
       ),
     } as T;
   }
+  if (data.type === 'stack' && Array.isArray(data.items)) {
+    return {
+      ...data,
+      items: data.items.map((sub) => normalizeWidgetIconBg(sub)),
+    } as T;
+  }
   return data;
 }
 
@@ -51,7 +65,7 @@ export function uid(prefix = 'id'): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
 }
 
-export function createDefaultState(): PersistedState {
+export function createDefaultState(): PersistedState & { todoLists: TodoList[] } {
   return {
     version: CURRENT_SCHEMA_VERSION,
     activeScreenId: DEFAULT_SCREENS[0].id,
@@ -59,6 +73,7 @@ export function createDefaultState(): PersistedState {
     dock: structuredClone(DEFAULT_DOCK_ITEMS),
     todos: [],
     todosHistory: [],
+    todoLists: createDefaultTodoLists('zh-CN'),
     notes: structuredClone(DEFAULT_NOTES),
     habits: [],
     loadedImages: [],
@@ -96,6 +111,7 @@ function buildPersistPayload(state: AppStore): PersistedState {
     dock: state.dock,
     todos: state.todos,
     todosHistory: state.todosHistory,
+    todoLists: state.todoLists,
     notes: state.notes,
     habits: state.habits,
     loadedImages: state.loadedImages,
@@ -208,7 +224,9 @@ function runStateMigrations(raw: Record<string, unknown>): Record<string, unknow
   return current;
 }
 
-export function migrateAndNormalizePersistedState(raw: unknown): PersistedState | null {
+export function migrateAndNormalizePersistedState(
+  raw: unknown
+): (PersistedState & { todoLists: TodoList[] }) | null {
   if (!raw || typeof raw !== 'object') return null;
   const migrated = runStateMigrations(raw as Record<string, unknown>) as Partial<PersistedState>;
   if (!Array.isArray(migrated.screens) || migrated.screens.length === 0) {
@@ -237,6 +255,9 @@ export function migrateAndNormalizePersistedState(raw: unknown): PersistedState 
       )
     : [];
 
+  const lang = migrated.settings?.lang === 'en' ? 'en' : 'zh-CN';
+  const normalizedTodoLists = normalizeTodoLists(migrated.todoLists, lang);
+
   return {
     ...defaultStateSnapshot,
     ...migrated,
@@ -248,6 +269,7 @@ export function migrateAndNormalizePersistedState(raw: unknown): PersistedState 
       : [],
     todos: Array.isArray(migrated.todos) ? migrated.todos : [],
     todosHistory: Array.isArray(migrated.todosHistory) ? migrated.todosHistory : [],
+    todoLists: normalizedTodoLists,
     notes: sanitizedNotes,
     habits: Array.isArray(migrated.habits) ? migrated.habits : [],
     loadedImages: Array.isArray(migrated.loadedImages) ? migrated.loadedImages : [],
@@ -276,7 +298,9 @@ export function migrateAndNormalizePersistedState(raw: unknown): PersistedState 
   };
 }
 
-export function normalizePersistedState(saved: PersistedState | null): PersistedState {
+export function normalizePersistedState(
+  saved: PersistedState | null
+): PersistedState & { todoLists: TodoList[] } {
   return migrateAndNormalizePersistedState(saved) ?? createDefaultState();
 }
 
@@ -306,6 +330,12 @@ function collectReferencedMediaIds(
         }
       } else if (item.data.type === 'image') {
         addIfStored(item.data.imageId);
+      } else if (item.data.type === 'stack' && Array.isArray(item.data.items)) {
+        for (const sub of item.data.items) {
+          if (sub.type === 'image') {
+            addIfStored(sub.imageId);
+          }
+        }
       }
     }
   }

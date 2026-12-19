@@ -3,6 +3,7 @@ import type { BookmarkData } from '../../types';
 import { getFaviconUrl, isFullBleedSvgIcon, normalizeUrl, openLink, warmUpOrigin } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
 import { useStoredImage } from '../../hooks/useStoredImage';
+import { MAC_ROUNDED_FONT } from './widgetTheme';
 
 interface BookmarkWidgetProps {
   data: BookmarkData;
@@ -108,7 +109,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
                 fill="#ffffff"
                 fontSize="140"
                 fontWeight="600"
-                fontFamily="Poppins, sans-serif"
+                fontFamily={MAC_ROUNDED_FONT}
               >
                 {(data.title || data.url || '?').trim().slice(0, 1).toUpperCase()}
               </text>
@@ -135,10 +136,10 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
               e.stopPropagation();
               onEdit();
             }}
-            className="absolute inset-0 z-20 flex items-center justify-center rounded-[25%] bg-[#f1ecff] opacity-0 hover:opacity-100 transition-opacity duration-150 cursor-pointer"
+            className="absolute inset-0 z-20 flex items-center justify-center rounded-[25%] bg-white/85 backdrop-blur-sm opacity-0 hover:opacity-100 transition-opacity duration-150 cursor-pointer"
             aria-label="Edit bookmark"
           >
-            <svg className="h-[46%] w-[46%] text-[#bba4fd]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <svg className="h-[44%] w-[44%] text-[#007aff]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 20h9" />
               <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
             </svg>

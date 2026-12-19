@@ -1,173 +1,351 @@
-import React, { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import React from 'react';
+import { Check, Plus } from 'lucide-react';
 import type { HabitItem, HabitsWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
+import { useT } from '../../i18n';
+import { useSystemDark } from '../../hooks/useSystemDark';
+import { getLocalDateKey } from '../../engine/todo';
+import { isHabitScheduledToday } from '../../engine/habits';
+import {
+  getMacWidgetSurfaceStyle,
+  MAC_BLUE,
+  MAC_BLUE_DARK,
+  MAC_ROUNDED_FONT,
+  MAC_WIDGET_RADIUS_CLASS,
+  resolveMacSurface,
+} from './widgetTheme';
 
 interface HabitsWidgetProps {
   data: HabitsWidgetData;
   widthCells: number;
   heightCells: number;
+  preview?: boolean;
   onOpenModal: () => void;
 }
 
-const EmptyHabitCard: React.FC<{ onClick: () => void }> = ({ onClick }) => (
-  <div
-    onClick={onClick}
-    className="flex h-full w-full items-center justify-center rounded-[3vmin] bg-[#202328] cursor-pointer select-none"
-  >
-    <div className="flex h-[5.2vmin] w-[5.2vmin] items-center justify-center rounded-[1.3vmin] bg-[#26282e] text-[#474d59]">
-      <Plus className="h-[2.6vmin] w-[2.6vmin] stroke-[2.2]" />
-    </div>
-  </div>
-);
+const PREVIEW_HABITS: HabitItem[] = [
+  {
+    id: 'preview-h1',
+    title: '晨间饮水',
+    description: '',
+    icon: './static/images/habit-icons/1.png',
+    color: '#007aff',
+    timeframe: 'day',
+    dayPeriod: 1,
+    weekDays: [],
+    monthDays: [],
+    reminders: [{ id: 'r1', hours: 8, minutes: 30 }],
+    completedDates: [getLocalDateKey()],
+    createdAt: 0,
+  },
+  {
+    id: 'preview-h2',
+    title: '阅读 30 分钟',
+    description: '',
+    icon: './static/images/habit-icons/2.png',
+    color: '#34c759',
+    timeframe: 'day',
+    dayPeriod: 1,
+    weekDays: [],
+    monthDays: [],
+    reminders: [{ id: 'r2', hours: 21, minutes: 0 }],
+    completedDates: [],
+    createdAt: 0,
+  },
+  {
+    id: 'preview-h3',
+    title: '户外散步',
+    description: '',
+    icon: './static/images/habit-icons/3.png',
+    color: '#ff9500',
+    timeframe: 'day',
+    dayPeriod: 1,
+    weekDays: [],
+    monthDays: [],
+    reminders: [{ id: 'r3', hours: 18, minutes: 0 }],
+    completedDates: [],
+    createdAt: 0,
+  },
+  {
+    id: 'preview-h4',
+    title: '早睡休息',
+    description: '',
+    icon: './static/images/habit-icons/4.png',
+    color: '#af52de',
+    timeframe: 'day',
+    dayPeriod: 1,
+    weekDays: [],
+    monthDays: [],
+    reminders: [{ id: 'r4', hours: 23, minutes: 0 }],
+    completedDates: [],
+    createdAt: 0,
+  },
+];
 
 export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
   data,
   widthCells,
   heightCells,
+  preview = false,
   onOpenModal,
 }) => {
+  const t = useT();
   const habits = useAppStore((s) => s.habits);
-  const [slideIdx, setSlideIdx] = useState(0);
+  const editMode = useAppStore((s) => s.editMode);
+  const toggleHabitCheckIn = useAppStore((s) => s.toggleHabitCheckIn);
+  const systemDark = useSystemDark();
 
-  const is2x1Slider = widthCells === 2 && heightCells === 1 && data.name === 'slider';
-  const is2x1List = widthCells === 2 && heightCells === 1 && data.name !== 'slider';
+  const surface = resolveMacSurface(data.appearance, systemDark, true);
+  const isDark = surface === 'dark';
+  const accentBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
+  const todayKey = getLocalDateKey();
+
+  const displayHabits = preview && habits.length === 0 ? PREVIEW_HABITS : habits;
+  const is2x1 = widthCells >= 2 && heightCells === 1;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
-  const sliderChunks: HabitItem[][] = [];
-  const capped = habits.slice(0, 9);
-  for (let i = 0; i < capped.length; i += 3) {
-    sliderChunks.push(capped.slice(i, i + 3));
-  }
+  const surfaceStyle: React.CSSProperties = {
+    ...getMacWidgetSurfaceStyle(surface),
+    fontFamily: MAC_ROUNDED_FONT,
+  };
 
-  useEffect(() => {
-    if (!is2x1Slider || sliderChunks.length <= 1) return;
-    const id = setInterval(() => {
-      setSlideIdx((i) => (i + 1) % sliderChunks.length);
-    }, 7000);
-    return () => clearInterval(id);
-  }, [is2x1Slider, sliderChunks.length]);
+  const textPrimary = isDark ? 'text-white/95' : 'text-[#1d1d1f]';
+  const textMuted = isDark ? 'text-white/50' : 'text-[#8e8e93]';
+  const subCardBg = isDark ? 'bg-white/[0.07]' : 'bg-black/[0.04]';
+  const dividerClass = isDark ? 'border-white/[0.08]' : 'border-black/[0.06]';
 
-  useEffect(() => {
-    if (slideIdx >= sliderChunks.length) setSlideIdx(0);
-  }, [sliderChunks.length, slideIdx]);
+  const today = new Date();
+  const scheduledToday = displayHabits.filter((h) => isHabitScheduledToday(h, today));
+  const doneCount = scheduledToday.filter((h) => h.completedDates?.includes(todayKey)).length;
 
-  if (habits.length === 0) {
-    return <EmptyHabitCard onClick={onOpenModal} />;
-  }
+  const handleCheckIn = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    if (preview || editMode) return;
+    toggleHabitCheckIn(id, todayKey);
+  };
 
-  if (is2x1Slider) {
-    const chunk = sliderChunks[slideIdx] ?? sliderChunks[0] ?? [];
+  if (displayHabits.length === 0) {
     return (
       <div
-        onClick={onOpenModal}
-        onWheel={(e) => {
-          if (sliderChunks.length <= 1) return;
-          e.stopPropagation();
-          if (e.deltaY > 10) setSlideIdx((i) => (i + 1) % sliderChunks.length);
-          else if (e.deltaY < -10) setSlideIdx((i) => (i - 1 + sliderChunks.length) % sliderChunks.length);
+        onClick={() => {
+          if (!preview) onOpenModal();
         }}
-        className="flex h-full w-full flex-col justify-between rounded-[3vmin] bg-[#202328] p-[2vmin] cursor-pointer select-none overflow-hidden"
+        style={surfaceStyle}
+        className={`flex h-full w-full flex-col items-center justify-center gap-[0.9vmin] ${MAC_WIDGET_RADIUS_CLASS} p-[1.8vmin] cursor-pointer select-none overflow-hidden ${textPrimary}`}
       >
-        <div className="grid flex-1 grid-cols-3 gap-[1.6vmin] items-center">
-          {chunk.map((h) => (
-            <div
-              key={h.id}
-              className="flex aspect-square w-full items-center justify-center rounded-[2.2vmin]"
-              style={{ backgroundColor: h.color }}
-            >
-              <img src={h.icon} alt={h.title} className="w-1/2 h-1/2 object-contain opacity-70" />
-            </div>
-          ))}
+        <div
+          className={`flex h-[4.4vmin] w-[4.4vmin] items-center justify-center rounded-full ${
+            isDark ? 'bg-white/12 text-white/80' : 'bg-black/6 text-[#1d1d1f]/75'
+          }`}
+        >
+          <Plus className="h-[2.2vmin] w-[2.2vmin] stroke-[2.2]" />
         </div>
-
-        {sliderChunks.length > 1 && (
-          <div
-            className="mt-[1vmin] flex items-center justify-center gap-[0.8vmin]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {sliderChunks.map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setSlideIdx(idx)}
-                className={`h-[0.7vmin] w-[0.7vmin] rounded-full transition cursor-pointer ${
-                  idx === slideIdx ? 'bg-[#6946ff] scale-125' : 'bg-white/30'
-                }`}
-              />
-            ))}
-          </div>
-        )}
+        <span className={`text-[1.25vmin] font-medium ${textMuted}`}>{t.newHabit}</span>
       </div>
     );
   }
 
-  if (is2x1List) {
+  const renderCheckButton = (h: HabitItem, sizeClass: string) => {
+    const checked = Boolean(h.completedDates?.includes(todayKey));
+    return (
+      <button
+        type="button"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => handleCheckIn(e, h.id)}
+        aria-label={checked ? t.habitCheckedToday : t.habitCheckIn}
+        className={`flex shrink-0 items-center justify-center rounded-full border-[1.5px] transition-all cursor-pointer ${sizeClass} ${
+          checked
+            ? 'text-white scale-95'
+            : isDark
+            ? 'border-white/28 hover:border-white/55'
+            : 'border-[#c7c7cc] hover:border-[#8e8e93]'
+        }`}
+        style={checked ? { backgroundColor: h.color, borderColor: h.color } : undefined}
+      >
+        {checked && <Check className="h-[68%] w-[68%] stroke-[3]" />}
+      </button>
+    );
+  };
+
+  if (is2x1) {
     return (
       <div
-        onClick={onOpenModal}
-        className="grid h-full w-full grid-cols-2 grid-rows-2 gap-[1.2vmin] rounded-[3vmin] bg-[#202328] p-[1.6vmin] cursor-pointer select-none overflow-hidden"
+        onClick={() => {
+          if (!preview) onOpenModal();
+        }}
+        style={surfaceStyle}
+        className={`flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} px-[1.9vmin] py-[1.4vmin] cursor-pointer select-none overflow-hidden ${textPrimary}`}
       >
-        {habits.slice(0, 4).map((h) => (
-          <div
-            key={h.id}
-            className="flex items-center gap-[1.2vmin] rounded-[2vmin] bg-[#26282e] p-[0.8vmin] overflow-hidden"
-          >
-            <div
-              className="flex h-full aspect-square shrink-0 items-center justify-center rounded-[1.4vmin]"
-              style={{ backgroundColor: h.color }}
-            >
-              <img src={h.icon} alt="" className="w-1/2 h-1/2 object-contain opacity-70" />
-            </div>
-            <span className="line-clamp-2 text-[1.25vmin] leading-tight text-white/90">
-              {h.title}
-            </span>
-          </div>
-        ))}
+        <div className="flex items-center justify-between gap-2 shrink-0">
+          <span className="text-[1.35vmin] font-bold tracking-tight" style={{ color: accentBlue }}>
+            {t.habitsTitle}
+          </span>
+          <span className={`text-[1.15vmin] font-semibold tabular-nums ${textMuted}`}>
+            {doneCount}/{scheduledToday.length || displayHabits.length}
+          </span>
+        </div>
+
+        <div className="grid flex-1 min-h-0 grid-cols-2 grid-rows-2 gap-[0.8vmin] pt-[0.6vmin]">
+          {displayHabits.slice(0, 4).map((h) => {
+            const checked = Boolean(h.completedDates?.includes(todayKey));
+            return (
+              <div
+                key={h.id}
+                className={`flex items-center justify-between gap-[0.75vmin] rounded-[1.3vmin] px-[0.8vmin] py-[0.45vmin] overflow-hidden ${subCardBg}`}
+              >
+                <div className="flex min-w-0 items-center gap-[0.7vmin]">
+                  <div
+                    className="flex h-[2.5vmin] w-[2.5vmin] shrink-0 items-center justify-center rounded-[0.75vmin]"
+                    style={{ backgroundColor: h.color }}
+                  >
+                    <img
+                      src={h.icon}
+                      alt=""
+                      className="h-[62%] w-[62%] object-contain brightness-0 invert"
+                    />
+                  </div>
+                  <span
+                    className={`truncate text-[1.2vmin] font-medium ${
+                      checked ? 'line-through opacity-55' : ''
+                    }`}
+                  >
+                    {h.title}
+                  </span>
+                </div>
+                {renderCheckButton(h, 'h-[1.7vmin] w-[1.7vmin]')}
+              </div>
+            );
+          })}
+        </div>
       </div>
     );
   }
 
   if (is2x2) {
+    const targetTotal = scheduledToday.length || displayHabits.length;
+    const pct = targetTotal > 0 ? Math.round((doneCount / targetTotal) * 100) : 0;
+
     return (
       <div
-        onClick={onOpenModal}
-        className="grid h-full w-full grid-cols-2 grid-rows-2 gap-[1.8vmin] rounded-[3vmin] bg-[#202328] p-[2.2vmin] cursor-pointer select-none overflow-hidden"
+        onClick={() => {
+          if (!preview) onOpenModal();
+        }}
+        style={surfaceStyle}
+        className={`flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} p-[2.1vmin] cursor-pointer select-none overflow-hidden ${textPrimary}`}
       >
-        {habits.slice(0, 4).map((h) => (
-          <div
-            key={h.id}
-            className="flex flex-col items-center justify-center gap-[1.2vmin] rounded-[2.2vmin] bg-[#26282e] p-[1.6vmin]"
-          >
-            <div
-              className="flex h-[6.5vmin] w-[6.5vmin] items-center justify-center rounded-[1.8vmin]"
-              style={{ backgroundColor: h.color }}
-            >
-              <img src={h.icon} alt="" className="w-1/2 h-1/2 object-contain opacity-70" />
-            </div>
-            <span className="w-full truncate text-center text-[1.45vmin] text-white/90">
-              {h.title}
+        <div className="shrink-0 space-y-[0.75vmin]">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[1.85vmin] font-bold tracking-tight" style={{ color: accentBlue }}>
+              {t.habitsTitle}
+            </span>
+            <span className={`text-[1.3vmin] font-semibold tabular-nums ${textMuted}`}>
+              {doneCount}/{targetTotal}
             </span>
           </div>
-        ))}
+          <div
+            className={`h-[0.45vmin] w-full overflow-hidden rounded-full ${
+              isDark ? 'bg-white/10' : 'bg-black/[0.07]'
+            }`}
+          >
+            <div
+              className="h-full rounded-full transition-[width] duration-300"
+              style={{ width: `${pct}%`, backgroundColor: accentBlue }}
+            />
+          </div>
+        </div>
+
+        <div className="mt-[1.2vmin] grid flex-1 min-h-0 grid-cols-2 grid-rows-2 gap-[1.2vmin]">
+          {displayHabits.slice(0, 4).map((h) => {
+            const checked = Boolean(h.completedDates?.includes(todayKey));
+            return (
+              <div
+                key={h.id}
+                className={`flex flex-col justify-between rounded-[1.8vmin] p-[1.3vmin] overflow-hidden ${subCardBg}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div
+                    className="flex h-[3.8vmin] w-[3.8vmin] items-center justify-center rounded-[1.1vmin]"
+                    style={{ backgroundColor: h.color }}
+                  >
+                    <img
+                      src={h.icon}
+                      alt=""
+                      className="h-[60%] w-[60%] object-contain brightness-0 invert"
+                    />
+                  </div>
+                  {renderCheckButton(h, 'h-[2.1vmin] w-[2.1vmin]')}
+                </div>
+                <div className="min-w-0">
+                  <div
+                    className={`truncate text-[1.38vmin] font-semibold ${
+                      checked ? 'line-through opacity-55' : ''
+                    }`}
+                  >
+                    {h.title}
+                  </div>
+                  <div className={`truncate text-[1.08vmin] ${textMuted}`}>
+                    {checked ? t.habitCheckedToday : t.habitCheckIn}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     );
   }
 
   return (
     <div
-      onClick={onOpenModal}
-      className="grid h-full w-full grid-cols-2 grid-rows-2 gap-[1.1vmin] rounded-[3vmin] bg-[#202328] p-[1.5vmin] cursor-pointer select-none overflow-hidden"
+      onClick={() => {
+        if (!preview) onOpenModal();
+      }}
+      style={surfaceStyle}
+      className={`flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} p-[1.6vmin] cursor-pointer select-none overflow-hidden ${textPrimary}`}
     >
-      {habits.slice(0, 4).map((h) => (
-        <div
-          key={h.id}
-          className="flex items-center justify-center rounded-[1.6vmin]"
-          style={{ backgroundColor: h.color }}
-        >
-          <img src={h.icon} alt="" className="w-1/2 h-1/2 object-contain opacity-70" />
-        </div>
-      ))}
+      <div className="flex items-center justify-between gap-1 shrink-0">
+        <span className="truncate text-[1.38vmin] font-bold" style={{ color: accentBlue }}>
+          {t.habitsTitle}
+        </span>
+        <span className={`text-[1.25vmin] font-bold tabular-nums ${textMuted}`}>
+          {doneCount}/{scheduledToday.length || displayHabits.length}
+        </span>
+      </div>
+
+      <div className="mt-[0.6vmin] flex-1 min-h-0 space-y-[0.55vmin] overflow-hidden">
+        {displayHabits.slice(0, 3).map((h, idx) => {
+          const checked = Boolean(h.completedDates?.includes(todayKey));
+          return (
+            <div
+              key={h.id}
+              className={`flex items-center justify-between gap-[0.65vmin] ${
+                idx > 0 ? `border-t pt-[0.5vmin] ${dividerClass}` : ''
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-[0.6vmin]">
+                <span
+                  className="flex h-[2vmin] w-[2vmin] shrink-0 items-center justify-center rounded-[0.55vmin]"
+                  style={{ backgroundColor: h.color }}
+                >
+                  <img
+                    src={h.icon}
+                    alt=""
+                    className="h-[64%] w-[64%] object-contain brightness-0 invert"
+                  />
+                </span>
+                <span
+                  className={`truncate text-[1.15vmin] font-medium ${
+                    checked ? 'line-through opacity-50' : ''
+                  }`}
+                >
+                  {h.title}
+                </span>
+              </div>
+              {renderCheckButton(h, 'h-[1.5vmin] w-[1.5vmin]')}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };

@@ -1,53 +1,484 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, GripVertical, Plus, X } from 'lucide-react';
-import type { TodoItem } from '../../types';
+import {
+  Check,
+  Flag,
+  GripVertical,
+  Info,
+  Pencil,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type {
+  TodoAppearance,
+  TodoItem,
+  TodoList,
+  TodoListIcon,
+  TodoPriority,
+  TodoSmartView,
+  TodoWidgetData,
+} from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { MacTrafficLights } from '../ui/Modal';
+import { TodoListGlyph, TodoSmartGlyph } from '../widgets/TodoWidget';
+import {
+  APPLE_REMINDERS_COLORS,
+  computeTodoCounts,
+  filterTodos,
+  formatDueBadge,
+  getLocalDateKey,
+  getOffsetDateKey,
+  getPriorityMarker,
+  resolveItemListId,
+  resolveTodoAppearance,
+  resolveTodoFilter,
+  SMART_VIEW_META,
+  TODO_LIST_ICONS,
+} from '../../engine/todo';
 
 interface TodoModalProps {
   open: boolean;
+  widgetData?: TodoWidgetData | null;
+  onUpdateWidget?: (patch: Partial<TodoWidgetData>) => void;
   onClose: () => void;
 }
 
-export const TodoModal: React.FC<TodoModalProps> = ({ open, onClose }) => {
+type ActiveNav =
+  | { kind: 'smart'; smartView: TodoSmartView }
+  | { kind: 'list'; listId: string }
+  | { kind: 'completed' };
+
+function getNextWeekendDateKey(base: Date = new Date()): string {
+  const day = base.getDay();
+  const daysUntilSat = (6 - day + 7) % 7 || 7;
+  return getOffsetDateKey(daysUntilSat, base);
+}
+
+interface TodoRowProps {
+  item: TodoItem;
+  accentColor: string;
+  isDark: boolean;
+  lists: TodoList[];
+  showListBadge: boolean;
+  expanded: boolean;
+  isDragging: boolean;
+  completing: boolean;
+  draggableEnabled: boolean;
+  onToggleExpand: () => void;
+  onComplete: () => void;
+  onUpdate: (patch: Partial<Omit<TodoItem, 'id' | 'dateAdded'>>) => void;
+  onDelete: () => void;
+  onDragStart: () => void;
+  onDragOverItem: () => void;
+  onDragEnd: () => void;
+}
+
+const TodoRow: React.FC<TodoRowProps> = ({
+  item,
+  accentColor,
+  isDark,
+  lists,
+  showListBadge,
+  expanded,
+  isDragging,
+  completing,
+  draggableEnabled,
+  onToggleExpand,
+  onComplete,
+  onUpdate,
+  onDelete,
+  onDragStart,
+  onDragOverItem,
+  onDragEnd,
+}) => {
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
+  const [titleDraft, setTitleDraft] = useState(item.title);
+  const [notesDraft, setNotesDraft] = useState(item.text ?? '');
+
+  useEffect(() => {
+    setTitleDraft(item.title);
+  }, [item.title]);
+
+  useEffect(() => {
+    setNotesDraft(item.text ?? '');
+  }, [item.text]);
+
+  const commitTitle = () => {
+    const trimmed = titleDraft.trim();
+    if (!trimmed) {
+      setTitleDraft(item.title);
+      return;
+    }
+    if (trimmed !== item.title) {
+      onUpdate({ title: trimmed });
+    }
+  };
+
+  const commitNotes = () => {
+    const trimmed = notesDraft.trim();
+    if (trimmed !== (item.text ?? '')) {
+      onUpdate({ text: trimmed });
+    }
+  };
+
+  const currentListId = resolveItemListId(item, lists);
+  const itemList = lists.find((l) => l.id === currentListId);
+  const dueBadge = formatDueBadge(item.dueDate, item.dueTime, lang);
+  const priorityStr = getPriorityMarker(item.priority);
+
+  const todayKey = getLocalDateKey();
+  const tomorrowKey = getOffsetDateKey(1);
+  const weekendKey = getNextWeekendDateKey();
+
+  const rowBorder = isDark ? 'border-white/[0.08]' : 'border-black/[0.07]';
+  const titleText = isDark ? 'text-white/92' : 'text-[#1c1c1e]';
+  const subText = isDark ? 'text-white/48' : 'text-[#8e8e93]';
+  const surfaceControl = isDark
+    ? 'bg-white/[0.07] text-white/90 border-white/10'
+    : 'bg-[#f2f2f7] text-[#1c1c1e] border-black/[0.06]';
+
+  return (
+    <div
+      draggable={draggableEnabled}
+      onDragStart={onDragStart}
+      onDragOver={(e) => {
+        if (!draggableEnabled) return;
+        e.preventDefault();
+        onDragOverItem();
+      }}
+      onDragEnd={onDragEnd}
+      className={`group border-b py-2.5 transition-opacity ${rowBorder} ${
+        isDragging ? 'opacity-45' : ''
+      }`}
+    >
+      <div className="flex items-start gap-3">
+        <button
+          type="button"
+          onClick={onComplete}
+          aria-label={t.todoMarkDone}
+          className={`mt-0.5 flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full border-[1.6px] transition-all cursor-pointer ${
+            completing
+              ? 'scale-95 text-white'
+              : isDark
+              ? 'border-white/32 hover:border-white/60'
+              : 'border-[#c7c7cc] hover:border-[#8e8e93]'
+          }`}
+          style={
+            completing
+              ? { backgroundColor: accentColor, borderColor: accentColor }
+              : undefined
+          }
+        >
+          {completing && <Check className="h-3 w-3 stroke-[3]" />}
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            {priorityStr && (
+              <span
+                className="shrink-0 text-[13px] font-bold"
+                style={{ color: accentColor }}
+              >
+                {priorityStr}
+              </span>
+            )}
+            <input
+              type="text"
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onBlur={commitTitle}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.currentTarget.blur();
+                }
+              }}
+              className={`min-w-0 flex-1 bg-transparent text-[14px] font-medium outline-none ${titleText} ${
+                completing ? 'line-through opacity-50' : ''
+              }`}
+            />
+          </div>
+
+          {(expanded || item.text?.trim()) && (
+            <input
+              type="text"
+              value={notesDraft}
+              onChange={(e) => setNotesDraft(e.target.value)}
+              onBlur={commitNotes}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
+              placeholder={t.todoNotesPlaceholder}
+              className={`mt-0.5 w-full bg-transparent text-[12px] outline-none ${subText} ${
+                isDark ? 'placeholder:text-white/25' : 'placeholder:text-[#aeaeb2]'
+              }`}
+            />
+          )}
+
+          {(dueBadge || (showListBadge && itemList)) && (
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px]">
+              {dueBadge && (
+                <span
+                  className={`tabular-nums ${
+                    dueBadge.overdue ? 'font-medium text-[#ff3b30]' : subText
+                  }`}
+                >
+                  {dueBadge.label}
+                </span>
+              )}
+              {showListBadge && itemList && (
+                <span className={`inline-flex items-center gap-1 ${subText}`}>
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: itemList.color }}
+                  />
+                  <span>{itemList.name}</span>
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0 pt-0.5">
+          <button
+            type="button"
+            onClick={() => onUpdate({ flagged: !item.flagged })}
+            title={t.todoFlag}
+            className={`flex h-7 w-7 items-center justify-center rounded-lg transition cursor-pointer ${
+              item.flagged
+                ? 'text-[#ff9500]'
+                : `${subText} opacity-0 group-hover:opacity-100 hover:bg-black/5`
+            }`}
+          >
+            <Flag
+              className={`h-3.5 w-3.5 ${item.flagged ? 'fill-[#ff9500]' : ''}`}
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleExpand}
+            title={t.todoDetails}
+            className={`flex h-7 w-7 items-center justify-center rounded-lg transition cursor-pointer ${
+              expanded
+                ? 'text-[#007aff] bg-[#007aff]/12'
+                : `${subText} opacity-0 group-hover:opacity-100 hover:bg-black/5`
+            }`}
+          >
+            <Info className="h-3.5 w-3.5" />
+          </button>
+
+          {draggableEnabled && (
+            <span
+              className={`flex h-7 w-6 items-center justify-center cursor-grab opacity-0 group-hover:opacity-70 ${subText}`}
+            >
+              <GripVertical className="h-3.5 w-3.5" />
+            </span>
+          )}
+        </div>
+      </div>
+
+      {expanded && (
+        <div
+          className={`mt-2.5 ml-7 rounded-xl border p-3 space-y-2.5 text-[12px] ${
+            isDark
+              ? 'border-white/[0.08] bg-white/[0.04]'
+              : 'border-black/[0.06] bg-[#f8f8fb]'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={`mr-1 font-medium ${subText}`}>{t.todoDueDate}:</span>
+            {[
+              { label: t.todoTodayQuick, value: todayKey },
+              { label: t.todoTomorrowQuick, value: tomorrowKey },
+              { label: t.todoWeekendQuick, value: weekendKey },
+            ].map((chip) => {
+              const active = item.dueDate === chip.value;
+              return (
+                <button
+                  key={chip.value}
+                  type="button"
+                  onClick={() =>
+                    onUpdate({ dueDate: active ? undefined : chip.value })
+                  }
+                  className={`rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition cursor-pointer ${
+                    active
+                      ? 'bg-[#007aff] text-white'
+                      : isDark
+                      ? 'bg-white/[0.08] text-white/80 hover:bg-white/[0.14]'
+                      : 'bg-white text-[#1c1c1e] shadow-2xs hover:bg-slate-100'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+            <input
+              type="date"
+              value={item.dueDate ?? ''}
+              onChange={(e) =>
+                onUpdate({
+                  dueDate: e.target.value || undefined,
+                  dueTime: e.target.value ? item.dueTime : undefined,
+                })
+              }
+              className={`rounded-lg border px-2 py-1 text-[11.5px] outline-none ${surfaceControl}`}
+            />
+            {item.dueDate && (
+              <>
+                <input
+                  type="time"
+                  value={item.dueTime ?? ''}
+                  onChange={(e) =>
+                    onUpdate({ dueTime: e.target.value || undefined })
+                  }
+                  className={`rounded-lg border px-2 py-1 text-[11.5px] outline-none ${surfaceControl}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => onUpdate({ dueDate: undefined, dueTime: undefined })}
+                  className={`rounded-lg p-1 ${subText} hover:text-[#ff3b30] cursor-pointer`}
+                  aria-label={t.clearFilter}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-1.5">
+                <span className={`font-medium ${subText}`}>{t.todoPriority}:</span>
+                <select
+                  value={item.priority ?? 'none'}
+                  onChange={(e) =>
+                    onUpdate({ priority: e.target.value as TodoPriority })
+                  }
+                  className={`rounded-lg border px-2 py-1 text-[11.5px] outline-none cursor-pointer ${surfaceControl}`}
+                >
+                  <option value="none">{t.todoPriorityNone}</option>
+                  <option value="low">{t.todoPriorityLow}</option>
+                  <option value="medium">{t.todoPriorityMedium}</option>
+                  <option value="high">{t.todoPriorityHigh}</option>
+                </select>
+              </label>
+
+              <label className="flex items-center gap-1.5">
+                <span className={`font-medium ${subText}`}>{t.todoListField}:</span>
+                <select
+                  value={currentListId}
+                  onChange={(e) => onUpdate({ listId: e.target.value })}
+                  className={`rounded-lg border px-2 py-1 text-[11.5px] outline-none cursor-pointer ${surfaceControl}`}
+                >
+                  {lists.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <button
+              type="button"
+              onClick={onDelete}
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-medium text-[#ff3b30] hover:bg-[#ff3b30]/10 transition cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>{t.delete}</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const TodoModal: React.FC<TodoModalProps> = ({
+  open,
+  widgetData,
+  onUpdateWidget,
+  onClose,
+}) => {
+  const t = useT();
+  const lang = useAppStore((s) => s.settings.lang);
+  const globalTheme = useAppStore((s) => s.settings.theme);
   const todos = useAppStore((s) => s.todos);
   const todosHistory = useAppStore((s) => s.todosHistory);
+  const todoLists = useAppStore((s) => s.todoLists);
   const addTodo = useAppStore((s) => s.addTodo);
-  const editTodo = useAppStore((s) => s.editTodo);
+  const updateTodo = useAppStore((s) => s.updateTodo);
   const completeTodo = useAppStore((s) => s.completeTodo);
   const uncompleteTodo = useAppStore((s) => s.uncompleteTodo);
   const removeTodo = useAppStore((s) => s.removeTodo);
+  const removeTodoHistory = useAppStore((s) => s.removeTodoHistory);
+  const clearTodoHistory = useAppStore((s) => s.clearTodoHistory);
   const reorderTodos = useAppStore((s) => s.reorderTodos);
+  const addTodoList = useAppStore((s) => s.addTodoList);
+  const editTodoList = useAppStore((s) => s.editTodoList);
+  const removeTodoList = useAppStore((s) => s.removeTodoList);
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
 
-  const [view, setView] = useState<'main' | 'history'>('main');
-  const [quickTitle, setQuickTitle] = useState('');
+  const [nav, setNav] = useState<ActiveNav>({ kind: 'smart', smartView: 'all' });
+  const [searchQuery, setSearchQuery] = useState('');
   const [dateFilter, setDateFilter] = useState('');
-  const [draggingId, setDraggingId] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [completingIds, setCompletingIds] = useState<string[]>([]);
+  const [creatingInline, setCreatingInline] = useState(false);
+  const [inlineTitle, setInlineTitle] = useState('');
+  const [inlineNotes, setInlineNotes] = useState('');
+  const [widgetConfigOpen, setWidgetConfigOpen] = useState(false);
+  const [confirmClearCompleted, setConfirmClearCompleted] = useState(false);
 
-  const [editor, setEditor] = useState<{
+  const [listDialog, setListDialog] = useState<{
     mode: 'create' | 'edit';
     id?: string;
-    title: string;
-    text: string;
+    name: string;
+    color: string;
+    icon: TodoListIcon;
   } | null>(null);
 
-  const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
-  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const inlineInputRef = useRef<HTMLInputElement | null>(null);
+  const listNameRef = useRef<HTMLInputElement | null>(null);
+  const timersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const id of timersRef.current) {
+        window.clearTimeout(id);
+      }
+      timersRef.current = [];
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
     registerModal();
     setFullscreen(false);
-    setView('main');
-    setQuickTitle('');
+    setSearchQuery('');
     setDateFilter('');
-    setEditor(null);
+    setExpandedId(null);
+    setCreatingInline(false);
+    setInlineTitle('');
+    setInlineNotes('');
+    setWidgetConfigOpen(false);
+    setConfirmClearCompleted(false);
+    setListDialog(null);
+
+    const initial = resolveTodoFilter(widgetData, todoLists);
+    if (initial.mode === 'list') {
+      setNav({ kind: 'list', listId: initial.list.id });
+    } else {
+      setNav({ kind: 'smart', smartView: initial.smartView });
+    }
+
     return () => unregisterModal();
   }, [open, registerModal, unregisterModal]);
 
@@ -55,31 +486,99 @@ export const TodoModal: React.FC<TodoModalProps> = ({ open, onClose }) => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (editor) setEditor(null);
-      else onClose();
+      if (listDialog) {
+        setListDialog(null);
+      } else if (widgetConfigOpen) {
+        setWidgetConfigOpen(false);
+      } else if (creatingInline) {
+        setCreatingInline(false);
+        setInlineTitle('');
+        setInlineNotes('');
+      } else if (expandedId) {
+        setExpandedId(null);
+      } else {
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, editor, onClose]);
+  }, [open, listDialog, widgetConfigOpen, creatingInline, expandedId, onClose]);
 
   useEffect(() => {
-    if (!editor) return;
-    const id = setTimeout(() => {
-      if (editor.title.trim()) textAreaRef.current?.focus();
-      else titleInputRef.current?.focus();
-    }, 40);
-    return () => clearTimeout(id);
-  }, [editor?.mode, editor?.id]);
+    if (creatingInline) {
+      const id = window.setTimeout(() => inlineInputRef.current?.focus(), 20);
+      return () => window.clearTimeout(id);
+    }
+  }, [creatingInline]);
 
-  const historyGroups = useMemo(() => {
+  useEffect(() => {
+    if (listDialog) {
+      const id = window.setTimeout(() => listNameRef.current?.focus(), 30);
+      return () => window.clearTimeout(id);
+    }
+  }, [listDialog?.mode, listDialog?.id]);
+
+  const widgetAppearance: TodoAppearance = widgetData
+    ? resolveTodoAppearance(widgetData)
+    : globalTheme === 'dark'
+    ? 'dark'
+    : 'light';
+  const isDark = widgetAppearance === 'dark';
+
+  const todayKey = getLocalDateKey();
+  const counts = useMemo(
+    () => computeTodoCounts(todos, todoLists, todayKey),
+    [todos, todoLists, todayKey]
+  );
+
+  const activeList =
+    nav.kind === 'list'
+      ? todoLists.find((l) => l.id === nav.listId) ?? todoLists[0]
+      : null;
+
+  const displayedTodos = useMemo(() => {
+    if (nav.kind === 'completed') return [];
+    const filter =
+      nav.kind === 'list' && activeList
+        ? ({ mode: 'list', list: activeList } as const)
+        : ({
+            mode: 'smart',
+            smartView: nav.kind === 'smart' ? nav.smartView : 'all',
+          } as const);
+
+    let result = filterTodos(todos, filter, todoLists, todayKey);
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      result = result.filter(
+        (it) =>
+          it.title.toLowerCase().includes(q) ||
+          (it.text ?? '').toLowerCase().includes(q)
+      );
+    }
+    return result;
+  }, [nav, activeList, todos, todoLists, todayKey, searchQuery]);
+
+  const completedGroups = useMemo(() => {
+    if (nav.kind !== 'completed') return [];
     const locale = lang === 'zh-CN' ? 'zh-CN' : 'en-US';
-    const sorted = [...todosHistory].sort(
-      (a, b) => (b.dateCompleted ?? b.dateAdded) - (a.dateCompleted ?? a.dateAdded)
-    );
+    const q = searchQuery.trim().toLowerCase();
+    const sorted = [...todosHistory]
+      .filter((it) => {
+        if (!q) return true;
+        return (
+          it.title.toLowerCase().includes(q) ||
+          (it.text ?? '').toLowerCase().includes(q)
+        );
+      })
+      .sort(
+        (a, b) =>
+          (b.dateCompleted ?? b.dateAdded) - (a.dateCompleted ?? a.dateAdded)
+      );
+
     const filtered = dateFilter
       ? sorted.filter((item) => {
           const d = new Date(item.dateCompleted ?? item.dateAdded);
-          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const key = getLocalDateKey(d);
           return key === dateFilter;
         })
       : sorted;
@@ -87,7 +586,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({ open, onClose }) => {
     const groups: { dayKey: string; label: string; items: TodoItem[] }[] = [];
     for (const item of filtered) {
       const d = new Date(item.dateCompleted ?? item.dateAdded);
-      const dayKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      const dayKey = getLocalDateKey(d);
       let g = groups.find((x) => x.dayKey === dayKey);
       if (!g) {
         g = {
@@ -105,35 +604,128 @@ export const TodoModal: React.FC<TodoModalProps> = ({ open, onClose }) => {
       g.items.push(item);
     }
     return groups;
-  }, [todosHistory, dateFilter, lang]);
+  }, [nav.kind, todosHistory, dateFilter, searchQuery, lang]);
 
   if (!open) return null;
 
-  const handleQuickSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = quickTitle.trim();
-    if (trimmed) {
-      addTodo(trimmed, '');
-      setQuickTitle('');
-      return;
+  const currentHeading = (() => {
+    if (nav.kind === 'completed') return t.todoCompleted;
+    if (nav.kind === 'list' && activeList) return activeList.name;
+    if (nav.kind === 'smart') {
+      switch (nav.smartView) {
+        case 'today':
+          return t.todoSmartToday;
+        case 'scheduled':
+          return t.todoSmartScheduled;
+        case 'flagged':
+          return t.todoSmartFlagged;
+        case 'all':
+        default:
+          return t.todoSmartAll;
+      }
     }
-    setEditor({ mode: 'create', title: '', text: '' });
+    return t.todoTitle;
+  })();
+
+  const currentAccent = (() => {
+    if (nav.kind === 'completed') return isDark ? '#98989d' : '#636366';
+    if (nav.kind === 'list' && activeList) return activeList.color;
+    if (nav.kind === 'smart') {
+      return isDark
+        ? SMART_VIEW_META[nav.smartView].darkColor
+        : SMART_VIEW_META[nav.smartView].color;
+    }
+    return '#007aff';
+  })();
+
+  const handleCompleteItem = (id: string) => {
+    if (completingIds.includes(id)) return;
+    setCompletingIds((prev) => [...prev, id]);
+    const timerId = window.setTimeout(() => {
+      completeTodo(id);
+      setCompletingIds((prev) => prev.filter((x) => x !== id));
+      if (expandedId === id) setExpandedId(null);
+    }, 180);
+    timersRef.current.push(timerId);
   };
 
-  const handleSaveEditor = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editor || !editor.title.trim()) return;
-    if (editor.mode === 'create') {
-      addTodo(editor.title.trim(), editor.text);
-    } else if (editor.id) {
-      editTodo(editor.id, editor.title.trim(), editor.text);
+  const handleCreateInline = (keepOpen: boolean) => {
+    const trimmed = inlineTitle.trim();
+    if (!trimmed) {
+      if (!keepOpen) {
+        setCreatingInline(false);
+        setInlineNotes('');
+      }
+      return;
     }
-    setEditor(null);
+    const listId =
+      nav.kind === 'list' && activeList ? activeList.id : todoLists[0]?.id;
+    const dueDate =
+      nav.kind === 'smart' &&
+      (nav.smartView === 'today' || nav.smartView === 'scheduled')
+        ? todayKey
+        : undefined;
+    const flagged = nav.kind === 'smart' && nav.smartView === 'flagged';
+
+    addTodo(trimmed, inlineNotes, {
+      listId,
+      dueDate,
+      flagged,
+    });
+    setInlineTitle('');
+    setInlineNotes('');
+    if (!keepOpen) {
+      setCreatingInline(false);
+    } else {
+      window.setTimeout(() => inlineInputRef.current?.focus(), 10);
+    }
   };
+
+  const handleSaveListDialog = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!listDialog) return;
+    const trimmed = listDialog.name.trim();
+    if (!trimmed) return;
+    if (listDialog.mode === 'create') {
+      const newId = addTodoList(trimmed, listDialog.color, listDialog.icon);
+      if (newId) setNav({ kind: 'list', listId: newId });
+    } else if (listDialog.id) {
+      editTodoList(listDialog.id, {
+        name: trimmed,
+        color: listDialog.color,
+        icon: listDialog.icon,
+      });
+    }
+    setListDialog(null);
+  };
+
+  const smartCards: { key: TodoSmartView; label: string; count: number }[] = [
+    { key: 'today', label: t.todoSmartToday, count: counts.smart.today },
+    { key: 'scheduled', label: t.todoSmartScheduled, count: counts.smart.scheduled },
+    { key: 'all', label: t.todoSmartAll, count: counts.smart.all },
+    { key: 'flagged', label: t.todoSmartFlagged, count: counts.smart.flagged },
+  ];
+
+  const widgetFilter = resolveTodoFilter(widgetData, todoLists);
+  const draggableEnabled =
+    nav.kind !== 'completed' &&
+    !(nav.kind === 'smart' && nav.smartView === 'scheduled') &&
+    !searchQuery.trim();
+
+  const shellClass = isDark
+    ? 'bg-[#1c1c1e] text-white'
+    : 'bg-white text-[#1c1c1e]';
+  const sidebarClass = isDark
+    ? 'bg-[#262629] border-white/[0.08]'
+    : 'bg-[#f2f2f7] border-black/[0.07]';
+  const subTextClass = isDark ? 'text-white/50' : 'text-[#8e8e93]';
+  const cardIdleClass = isDark
+    ? 'bg-[#323236] text-white hover:bg-[#3a3a3f]'
+    : 'bg-white text-[#1c1c1e] shadow-[0_1px_4px_rgba(0,0,0,0.05)] hover:bg-[#fafafa]';
 
   return (
     <div
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 backdrop-blur-[2px] ${
         fullscreen ? 'p-0' : 'p-4'
       }`}
       onMouseDown={(e) => {
@@ -141,232 +733,748 @@ export const TodoModal: React.FC<TodoModalProps> = ({ open, onClose }) => {
       }}
     >
       <div
-        className={`animate-fade relative flex flex-col bg-[#282828] text-white shadow-[0_24px_64px_rgba(0,0,0,0.45)] overflow-hidden ${
+        className={`animate-fade relative flex overflow-hidden shadow-[0_24px_68px_rgba(0,0,0,0.34)] ${shellClass} ${
           fullscreen
             ? 'h-screen w-screen rounded-none'
-            : 'w-[min(80vmin,94vw)] h-[min(74vmin,86vh)] min-w-[min(520px,94vw)] min-h-[min(460px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin]'
+            : 'w-[min(118vmin,94vw)] h-[min(80vmin,86vh)] min-w-[min(680px,94vw)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[20px]'
         }`}
       >
-        <header className="grid grid-cols-[1fr_auto_1fr] items-center px-5 py-3.5 shrink-0 border-b border-white/6">
-          <div className="flex items-center justify-start">
+        <aside
+          className={`flex shrink-0 flex-col border-r ${sidebarClass} ${
+            fullscreen ? 'w-[280px]' : 'w-[248px]'
+          }`}
+        >
+          <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
             <MacTrafficLights
-              variant="dark"
+              variant={isDark ? 'dark' : 'light'}
               onClose={onClose}
               onMinimize={onClose}
               onToggleFullscreen={() => setFullscreen((v) => !v)}
               fullscreen={fullscreen}
             />
           </div>
-          <h2 className="text-[14px] font-semibold text-white/90">{t.todoTitle}</h2>
-          <div />
-        </header>
 
-        <div className="flex flex-1 min-h-0 flex-col p-[3.2vmin]">
-        {view === 'main' ? (
-          <>
-            <div className="mb-5 flex items-center gap-3 shrink-0">
-              <form onSubmit={handleQuickSubmit} className="flex flex-1 items-center gap-2">
-                <input
-                  type="text"
-                  value={quickTitle}
-                  onChange={(e) => setQuickTitle(e.target.value)}
-                  placeholder={t.addNewTask}
-                  className="h-[5.6vmin] min-h-[42px] flex-1 rounded-[1.4vmin] bg-[#32343c] px-4 text-sm text-white placeholder:text-white/40 outline-none focus:ring-1 focus:ring-[#777bf7]"
-                />
+          <div className="px-3.5 pb-3 shrink-0">
+            <div
+              className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] ${
+                isDark
+                  ? 'bg-white/[0.08] text-white'
+                  : 'bg-black/[0.06] text-[#1c1c1e]'
+              }`}
+            >
+              <Search className={`h-3.5 w-3.5 shrink-0 ${subTextClass}`} />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.todoSearchPlaceholder}
+                className={`min-w-0 flex-1 bg-transparent outline-none ${
+                  isDark
+                    ? 'placeholder:text-white/40'
+                    : 'placeholder:text-[#8e8e93]'
+                }`}
+              />
+              {searchQuery && (
                 <button
-                  type="submit"
-                  className="flex h-[5.6vmin] w-[5.6vmin] min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-[1.4vmin] bg-[#6946ff] hover:bg-[#5835ec] text-white transition cursor-pointer"
-                  aria-label="Add task"
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className={`${subTextClass} hover:opacity-80 cursor-pointer`}
                 >
-                  <Plus className="h-5 w-5" />
+                  <X className="h-3.5 w-3.5" />
                 </button>
-              </form>
-
-              <button
-                type="button"
-                onClick={() => setView('history')}
-                title={lang === 'zh-CN' ? '历史记录' : 'History'}
-                className="flex h-[5.6vmin] w-[5.6vmin] min-h-[42px] min-w-[42px] shrink-0 items-center justify-center rounded-[1.4vmin] bg-[#32343c] text-[#777bf7] hover:bg-[#3d404a] transition cursor-pointer"
-              >
-                <Check className="h-5 w-5 stroke-[2.5]" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
-              {todos.length === 0 ? (
-                <div className="flex h-full items-center justify-center text-sm text-white/35">
-                  {lang === 'zh-CN' ? '暂无待办任务' : 'No tasks yet'}
-                </div>
-              ) : (
-                todos.map((item) => (
-                  <div
-                    key={item.id}
-                    draggable
-                    onDragStart={() => setDraggingId(item.id)}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      if (draggingId && draggingId !== item.id) {
-                        reorderTodos(draggingId, item.id);
-                      }
-                    }}
-                    onDragEnd={() => setDraggingId(null)}
-                    onClick={() =>
-                      setEditor({
-                        mode: 'edit',
-                        id: item.id,
-                        title: item.title,
-                        text: item.text || '',
-                      })
-                    }
-                    className={`flex items-center gap-3.5 rounded-[1.6vmin] bg-[#32343c] px-4 py-3.5 hover:bg-[#393c46] transition cursor-pointer ${
-                      draggingId === item.id ? 'opacity-50' : ''
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        completeTodo(item.id);
-                      }}
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-[#777bf7] hover:bg-[#777bf7]/20 transition cursor-pointer"
-                      aria-label="Complete"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm text-white/95">{item.title}</div>
-                      {item.text?.trim() && (
-                        <div className="mt-0.5 truncate text-xs text-white/45">{item.text}</div>
-                      )}
-                    </div>
-                    <GripVertical className="h-4 w-4 shrink-0 text-white/35 cursor-grab" />
-                  </div>
-                ))
               )}
             </div>
-          </>
-        ) : (
-          <>
-            <div className="mb-5 flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2">
-                <input
-                  type="date"
-                  value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value)}
-                  className="rounded-xl bg-[#32343c] px-3.5 py-2 text-xs text-white outline-none focus:ring-1 focus:ring-[#777bf7]"
-                />
-                {dateFilter && (
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-3.5 pb-3 space-y-4">
+            <div className="grid grid-cols-2 gap-2">
+              {smartCards.map((card) => {
+                const selected =
+                  nav.kind === 'smart' && nav.smartView === card.key;
+                const color = isDark
+                  ? SMART_VIEW_META[card.key].darkColor
+                  : SMART_VIEW_META[card.key].color;
+                return (
+                  <button
+                    key={card.key}
+                    type="button"
+                    onClick={() => {
+                      setNav({ kind: 'smart', smartView: card.key });
+                      setExpandedId(null);
+                    }}
+                    className={`flex flex-col justify-between rounded-xl p-2.5 text-left transition cursor-pointer ${
+                      selected ? 'text-white shadow-sm' : cardIdleClass
+                    }`}
+                    style={selected ? { backgroundColor: color } : undefined}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <div
+                        className="flex h-7 w-7 items-center justify-center rounded-full"
+                        style={
+                          selected
+                            ? { backgroundColor: 'rgba(255,255,255,0.25)', color: '#fff' }
+                            : { backgroundColor: color, color: '#fff' }
+                        }
+                      >
+                        <TodoSmartGlyph smartView={card.key} className="h-3.5 w-3.5" />
+                      </div>
+                      <span
+                        className={`text-[18px] font-bold leading-none tabular-nums ${
+                          selected
+                            ? 'text-white'
+                            : isDark
+                            ? 'text-white/90'
+                            : 'text-[#1c1c1e]'
+                        }`}
+                      >
+                        {card.count}
+                      </span>
+                    </div>
+                    <div
+                      className={`mt-2 truncate text-[12px] font-semibold ${
+                        selected ? 'text-white/95' : subTextClass
+                      }`}
+                    >
+                      {card.label}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setNav({ kind: 'completed' });
+                setExpandedId(null);
+              }}
+              className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-[12.5px] font-medium transition cursor-pointer ${
+                nav.kind === 'completed'
+                  ? isDark
+                    ? 'bg-[#636366] text-white'
+                    : 'bg-[#8e8e93] text-white'
+                  : cardIdleClass
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <span
+                  className={`flex h-5 w-5 items-center justify-center rounded-full ${
+                    nav.kind === 'completed'
+                      ? 'bg-white/25 text-white'
+                      : isDark
+                      ? 'bg-white/15 text-white/80'
+                      : 'bg-[#8e8e93] text-white'
+                  }`}
+                >
+                  <Check className="h-3 w-3 stroke-[2.8]" />
+                </span>
+                <span>{t.todoCompleted}</span>
+              </span>
+              <span
+                className={`text-[12px] font-semibold tabular-nums ${
+                  nav.kind === 'completed' ? 'text-white/90' : subTextClass
+                }`}
+              >
+                {todosHistory.length}
+              </span>
+            </button>
+
+            <div>
+              <div className={`px-1.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wide ${subTextClass}`}>
+                {t.todoMyLists}
+              </div>
+              <div className="space-y-0.5">
+                {todoLists.map((list) => {
+                  const selected =
+                    nav.kind === 'list' && activeList?.id === list.id;
+                  const count = counts.byList[list.id] ?? 0;
+                  return (
+                    <div
+                      key={list.id}
+                      onClick={() => {
+                        setNav({ kind: 'list', listId: list.id });
+                        setExpandedId(null);
+                      }}
+                      className={`group flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13px] transition cursor-pointer ${
+                        selected
+                          ? isDark
+                            ? 'bg-white/[0.14] text-white font-semibold'
+                            : 'bg-[#007aff]/12 text-[#007aff] font-semibold'
+                          : isDark
+                          ? 'text-white/88 hover:bg-white/[0.06]'
+                          : 'text-[#1c1c1e] hover:bg-black/[0.04]'
+                      }`}
+                    >
+                      <span
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white"
+                        style={{ backgroundColor: list.color }}
+                      >
+                        <TodoListGlyph icon={list.icon} className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">{list.name}</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setListDialog({
+                              mode: 'edit',
+                              id: list.id,
+                              name: list.name,
+                              color: list.color,
+                              icon: list.icon,
+                            });
+                          }}
+                          title={t.todoEditList}
+                          className={`hidden group-hover:flex h-5 w-5 items-center justify-center rounded ${subTextClass} hover:opacity-100 cursor-pointer`}
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        {todoLists.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeTodoList(list.id);
+                              if (nav.kind === 'list' && nav.listId === list.id) {
+                                setNav({ kind: 'smart', smartView: 'all' });
+                              }
+                            }}
+                            title={t.delete}
+                            className={`hidden group-hover:flex h-5 w-5 items-center justify-center rounded ${subTextClass} hover:text-[#ff3b30] cursor-pointer`}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                        <span className={`text-[12px] tabular-nums group-hover:hidden ${subTextClass}`}>
+                          {count}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div
+            className={`border-t px-3.5 py-2.5 shrink-0 ${
+              isDark ? 'border-white/[0.08]' : 'border-black/[0.06]'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() =>
+                setListDialog({
+                  mode: 'create',
+                  name: '',
+                  color: '#007aff',
+                  icon: 'list',
+                })
+              }
+              className={`flex items-center gap-2 text-[13px] font-medium transition cursor-pointer ${
+                isDark
+                  ? 'text-white/80 hover:text-white'
+                  : 'text-[#555558] hover:text-[#1c1c1e]'
+              }`}
+            >
+              <Plus className="h-4 w-4" />
+              <span>{t.todoNewList}</span>
+            </button>
+          </div>
+        </aside>
+
+        <main className="relative flex min-w-0 flex-1 flex-col">
+          <header className="flex items-center justify-between gap-3 px-6 pt-5 pb-3 shrink-0">
+            <div className="flex items-baseline gap-3 min-w-0">
+              <h2
+                className="truncate text-[26px] font-bold tracking-tight leading-tight"
+                style={{ color: currentAccent }}
+              >
+                {currentHeading}
+              </h2>
+              <span className={`text-[18px] font-semibold tabular-nums ${subTextClass}`}>
+                {nav.kind === 'completed'
+                  ? todosHistory.length
+                  : displayedTodos.length}
+              </span>
+            </div>
+
+            <div className="relative flex items-center gap-2 shrink-0">
+              {nav.kind !== 'completed' && (
+                <button
+                  type="button"
+                  onClick={() => setCreatingInline(true)}
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-semibold text-white transition cursor-pointer`}
+                  style={{ backgroundColor: currentAccent }}
+                >
+                  <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                  <span>{t.todoNewReminder}</span>
+                </button>
+              )}
+
+              {widgetData && onUpdateWidget && (
+                <button
+                  type="button"
+                  onClick={() => setWidgetConfigOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition cursor-pointer ${
+                    widgetConfigOpen
+                      ? 'border-[#007aff] bg-[#007aff]/10 text-[#007aff]'
+                      : isDark
+                      ? 'border-white/12 bg-white/[0.06] text-white/85 hover:bg-white/[0.12]'
+                      : 'border-black/[0.08] bg-[#f2f2f7] text-[#1c1c1e] hover:bg-[#e5e5ea]'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>{t.todoWidgetAppearance}</span>
+                </button>
+              )}
+
+              {widgetConfigOpen && widgetData && onUpdateWidget && (
+                <div
+                  className={`absolute right-0 top-11 z-30 w-64 rounded-2xl border p-3.5 shadow-2xl space-y-3 ${
+                    isDark
+                      ? 'border-white/12 bg-[#2c2c2e] text-white'
+                      : 'border-black/[0.08] bg-white text-[#1c1c1e]'
+                  }`}
+                >
+                  <div>
+                    <div className={`mb-1.5 text-[11px] font-semibold ${subTextClass}`}>
+                      {t.todoWidgetAppearance}
+                    </div>
+                    <div
+                      className={`grid grid-cols-4 gap-1 rounded-lg p-1 ${
+                        isDark ? 'bg-white/[0.06]' : 'bg-[#f2f2f7]'
+                      }`}
+                    >
+                      {(
+                        [
+                          { id: 'auto', label: t.widgetAppearanceAuto },
+                          { id: 'light', label: t.todoAppearanceLight },
+                          { id: 'dark', label: t.todoAppearanceDark },
+                          { id: 'glass', label: t.todoAppearanceGlass },
+                        ] as { id: TodoAppearance; label: string }[]
+                      ).map((opt) => {
+                        const active = widgetAppearance === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              onUpdateWidget({
+                                appearance: opt.id,
+                                name: opt.id === 'glass' ? 'glass' : undefined,
+                              })
+                            }
+                            className={`rounded-md py-1 text-[11.5px] font-medium transition cursor-pointer ${
+                              active
+                                ? isDark
+                                  ? 'bg-[#636366] text-white shadow-xs'
+                                  : 'bg-white text-[#1c1c1e] shadow-xs'
+                                : subTextClass
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className={`mb-1.5 text-[11px] font-semibold ${subTextClass}`}>
+                      {t.todoWidgetSource}
+                    </div>
+                    <select
+                      value={
+                        widgetFilter.mode === 'list'
+                          ? `list:${widgetFilter.list.id}`
+                          : `smart:${widgetFilter.smartView}`
+                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val.startsWith('list:')) {
+                          onUpdateWidget({
+                            filterMode: 'list',
+                            listId: val.slice(5),
+                          });
+                        } else {
+                          onUpdateWidget({
+                            filterMode: 'smart',
+                            smartView: val.slice(6) as TodoSmartView,
+                            listId: undefined,
+                          });
+                        }
+                      }}
+                      className={`w-full rounded-lg border px-2.5 py-1.5 text-[12px] outline-none cursor-pointer ${
+                        isDark
+                          ? 'border-white/12 bg-white/[0.08] text-white'
+                          : 'border-black/[0.08] bg-[#f2f2f7] text-[#1c1c1e]'
+                      }`}
+                    >
+                      <optgroup label={t.todoTitle}>
+                        <option value="smart:today">{t.todoSmartToday}</option>
+                        <option value="smart:scheduled">{t.todoSmartScheduled}</option>
+                        <option value="smart:all">{t.todoSmartAll}</option>
+                        <option value="smart:flagged">{t.todoSmartFlagged}</option>
+                      </optgroup>
+                      <optgroup label={t.todoMyLists}>
+                        {todoLists.map((l) => (
+                          <option key={l.id} value={`list:${l.id}`}>
+                            {l.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
+                </div>
+              )}
+            </div>
+          </header>
+
+          {nav.kind === 'completed' ? (
+            <div className="flex flex-1 min-h-0 flex-col px-6 pb-5">
+              <div className="mb-3 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="date"
+                    value={dateFilter}
+                    onChange={(e) => setDateFilter(e.target.value)}
+                    className={`rounded-lg border px-2.5 py-1 text-[12px] outline-none ${
+                      isDark
+                        ? 'border-white/12 bg-white/[0.06] text-white'
+                        : 'border-black/[0.08] bg-[#f2f2f7] text-[#1c1c1e]'
+                    }`}
+                  />
+                  {dateFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setDateFilter('')}
+                      className={`text-[12px] ${subTextClass} hover:opacity-80 cursor-pointer`}
+                    >
+                      {t.clearFilter}
+                    </button>
+                  )}
+                </div>
+
+                {todosHistory.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setDateFilter('')}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#32343c] text-white/70 hover:text-white cursor-pointer"
+                    onClick={() => {
+                      if (!confirmClearCompleted) {
+                        setConfirmClearCompleted(true);
+                        return;
+                      }
+                      clearTodoHistory();
+                      setConfirmClearCompleted(false);
+                    }}
+                    onMouseLeave={() => setConfirmClearCompleted(false)}
+                    className={`rounded-lg px-2.5 py-1 text-[12px] font-medium transition cursor-pointer ${
+                      confirmClearCompleted
+                        ? 'bg-[#ff3b30] text-white'
+                        : 'text-[#ff3b30] hover:bg-[#ff3b30]/10'
+                    }`}
                   >
-                    <X className="h-3.5 w-3.5" />
+                    {confirmClearCompleted
+                      ? `${t.delete}?`
+                      : t.todoClearCompleted}
                   </button>
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setView('main')}
-                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#32343c] text-white/80 hover:bg-[#3d404a] transition cursor-pointer"
-                aria-label="Back to tasks"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-5 pr-1">
-              {historyGroups.length === 0 ? (
-                <div className="flex h-full items-center justify-center text-sm text-white/35">
-                  {lang === 'zh-CN' ? '暂无已完成记录' : 'History is empty'}
-                </div>
-              ) : (
-                historyGroups.map((group) => (
-                  <div key={group.dayKey} className="space-y-2">
-                    <div className="text-xs font-medium text-white/45 px-1">{group.label}</div>
-                    {group.items.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-center gap-3.5 rounded-[1.6vmin] bg-[#32343c]/80 px-4 py-3"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => uncompleteTodo(item.id)}
-                          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#777bf7] text-white cursor-pointer"
-                          aria-label="Uncomplete"
-                        >
-                          <Check className="h-3 w-3 stroke-[3]" />
-                        </button>
-                        <span className="flex-1 truncate text-sm text-white/60 line-through">
-                          {item.title}
-                        </span>
-                      </div>
-                    ))}
+              <div className="flex-1 overflow-y-auto pr-1 space-y-5">
+                {completedGroups.length === 0 ? (
+                  <div className={`flex h-full items-center justify-center text-[13.5px] ${subTextClass}`}>
+                    {t.todoNoCompleted}
                   </div>
-                ))
-              )}
+                ) : (
+                  completedGroups.map((group) => (
+                    <div key={group.dayKey} className="space-y-1">
+                      <div className={`text-[12px] font-semibold pb-1 ${subTextClass}`}>
+                        {group.label}
+                      </div>
+                      {group.items.map((item) => (
+                        <div
+                          key={item.id}
+                          className={`group flex items-center gap-3 border-b py-2.5 ${
+                            isDark ? 'border-white/[0.08]' : 'border-black/[0.07]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => uncompleteTodo(item.id)}
+                            title={t.todoRestore}
+                            className="flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full bg-[#007aff] text-white cursor-pointer"
+                          >
+                            <Check className="h-3 w-3 stroke-[3]" />
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <div
+                              className={`truncate text-[13.5px] line-through ${subTextClass}`}
+                            >
+                              {item.title}
+                            </div>
+                            {item.text?.trim() && (
+                              <div className={`truncate text-[11.5px] opacity-70 ${subTextClass}`}>
+                                {item.text}
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeTodoHistory(item.id)}
+                            className={`opacity-0 group-hover:opacity-100 rounded p-1 ${subTextClass} hover:text-[#ff3b30] cursor-pointer`}
+                            aria-label={t.delete}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
-          </>
-        )}
-        </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto px-6 pb-6">
+              {displayedTodos.map((item) => (
+                <TodoRow
+                  key={item.id}
+                  item={item}
+                  accentColor={currentAccent}
+                  isDark={isDark}
+                  lists={todoLists}
+                  showListBadge={nav.kind !== 'list'}
+                  expanded={expandedId === item.id}
+                  isDragging={draggingId === item.id}
+                  completing={completingIds.includes(item.id)}
+                  draggableEnabled={draggableEnabled}
+                  onToggleExpand={() =>
+                    setExpandedId((prev) => (prev === item.id ? null : item.id))
+                  }
+                  onComplete={() => handleCompleteItem(item.id)}
+                  onUpdate={(patch) => updateTodo(item.id, patch)}
+                  onDelete={() => {
+                    removeTodo(item.id);
+                    if (expandedId === item.id) setExpandedId(null);
+                  }}
+                  onDragStart={() => setDraggingId(item.id)}
+                  onDragOverItem={() => {
+                    if (draggingId && draggingId !== item.id) {
+                      reorderTodos(draggingId, item.id);
+                    }
+                  }}
+                  onDragEnd={() => setDraggingId(null)}
+                />
+              ))}
 
-        {editor && (
-          <div
-            className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-6"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setEditor(null);
-            }}
-          >
-            <form
-              onSubmit={handleSaveEditor}
-              className="animate-fade w-full max-w-[480px] rounded-[2.4vmin] bg-[#202328] p-6 space-y-4 shadow-2xl"
-            >
-              <input
-                ref={titleInputRef}
-                type="text"
-                required
-                value={editor.title}
-                onChange={(e) => setEditor({ ...editor, title: e.target.value })}
-                placeholder={lang === 'zh-CN' ? '任务名称' : 'Task name'}
-                className="w-full rounded-xl bg-[#32343c] px-4 py-3 text-sm text-white placeholder:text-white/40 outline-none focus:ring-1 focus:ring-[#777bf7]"
-              />
-              <textarea
-                ref={textAreaRef}
-                rows={6}
-                value={editor.text}
-                onChange={(e) => setEditor({ ...editor, text: e.target.value })}
-                placeholder={lang === 'zh-CN' ? '任务详情...' : 'Task description...'}
-                className="w-full resize-none rounded-xl bg-[#32343c] px-4 py-3 text-sm text-white placeholder:text-white/40 outline-none focus:ring-1 focus:ring-[#777bf7]"
-              />
-              <div className="flex items-center justify-between pt-2">
-                <div>
-                  {editor.mode === 'edit' && editor.id && (
+              {creatingInline ? (
+                <div
+                  className={`flex items-start gap-3 border-b py-2.5 ${
+                    isDark ? 'border-white/[0.08]' : 'border-black/[0.07]'
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 h-[19px] w-[19px] shrink-0 rounded-full border-[1.6px] ${
+                      isDark ? 'border-white/30' : 'border-[#c7c7cc]'
+                    }`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <input
+                      ref={inlineInputRef}
+                      type="text"
+                      value={inlineTitle}
+                      onChange={(e) => setInlineTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleCreateInline(true);
+                        } else if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          setCreatingInline(false);
+                          setInlineTitle('');
+                          setInlineNotes('');
+                        }
+                      }}
+                      placeholder={t.todoNewReminder}
+                      className={`w-full bg-transparent text-[14px] font-medium outline-none ${
+                        isDark
+                          ? 'text-white placeholder:text-white/35'
+                          : 'text-[#1c1c1e] placeholder:text-[#aeaeb2]'
+                      }`}
+                    />
+                    <input
+                      type="text"
+                      value={inlineNotes}
+                      onChange={(e) => setInlineNotes(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleCreateInline(true);
+                        }
+                      }}
+                      placeholder={t.todoNotesPlaceholder}
+                      className={`mt-0.5 w-full bg-transparent text-[12px] outline-none ${
+                        isDark
+                          ? 'text-white/60 placeholder:text-white/25'
+                          : 'text-[#8e8e93] placeholder:text-[#c7c7cc]'
+                      }`}
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleCreateInline(false)}
+                      className="rounded-lg px-2.5 py-1 text-[12px] font-semibold text-white cursor-pointer"
+                      style={{ backgroundColor: currentAccent }}
+                    >
+                      {t.save}
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
-                        removeTodo(editor.id!);
-                        setEditor(null);
+                        setCreatingInline(false);
+                        setInlineTitle('');
+                        setInlineNotes('');
                       }}
-                      className="rounded-xl bg-rose-500/15 hover:bg-rose-500/25 px-4 py-2 text-xs font-medium text-rose-400 transition cursor-pointer"
+                      className={`rounded-lg px-2 py-1 text-[12px] ${subTextClass} cursor-pointer`}
                     >
-                      {t.delete}
+                      {t.cancel}
                     </button>
-                  )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setEditor(null)}
-                    className="rounded-xl bg-[#32343c] hover:bg-[#3e414b] px-5 py-2 text-xs font-medium text-white/80 transition cursor-pointer"
-                  >
-                    {t.cancel}
-                  </button>
-                  <button
-                    type="submit"
-                    className="rounded-xl bg-[#6946ff] hover:bg-[#5835ec] px-6 py-2 text-xs font-medium text-white transition cursor-pointer"
-                  >
-                    {t.save}
-                  </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setCreatingInline(true)}
+                  className={`mt-2 flex w-full items-center gap-3 py-2 text-left text-[13.5px] transition cursor-pointer ${subTextClass} hover:opacity-80`}
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>{t.todoNewReminder}</span>
+                </button>
+              )}
+
+              {displayedTodos.length === 0 && !creatingInline && (
+                <div className={`py-16 text-center text-[13.5px] ${subTextClass}`}>
+                  {t.todoEmpty}
                 </div>
+              )}
+            </div>
+          )}
+        </main>
+
+        {listDialog && (
+          <div
+            className="absolute inset-0 z-40 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setListDialog(null);
+            }}
+          >
+            <form
+              onSubmit={handleSaveListDialog}
+              className={`animate-fade w-full max-w-[360px] rounded-2xl border p-5 shadow-2xl space-y-4 ${
+                isDark
+                  ? 'border-white/12 bg-[#2c2c2e] text-white'
+                  : 'border-black/[0.08] bg-white text-[#1c1c1e]'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-[15px] font-semibold">
+                  {listDialog.mode === 'create' ? t.todoNewList : t.todoEditList}
+                </h3>
+                <div
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-white shadow-sm"
+                  style={{ backgroundColor: listDialog.color }}
+                >
+                  <TodoListGlyph icon={listDialog.icon} className="h-5 w-5" />
+                </div>
+              </div>
+
+              <input
+                ref={listNameRef}
+                type="text"
+                required
+                value={listDialog.name}
+                onChange={(e) =>
+                  setListDialog({ ...listDialog, name: e.target.value })
+                }
+                placeholder={t.todoListNamePlaceholder}
+                className={`w-full rounded-xl border px-3.5 py-2 text-[13.5px] outline-none ${
+                  isDark
+                    ? 'border-white/12 bg-white/[0.08] text-white placeholder:text-white/35'
+                    : 'border-black/[0.08] bg-[#f2f2f7] text-[#1c1c1e] placeholder:text-[#8e8e93]'
+                }`}
+              />
+
+              <div>
+                <div className={`mb-2 text-[11.5px] font-medium ${subTextClass}`}>
+                  {t.todoListColor}
+                </div>
+                <div className="flex flex-wrap gap-2.5">
+                  {APPLE_REMINDERS_COLORS.map((c) => {
+                    const active = listDialog.color === c.hex;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setListDialog({ ...listDialog, color: c.hex })}
+                        className={`h-7 w-7 rounded-full transition cursor-pointer ${
+                          active ? 'ring-2 ring-offset-2 ring-[#007aff] scale-105' : ''
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                        aria-label={c.id}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className={`mb-2 text-[11.5px] font-medium ${subTextClass}`}>
+                  {t.todoListIcon}
+                </div>
+                <div className="grid grid-cols-8 gap-1.5">
+                  {TODO_LIST_ICONS.map((ic) => {
+                    const active = listDialog.icon === ic;
+                    return (
+                      <button
+                        key={ic}
+                        type="button"
+                        onClick={() => setListDialog({ ...listDialog, icon: ic })}
+                        className={`flex h-8 w-8 items-center justify-center rounded-full transition cursor-pointer ${
+                          active
+                            ? 'text-white'
+                            : isDark
+                            ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
+                            : 'bg-[#f2f2f7] text-[#555558] hover:bg-[#e5e5ea]'
+                        }`}
+                        style={active ? { backgroundColor: listDialog.color } : undefined}
+                      >
+                        <TodoListGlyph icon={ic} className="h-4 w-4" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setListDialog(null)}
+                  className={`rounded-xl px-4 py-1.5 text-[12.5px] font-medium cursor-pointer ${
+                    isDark
+                      ? 'bg-white/[0.1] text-white/80 hover:bg-white/[0.16]'
+                      : 'bg-[#f2f2f7] text-[#1c1c1e] hover:bg-[#e5e5ea]'
+                  }`}
+                >
+                  {t.cancel}
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#007aff] px-5 py-1.5 text-[12.5px] font-semibold text-white hover:bg-[#0066d6] cursor-pointer"
+                >
+                  {t.save}
+                </button>
               </div>
             </form>
           </div>

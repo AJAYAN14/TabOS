@@ -193,7 +193,7 @@ const ImageEditCropModal: React.FC<{
               {natSize && (
                 <div
                   onMouseDown={(e) => startDrag('move', e)}
-                  className="absolute border-2 border-[#6946ff] shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] cursor-move"
+                  className="absolute border-2 border-[#007aff] shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] cursor-move"
                   style={{
                     left: `${box.x * 100}%`,
                     top: `${box.y * 100}%`,
@@ -203,7 +203,7 @@ const ImageEditCropModal: React.FC<{
                 >
                   <div
                     onMouseDown={(e) => startDrag('resize', e)}
-                    className="absolute -right-2 -bottom-2 h-4 w-4 rounded-full bg-[#6946ff] border-2 border-white cursor-nwse-resize"
+                    className="absolute -right-2 -bottom-2 h-4 w-4 rounded-full bg-[#007aff] border-2 border-white cursor-nwse-resize"
                   />
                 </div>
               )}
@@ -235,7 +235,7 @@ const ImageEditCropModal: React.FC<{
               type="button"
               onClick={handleSave}
               disabled={!natSize}
-              className="rounded-xl bg-[#6946ff] hover:bg-[#5835ec] disabled:opacity-50 px-7 py-2.5 text-sm font-medium text-white transition cursor-pointer"
+              className="rounded-xl bg-[#007aff] hover:bg-[#0066d6] disabled:opacity-50 px-7 py-2.5 text-sm font-medium text-white transition cursor-pointer"
             >
               {t.save}
             </button>
@@ -394,7 +394,7 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
                     dateUpdated: Date.now(),
                   })
                 }
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-[#363636] outline-none focus:border-[#6946ff]"
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-[#363636] outline-none focus:border-[#007aff]"
               >
                 <option value="static">{lang === 'zh-CN' ? '固定不变' : 'Static'}</option>
                 <option value="newtab">{lang === 'zh-CN' ? '每次新建标签页' : 'Every new tab'}</option>
@@ -416,11 +416,11 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
                     ? '粘贴图片链接 (.png .jpg .gif)'
                     : 'Paste image address (.png .jpg .gif)'
                 }
-                className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-[#363636] outline-none focus:border-[#6946ff]"
+                className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-[#363636] outline-none focus:border-[#007aff]"
               />
               <button
                 type="submit"
-                className="rounded-xl bg-[#6946ff] hover:bg-[#5835ec] px-5 py-2 text-xs font-medium text-white transition cursor-pointer shrink-0"
+                className="rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer shrink-0"
               >
                 {lang === 'zh-CN' ? '添加' : 'Add'}
               </button>
@@ -446,11 +446,11 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
                     }}
                     className={`group relative aspect-square overflow-hidden rounded-[2.8vmin] bg-slate-200 cursor-pointer ${
                       pushId === img.id ? 'push-animation' : ''
-                    } ${isSelected ? 'ring-2 ring-[#6946ff] ring-offset-2' : ''}`}
+                    } ${isSelected ? 'ring-2 ring-[#007aff] ring-offset-2' : ''}`}
                   >
                     <CroppedImageView src={img.imageId} cropData={img.cropData} lang={lang} />
                     {isSelected && (
-                      <span className="absolute left-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#6946ff] text-white shadow">
+                      <span className="absolute left-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#007aff] text-white shadow">
                         <Check className="h-3.5 w-3.5 stroke-[3]" />
                       </span>
                     )}
@@ -465,7 +465,7 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
                           cropData: img.cropData,
                         });
                       }}
-                      className="absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-lg bg-[#6946ff] text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer"
+                      className="absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-lg bg-[#007aff] text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer"
                       aria-label="Edit image"
                     >
                       <img
@@ -497,11 +497,11 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
                     }}
                     className={`relative aspect-square overflow-hidden rounded-[2.8vmin] bg-slate-200 cursor-pointer ${
                       pushId === preset.id ? 'push-animation' : ''
-                    } ${isSelected ? 'ring-2 ring-[#6946ff] ring-offset-2' : ''}`}
+                    } ${isSelected ? 'ring-2 ring-[#007aff] ring-offset-2' : ''}`}
                   >
                     <img src={preset.src} alt={preset.name} className="h-full w-full object-cover" />
                     {isSelected && (
-                      <span className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#6946ff] text-white shadow">
+                      <span className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#007aff] text-white shadow">
                         <Check className="h-3.5 w-3.5 stroke-[3]" />
                       </span>
                     )}

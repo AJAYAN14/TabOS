@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Minus, Pencil, Plus } from 'lucide-react';
+import { Check, Minus, Pencil, Plus } from 'lucide-react';
 import type { HabitItem, HabitReminder, HabitTimeframe } from '../../types';
 import { HABIT_COLORS, HABIT_ICONS } from '../../data/presets';
 import { useAppStore, uid } from '../../store/useAppStore';
 import { requestNotificationPermission } from '../../platform/browser';
+import { getLocalDateKey } from '../../engine/todo';
 import { useT } from '../../i18n';
 import { MacTrafficLights } from '../ui/Modal';
 
@@ -84,7 +85,7 @@ const ReminderTimeRow: React.FC<{
           if (digits.length === 2) commitHour(digits);
         }}
         onBlur={() => commitHour(hourInput)}
-        className="w-12 rounded-lg bg-[#32343c] py-1 text-center text-sm text-white outline-none focus:ring-1 focus:ring-[#6946ff]"
+        className="w-12 rounded-lg bg-[#32343c] py-1 text-center text-sm text-white outline-none focus:ring-1 focus:ring-[#0a84ff]"
       />
       <span className="text-white/50 font-bold">:</span>
       <input
@@ -98,21 +99,21 @@ const ReminderTimeRow: React.FC<{
           if (digits.length === 2) commitMinute(digits);
         }}
         onBlur={() => commitMinute(minInput)}
-        className="w-12 rounded-lg bg-[#32343c] py-1 text-center text-sm text-white outline-none focus:ring-1 focus:ring-[#6946ff]"
+        className="w-12 rounded-lg bg-[#32343c] py-1 text-center text-sm text-white outline-none focus:ring-1 focus:ring-[#0a84ff]"
       />
       {timeFormat === 12 && (
         <div className="ml-2 flex rounded-lg bg-[#32343c] p-0.5 text-xs">
           <button
             type="button"
             onClick={() => toggleAmPm(false)}
-            className={`rounded-md px-2 py-1 cursor-pointer ${!isPM ? 'bg-[#6946ff] text-white' : 'text-white/50'}`}
+            className={`rounded-md px-2 py-1 cursor-pointer ${!isPM ? 'bg-[#0a84ff] text-white' : 'text-white/50'}`}
           >
             AM
           </button>
           <button
             type="button"
             onClick={() => toggleAmPm(true)}
-            className={`rounded-md px-2 py-1 cursor-pointer ${isPM ? 'bg-[#6946ff] text-white' : 'text-white/50'}`}
+            className={`rounded-md px-2 py-1 cursor-pointer ${isPM ? 'bg-[#0a84ff] text-white' : 'text-white/50'}`}
           >
             PM
           </button>
@@ -136,8 +137,10 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
   const editHabit = useAppStore((s) => s.editHabit);
   const removeHabit = useAppStore((s) => s.removeHabit);
   const reorderHabits = useAppStore((s) => s.reorderHabits);
+  const toggleHabitCheckIn = useAppStore((s) => s.toggleHabitCheckIn);
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
+  const todayKey = getLocalDateKey();
 
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<HabitFormDraft | null>(null);
@@ -299,7 +302,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
             <button
               type="button"
               onClick={openCreate}
-              className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#6946ff] hover:bg-[#5835ec] text-white transition cursor-pointer"
+              className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0a84ff] hover:bg-[#0071e3] text-white transition cursor-pointer"
               aria-label="Add habit"
             >
               <Plus className="h-4 w-4" />
@@ -314,34 +317,53 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
             </div>
           ) : (
             <div className="grid grid-cols-4 gap-5">
-              {habits.map((h) => (
-                <div
-                  key={h.id}
-                  draggable
-                  onDragStart={() => setDraggingId(h.id)}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    if (draggingId && draggingId !== h.id) {
-                      reorderHabits(draggingId, h.id);
-                    }
-                  }}
-                  onDragEnd={() => setDraggingId(null)}
-                  onClick={() => openEdit(h)}
-                  className={`flex flex-col items-center gap-3 rounded-[2.2vmin] bg-[#26282e] p-5 hover:bg-[#2d3038] transition cursor-pointer ${
-                    draggingId === h.id ? 'opacity-45' : ''
-                  }`}
-                >
+              {habits.map((h) => {
+                const checked = Boolean(h.completedDates?.includes(todayKey));
+                return (
                   <div
-                    className="flex h-[8vmin] w-[8vmin] min-h-[56px] min-w-[56px] items-center justify-center rounded-[2vmin]"
-                    style={{ backgroundColor: h.color }}
+                    key={h.id}
+                    draggable
+                    onDragStart={() => setDraggingId(h.id)}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (draggingId && draggingId !== h.id) {
+                        reorderHabits(draggingId, h.id);
+                      }
+                    }}
+                    onDragEnd={() => setDraggingId(null)}
+                    onClick={() => openEdit(h)}
+                    className={`relative flex flex-col items-center gap-3 rounded-[2.2vmin] bg-[#26282e] p-5 hover:bg-[#2d3038] transition cursor-pointer ${
+                      draggingId === h.id ? 'opacity-45' : ''
+                    }`}
                   >
-                    <img src={h.icon} alt={h.title} className="w-1/2 h-1/2 object-contain opacity-70" />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleHabitCheckIn(h.id, todayKey);
+                      }}
+                      aria-label={checked ? t.habitCheckedToday : t.habitCheckIn}
+                      className={`absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full border transition cursor-pointer ${
+                        checked
+                          ? 'text-white border-transparent'
+                          : 'border-white/25 text-transparent hover:border-white/60'
+                      }`}
+                      style={checked ? { backgroundColor: h.color } : undefined}
+                    >
+                      <Check className="h-3.5 w-3.5 stroke-[2.6]" />
+                    </button>
+                    <div
+                      className="flex h-[8vmin] w-[8vmin] min-h-[56px] min-w-[56px] items-center justify-center rounded-[2vmin]"
+                      style={{ backgroundColor: h.color }}
+                    >
+                      <img src={h.icon} alt={h.title} className="w-1/2 h-1/2 object-contain brightness-0 invert" />
+                    </div>
+                    <span className="w-full truncate text-center text-sm font-medium text-white/90">
+                      {h.title}
+                    </span>
                   </div>
-                  <span className="w-full truncate text-center text-sm font-medium text-white/90">
-                    {h.title}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -381,7 +403,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
                         setErrors((er) => ({ ...er, title: undefined }));
                       }}
                       placeholder={lang === 'zh-CN' ? '习惯名称（最多 25 字）' : 'Habit name (max 25 chars)'}
-                      className="w-full rounded-xl bg-[#26282e] px-3.5 py-2.5 text-sm text-white placeholder:text-white/40 outline-none focus:ring-1 focus:ring-[#6946ff]"
+                      className="w-full rounded-xl bg-[#26282e] px-3.5 py-2.5 text-sm text-white placeholder:text-white/40 outline-none focus:ring-1 focus:ring-[#0a84ff]"
                     />
                     {errors.title && <p className="text-xs text-rose-400">{errors.title}</p>}
                   </div>
@@ -393,7 +415,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
                     value={draft.description}
                     onChange={(e) => setDraft({ ...draft, description: e.target.value })}
                     placeholder={lang === 'zh-CN' ? '习惯描述 / 提醒文案（选填）' : 'Description / notification message (optional)'}
-                    className="w-full resize-none rounded-xl bg-[#26282e] px-3.5 py-2.5 text-sm text-white placeholder:text-white/40 outline-none focus:ring-1 focus:ring-[#6946ff]"
+                    className="w-full resize-none rounded-xl bg-[#26282e] px-3.5 py-2.5 text-sm text-white placeholder:text-white/40 outline-none focus:ring-1 focus:ring-[#0a84ff]"
                   />
                 </div>
                 {notifDenied && (
@@ -413,7 +435,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
                         onClick={() => setDraft({ ...draft, timeframe: tf })}
                         className={`rounded-xl py-2 text-xs font-medium transition cursor-pointer ${
                           draft.timeframe === tf
-                            ? 'bg-[#6946ff] text-white'
+                            ? 'bg-[#0a84ff] text-white'
                             : 'bg-[#26282e] text-white/65 hover:text-white'
                         }`}
                       >
@@ -472,7 +494,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
                               setDraft({ ...draft, weekDays: next });
                             }}
                             className={`h-9 rounded-xl text-xs font-medium transition cursor-pointer ${
-                              active ? 'bg-[#6946ff] text-white' : 'bg-[#26282e] text-white/60'
+                              active ? 'bg-[#0a84ff] text-white' : 'bg-[#26282e] text-white/60'
                             }`}
                           >
                             {lbl}
@@ -498,7 +520,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
                                 setDraft({ ...draft, monthDays: next });
                               }}
                               className={`h-8 rounded-lg text-xs transition cursor-pointer ${
-                                active ? 'bg-[#6946ff] text-white' : 'bg-[#26282e] text-white/60'
+                                active ? 'bg-[#0a84ff] text-white' : 'bg-[#26282e] text-white/60'
                               }`}
                             >
                               {day}
@@ -586,7 +608,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
                   <button
                     type="submit"
                     disabled={draft.reminders.length === 0}
-                    className="rounded-xl bg-[#6946ff] hover:bg-[#5835ec] disabled:opacity-40 px-6 py-2 text-xs font-medium text-white transition cursor-pointer"
+                    className="rounded-xl bg-[#0a84ff] hover:bg-[#0071e3] disabled:opacity-40 px-6 py-2 text-xs font-medium text-white transition cursor-pointer"
                   >
                     {draft.mode === 'create'
                       ? lang === 'zh-CN' ? '添加新习惯' : 'Add New Habit'

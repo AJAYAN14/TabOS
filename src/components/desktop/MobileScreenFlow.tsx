@@ -8,11 +8,12 @@ interface MobileScreenFlowProps {
   screen: Screen;
   editMode: boolean;
   onSetEditMode: (active: boolean) => void;
+  onOpenWidgetMenu?: (item: ScreenItem, x: number, y: number) => void;
   renderWidget: (item: ScreenItem) => React.ReactNode;
 }
 
 export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
-  ({ screen, editMode, onSetEditMode, renderWidget }) => {
+  ({ screen, editMode, onSetEditMode, onOpenWidgetMenu, renderWidget }) => {
     const removeScreenItem = useAppStore((s) => s.removeScreenItem);
 
     const orderedItems = useMemo(
@@ -48,10 +49,18 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
                     if (!target?.closest('[data-icon-hitbox="true"]')) {
                       return;
                     }
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onSetEditMode(true);
+                    return;
                   }
                   e.preventDefault();
                   e.stopPropagation();
-                  onSetEditMode(true);
+                  if (!editMode && onOpenWidgetMenu) {
+                    onOpenWidgetMenu(item, e.clientX, e.clientY);
+                  } else {
+                    onSetEditMode(true);
+                  }
                 }}
                 className={`relative rounded-[20px] ${spanClass} ${heightClass}`}
               >
@@ -77,7 +86,7 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
                         e.stopPropagation();
                         removeScreenItem(screen.id, item.id);
                       }}
-                      className="absolute -right-1.5 -top-1.5 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-[#f7f7f7] text-[#6946ff] shadow-md hover:bg-white transition cursor-pointer"
+                      className="absolute -right-1.5 -top-1.5 z-30 flex h-6 w-6 items-center justify-center rounded-full bg-white/92 text-[#1d1d1f] shadow-md ring-1 ring-black/8 backdrop-blur-md hover:bg-[#ff3b30] hover:text-white transition cursor-pointer"
                       aria-label="Remove"
                     >
                       <X className="h-3.5 w-3.5 stroke-[2.5]" />

@@ -67,3 +67,23 @@
 - **双端习惯调度收敛与测试**：抽离 [habits.ts](file:///e:/Web/MYTAB/src/engine/habits.ts) 供 Web 与扩展后台复用，新增 [habits.test.ts](file:///e:/Web/MYTAB/src/engine/habits.test.ts)（`npm test` 29/29 通过，`npm run build` 双端构建通过）。
 - **文件夹弹窗改为静态导入**：[App.tsx](file:///e:/Web/MYTAB/src/App.tsx) 将 `FolderModal` 由 `React.lazy` 按需加载改为随主包静态导入（其余弹窗保持按需加载）。原因：`lazy` 组件首次显示时尚未初始化，React 会先提交 `<Suspense fallback={null}>` 的空 fallback，再把 fallback→正式内容的提交延后约 300ms（Suspense 节流）；实测每次刷新后首次打开文件夹约 305ms、第二次约 14ms，期间主线程无长任务、也无新的资源加载，说明预加载代码块无法绕开这段延迟。代价是主包体积增大约 10KB（仍低于 500KB）。
 - **项目更名为 TabOS**：将应用名称、Manifest 名称、`package.json`（`tabos-dashboard`）、扩展后台构建名（`TabOSBackground`）、预览截取容器 ID（`tabos-preview-root`）、日志前缀、导出备份文件名、Unsplash UTM 来源、存储键（`tabos_state_v6`）与 IndexedDB 媒体库（`tabos_media_db`）统一更名为 `TabOS`，并在 [storage.ts](file:///e:/Web/MYTAB/src/platform/storage.ts) 与 [background.ts](file:///e:/Web/MYTAB/src/extension/background.ts) 中保留对旧键 `mytab_state_v6`、旧媒体库 `mytab_media_db` 及旧闹钟的自动兼容迁移。
+
+
+## macOS Reminders Todo Refactor
+
+- **数据模型与向后兼容**：保持 `tabos_state_v6`（`version: 6`）不变，`TodoItem` 扩展为支持可选的 `listId`、`dueDate`、`dueTime`、`flagged`、`priority`；新增 `todoLists` 状态与管理方法（`addTodoList`、`editTodoList`、`removeTodoList`、`updateTodo`、`removeTodoHistory`、`clearTodoHistory`）。未设置 `listId` 的旧待办自动归属默认清单；删除自定义清单时自动将其未完成及历史任务迁回首个保留清单，并将指向被删清单的小组件安全回退到 `smart:all`；旧版 `todo` 小组件的 `name: 'glass'` 自动映射为 `appearance: 'glass'`。
+- **桌面小组件与弹窗重构**：
+  - [TodoWidget.tsx](file:///e:/Web/TabOS/src/components/widgets/TodoWidget.tsx) 适配 `1x1`、`2x1`、`2x2` 三种尺寸与浅色/深色/毛玻璃三种外观，支持在编辑模式与预览态外的桌面卡片上直接勾选完成（220ms 动画延迟归档），`2x2` 支持右上角内联快速添加，并支持按小组件独立绑定智能视图或自定义清单。
+  - [TodoModal.tsx](file:///e:/Web/TabOS/src/components/modals/TodoModal.tsx) 重构为 macOS 提醒事项双栏布局，包含搜索、四宫格智能视图（今天/计划/全部/旗标）、已完成历史按日分组、自定义清单管理、标题/备注/日期/时间/优先级/旗标内联编辑，以及对触发该弹窗的小组件外观与显示内容的实时绑定调整。
+
+## macOS Widgets Alignment Refactor
+
+- **统一材质、字体与系统强调色**：
+  - 新增 [useSystemDark.ts](file:///e:/Web/TabOS/src/hooks/useSystemDark.ts) 与 [widgetTheme.ts](file:///e:/Web/TabOS/src/components/widgets/widgetTheme.ts)，统一桌面小组件圆角（`clamp(18px, 2.4vmin, 24px)`）、Vibrancy 毛玻璃半透明材质、macOS 系统字体栈与苹果蓝/苹果红强调色。
+  - 保留向后兼容与持久化格式（`tabos_state_v6`），`TodoWidget`、`CalendarWidget`、`ClockWidget`、`NotepadWidget`、`HabitsWidget`、`CountdownWidget`、`SearchWidget` 支持 `auto` 随系统深浅色自适应。
+- **桌面单组件右键上下文菜单与原地尺寸切换**：
+  - 新增 [WidgetContextMenu.tsx](file:///e:/Web/TabOS/src/components/desktop/WidgetContextMenu.tsx)、[grid.ts](file:///e:/Web/TabOS/src/engine/grid.ts) 的 `resolveGridResize` 与 `desktopSlice` 的 `resizeScreenItem`，右键功能型小组件弹出单组件菜单（编辑小组件、切换 `1×1`/`2×1`/`2×2` 尺寸、进入整理模式、移除小组件），保留桌面空白右键与 `BookmarkWidget`/`FolderWidget` 整理交互不变。
+- **各小组件及弹窗改造**：
+  - **Clock**：收敛为统一磨砂圆角表盘与城市标签，移除拟物贴图底纹与无底板透明数字钟，新增 [ClockWidgetModal.tsx](file:///e:/Web/TabOS/src/components/modals/ClockWidgetModal.tsx) 并改为懒加载，支持切换样式、城市标签与外观。
+  - **Calendar / Weather / Todo / Countdown**：日历 `2x1` 补充节日胶囊与更清晰网格，弹窗按钮色统一为 `#ff3b30`；天气回退默认城市时不显示定位箭头；待办优化 `1x1` 勾选热区与 `2x2` 无冗余保存按钮的回车直建；倒计时新增 `auto/light/dark/tinted` 外观与 `2x2` 布局并补齐 `1x1` 标题与重置按钮。
+  - **Habits / Notepad / Search / Image**：习惯组件移除死黑背景、自动轮播与分页点，支持桌面直接点击打卡（`toggleHabitCheckIn`）；便签移除高饱和黄顶栏与空横线，支持单条置顶（`pinnedNoteId`）与 `2x1` 布局；搜索组件改为 Spotlight 磨砂玻璃与下拉弹出式引擎选择菜单；图片组件点击改为大图预览灯箱，编辑入口收敛至悬停按钮与右键菜单；同步更新 [WidgetCatalogPane.tsx](file:///e:/Web/TabOS/src/components/modals/add-widget/WidgetCatalogPane.tsx) 图标画风与全尺寸预设。

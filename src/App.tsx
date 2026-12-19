@@ -12,16 +12,19 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { DOCK_MAX_LENGTH, useAppStore } from './store/useAppStore';
+import { useT } from './i18n';
 import { BackgroundLayer } from './components/desktop/BackgroundLayer';
 import { ScreenSwitcher } from './components/desktop/ScreenSwitcher';
 import { ScreenGrid } from './components/desktop/ScreenGrid';
 import { MobileScreenFlow } from './components/desktop/MobileScreenFlow';
 import { Dock } from './components/desktop/Dock';
 import { DesktopContextMenu } from './components/desktop/DesktopContextMenu';
+import { WidgetContextMenu } from './components/desktop/WidgetContextMenu';
 import { ScreenSaverOverlay } from './components/desktop/ScreenSaverOverlay';
+import { MAC_WIDGET_RADIUS_CLASS } from './components/widgets/widgetTheme';
 import { BookmarkWidget } from './components/widgets/BookmarkWidget';
 import { FolderWidget } from './components/widgets/FolderWidget';
-import { ClockWidget, ClockWidgetModal } from './components/widgets/ClockWidget';
+import { ClockWidget } from './components/widgets/ClockWidget';
 import { SearchWidget, type SearchOriginRect } from './components/widgets/SearchWidget';
 import { SearchWidgetModal } from './components/modals/SearchWidgetModal';
 import { FolderModal } from './components/modals/FolderModal';
@@ -35,17 +38,35 @@ import { CalendarWidget } from './components/widgets/CalendarWidget';
 import { useGridMetrics } from './hooks/useGridMetrics';
 import { useGlobalDesktopEffects } from './hooks/useGlobalDesktopEffects';
 import { useViewportMode } from './hooks/useViewportMode';
-import { GRID_COLS, GRID_ROWS, resolveGridInsert, resolveGridMove } from './engine/grid';
+import {
+  GRID_COLS,
+  GRID_ROWS,
+  MAX_STACK_ITEMS,
+  canStackWidgets,
+  getStackItemCount,
+  resolveGridInsert,
+  resolveGridMove,
+} from './engine/grid';
 import type {
+  AudioWidgetData,
   BookmarkData,
+  BookmarkFolderWidgetData,
   CalendarWidgetData,
+  ClockData,
   CountdownWidgetData,
   DockItem,
   FolderData,
   ImageWidgetData,
+  NotepadWidgetData,
+  RssWidgetData,
   ScreenItem,
   SearchData,
+  ShortcutsWidgetData,
+  StackChildWidgetData,
+  TodoWidgetData,
   WeatherWidgetData,
+  WidgetData,
+  WidgetStackData,
 } from './types';
 
 const AddWidgetModal = lazy(() =>
@@ -79,8 +100,64 @@ const WeatherModal = lazy(() =>
 const CalendarModal = lazy(() =>
   import('./components/modals/CalendarModal').then((m) => ({ default: m.CalendarModal }))
 );
+const ClockWidgetModal = lazy(() =>
+  import('./components/modals/ClockWidgetModal').then((m) => ({ default: m.ClockWidgetModal }))
+);
+const ShortcutsModal = lazy(() =>
+  import('./components/modals/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal }))
+);
+const RssModal = lazy(() =>
+  import('./components/modals/RssModal').then((m) => ({ default: m.RssModal }))
+);
+const BookmarkFolderModal = lazy(() =>
+  import('./components/modals/BookmarkFolderModal').then((m) => ({
+    default: m.BookmarkFolderModal,
+  }))
+);
+const WidgetStackModal = lazy(() =>
+  import('./components/modals/WidgetStackModal').then((m) => ({ default: m.WidgetStackModal }))
+);
+const ShortcutsWidget = lazy(() =>
+  import('./components/widgets/ShortcutsWidget').then((m) => ({ default: m.ShortcutsWidget }))
+);
+const AudioWidget = lazy(() =>
+  import('./components/widgets/AudioWidget').then((m) => ({ default: m.AudioWidget }))
+);
+const CalculatorWidget = lazy(() =>
+  import('./components/widgets/CalculatorWidget').then((m) => ({ default: m.CalculatorWidget }))
+);
+const RssWidget = lazy(() =>
+  import('./components/widgets/RssWidget').then((m) => ({ default: m.RssWidget }))
+);
+const TabsWidget = lazy(() =>
+  import('./components/widgets/TabsWidget').then((m) => ({ default: m.TabsWidget }))
+);
+const HistoryWidget = lazy(() =>
+  import('./components/widgets/HistoryWidget').then((m) => ({ default: m.HistoryWidget }))
+);
+const BookmarkFolderWidget = lazy(() =>
+  import('./components/widgets/BookmarkFolderWidget').then((m) => ({
+    default: m.BookmarkFolderWidget,
+  }))
+);
+const ScreenTimeWidget = lazy(() =>
+  import('./components/widgets/ScreenTimeWidget').then((m) => ({ default: m.ScreenTimeWidget }))
+);
+const DownloadsWidget = lazy(() =>
+  import('./components/widgets/DownloadsWidget').then((m) => ({ default: m.DownloadsWidget }))
+);
+const WidgetStack = lazy(() =>
+  import('./components/widgets/WidgetStack').then((m) => ({ default: m.WidgetStack }))
+);
+
+interface WidgetTargetRef {
+  screenId: string;
+  itemId: string;
+  stackChildIndex?: number;
+}
 
 export const App: React.FC = () => {
+  const t = useT();
   const hydrated = useAppStore((s) => s.hydrated);
   const hydrate = useAppStore((s) => s.hydrate);
   const screens = useAppStore((s) => s.screens);
@@ -96,23 +173,50 @@ export const App: React.FC = () => {
   const setScreensaverActive = useAppStore((s) => s.setScreensaverActive);
   const commitGridLayout = useAppStore((s) => s.commitGridLayout);
   const mergeBookmarkIntoTarget = useAppStore((s) => s.mergeBookmarkIntoTarget);
+  const mergeWidgetsIntoStack = useAppStore((s) => s.mergeWidgetsIntoStack);
+  const unstackWidget = useAppStore((s) => s.unstackWidget);
+  const releaseStackChildToScreen = useAppStore((s) => s.releaseStackChildToScreen);
+  const setStackActiveIndex = useAppStore((s) => s.setStackActiveIndex);
   const moveScreenItemToScreen = useAppStore((s) => s.moveScreenItemToScreen);
   const moveScreenItemToDock = useAppStore((s) => s.moveScreenItemToDock);
   const reorderDock = useAppStore((s) => s.reorderDock);
   const moveDockItemToScreen = useAppStore((s) => s.moveDockItemToScreen);
   const updateDockBookmark = useAppStore((s) => s.updateDockBookmark);
   const updateScreenItem = useAppStore((s) => s.updateScreenItem);
+  const syncWeatherWidgets = useAppStore((s) => s.syncWeatherWidgets);
+  const syncWidgetsByType = useAppStore((s) => s.syncWidgetsByType);
+  const resizeScreenItem = useAppStore((s) => s.resizeScreenItem);
+  const removeScreenItem = useAppStore((s) => s.removeScreenItem);
   const { cellSize, gap, dockItemSize } = useGridMetrics();
   const viewportMode = useViewportMode();
 
   const [previewLayout, setPreviewLayout] = useState<ScreenItem[] | null>(null);
   const [mergeTargetId, setMergeTargetId] = useState<string | null>(null);
+  const [mergeTargetKind, setMergeTargetKind] = useState<'folder' | 'stack' | null>(null);
   const [dockInsertIndex, setDockInsertIndex] = useState<number | null>(null);
   const [activeDrag, setActiveDrag] = useState<
     | { kind: 'grid-item'; item: ScreenItem }
     | { kind: 'dock-item'; item: DockItem }
     | null
   >(null);
+  const [rightDrag, setRightDrag] = useState<{
+    screenId: string;
+    item: ScreenItem;
+    clientX: number;
+    clientY: number;
+    hint: string | null;
+  } | null>(null);
+
+  const rightDragPendingRef = useRef<{
+    screenId: string;
+    item: ScreenItem;
+    startX: number;
+    startY: number;
+    active: boolean;
+    targetId: string | null;
+  } | null>(null);
+  const suppressContextMenuRef = useRef(false);
+  const suppressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const dwellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dwellCandidateRef = useRef<string | null>(null);
@@ -121,6 +225,7 @@ export const App: React.FC = () => {
   const crossScreenMovedRef = useRef(false);
   const latestPreviewRef = useRef<ScreenItem[] | null>(null);
   const mergeTargetRef = useRef<string | null>(null);
+  const mergeKindRef = useRef<'folder' | 'stack' | null>(null);
   const dockInsertIndexRef = useRef<number | null>(null);
   const dockPreviewKeyRef = useRef<string | null>(null);
 
@@ -128,10 +233,17 @@ export const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general');
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
-  const [todoModalOpen, setTodoModalOpen] = useState(false);
+  const [widgetContextMenu, setWidgetContextMenu] = useState<{
+    screenId: string;
+    itemId: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [activeTodoModal, setActiveTodoModal] = useState<WidgetTargetRef | null>(null);
   const [notepadModalOpen, setNotepadModalOpen] = useState(false);
+  const [activeNotepadWidgetId, setActiveNotepadWidgetId] = useState<WidgetTargetRef | null>(null);
   const [habitsModalOpen, setHabitsModalOpen] = useState(false);
-  const [clockModalOpen, setClockModalOpen] = useState(false);
+  const [activeClockModal, setActiveClockModal] = useState<WidgetTargetRef | null>(null);
 
   const [openFolderState, setOpenFolderState] = useState<{
     location: 'grid' | 'dock';
@@ -144,28 +256,22 @@ export const App: React.FC = () => {
     | null
   >(null);
 
-  const [activeSearchModal, setActiveSearchModal] = useState<{
-    screenId: string;
-    itemId: string;
-    originRect?: SearchOriginRect;
-  } | null>(null);
+  const [activeSearchModal, setActiveSearchModal] = useState<
+    (WidgetTargetRef & { originRect?: SearchOriginRect }) | null
+  >(null);
 
-  const [editingImage, setEditingImage] = useState<{
-    screenId: string;
-    itemId: string;
-  } | null>(null);
+  const [editingImage, setEditingImage] = useState<WidgetTargetRef | null>(null);
 
-  const [activeCountdownModal, setActiveCountdownModal] = useState<{
-    screenId: string;
-    itemId: string;
-  } | null>(null);
+  const [activeCountdownModal, setActiveCountdownModal] = useState<WidgetTargetRef | null>(null);
 
-  const [activeWeatherModal, setActiveWeatherModal] = useState<{
-    screenId: string;
-    itemId: string;
-  } | null>(null);
+  const [activeWeatherModal, setActiveWeatherModal] = useState<WidgetTargetRef | null>(null);
 
-  const [activeCalendarModal, setActiveCalendarModal] = useState<{
+  const [activeCalendarModal, setActiveCalendarModal] = useState<WidgetTargetRef | null>(null);
+  const [activeShortcutsModal, setActiveShortcutsModal] = useState<WidgetTargetRef | null>(null);
+  const [activeRssModal, setActiveRssModal] = useState<WidgetTargetRef | null>(null);
+  const [activeBookmarkFolderModal, setActiveBookmarkFolderModal] =
+    useState<WidgetTargetRef | null>(null);
+  const [activeStackModal, setActiveStackModal] = useState<{
     screenId: string;
     itemId: string;
   } | null>(null);
@@ -274,7 +380,9 @@ export const App: React.FC = () => {
     clearEdgeTimer();
     crossScreenMovedRef.current = false;
     setMergeTargetId(null);
+    setMergeTargetKind(null);
     mergeTargetRef.current = null;
+    mergeKindRef.current = null;
     setDockInsertIndex(null);
     dockInsertIndexRef.current = null;
     dockPreviewKeyRef.current = null;
@@ -350,7 +458,9 @@ export const App: React.FC = () => {
       clearEdgeTimer();
       if (mergeTargetRef.current) {
         mergeTargetRef.current = null;
+        mergeKindRef.current = null;
         setMergeTargetId(null);
+        setMergeTargetKind(null);
       }
       const nextIdx = computeDockInsertIndex(
         rect.left + rect.width / 2,
@@ -404,7 +514,9 @@ export const App: React.FC = () => {
               setDockInsertIndex(null);
               dockInsertIndexRef.current = null;
               setMergeTargetId(null);
+              setMergeTargetKind(null);
               mergeTargetRef.current = null;
+              mergeKindRef.current = null;
               setPreviewLayout(null);
               latestPreviewRef.current = null;
             }
@@ -438,7 +550,9 @@ export const App: React.FC = () => {
           const delayMs = centerTarget.data.type === 'folder' ? 70 : 350;
           dwellTimerRef.current = setTimeout(() => {
             mergeTargetRef.current = centerTarget.id;
+            mergeKindRef.current = 'folder';
             setMergeTargetId(centerTarget.id);
+            setMergeTargetKind('folder');
 
             const previewWithFolder: ScreenItem[] = activeScreen.layout.map((entry) => {
               if (entry.id !== centerTarget.id) return entry;
@@ -478,8 +592,18 @@ export const App: React.FC = () => {
         clearDwellTimer();
         if (mergeTargetRef.current) {
           mergeTargetRef.current = null;
+          mergeKindRef.current = null;
           setMergeTargetId(null);
+          setMergeTargetKind(null);
         }
+      }
+    } else if (item.data.type !== 'folder') {
+      clearDwellTimer();
+      if (mergeTargetRef.current && mergeKindRef.current === 'stack') {
+        mergeTargetRef.current = null;
+        mergeKindRef.current = null;
+        setMergeTargetId(null);
+        setMergeTargetKind(null);
       }
     }
 
@@ -510,6 +634,7 @@ export const App: React.FC = () => {
     crossScreenMovedRef.current = false;
 
     const finalMergeTarget = mergeTargetRef.current;
+    const finalMergeKind = mergeKindRef.current;
     const finalPreview = latestPreviewRef.current;
     const finalDockInsertIndex = dockInsertIndexRef.current;
 
@@ -518,7 +643,9 @@ export const App: React.FC = () => {
     dockInsertIndexRef.current = null;
     dockPreviewKeyRef.current = null;
     setMergeTargetId(null);
+    setMergeTargetKind(null);
     mergeTargetRef.current = null;
+    mergeKindRef.current = null;
     setPreviewLayout(null);
     latestPreviewRef.current = null;
 
@@ -553,7 +680,11 @@ export const App: React.FC = () => {
     }
 
     if (finalMergeTarget) {
-      mergeBookmarkIntoTarget(activeData.screenId, activeData.item.id, finalMergeTarget);
+      if (finalMergeKind === 'stack') {
+        mergeWidgetsIntoStack(activeData.screenId, activeData.item.id, finalMergeTarget);
+      } else {
+        mergeBookmarkIntoTarget(activeData.screenId, activeData.item.id, finalMergeTarget);
+      }
       return;
     }
 
@@ -570,25 +701,109 @@ export const App: React.FC = () => {
     dockInsertIndexRef.current = null;
     dockPreviewKeyRef.current = null;
     setMergeTargetId(null);
+    setMergeTargetKind(null);
     mergeTargetRef.current = null;
+    mergeKindRef.current = null;
     setPreviewLayout(null);
     latestPreviewRef.current = null;
   };
 
-  const renderWidget = useCallback(
-    (item: ScreenItem) => {
-      switch (item.data.type) {
+  const updateWidgetTarget = useCallback(
+    (ref: WidgetTargetRef, patch: Partial<WidgetData>) => {
+      const targetScreen = screens.find((sc) => sc.id === ref.screenId);
+      const targetItem = targetScreen?.layout.find((it) => it.id === ref.itemId);
+      if (!targetItem) return;
+
+      const currentData =
+        ref.stackChildIndex === undefined
+          ? targetItem.data
+          : targetItem.data.type === 'stack'
+          ? targetItem.data.items[ref.stackChildIndex]
+          : undefined;
+
+      if (currentData?.type === 'weather') {
+        const weatherPatch = patch as Partial<WeatherWidgetData>;
+        const hasConfigChange =
+          'locationMode' in weatherPatch ||
+          'customLocationId' in weatherPatch ||
+          'customLocationName' in weatherPatch ||
+          'apiHost' in weatherPatch ||
+          'apiKey' in weatherPatch;
+        syncWeatherWidgets(weatherPatch, hasConfigChange ? undefined : currentData);
+        return;
+      }
+
+      const SHARED_WIDGET_FIELDS: Partial<Record<WidgetData['type'], readonly string[]>> = {
+        search: ['searchEngine', 'searchCategory'],
+        calendar: ['weekStartsOn'],
+        audio: ['volume', 'soundId'],
+      };
+
+      let sharedPatch: Record<string, unknown> | null = null;
+      let localPatch: Record<string, unknown> = patch as Record<string, unknown>;
+      const sharedKeys = currentData ? SHARED_WIDGET_FIELDS[currentData.type] : undefined;
+      if (sharedKeys) {
+        const nextShared: Record<string, unknown> = {};
+        const nextLocal: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(patch)) {
+          if (sharedKeys.includes(k)) nextShared[k] = v;
+          else nextLocal[k] = v;
+        }
+        if (Object.keys(nextShared).length > 0) {
+          sharedPatch = nextShared;
+          localPatch = nextLocal;
+        }
+      }
+
+      if (Object.keys(localPatch).length > 0) {
+        if (ref.stackChildIndex === undefined) {
+          updateScreenItem(ref.screenId, ref.itemId, localPatch as Partial<WidgetData>);
+        } else if (targetItem.data.type === 'stack') {
+          const idx = ref.stackChildIndex;
+          const nextItems = targetItem.data.items.map((sub, i) =>
+            i === idx ? ({ ...sub, ...localPatch } as StackChildWidgetData) : sub
+          );
+          updateScreenItem(ref.screenId, ref.itemId, { items: nextItems });
+        }
+      }
+
+      if (sharedPatch && currentData) {
+        syncWidgetsByType(
+          currentData.type as 'search' | 'calendar' | 'audio',
+          sharedPatch as Partial<SearchData | CalendarWidgetData | AudioWidgetData>
+        );
+      }
+    },
+    [screens, syncWeatherWidgets, syncWidgetsByType, updateScreenItem]
+  );
+
+  const renderWidgetDataNode = useCallback(
+    (
+      widgetData: WidgetData,
+      itemId: string,
+      widthCells: number,
+      heightCells: number,
+      stackChildIndex?: number
+    ): React.ReactNode => {
+      const targetRef: WidgetTargetRef = {
+        screenId: activeScreen.id,
+        itemId,
+        ...(stackChildIndex !== undefined ? { stackChildIndex } : {}),
+      };
+      const patchSelf = (patch: Partial<WidgetData>) => updateWidgetTarget(targetRef, patch);
+
+      switch (widgetData.type) {
         case 'bookmark':
           return (
             <BookmarkWidget
-              data={item.data}
+              data={widgetData}
               editMode={editMode}
               onEdit={() =>
                 setEditingBookmark({
                   location: 'grid',
                   screenId: activeScreen.id,
-                  itemId: item.id,
-                  data: item.data as BookmarkData,
+                  itemId,
+                  data: widgetData,
                 })
               }
             />
@@ -596,68 +811,69 @@ export const App: React.FC = () => {
         case 'folder':
           return (
             <FolderWidget
-              data={item.data}
+              data={widgetData}
               onOpen={() => {
-                if (!editMode) setOpenFolderState({ location: 'grid', id: item.id });
+                if (!editMode) setOpenFolderState({ location: 'grid', id: itemId });
               }}
             />
           );
         case 'clock':
           return (
             <ClockWidget
-              data={item.data}
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
               onOpenModal={() => {
-                if (!editMode) setClockModalOpen(true);
+                if (!editMode) setActiveClockModal(targetRef);
               }}
             />
           );
         case 'search':
           return (
             <SearchWidget
-              data={item.data}
+              data={widgetData}
               hidden={
                 activeSearchModal?.screenId === activeScreen.id &&
-                activeSearchModal?.itemId === item.id
+                activeSearchModal?.itemId === itemId &&
+                activeSearchModal?.stackChildIndex === stackChildIndex
               }
-              onUpdate={(patch) => updateScreenItem(activeScreen.id, item.id, patch)}
+              onUpdate={patchSelf}
               onOpenModal={(originRect) => {
-                if (!editMode) {
-                  setActiveSearchModal({
-                    screenId: activeScreen.id,
-                    itemId: item.id,
-                    originRect,
-                  });
-                }
+                if (!editMode) setActiveSearchModal({ ...targetRef, originRect });
               }}
             />
           );
         case 'todo':
           return (
             <TodoWidget
-              data={item.data}
-              widthCells={item.position.w}
-              heightCells={item.position.h}
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
               onOpenModal={() => {
-                if (!editMode) setTodoModalOpen(true);
+                if (!editMode) setActiveTodoModal(targetRef);
               }}
             />
           );
         case 'notepad':
           return (
             <NotepadWidget
-              data={item.data}
-              widthCells={item.position.w}
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
               onOpenModal={() => {
-                if (!editMode) setNotepadModalOpen(true);
+                if (!editMode) {
+                  setActiveNotepadWidgetId(targetRef);
+                  setNotepadModalOpen(true);
+                }
               }}
             />
           );
         case 'habits':
           return (
             <HabitsWidget
-              data={item.data}
-              widthCells={item.position.w}
-              heightCells={item.position.h}
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
               onOpenModal={() => {
                 if (!editMode) setHabitsModalOpen(true);
               }}
@@ -666,62 +882,173 @@ export const App: React.FC = () => {
         case 'image':
           return (
             <ImageWidget
-              data={item.data}
-              onUpdate={(patch) => updateScreenItem(activeScreen.id, item.id, patch)}
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onUpdate={patchSelf}
               onOpenConfig={() => {
-                if (!editMode) setEditingImage({ screenId: activeScreen.id, itemId: item.id });
+                if (!editMode) setEditingImage(targetRef);
               }}
             />
           );
         case 'countdown':
           return (
             <CountdownWidget
-              data={item.data}
-              widthCells={item.position.w}
-              onUpdate={(patch) => updateScreenItem(activeScreen.id, item.id, patch)}
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onUpdate={patchSelf}
               onOpenModal={() => {
-                if (!editMode) {
-                  setActiveCountdownModal({ screenId: activeScreen.id, itemId: item.id });
-                }
+                if (!editMode) setActiveCountdownModal(targetRef);
               }}
             />
           );
         case 'weather':
           return (
             <WeatherWidget
-              data={item.data}
-              widthCells={item.position.w}
-              heightCells={item.position.h}
-              onUpdate={(patch) => updateScreenItem(activeScreen.id, item.id, patch)}
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onUpdate={patchSelf}
               onOpenModal={() => {
-                if (!editMode) {
-                  setActiveWeatherModal({ screenId: activeScreen.id, itemId: item.id });
-                }
+                if (!editMode) setActiveWeatherModal(targetRef);
               }}
             />
           );
         case 'calendar':
           return (
             <CalendarWidget
-              data={item.data}
-              widthCells={item.position.w}
-              heightCells={item.position.h}
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
               onOpenModal={() => {
-                if (!editMode) {
-                  setActiveCalendarModal({ screenId: activeScreen.id, itemId: item.id });
-                }
+                if (!editMode) setActiveCalendarModal(targetRef);
               }}
             />
           );
+        case 'shortcuts':
+          return (
+            <ShortcutsWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onOpenModal={() => {
+                if (!editMode) setActiveShortcutsModal(targetRef);
+              }}
+              onOpenSettings={() => {
+                setSettingsInitialTab('general');
+                setSettingsOpen(true);
+              }}
+            />
+          );
+        case 'audio':
+          return (
+            <AudioWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onUpdate={patchSelf}
+            />
+          );
+        case 'calculator':
+          return (
+            <CalculatorWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onUpdate={patchSelf}
+            />
+          );
+        case 'rss':
+          return (
+            <RssWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onUpdate={patchSelf}
+              onOpenModal={() => {
+                if (!editMode) setActiveRssModal(targetRef);
+              }}
+            />
+          );
+        case 'tabs':
+          return (
+            <TabsWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onUpdate={patchSelf}
+            />
+          );
+        case 'history':
+          return (
+            <HistoryWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onUpdate={patchSelf}
+            />
+          );
+        case 'bookmarks-folder':
+          return (
+            <BookmarkFolderWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onOpenModal={() => {
+                if (!editMode) setActiveBookmarkFolderModal(targetRef);
+              }}
+            />
+          );
+        case 'screen-time':
+          return (
+            <ScreenTimeWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+            />
+          );
+        case 'downloads':
+          return (
+            <DownloadsWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+            />
+          );
+        case 'stack': {
+          return (
+            <WidgetStack
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onChangeIndex={(nextIdx) => setStackActiveIndex(activeScreen.id, itemId, nextIdx)}
+              renderChild={(childData, childIdx) =>
+                renderWidgetDataNode(childData, itemId, widthCells, heightCells, childIdx)
+              }
+            />
+          );
+        }
       }
     },
     [
       activeScreen.id,
       activeSearchModal?.itemId,
       activeSearchModal?.screenId,
+      activeSearchModal?.stackChildIndex,
       editMode,
-      updateScreenItem,
+      setStackActiveIndex,
+      updateWidgetTarget,
     ]
+  );
+
+  const renderWidget = useCallback(
+    (item: ScreenItem) => (
+      <Suspense fallback={null}>
+        {renderWidgetDataNode(item.data, item.id, item.position.w, item.position.h)}
+      </Suspense>
+    ),
+    [renderWidgetDataNode]
   );
 
   const openFolderData: FolderData | null = (() => {
@@ -734,35 +1061,378 @@ export const App: React.FC = () => {
     return found?.data.type === 'folder' ? found.data : null;
   })();
 
-  const liveSearchData = activeSearchModal
-    ? (activeScreen.layout.find((i) => i.id === activeSearchModal.itemId)?.data as
-        | SearchData
-        | undefined) ?? null
-    : null;
+  const resolveTargetWidgetData = <T extends WidgetData>(
+    ref: WidgetTargetRef | null,
+    expectedType: T['type']
+  ): T | null => {
+    if (!ref) return null;
+    const sc = screens.find((s) => s.id === ref.screenId);
+    const item = sc?.layout.find((i) => i.id === ref.itemId);
+    if (!item) return null;
+    if (ref.stackChildIndex === undefined) {
+      return item.data.type === expectedType ? (item.data as T) : null;
+    }
+    if (item.data.type !== 'stack') return null;
+    const child = item.data.items[ref.stackChildIndex];
+    return child && child.type === expectedType ? (child as T) : null;
+  };
 
-  const liveImageData = editingImage
-    ? (activeScreen.layout.find((i) => i.id === editingImage.itemId)?.data as
-        | ImageWidgetData
-        | undefined) ?? null
-    : null;
+  const liveSearchData = resolveTargetWidgetData<SearchData>(activeSearchModal, 'search');
+  const liveImageData = resolveTargetWidgetData<ImageWidgetData>(editingImage, 'image');
+  const liveCountdownData = resolveTargetWidgetData<CountdownWidgetData>(
+    activeCountdownModal,
+    'countdown'
+  );
+  const liveWeatherData = resolveTargetWidgetData<WeatherWidgetData>(activeWeatherModal, 'weather');
+  const liveTodoData = resolveTargetWidgetData<TodoWidgetData>(activeTodoModal, 'todo');
+  const liveCalendarData = resolveTargetWidgetData<CalendarWidgetData>(
+    activeCalendarModal,
+    'calendar'
+  );
+  const liveClockData = resolveTargetWidgetData<ClockData>(activeClockModal, 'clock');
+  const liveNotepadData = resolveTargetWidgetData<NotepadWidgetData>(
+    activeNotepadWidgetId,
+    'notepad'
+  );
+  const liveShortcutsData = resolveTargetWidgetData<ShortcutsWidgetData>(
+    activeShortcutsModal,
+    'shortcuts'
+  );
+  const liveRssData = resolveTargetWidgetData<RssWidgetData>(activeRssModal, 'rss');
+  const liveBookmarkFolderData = resolveTargetWidgetData<BookmarkFolderWidgetData>(
+    activeBookmarkFolderModal,
+    'bookmarks-folder'
+  );
+  const getWidgetDisplayLabel = useCallback(
+    (target: ScreenItem): string => {
+      if (target.data.type === 'stack') {
+        const count = target.data.items.length;
+        return `${t.stackWidget}（${count}${t.stackCardCountSuffix}）`;
+      }
+      const map: Partial<Record<WidgetData['type'], string>> = {
+        calendar: t.calendarWidget,
+        clock: t.clockWidget,
+        search: t.searchWidget,
+        notepad: t.notepadWidget,
+        image: t.imageWidget,
+        todo: t.todoWidget,
+        habits: t.habitsWidget,
+        countdown: t.countdownWidget,
+        weather: t.weatherWidget,
+        shortcuts: t.shortcutsWidget,
+        audio: t.audioWidget,
+        calculator: t.calculatorWidget,
+        rss: t.rssWidget,
+        tabs: t.tabsWidget,
+        history: t.historyWidget,
+        'bookmarks-folder': t.bookmarksFolderWidget,
+        'screen-time': t.screenTimeWidget,
+        downloads: t.downloadsWidget,
+      };
+      return map[target.data.type] ?? target.data.type;
+    },
+    [t]
+  );
 
-  const liveCountdownData = activeCountdownModal
-    ? (activeScreen.layout.find((i) => i.id === activeCountdownModal.itemId)?.data as
-        | CountdownWidgetData
-        | undefined) ?? null
+  const liveStackScreen = activeStackModal
+    ? screens.find((sc) => sc.id === activeStackModal.screenId) ?? null
     : null;
+  const liveStackItem = liveStackScreen
+    ? liveStackScreen.layout.find((i) => i.id === activeStackModal!.itemId) ?? null
+    : null;
+  const liveStackData: WidgetStackData | null =
+    liveStackItem?.data.type === 'stack' ? liveStackItem.data : null;
+  const modalScreenCandidates =
+    liveStackScreen && liveStackItem
+      ? liveStackScreen.layout
+          .filter((other) => canStackWidgets(other, liveStackItem))
+          .map((other) => ({ id: other.id, label: getWidgetDisplayLabel(other) }))
+      : [];
 
-  const liveWeatherData = activeWeatherModal
-    ? (activeScreen.layout.find((i) => i.id === activeWeatherModal.itemId)?.data as
-        | WeatherWidgetData
-        | undefined) ?? null
+  const activeContextScreen = widgetContextMenu
+    ? screens.find((sc) => sc.id === widgetContextMenu.screenId) ?? null
     : null;
+  const activeContextWidget = activeContextScreen
+    ? activeContextScreen.layout.find((i) => i.id === widgetContextMenu!.itemId) ?? null
+    : null;
+  const contextStackTargets =
+    activeContextScreen && activeContextWidget
+      ? activeContextScreen.layout
+          .filter((other) => canStackWidgets(activeContextWidget, other))
+          .map((other) => ({ id: other.id, label: getWidgetDisplayLabel(other) }))
+      : [];
 
-  const liveCalendarData = activeCalendarModal
-    ? (activeScreen.layout.find((i) => i.id === activeCalendarModal.itemId)?.data as
-        | CalendarWidgetData
-        | undefined) ?? null
-    : null;
+  const openWidgetEditor = useCallback((screenId: string, item: ScreenItem) => {
+    switch (item.data.type) {
+      case 'clock':
+        setActiveClockModal({ screenId, itemId: item.id });
+        break;
+      case 'search':
+        setActiveSearchModal({ screenId, itemId: item.id });
+        break;
+      case 'todo':
+        setActiveTodoModal({ screenId, itemId: item.id });
+        break;
+      case 'notepad':
+        setActiveNotepadWidgetId({ screenId, itemId: item.id });
+        setNotepadModalOpen(true);
+        break;
+      case 'habits':
+        setHabitsModalOpen(true);
+        break;
+      case 'image':
+        setEditingImage({ screenId, itemId: item.id });
+        break;
+      case 'countdown':
+        setActiveCountdownModal({ screenId, itemId: item.id });
+        break;
+      case 'weather':
+        setActiveWeatherModal({ screenId, itemId: item.id });
+        break;
+      case 'calendar':
+        setActiveCalendarModal({ screenId, itemId: item.id });
+        break;
+      case 'shortcuts':
+        setActiveShortcutsModal({ screenId, itemId: item.id });
+        break;
+      case 'rss':
+        setActiveRssModal({ screenId, itemId: item.id });
+        break;
+      case 'bookmarks-folder':
+        setActiveBookmarkFolderModal({ screenId, itemId: item.id });
+        break;
+      case 'stack':
+        setActiveStackModal({ screenId, itemId: item.id });
+        break;
+      case 'audio':
+      case 'calculator':
+      case 'tabs':
+      case 'history':
+      case 'screen-time':
+      case 'downloads': {
+        const nextAppearance =
+          item.data.appearance === 'dark'
+            ? 'light'
+            : item.data.appearance === 'light'
+            ? 'auto'
+            : 'dark';
+        updateScreenItem(screenId, item.id, { appearance: nextAppearance });
+        break;
+      }
+    }
+  }, [updateScreenItem]);
+
+  useEffect(() => {
+    const clearSuppressSoon = () => {
+      if (suppressTimerRef.current) clearTimeout(suppressTimerRef.current);
+      suppressTimerRef.current = setTimeout(() => {
+        suppressContextMenuRef.current = false;
+        suppressTimerRef.current = null;
+      }, 180);
+    };
+
+    const resetRightDrag = () => {
+      rightDragPendingRef.current = null;
+      setRightDrag(null);
+      if (mergeKindRef.current === 'stack') {
+        mergeTargetRef.current = null;
+        mergeKindRef.current = null;
+        setMergeTargetId(null);
+        setMergeTargetKind(null);
+      }
+    };
+
+    const onContextMenuCapture = (e: MouseEvent) => {
+      if (suppressContextMenuRef.current) {
+        suppressContextMenuRef.current = false;
+        if (suppressTimerRef.current) {
+          clearTimeout(suppressTimerRef.current);
+          suppressTimerRef.current = null;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 2) return;
+      if (viewportMode === 'mobile' || openModalCount > 0 || screensaverActive || activeDrag) {
+        return;
+      }
+      const targetEl = e.target as HTMLElement | null;
+      if (!targetEl) return;
+      if (
+        targetEl.tagName === 'INPUT' ||
+        targetEl.tagName === 'TEXTAREA' ||
+        targetEl.tagName === 'SELECT' ||
+        targetEl.isContentEditable ||
+        targetEl.closest('[data-widget-context-menu]')
+      ) {
+        return;
+      }
+      const gridEl = targetEl.closest('[data-draggable-grid-item="true"]') as HTMLElement | null;
+      const itemId = gridEl?.dataset.itemId;
+      if (!itemId) return;
+
+      const sourceItem = activeScreen.layout.find((it) => it.id === itemId);
+      if (
+        !sourceItem ||
+        sourceItem.data.type === 'bookmark' ||
+        sourceItem.data.type === 'folder'
+      ) {
+        return;
+      }
+
+      rightDragPendingRef.current = {
+        screenId: activeScreen.id,
+        item: sourceItem,
+        startX: e.clientX,
+        startY: e.clientY,
+        active: false,
+        targetId: null,
+      };
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const pending = rightDragPendingRef.current;
+      if (!pending) return;
+
+      if ((e.buttons & 2) === 0) {
+        resetRightDrag();
+        return;
+      }
+
+      if (!pending.active) {
+        const dist = Math.hypot(e.clientX - pending.startX, e.clientY - pending.startY);
+        if (dist < 6) return;
+        pending.active = true;
+        suppressContextMenuRef.current = true;
+        setWidgetContextMenu(null);
+        setContextMenuPos(null);
+        window.getSelection()?.removeAllRanges();
+      }
+
+      const elUnder = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const targetEl = elUnder?.closest('[data-draggable-grid-item="true"]') as HTMLElement | null;
+      const hitId = targetEl?.dataset.itemId ?? null;
+
+      let nextTargetId: string | null = null;
+      let nextHint: string | null = null;
+
+      if (hitId && hitId !== pending.item.id) {
+        const latestScreen = useAppStore
+          .getState()
+          .screens.find((sc) => sc.id === pending.screenId);
+        const hitItem = latestScreen?.layout.find((it) => it.id === hitId);
+        if (
+          hitItem &&
+          hitItem.data.type !== 'bookmark' &&
+          hitItem.data.type !== 'folder'
+        ) {
+          if (canStackWidgets(pending.item, hitItem)) {
+            nextTargetId = hitItem.id;
+          } else if (
+            hitItem.position.w !== pending.item.position.w ||
+            hitItem.position.h !== pending.item.position.h
+          ) {
+            nextHint = t.stackSizeMismatchHint;
+          } else if (
+            getStackItemCount(pending.item.data) + getStackItemCount(hitItem.data) >
+            MAX_STACK_ITEMS
+          ) {
+            nextHint = t.stackLimitHint;
+          }
+        }
+      }
+
+      pending.targetId = nextTargetId;
+      if (nextTargetId) {
+        if (mergeTargetRef.current !== nextTargetId || mergeKindRef.current !== 'stack') {
+          mergeTargetRef.current = nextTargetId;
+          mergeKindRef.current = 'stack';
+          setMergeTargetId(nextTargetId);
+          setMergeTargetKind('stack');
+        }
+      } else if (mergeKindRef.current === 'stack') {
+        mergeTargetRef.current = null;
+        mergeKindRef.current = null;
+        setMergeTargetId(null);
+        setMergeTargetKind(null);
+      }
+
+      setRightDrag({
+        screenId: pending.screenId,
+        item: pending.item,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        hint: nextHint,
+      });
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.button !== 2) return;
+      const pending = rightDragPendingRef.current;
+      if (!pending) return;
+
+      if (pending.active) {
+        clearSuppressSoon();
+        if (pending.targetId) {
+          mergeWidgetsIntoStack(pending.screenId, pending.item.id, pending.targetId);
+        }
+      }
+      resetRightDrag();
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && rightDragPendingRef.current?.active) {
+        resetRightDrag();
+      }
+    };
+
+    const onBlur = () => {
+      if (rightDragPendingRef.current) {
+        resetRightDrag();
+      }
+    };
+
+    window.addEventListener('contextmenu', onContextMenuCapture, true);
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onBlur);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('blur', onBlur);
+
+    return () => {
+      if (suppressTimerRef.current) clearTimeout(suppressTimerRef.current);
+      window.removeEventListener('contextmenu', onContextMenuCapture, true);
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onBlur);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [
+    activeDrag,
+    activeScreen.id,
+    activeScreen.layout,
+    mergeWidgetsIntoStack,
+    openModalCount,
+    screensaverActive,
+    t.stackLimitHint,
+    t.stackSizeMismatchHint,
+    viewportMode,
+  ]);
+
+  const handleOpenWidgetMenu = useCallback(
+    (screenId: string) => (item: ScreenItem, x: number, y: number) => {
+      if (openModalCount > 0 || screensaverActive || activeDrag) return;
+      setContextMenuPos(null);
+      setWidgetContextMenu({ screenId, itemId: item.id, x, y });
+    },
+    [openModalCount, screensaverActive, activeDrag]
+  );
 
   const handleDesktopContextMenu = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
@@ -782,13 +1452,16 @@ export const App: React.FC = () => {
 
       if (openModalCount > 0 || screensaverActive || activeDrag) {
         setContextMenuPos(null);
+        setWidgetContextMenu(null);
         return;
       }
       if (target?.closest('[data-dock-container="true"]')) {
         setContextMenuPos(null);
+        setWidgetContextMenu(null);
         return;
       }
 
+      setWidgetContextMenu(null);
       setContextMenuPos({ x: e.clientX, y: e.clientY });
     },
     [openModalCount, screensaverActive, activeDrag]
@@ -831,6 +1504,7 @@ export const App: React.FC = () => {
                     screen={sc}
                     editMode={editMode}
                     onSetEditMode={setEditMode}
+                    onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
                     renderWidget={renderWidget}
                   />
                 ) : (
@@ -838,8 +1512,13 @@ export const App: React.FC = () => {
                     screen={sc}
                     previewLayout={sc.id === activeScreen.id ? previewLayout : null}
                     mergeTargetId={sc.id === activeScreen.id ? mergeTargetId : null}
+                    mergeTargetKind={sc.id === activeScreen.id ? mergeTargetKind : null}
+                    rightDragSourceId={
+                      rightDrag && rightDrag.screenId === sc.id ? rightDrag.item.id : null
+                    }
                     editMode={editMode}
                     onSetEditMode={setEditMode}
+                    onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
                     onNavigateEdge={handleNavigateEdge}
                     renderWidget={renderWidget}
                   />
@@ -870,7 +1549,11 @@ export const App: React.FC = () => {
         <DragOverlay zIndex={50} dropAnimation={null}>
           {activeDrag?.kind === 'grid-item' ? (
             <div
-              className="pointer-events-none rounded-[3vmin]"
+              className={`pointer-events-none transition-all duration-150 ${MAC_WIDGET_RADIUS_CLASS} ${
+                mergeTargetId && mergeTargetKind === 'stack'
+                  ? 'scale-[0.92] opacity-85'
+                  : ''
+              }`}
               style={{
                 width: `${
                   activeDrag.item.position.w * cellSize +
@@ -901,6 +1584,41 @@ export const App: React.FC = () => {
           ) : null}
         </DragOverlay>
       </DndContext>
+
+      {rightDrag && (
+        <div
+          className="pointer-events-none fixed z-[11100]"
+          style={{
+            left: `${rightDrag.clientX}px`,
+            top: `${rightDrag.clientY}px`,
+            transform: 'translate(-50%, -50%)',
+          }}
+        >
+          <div
+            className={`opacity-90 shadow-[0_18px_42px_rgba(15,23,42,0.28)] transition-transform duration-100 ${MAC_WIDGET_RADIUS_CLASS}`}
+            style={{
+              width: `${
+                rightDrag.item.position.w * cellSize +
+                (rightDrag.item.position.w - 1) * gap
+              }px`,
+              height: `${
+                rightDrag.item.position.h * cellSize +
+                (rightDrag.item.position.h - 1) * gap
+              }px`,
+              transform: mergeTargetId && mergeTargetKind === 'stack' ? 'scale(0.76)' : 'scale(0.84)',
+            }}
+          >
+            {renderWidget(rightDrag.item)}
+          </div>
+          {rightDrag.hint && (
+            <div className="mt-1 flex justify-center">
+              <span className="rounded-full bg-[#ff3b30]/92 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-md backdrop-blur-md whitespace-nowrap">
+                {rightDrag.hint}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       <Suspense fallback={null}>
         {addModalOpen && (
@@ -936,9 +1654,32 @@ export const App: React.FC = () => {
             }}
           />
         )}
-        {todoModalOpen && <TodoModal open={todoModalOpen} onClose={() => setTodoModalOpen(false)} />}
+        {activeTodoModal && (
+          <TodoModal
+            open
+            widgetData={liveTodoData}
+            onUpdateWidget={(patch) => {
+              if (activeTodoModal) {
+                updateWidgetTarget(activeTodoModal, patch);
+              }
+            }}
+            onClose={() => setActiveTodoModal(null)}
+          />
+        )}
         {notepadModalOpen && (
-          <NotepadModal open={notepadModalOpen} onClose={() => setNotepadModalOpen(false)} />
+          <NotepadModal
+            open={notepadModalOpen}
+            widgetData={liveNotepadData}
+            onUpdateWidget={
+              liveNotepadData && activeNotepadWidgetId
+                ? (patch) => updateWidgetTarget(activeNotepadWidgetId, patch)
+                : undefined
+            }
+            onClose={() => {
+              setNotepadModalOpen(false);
+              setActiveNotepadWidgetId(null);
+            }}
+          />
         )}
         {habitsModalOpen && (
           <HabitsModal open={habitsModalOpen} onClose={() => setHabitsModalOpen(false)} />
@@ -949,7 +1690,7 @@ export const App: React.FC = () => {
             data={liveImageData}
             onUpdate={(patch) => {
               if (editingImage) {
-                updateScreenItem(editingImage.screenId, editingImage.itemId, patch);
+                updateWidgetTarget(editingImage, patch);
               }
             }}
             onClose={() => setEditingImage(null)}
@@ -961,11 +1702,7 @@ export const App: React.FC = () => {
             data={liveCountdownData}
             onUpdate={(patch) => {
               if (activeCountdownModal) {
-                updateScreenItem(
-                  activeCountdownModal.screenId,
-                  activeCountdownModal.itemId,
-                  patch
-                );
+                updateWidgetTarget(activeCountdownModal, patch);
               }
             }}
             onClose={() => setActiveCountdownModal(null)}
@@ -977,7 +1714,7 @@ export const App: React.FC = () => {
             data={liveWeatherData}
             onUpdate={(patch) => {
               if (activeWeatherModal) {
-                updateScreenItem(activeWeatherModal.screenId, activeWeatherModal.itemId, patch);
+                updateWidgetTarget(activeWeatherModal, patch);
               }
             }}
             onClose={() => setActiveWeatherModal(null)}
@@ -989,10 +1726,68 @@ export const App: React.FC = () => {
             data={liveCalendarData}
             onUpdate={(patch) => {
               if (activeCalendarModal) {
-                updateScreenItem(activeCalendarModal.screenId, activeCalendarModal.itemId, patch);
+                updateWidgetTarget(activeCalendarModal, patch);
               }
             }}
             onClose={() => setActiveCalendarModal(null)}
+          />
+        )}
+        {liveClockData && activeClockModal && (
+          <ClockWidgetModal
+            open
+            data={liveClockData}
+            onUpdate={(patch) => updateWidgetTarget(activeClockModal, patch)}
+            onClose={() => setActiveClockModal(null)}
+          />
+        )}
+        {liveShortcutsData && activeShortcutsModal && (
+          <ShortcutsModal
+            open
+            data={liveShortcutsData}
+            onUpdate={(patch) => updateWidgetTarget(activeShortcutsModal, patch)}
+            onClose={() => setActiveShortcutsModal(null)}
+          />
+        )}
+        {liveRssData && activeRssModal && (
+          <RssModal
+            open
+            data={liveRssData}
+            onUpdate={(patch) => updateWidgetTarget(activeRssModal, patch)}
+            onClose={() => setActiveRssModal(null)}
+          />
+        )}
+        {liveBookmarkFolderData && activeBookmarkFolderModal && (
+          <BookmarkFolderModal
+            open
+            data={liveBookmarkFolderData}
+            onUpdate={(patch) => updateWidgetTarget(activeBookmarkFolderModal, patch)}
+            onClose={() => setActiveBookmarkFolderModal(null)}
+          />
+        )}
+        {liveStackData && liveStackItem && activeStackModal && (
+          <WidgetStackModal
+            open
+            data={liveStackData}
+            widthCells={liveStackItem.position.w}
+            heightCells={liveStackItem.position.h}
+            screenCandidates={modalScreenCandidates}
+            onUpdate={(patch) =>
+              updateScreenItem(activeStackModal.screenId, activeStackModal.itemId, patch)
+            }
+            onMergeFromScreen={(sourceId) =>
+              mergeWidgetsIntoStack(activeStackModal.screenId, sourceId, activeStackModal.itemId)
+            }
+            onReleaseChild={(childIdx) =>
+              releaseStackChildToScreen(
+                activeStackModal.screenId,
+                activeStackModal.itemId,
+                childIdx
+              )
+            }
+            onUnstack={() =>
+              unstackWidget(activeStackModal.screenId, activeStackModal.itemId)
+            }
+            onClose={() => setActiveStackModal(null)}
           />
         )}
       </Suspense>
@@ -1004,16 +1799,48 @@ export const App: React.FC = () => {
           originRect={activeSearchModal?.originRect ?? null}
           onUpdate={(patch) => {
             if (activeSearchModal) {
-              updateScreenItem(activeSearchModal.screenId, activeSearchModal.itemId, patch);
+              updateWidgetTarget(activeSearchModal, patch);
             }
           }}
           onClose={() => setActiveSearchModal(null)}
         />
       )}
 
-      {clockModalOpen && (
-        <ClockWidgetModal open={clockModalOpen} onClose={() => setClockModalOpen(false)} />
-      )}
+      <WidgetContextMenu
+        open={!!widgetContextMenu && !!activeContextWidget && openModalCount === 0 && !screensaverActive}
+        position={
+          widgetContextMenu ? { x: widgetContextMenu.x, y: widgetContextMenu.y } : null
+        }
+        item={activeContextWidget}
+        stackTargets={contextStackTargets}
+        onClose={() => setWidgetContextMenu(null)}
+        onEditWidget={(targetItem) => {
+          if (widgetContextMenu) {
+            openWidgetEditor(widgetContextMenu.screenId, targetItem);
+          }
+        }}
+        onResizeWidget={(targetItem, w, h) => {
+          if (widgetContextMenu) {
+            resizeScreenItem(widgetContextMenu.screenId, targetItem.id, w, h);
+          }
+        }}
+        onMergeIntoStack={(sourceItem, targetId) => {
+          if (widgetContextMenu) {
+            mergeWidgetsIntoStack(widgetContextMenu.screenId, sourceItem.id, targetId);
+          }
+        }}
+        onUnstackWidget={(targetItem) => {
+          if (widgetContextMenu) {
+            unstackWidget(widgetContextMenu.screenId, targetItem.id);
+          }
+        }}
+        onEnterEditMode={() => setEditMode(true)}
+        onRemoveWidget={(targetItem) => {
+          if (widgetContextMenu) {
+            removeScreenItem(widgetContextMenu.screenId, targetItem.id);
+          }
+        }}
+      />
 
       <DesktopContextMenu
         open={!!contextMenuPos && openModalCount === 0 && !screensaverActive}

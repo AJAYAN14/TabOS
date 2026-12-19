@@ -26,7 +26,8 @@
     "notifications",
     "history",
     "bookmarks",
-    "favicon"
+    "favicon",
+    "downloads"
   ],
   "optional_host_permissions": [
     "http://*/*",
