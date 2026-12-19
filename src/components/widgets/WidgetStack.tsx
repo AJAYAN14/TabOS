@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { StackChildWidgetData, WidgetStackData } from '../../types';
+import { prefersReducedMotion, sampleSpringProgress } from '../../utils/spring';
 import { MAC_WIDGET_RADIUS_CLASS } from './widgetTheme';
 
 interface WidgetStackProps {
@@ -18,7 +19,7 @@ interface LeavingCardState {
   seq: number;
 }
 
-const STACK_TRANSITION_MS = 340;
+const STACK_FALLBACK_CLEANUP_MS = 560;
 const INDICATOR_HIDE_DELAY_MS = 1600;
 
 export const WidgetStack: React.FC<WidgetStackProps> = ({
@@ -38,6 +39,9 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
   const pendingDirRef = useRef<1 | -1 | null>(null);
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const indicatorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeCardRef = useRef<HTMLDivElement>(null);
+  const leavingCardRef = useRef<HTMLDivElement>(null);
+  const lastAnimatedSeqRef = useRef(0);
 
   const [indicatorVisible, setIndicatorVisible] = useState(false);
   const [transition, setTransition] = useState<{
@@ -81,7 +85,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
       exitTimerRef.current = setTimeout(() => {
         setTransition((t) => (t.leaving ? { ...t, leaving: null } : t));
         exitTimerRef.current = null;
-      }, STACK_TRANSITION_MS);
+      }, STACK_FALLBACK_CLEANUP_MS);
 
       if (indicatorTimerRef.current) {
         clearTimeout(indicatorTimerRef.current);
@@ -97,6 +101,87 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
 
     prevRef.current = { index: activeIdx, child: currentChild };
   }, [activeIdx, items]);
+
+  useLayoutEffect(() => {
+    if (transition.seq === 0 || lastAnimatedSeqRef.current === transition.seq) return;
+    lastAnimatedSeqRef.current = transition.seq;
+    const activeEl = activeCardRef.current;
+    const leavingEl = leavingCardRef.current;
+    if (!activeEl || typeof activeEl.animate !== 'function') return;
+
+    if (prefersReducedMotion()) {
+      if (transition.leaving) {
+        if (exitTimerRef.current) {
+          clearTimeout(exitTimerRef.current);
+          exitTimerRef.current = null;
+        }
+        setTransition((t) => (t.leaving ? { ...t, leaving: null } : t));
+      }
+      return;
+    }
+
+    const dir = transition.direction;
+    const anims: Animation[] = [];
+
+    const enterSpring = sampleSpringProgress({
+      dampingRatio: 0.86,
+      response: 0.3,
+      maxDurationMs: 520,
+    });
+    const enterKeyframes: Keyframe[] = enterSpring.values.map((p) => ({
+      transform: `translate3d(0, ${(dir * 72 * (1 - p)).toFixed(2)}%, 0) scale(${(0.92 + 0.08 * p).toFixed(4)})`,
+      opacity: Math.max(0, Math.min(1, p * 1.45)),
+    }));
+    enterKeyframes[enterKeyframes.length - 1] = {
+      transform: 'translate3d(0, 0, 0) scale(1)',
+      opacity: 1,
+    };
+    anims.push(
+      activeEl.animate(enterKeyframes, {
+        duration: enterSpring.durationMs,
+        easing: 'linear',
+        fill: 'both',
+      })
+    );
+
+    if (leavingEl && typeof leavingEl.animate === 'function') {
+      const leavingSeq = transition.leaving?.seq;
+      const leaveSpring = sampleSpringProgress({
+        dampingRatio: 1.0,
+        response: 0.24,
+        maxDurationMs: 420,
+      });
+      const leaveKeyframes: Keyframe[] = leaveSpring.values.map((p) => ({
+        transform: `translate3d(0, ${(-dir * 34 * p).toFixed(2)}%, 0) scale(${(1 - 0.12 * p).toFixed(4)})`,
+        opacity: Math.max(0, 1 - p),
+      }));
+      leaveKeyframes[leaveKeyframes.length - 1] = {
+        transform: `translate3d(0, ${-dir * 34}%, 0) scale(0.88)`,
+        opacity: 0,
+      };
+      const leaveAnim = leavingEl.animate(leaveKeyframes, {
+        duration: leaveSpring.durationMs,
+        easing: 'linear',
+        fill: 'both',
+      });
+      leaveAnim.onfinish = () => {
+        if (exitTimerRef.current) {
+          clearTimeout(exitTimerRef.current);
+          exitTimerRef.current = null;
+        }
+        setTransition((t) =>
+          t.leaving && t.leaving.seq === leavingSeq ? { ...t, leaving: null } : t
+        );
+      };
+      anims.push(leaveAnim);
+    }
+
+    return () => {
+      anims.forEach((a) => a.cancel());
+    };
+    // 仅在新的翻页序号到来时播放，避免清理 leaving 时重播进场动画
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transition.seq, transition.direction]);
 
   useEffect(() => {
     return () => {
@@ -131,19 +216,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
     onChangeIndex(targetIdx);
   };
 
-  const enterClass =
-    transition.seq > 0
-      ? transition.direction === 1
-        ? 'stack-card-enter-next'
-        : 'stack-card-enter-prev'
-      : '';
-
   const leaving = transition.leaving;
-  const leaveClass = leaving
-    ? leaving.direction === 1
-      ? 'stack-card-leave-next'
-      : 'stack-card-leave-prev'
-    : '';
 
   return (
     <div
@@ -153,17 +226,19 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
     >
       {leaving && (
         <div
+          ref={leavingCardRef}
           key={`leave-${leaving.seq}`}
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 z-0 h-full w-full ${leaveClass}`}
+          className="pointer-events-none absolute inset-0 z-0 h-full w-full will-change-[transform,opacity]"
         >
           {renderChild(leaving.child, leaving.index)}
         </div>
       )}
 
       <div
+        ref={activeCardRef}
         key={`active-${transition.seq}`}
-        className={`relative z-10 h-full w-full ${enterClass}`}
+        className="relative z-10 h-full w-full will-change-[transform,opacity]"
       >
         {renderChild(currentChild, activeIdx)}
       </div>

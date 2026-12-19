@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
+import { prefersReducedMotion, sampleSpringProgress } from '../../utils/spring';
 
 interface MacTrafficLightsProps {
   onClose: () => void;
@@ -136,6 +137,8 @@ export const Modal: React.FC<ModalProps> = ({
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
   const [fullscreen, setFullscreen] = useState(false);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -151,10 +154,67 @@ export const Modal: React.FC<ModalProps> = ({
     };
   }, [open, onClose, registerModal, unregisterModal]);
 
+  useLayoutEffect(() => {
+    if (!open) return;
+    const dialogEl = dialogRef.current;
+    const backdropEl = backdropRef.current;
+    if (!dialogEl || typeof dialogEl.animate !== 'function') return;
+
+    const anims: Animation[] = [];
+    if (prefersReducedMotion()) {
+      anims.push(
+        dialogEl.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: 160,
+          easing: 'ease-out',
+        })
+      );
+      if (backdropEl && typeof backdropEl.animate === 'function') {
+        anims.push(
+          backdropEl.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 160,
+            easing: 'ease-out',
+          })
+        );
+      }
+      return () => {
+        anims.forEach((a) => a.cancel());
+      };
+    }
+
+    const { values, durationMs } = sampleSpringProgress({
+      dampingRatio: 1.0,
+      response: 0.26,
+      maxDurationMs: 420,
+    });
+    const keyframes: Keyframe[] = values.map((p) => ({
+      transform: `translate3d(0, ${(10 * (1 - p)).toFixed(2)}px, 0) scale(${(0.94 + 0.06 * p).toFixed(4)})`,
+      opacity: Math.min(1, p * 1.4),
+    }));
+    keyframes[keyframes.length - 1] = {
+      transform: 'translate3d(0, 0, 0) scale(1)',
+      opacity: 1,
+    };
+    anims.push(dialogEl.animate(keyframes, { duration: durationMs, easing: 'linear' }));
+
+    if (backdropEl && typeof backdropEl.animate === 'function') {
+      anims.push(
+        backdropEl.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: Math.min(220, durationMs),
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        })
+      );
+    }
+
+    return () => {
+      anims.forEach((a) => a.cancel());
+    };
+  }, [open]);
+
   if (!open) return null;
 
   return (
     <div
+      ref={backdropRef}
       className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#303030]/42 ${
         fullscreen ? 'p-0' : 'p-4'
       }`}
@@ -163,7 +223,8 @@ export const Modal: React.FC<ModalProps> = ({
       }}
     >
       <div
-        className={`animate-fade flex flex-col bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.28)] overflow-hidden ${
+        ref={dialogRef}
+        className={`flex flex-col bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.28)] overflow-hidden ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none rounded-none'
             : `w-full ${maxWidthClass} max-h-[90vh] rounded-[3vmin]`

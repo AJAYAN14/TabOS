@@ -24,6 +24,7 @@ import {
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
+import { prefersReducedMotion, sampleSpringProgress } from '../../utils/spring';
 import {
   EngineSvg,
   SEARCH_CATEGORIES,
@@ -412,20 +413,35 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
       onClose();
     };
 
-    const anim = el.animate(
-      [
-        { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
-        { transform: `translate3d(${shiftX}px, ${shiftY}px, 0) scale(0.86)`, opacity: 0 },
-      ],
-      {
-        duration: 180,
-        easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
-        fill: 'forwards',
-      }
-    );
+    const anim = prefersReducedMotion()
+      ? el.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: 140,
+          easing: 'ease-out',
+          fill: 'forwards',
+        })
+      : (() => {
+          const { values, durationMs } = sampleSpringProgress({
+            dampingRatio: 1.0,
+            response: 0.2,
+            maxDurationMs: 360,
+          });
+          const keyframes: Keyframe[] = values.map((p) => ({
+            transform: `translate3d(${(shiftX * p).toFixed(2)}px, ${(shiftY * p).toFixed(2)}px, 0) scale(${(1 - 0.14 * p).toFixed(4)})`,
+            opacity: Math.max(0, 1 - p),
+          }));
+          keyframes[keyframes.length - 1] = {
+            transform: `translate3d(${shiftX}px, ${shiftY}px, 0) scale(0.86)`,
+            opacity: 0,
+          };
+          return el.animate(keyframes, {
+            duration: durationMs,
+            easing: 'linear',
+            fill: 'forwards',
+          });
+        })();
     closeAnimRef.current = anim;
     anim.onfinish = finishClose;
-    closeTimerRef.current = window.setTimeout(finishClose, 220);
+    closeTimerRef.current = window.setTimeout(finishClose, 420);
   }, [originRect, onClose]);
 
   useEffect(() => {
@@ -467,7 +483,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
   useLayoutEffect(() => {
     const el = modalCardRef.current;
     if (!open || !el || typeof el.animate !== 'function') return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (prefersReducedMotion()) return;
 
     let shiftX = 0;
     let shiftY = -10;
@@ -483,16 +499,23 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
       }
     }
 
-    const anim = el.animate(
-      [
-        { transform: `translate3d(${shiftX}px, ${shiftY}px, 0) scale(0.86)`, opacity: 0 },
-        { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
-      ],
-      {
-        duration: 220,
-        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-      }
-    );
+    const { values, durationMs } = sampleSpringProgress({
+      dampingRatio: 1.0,
+      response: 0.26,
+      maxDurationMs: 420,
+    });
+    const keyframes: Keyframe[] = values.map((p) => ({
+      transform: `translate3d(${(shiftX * (1 - p)).toFixed(2)}px, ${(shiftY * (1 - p)).toFixed(2)}px, 0) scale(${(0.86 + 0.14 * p).toFixed(4)})`,
+      opacity: Math.max(0, Math.min(1, p * 1.45)),
+    }));
+    keyframes[keyframes.length - 1] = {
+      transform: 'translate3d(0, 0, 0) scale(1)',
+      opacity: 1,
+    };
+    const anim = el.animate(keyframes, {
+      duration: durationMs,
+      easing: 'linear',
+    });
 
     return () => {
       anim.cancel();

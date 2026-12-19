@@ -1,4 +1,12 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -10,6 +18,7 @@ import {
   type DragEndEvent,
   type DragMoveEvent,
   type DragStartEvent,
+  type DropAnimationFunction,
 } from '@dnd-kit/core';
 import { DOCK_MAX_LENGTH, useAppStore } from './store/useAppStore';
 import { useT } from './i18n';
@@ -38,6 +47,13 @@ import { CalendarWidget } from './components/widgets/CalendarWidget';
 import { useGridMetrics } from './hooks/useGridMetrics';
 import { useGlobalDesktopEffects } from './hooks/useGlobalDesktopEffects';
 import { useViewportMode } from './hooks/useViewportMode';
+import {
+  alignSeriesLength,
+  prefersReducedMotion,
+  sampleSpring,
+  stepSpring,
+  type SpringState,
+} from './utils/spring';
 import {
   GRID_COLS,
   GRID_ROWS,
@@ -156,6 +172,84 @@ interface WidgetTargetRef {
   stackChildIndex?: number;
 }
 
+interface DropMeta {
+  kind: 'grid-settle';
+  screenId: string;
+  itemId: string;
+  targetPos: { x: number; y: number; w: number; h: number };
+  initialScale: number;
+  velocityX: number;
+  velocityY: number;
+}
+
+interface PointerSample {
+  x: number;
+  y: number;
+  t: number;
+}
+
+const MAX_RELEASE_VELOCITY = 2400;
+
+function clampVelocity(v: number): number {
+  return Math.max(-MAX_RELEASE_VELOCITY, Math.min(MAX_RELEASE_VELOCITY, v));
+}
+
+function buildSpringDropKeyframes(
+  initialOffsetX: number,
+  initialOffsetY: number,
+  finalTranslateX: number,
+  finalTranslateY: number,
+  velocityX: number,
+  velocityY: number,
+  initialScale: number
+): { overlayKeyframes: Keyframe[]; cardKeyframes: Keyframe[]; durationMs: number } {
+  const speed = Math.hypot(velocityX, velocityY);
+  const dampingRatio = speed > 220 ? 0.86 : 1.0;
+
+  const xSample = sampleSpring(initialOffsetX, 0, velocityX, {
+    dampingRatio,
+    response: 0.28,
+    precision: 0.25,
+    velocityThreshold: 8,
+  });
+  const ySample = sampleSpring(initialOffsetY, 0, velocityY, {
+    dampingRatio,
+    response: 0.28,
+    precision: 0.25,
+    velocityThreshold: 8,
+  });
+  const scaleSample = sampleSpring(initialScale, 1, 0, {
+    dampingRatio: 1.0,
+    response: 0.24,
+    precision: 0.002,
+    velocityThreshold: 0.05,
+  });
+
+  const maxLen = Math.max(
+    xSample.values.length,
+    ySample.values.length,
+    scaleSample.values.length
+  );
+  const xs = alignSeriesLength(xSample.values, maxLen, 0);
+  const ys = alignSeriesLength(ySample.values, maxLen, 0);
+  const ss = alignSeriesLength(scaleSample.values, maxLen, 1);
+
+  const overlayKeyframes: Keyframe[] = xs.map((ox, i) => ({
+    transform: `translate3d(${(finalTranslateX + ox).toFixed(2)}px, ${(finalTranslateY + ys[i]).toFixed(2)}px, 0)`,
+  }));
+  overlayKeyframes[overlayKeyframes.length - 1] = {
+    transform: `translate3d(${finalTranslateX.toFixed(2)}px, ${finalTranslateY.toFixed(2)}px, 0)`,
+  };
+
+  const cardKeyframes: Keyframe[] = ss.map((sc) => ({
+    transform: `scale(${sc.toFixed(4)})`,
+  }));
+  cardKeyframes[cardKeyframes.length - 1] = { transform: 'scale(1)' };
+
+  const durationMs = Math.max(180, xSample.durationMs, ySample.durationMs, scaleSample.durationMs);
+  return { overlayKeyframes, cardKeyframes, durationMs };
+}
+
 export const App: React.FC = () => {
   const t = useT();
   const hydrated = useAppStore((s) => s.hydrated);
@@ -228,6 +322,9 @@ export const App: React.FC = () => {
   const mergeKindRef = useRef<'folder' | 'stack' | null>(null);
   const dockInsertIndexRef = useRef<number | null>(null);
   const dockPreviewKeyRef = useRef<string | null>(null);
+  const pointerHistoryRef = useRef<PointerSample[]>([]);
+  const lastDropMetaRef = useRef<DropMeta | null>(null);
+  const activeDropCleanupRef = useRef<(() => void) | null>(null);
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -276,19 +373,25 @@ export const App: React.FC = () => {
     itemId: string;
   } | null>(null);
 
-  const [screenTransitionReady, setScreenTransitionReady] = useState(false);
+  const screenTrackRef = useRef<HTMLDivElement>(null);
+  const screenSpringRef = useRef<SpringState>({ value: 0, velocity: 0 });
+  const screenTargetRef = useRef(0);
+  const screenRafRef = useRef<number | null>(null);
+  const screenLastTimeRef = useRef(0);
+  const screenInitializedRef = useRef(false);
 
   useEffect(() => {
     hydrate();
   }, [hydrate]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    const rafId = requestAnimationFrame(() => {
-      setScreenTransitionReady(true);
-    });
-    return () => cancelAnimationFrame(rafId);
-  }, [hydrated]);
+    return () => {
+      if (screenRafRef.current !== null) {
+        cancelAnimationFrame(screenRafRef.current);
+        screenRafRef.current = null;
+      }
+    };
+  }, []);
 
   useGlobalDesktopEffects();
 
@@ -317,6 +420,58 @@ export const App: React.FC = () => {
     screens.findIndex((sc) => sc.id === activeScreenId)
   );
   const activeScreen = screens[activeIdx] ?? screens[0];
+
+  useLayoutEffect(() => {
+    if (!hydrated) return;
+    const trackEl = screenTrackRef.current;
+    screenTargetRef.current = activeIdx;
+    if (!trackEl) return;
+
+    if (!screenInitializedRef.current || prefersReducedMotion()) {
+      screenInitializedRef.current = true;
+      if (screenRafRef.current !== null) {
+        cancelAnimationFrame(screenRafRef.current);
+        screenRafRef.current = null;
+      }
+      screenSpringRef.current = { value: activeIdx, velocity: 0 };
+      trackEl.style.transform = `translate3d(-${activeIdx * 100}%, 0, 0)`;
+      return;
+    }
+
+    if (screenRafRef.current !== null) return;
+
+    screenLastTimeRef.current = performance.now();
+    const tick = (now: number) => {
+      const el = screenTrackRef.current;
+      if (!el) {
+        screenRafRef.current = null;
+        return;
+      }
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - screenLastTimeRef.current) / 1000));
+      screenLastTimeRef.current = now;
+      const target = screenTargetRef.current;
+      // 高帧率/卡顿帧统一按 <=1/120s 子步积分，保证切屏弹簧数值稳定
+      const subSteps = Math.max(1, Math.ceil(rawDt / (1 / 120)));
+      const subDt = rawDt / subSteps;
+      let next = screenSpringRef.current;
+      for (let i = 0; i < subSteps; i++) {
+        next = stepSpring(next, target, subDt, 0.34, 0.94);
+      }
+
+      if (Math.abs(next.value - target) < 0.0008 && Math.abs(next.velocity) < 0.004) {
+        screenSpringRef.current = { value: target, velocity: 0 };
+        el.style.transform = `translate3d(-${target * 100}%, 0, 0)`;
+        screenRafRef.current = null;
+        return;
+      }
+
+      screenSpringRef.current = next;
+      el.style.transform = `translate3d(-${(next.value * 100).toFixed(4)}%, 0, 0)`;
+      screenRafRef.current = requestAnimationFrame(tick);
+    };
+
+    screenRafRef.current = requestAnimationFrame(tick);
+  }, [activeIdx, hydrated]);
 
   const handleNavigateEdge = useCallback(
     (dir: 'prev' | 'next') => {
@@ -375,9 +530,155 @@ export const App: React.FC = () => {
     };
   };
 
+  const cancelActiveDropAnimation = useCallback(() => {
+    const cleanup = activeDropCleanupRef.current;
+    if (cleanup) {
+      activeDropCleanupRef.current = null;
+      cleanup();
+    }
+  }, []);
+
+  useEffect(() => cancelActiveDropAnimation, [cancelActiveDropAnimation]);
+
+  useEffect(() => {
+    if (activeDrag?.kind !== 'grid-item') {
+      pointerHistoryRef.current = [];
+      return;
+    }
+    const handlePointerMove = (ev: PointerEvent) => {
+      const now = performance.now();
+      const history = pointerHistoryRef.current;
+      history.push({ x: ev.clientX, y: ev.clientY, t: now });
+      while (history.length > 0 && now - history[0].t > 100) {
+        history.shift();
+      }
+    };
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+    };
+  }, [activeDrag?.kind]);
+
+  const computeReleaseVelocity = useCallback((): { vx: number; vy: number } => {
+    const history = pointerHistoryRef.current;
+    const now = performance.now();
+    if (history.length < 2) return { vx: 0, vy: 0 };
+    const last = history[history.length - 1];
+    if (now - last.t > 80) return { vx: 0, vy: 0 };
+    const first = history[0];
+    const dt = (last.t - first.t) / 1000;
+    if (dt < 0.008) return { vx: 0, vy: 0 };
+    return {
+      vx: clampVelocity((last.x - first.x) / dt),
+      vy: clampVelocity((last.y - first.y) / dt),
+    };
+  }, []);
+
+  const dropAnimation = useCallback<DropAnimationFunction>(
+    ({ active, dragOverlay, transform }) => {
+      const meta = lastDropMetaRef.current;
+      lastDropMetaRef.current = null;
+      if (!meta || meta.kind !== 'grid-settle' || meta.itemId !== active.id) {
+        return;
+      }
+      if (prefersReducedMotion()) {
+        return;
+      }
+
+      const gridEl = document.getElementById(`screen-grid-${meta.screenId}`);
+      if (!gridEl) return;
+
+      const gRect = gridEl.getBoundingClientRect();
+      const step = cellSize + gap;
+      const targetWidth = meta.targetPos.w * cellSize + (meta.targetPos.w - 1) * gap;
+      const targetHeight = meta.targetPos.h * cellSize + (meta.targetPos.h - 1) * gap;
+      const targetCenterX = gRect.left + meta.targetPos.x * step + targetWidth / 2;
+      const targetCenterY = gRect.top + meta.targetPos.y * step + targetHeight / 2;
+
+      const currentCenterX = dragOverlay.rect.left + dragOverlay.rect.width / 2;
+      const currentCenterY = dragOverlay.rect.top + dragOverlay.rect.height / 2;
+
+      const deltaX = targetCenterX - currentCenterX;
+      const deltaY = targetCenterY - currentCenterY;
+
+      if (Math.hypot(deltaX, deltaY) < 0.5 && Math.abs(meta.initialScale - 1) < 0.005) {
+        return;
+      }
+
+      const finalTranslateX = transform.x + deltaX;
+      const finalTranslateY = transform.y + deltaY;
+      const { overlayKeyframes, cardKeyframes, durationMs } = buildSpringDropKeyframes(
+        -deltaX,
+        -deltaY,
+        finalTranslateX,
+        finalTranslateY,
+        meta.velocityX,
+        meta.velocityY,
+        meta.initialScale
+      );
+
+      // 在首帧绘制前隐藏目标格内的原节点，待浮层精确落位完成再同帧切回显现
+      const activeNode = active.node;
+      const prevOpacity = activeNode.style.opacity;
+      activeNode.style.opacity = '0';
+
+      const cardEl = dragOverlay.node.querySelector<HTMLElement>('[data-drag-overlay-card="true"]');
+      if (cardEl) {
+        cardEl.style.transition = 'box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+        cardEl.style.boxShadow = 'none';
+        cardEl.style.filter = 'none';
+      }
+
+      const overlayAnim = dragOverlay.node.animate(overlayKeyframes, {
+        duration: durationMs,
+        easing: 'linear',
+        fill: 'forwards',
+      });
+      const cardAnim = cardEl?.animate(cardKeyframes, {
+        duration: durationMs,
+        easing: 'linear',
+        fill: 'forwards',
+      });
+
+      let finished = false;
+      let resolvePromise: (() => void) | null = null;
+
+      const restoreAndFinish = (waitOneFrame: boolean) => {
+        if (finished) return;
+        finished = true;
+        if (activeDropCleanupRef.current === interrupt) {
+          activeDropCleanupRef.current = null;
+        }
+        activeNode.style.opacity = prevOpacity;
+        if (waitOneFrame) {
+          requestAnimationFrame(() => {
+            resolvePromise?.();
+          });
+        } else {
+          overlayAnim.cancel();
+          cardAnim?.cancel();
+          resolvePromise?.();
+        }
+      };
+
+      const interrupt = () => restoreAndFinish(false);
+      activeDropCleanupRef.current = interrupt;
+
+      return new Promise<void>((resolve) => {
+        resolvePromise = resolve;
+        overlayAnim.onfinish = () => restoreAndFinish(true);
+        overlayAnim.oncancel = () => restoreAndFinish(false);
+      });
+    },
+    [cellSize, gap]
+  );
+
   const handleDragStart = (e: DragStartEvent) => {
+    cancelActiveDropAnimation();
     clearDwellTimer();
     clearEdgeTimer();
+    pointerHistoryRef.current = [];
+    lastDropMetaRef.current = null;
     crossScreenMovedRef.current = false;
     setMergeTargetId(null);
     setMergeTargetKind(null);
@@ -637,6 +938,9 @@ export const App: React.FC = () => {
     const finalMergeKind = mergeKindRef.current;
     const finalPreview = latestPreviewRef.current;
     const finalDockInsertIndex = dockInsertIndexRef.current;
+    const releaseVelocity = computeReleaseVelocity();
+    pointerHistoryRef.current = [];
+    lastDropMetaRef.current = null;
 
     setActiveDrag(null);
     setDockInsertIndex(null);
@@ -689,6 +993,20 @@ export const App: React.FC = () => {
     }
 
     if (finalPreview) {
+      const targetItem = finalPreview.find((it) => it.id === activeData.item.id);
+      if (targetItem) {
+        const isSmallIcon =
+          activeData.item.data.type === 'bookmark' || activeData.item.data.type === 'folder';
+        lastDropMetaRef.current = {
+          kind: 'grid-settle',
+          screenId: activeData.screenId,
+          itemId: activeData.item.id,
+          targetPos: targetItem.position,
+          initialScale: isSmallIcon ? 1.06 : 1.035,
+          velocityX: releaseVelocity.vx,
+          velocityY: releaseVelocity.vy,
+        };
+      }
       commitGridLayout(activeData.screenId, finalPreview);
     }
   };
@@ -696,6 +1014,23 @@ export const App: React.FC = () => {
   const handleDragCancel = () => {
     clearDwellTimer();
     clearEdgeTimer();
+    const releaseVelocity = computeReleaseVelocity();
+    pointerHistoryRef.current = [];
+    if (activeDrag?.kind === 'grid-item' && !crossScreenMovedRef.current) {
+      const isSmallIcon =
+        activeDrag.item.data.type === 'bookmark' || activeDrag.item.data.type === 'folder';
+      lastDropMetaRef.current = {
+        kind: 'grid-settle',
+        screenId: activeScreen.id,
+        itemId: activeDrag.item.id,
+        targetPos: activeDrag.item.position,
+        initialScale: isSmallIcon ? 1.06 : 1.035,
+        velocityX: releaseVelocity.vx,
+        velocityY: releaseVelocity.vy,
+      };
+    } else {
+      lastDropMetaRef.current = null;
+    }
     setActiveDrag(null);
     setDockInsertIndex(null);
     dockInsertIndexRef.current = null;
@@ -1489,13 +1824,8 @@ export const App: React.FC = () => {
       >
         <div className="h-full w-full overflow-hidden">
           <div
-            className="flex h-full w-full"
-            style={{
-              transform: `translate3d(-${activeIdx * 100}%, 0, 0)`,
-              transition: screenTransitionReady
-                ? 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)'
-                : 'none',
-            }}
+            ref={screenTrackRef}
+            className="flex h-full w-full will-change-transform"
           >
             {screens.map((sc) => (
               <div key={sc.id} className="h-full w-full shrink-0">
@@ -1546,28 +1876,40 @@ export const App: React.FC = () => {
           }}
         />
 
-        <DragOverlay zIndex={50} dropAnimation={null}>
-          {activeDrag?.kind === 'grid-item' ? (
-            <div
-              className={`pointer-events-none transition-all duration-150 ${MAC_WIDGET_RADIUS_CLASS} ${
-                mergeTargetId && mergeTargetKind === 'stack'
-                  ? 'scale-[0.92] opacity-85'
-                  : ''
-              }`}
-              style={{
-                width: `${
-                  activeDrag.item.position.w * cellSize +
-                  (activeDrag.item.position.w - 1) * gap
-                }px`,
-                height: `${
-                  activeDrag.item.position.h * cellSize +
-                  (activeDrag.item.position.h - 1) * gap
-                }px`,
-              }}
-            >
-              {renderWidget(activeDrag.item)}
-            </div>
-          ) : activeDrag?.kind === 'dock-item' ? (
+        <DragOverlay zIndex={50} dropAnimation={dropAnimation}>
+          {activeDrag?.kind === 'grid-item' ? (() => {
+            const isSmallIcon =
+              activeDrag.item.data.type === 'bookmark' ||
+              activeDrag.item.data.type === 'folder';
+            const isStackPreview = Boolean(mergeTargetId && mergeTargetKind === 'stack');
+            const liftedScale = isStackPreview ? 0.92 : isSmallIcon ? 1.06 : 1.035;
+            return (
+              <div
+                data-drag-overlay-card="true"
+                className={`pointer-events-none ${MAC_WIDGET_RADIUS_CLASS} ${
+                  isStackPreview
+                    ? 'opacity-85'
+                    : isSmallIcon
+                    ? 'drop-shadow-[0_14px_24px_rgba(0,0,0,0.24)]'
+                    : 'shadow-[0_22px_48px_rgba(0,0,0,0.22),0_6px_16px_rgba(0,0,0,0.12)]'
+                }`}
+                style={{
+                  width: `${
+                    activeDrag.item.position.w * cellSize +
+                    (activeDrag.item.position.w - 1) * gap
+                  }px`,
+                  height: `${
+                    activeDrag.item.position.h * cellSize +
+                    (activeDrag.item.position.h - 1) * gap
+                  }px`,
+                  transform: `scale(${liftedScale})`,
+                  transition: 'opacity 150ms ease-out',
+                }}
+              >
+                {renderWidget(activeDrag.item)}
+              </div>
+            );
+          })() : activeDrag?.kind === 'dock-item' ? (
             <div
               className="pointer-events-none opacity-90"
               style={{

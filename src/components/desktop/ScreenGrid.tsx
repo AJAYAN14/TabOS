@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { X } from 'lucide-react';
 import { GRID_COLS, GRID_ROWS } from '../../engine/grid';
@@ -53,8 +53,14 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
   const width = displayPosition.w * cellSize + (displayPosition.w - 1) * gap;
   const height = displayPosition.h * cellSize + (displayPosition.h - 1) * gap;
 
-  const baseLeft = (isDragging ? item.position.x : displayPosition.x) * step;
-  const baseTop = (isDragging ? item.position.y : displayPosition.y) * step;
+  const baseLeft = displayPosition.x * step;
+  const baseTop = displayPosition.y * step;
+
+  const prevDraggingRef = useRef(isDragging);
+  const justDropped = prevDraggingRef.current && !isDragging;
+  useLayoutEffect(() => {
+    prevDraggingRef.current = isDragging;
+  }, [isDragging]);
 
   const isSmallIcon = item.data.type === 'bookmark' || item.data.type === 'folder';
 
@@ -65,9 +71,10 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
     width: `${width}px`,
     height: `${height}px`,
     transform: `translate3d(${baseLeft}px, ${baseTop}px, 0)`,
-    transition: isDragging
-      ? 'none'
-      : 'transform 200ms cubic-bezier(0.2, 0.85, 0.25, 1), width 200ms ease, height 200ms ease',
+    transition:
+      isDragging || justDropped
+        ? 'none'
+        : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms ease, height 200ms ease',
     willChange: isDragging ? 'auto' : 'transform',
     opacity: isDragging ? 0 : isRightDragSource ? 0.45 : 1,
     pointerEvents: isDragging ? 'none' : undefined,
