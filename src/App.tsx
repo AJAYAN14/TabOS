@@ -19,6 +19,7 @@ import {
   type DragMoveEvent,
   type DragStartEvent,
   type DropAnimationFunction,
+  type Modifier,
 } from '@dnd-kit/core';
 import { DOCK_MAX_LENGTH, useAppStore } from './store/useAppStore';
 import { useT } from './i18n';
@@ -52,6 +53,7 @@ import { useViewportMode } from './hooks/useViewportMode';
 import {
   alignSeriesLength,
   prefersReducedMotion,
+  rubberBand,
   sampleSpring,
   stepSpring,
   type SpringState,
@@ -102,6 +104,7 @@ import { ShortcutsModal } from './components/modals/ShortcutsModal';
 import { RssModal } from './components/modals/RssModal';
 import { BookmarkFolderModal } from './components/modals/BookmarkFolderModal';
 import { WidgetStackModal } from './components/modals/WidgetStackModal';
+import { WidgetAppearanceModal } from './components/modals/WidgetAppearanceModal';
 const ShortcutsWidget = lazy(() =>
   import('./components/widgets/ShortcutsWidget').then((m) => ({ default: m.ShortcutsWidget }))
 );
@@ -146,6 +149,7 @@ interface DropMeta {
   screenId: string;
   itemId: string;
   targetPos: { x: number; y: number; w: number; h: number };
+  isSmallIcon: boolean;
   initialScale: number;
   velocityX: number;
   velocityY: number;
@@ -162,6 +166,43 @@ const MAX_RELEASE_VELOCITY = 2400;
 function clampVelocity(v: number): number {
   return Math.max(-MAX_RELEASE_VELOCITY, Math.min(MAX_RELEASE_VELOCITY, v));
 }
+
+const snapDockCenterToCursor: Modifier = ({
+  active,
+  activatorEvent,
+  draggingNodeRect,
+  overlayNodeRect,
+  transform,
+}) => {
+  const activeKind = (active?.data.current as { kind?: string } | undefined)?.kind;
+  if (activeKind !== 'dock-item' || !activatorEvent || !draggingNodeRect) {
+    return transform;
+  }
+  let clientX: number | null = null;
+  let clientY: number | null = null;
+  if ('clientX' in activatorEvent && 'clientY' in activatorEvent) {
+    const pointerEvent = activatorEvent as MouseEvent | PointerEvent;
+    clientX = pointerEvent.clientX;
+    clientY = pointerEvent.clientY;
+  } else if ('touches' in activatorEvent) {
+    const touch = (activatorEvent as TouchEvent).touches[0];
+    if (touch) {
+      clientX = touch.clientX;
+      clientY = touch.clientY;
+    }
+  }
+  if (clientX === null || clientY === null) return transform;
+  const rect = overlayNodeRect ?? draggingNodeRect;
+  const offsetX = clientX - draggingNodeRect.left - rect.width / 2;
+  const offsetY = clientY - draggingNodeRect.top - rect.height / 2;
+  return {
+    ...transform,
+    x: transform.x + offsetX,
+    y: transform.y + offsetY,
+  };
+};
+
+const DND_MODIFIERS: Modifier[] = [snapDockCenterToCursor];
 
 function buildSpringDropKeyframes(
   initialOffsetX: number,
@@ -227,11 +268,28 @@ const SquircleClipBox: React.FC<{
   const clipRef = useSquircle<HTMLDivElement>(null, {
     radius: getMacWidgetRadiusPx,
     enabled,
+    target: 'first-child',
   });
   return (
     <div ref={clipRef} className={className}>
       {children}
     </div>
+  );
+};
+
+const OVERLAY_WIDGET_BORDER = { width: 1, color: 'rgba(255, 255, 255, 0.24)' } as const;
+
+const SquircleBorderOverlay: React.FC = () => {
+  const borderRef = useSquircle<HTMLDivElement>(null, {
+    radius: getMacWidgetRadiusPx,
+    border: OVERLAY_WIDGET_BORDER,
+  });
+  return (
+    <div
+      ref={borderRef}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-20"
+    />
   );
 };
 
@@ -259,6 +317,7 @@ export const App: React.FC = () => {
   const moveScreenItemToScreen = useAppStore((s) => s.moveScreenItemToScreen);
   const moveScreenItemToDock = useAppStore((s) => s.moveScreenItemToDock);
   const reorderDock = useAppStore((s) => s.reorderDock);
+  const reorderDockToIndex = useAppStore((s) => s.reorderDockToIndex);
   const moveDockItemToScreen = useAppStore((s) => s.moveDockItemToScreen);
   const updateDockBookmark = useAppStore((s) => s.updateDockBookmark);
   const updateScreenItem = useAppStore((s) => s.updateScreenItem);
@@ -285,6 +344,14 @@ export const App: React.FC = () => {
     clientY: number;
     hint: string | null;
   } | null>(null);
+
+  useEffect(() => {
+    const dragging = Boolean(activeDrag || rightDrag);
+    document.body.classList.toggle('tabos-dragging', dragging);
+    return () => {
+      document.body.classList.remove('tabos-dragging');
+    };
+  }, [activeDrag, rightDrag]);
 
   const rightDragPendingRef = useRef<{
     screenId: string;
@@ -357,6 +424,10 @@ export const App: React.FC = () => {
   const [activeBookmarkFolderModal, setActiveBookmarkFolderModal] =
     useState<WidgetTargetRef | null>(null);
   const [activeStackModal, setActiveStackModal] = useState<{
+    screenId: string;
+    itemId: string;
+  } | null>(null);
+  const [activeAppearanceModal, setActiveAppearanceModal] = useState<{
     screenId: string;
     itemId: string;
   } | null>(null);
@@ -461,16 +532,79 @@ export const App: React.FC = () => {
     screenRafRef.current = requestAnimationFrame(tick);
   }, [activeIdx, hydrated]);
 
+  const triggerScreenBounce = useCallback((dir: 'prev' | 'next') => {
+    if (prefersReducedMotion()) return;
+    const el = screenTrackRef.current;
+    if (!el) return;
+    const nudge = rubberBand(dir === 'prev' ? -0.14 : 0.14, 0.08);
+    screenSpringRef.current = {
+      value: screenTargetRef.current + nudge,
+      velocity: dir === 'prev' ? -0.32 : 0.32,
+    };
+    if (screenRafRef.current !== null) return;
+    screenLastTimeRef.current = performance.now();
+    const tick = (now: number) => {
+      const track = screenTrackRef.current;
+      if (!track) {
+        screenRafRef.current = null;
+        return;
+      }
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - screenLastTimeRef.current) / 1000));
+      screenLastTimeRef.current = now;
+      const target = screenTargetRef.current;
+      const subSteps = Math.max(1, Math.ceil(rawDt / (1 / 120)));
+      const subDt = rawDt / subSteps;
+      let next = screenSpringRef.current;
+      for (let i = 0; i < subSteps; i++) {
+        next = stepSpring(next, target, subDt, 0.3, 0.86);
+      }
+      if (Math.abs(next.value - target) < 0.0008 && Math.abs(next.velocity) < 0.004) {
+        screenSpringRef.current = { value: target, velocity: 0 };
+        track.style.transform = `translate3d(-${target * 100}%, 0, 0)`;
+        screenRafRef.current = null;
+        return;
+      }
+      screenSpringRef.current = next;
+      track.style.transform = `translate3d(-${(next.value * 100).toFixed(4)}%, 0, 0)`;
+      screenRafRef.current = requestAnimationFrame(tick);
+    };
+    screenRafRef.current = requestAnimationFrame(tick);
+  }, []);
+
   const handleNavigateEdge = useCallback(
     (dir: 'prev' | 'next') => {
-      if (dir === 'prev' && activeIdx > 0) {
-        setActiveScreen(screens[activeIdx - 1].id);
-      } else if (dir === 'next' && activeIdx < screens.length - 1) {
-        setActiveScreen(screens[activeIdx + 1].id);
+      if (dir === 'prev') {
+        if (activeIdx > 0) {
+          setActiveScreen(screens[activeIdx - 1].id);
+        } else {
+          triggerScreenBounce('prev');
+        }
+      } else if (dir === 'next') {
+        if (activeIdx < screens.length - 1) {
+          setActiveScreen(screens[activeIdx + 1].id);
+        } else {
+          triggerScreenBounce('next');
+        }
       }
     },
-    [activeIdx, screens, setActiveScreen]
+    [activeIdx, screens, setActiveScreen, triggerScreenBounce]
   );
+
+  useEffect(() => {
+    if (prefersReducedMotion()) return;
+    let lastUpdate = 0;
+    const onPointerMove = (e: PointerEvent) => {
+      const now = performance.now();
+      if (now - lastUpdate < 32) return;
+      lastUpdate = now;
+      const nx = e.clientX / Math.max(1, window.innerWidth) - 0.5;
+      const ny = e.clientY / Math.max(1, window.innerHeight) - 0.5;
+      const angle = 135 + nx * 36 - ny * 18;
+      document.documentElement.style.setProperty('--glass-light-angle', `${angle.toFixed(1)}deg`);
+    };
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    return () => window.removeEventListener('pointermove', onPointerMove);
+  }, []);
 
   const clearDwellTimer = () => {
     if (dwellTimerRef.current) {
@@ -488,18 +622,22 @@ export const App: React.FC = () => {
     edgeDirRef.current = null;
   };
 
-  const computeDockInsertIndex = (dragCenterX: number, hasActiveSlot: boolean): number => {
-    if (dock.length === 0) return 0;
+  const computeDockInsertIndex = (
+    dragCenterX: number,
+    hasActiveSlot: boolean,
+    maxIndex = dock.length
+  ): number => {
+    if (maxIndex <= 0) return 0;
     const listEl = document.getElementById('dock-items-list');
-    if (!listEl) return dock.length;
+    if (!listEl) return maxIndex;
     const listRect = listEl.getBoundingClientRect();
     const gapPx = parseFloat(getComputedStyle(listEl).columnGap) || 0;
     const step = dockItemSize + gapPx;
-    if (step <= 0) return dock.length;
+    if (step <= 0) return maxIndex;
     const raw = hasActiveSlot
       ? (dragCenterX - listRect.left - dockItemSize / 2) / step
       : (dragCenterX - listRect.left) / step;
-    return Math.max(0, Math.min(dock.length, Math.round(raw)));
+    return Math.max(0, Math.min(maxIndex, Math.round(raw)));
   };
 
   const getGridCellFromRect = (
@@ -613,7 +751,9 @@ export const App: React.FC = () => {
       const cardEl = dragOverlay.node.querySelector<HTMLElement>('[data-drag-overlay-card="true"]');
       if (cardEl) {
         cardEl.style.transition = 'box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms cubic-bezier(0.22, 1, 0.36, 1)';
-        cardEl.style.boxShadow = 'none';
+        cardEl.style.boxShadow = meta.isSmallIcon
+          ? 'none'
+          : '0 12px 26px rgba(15, 23, 42, 0.16)';
         cardEl.style.filter = 'none';
       }
 
@@ -631,31 +771,28 @@ export const App: React.FC = () => {
       let finished = false;
       let resolvePromise: (() => void) | null = null;
 
-      const restoreAndFinish = (waitOneFrame: boolean) => {
+      const restoreAndFinish = (interrupted: boolean) => {
         if (finished) return;
         finished = true;
         if (activeDropCleanupRef.current === interrupt) {
           activeDropCleanupRef.current = null;
         }
         activeNode.style.opacity = prevOpacity;
-        if (waitOneFrame) {
-          requestAnimationFrame(() => {
-            resolvePromise?.();
-          });
-        } else {
+        dragOverlay.node.style.visibility = 'hidden';
+        if (interrupted) {
           overlayAnim.cancel();
           cardAnim?.cancel();
-          resolvePromise?.();
         }
+        resolvePromise?.();
       };
 
-      const interrupt = () => restoreAndFinish(false);
+      const interrupt = () => restoreAndFinish(true);
       activeDropCleanupRef.current = interrupt;
 
       return new Promise<void>((resolve) => {
         resolvePromise = resolve;
-        overlayAnim.onfinish = () => restoreAndFinish(true);
-        overlayAnim.oncancel = () => restoreAndFinish(false);
+        overlayAnim.onfinish = () => restoreAndFinish(false);
+        overlayAnim.oncancel = () => restoreAndFinish(true);
       });
     },
     [cellSize, gap]
@@ -685,6 +822,11 @@ export const App: React.FC = () => {
       latestPreviewRef.current = activeScreen.layout;
     } else if (activeData?.kind === 'dock-item') {
       setActiveDrag({ kind: 'dock-item', item: activeData.item });
+      const startIdx = dock.findIndex((d) => d.id === activeData.dockId);
+      if (startIdx !== -1) {
+        dockInsertIndexRef.current = startIdx;
+        setDockInsertIndex(startIdx);
+      }
     } else {
       setActiveDrag(null);
     }
@@ -704,6 +846,22 @@ export const App: React.FC = () => {
         | { kind: 'dock-slot'; dockId: string }
         | { kind: 'screen'; screenId: string }
         | undefined;
+      const isOverDockZone = overData?.kind === 'dock' || overData?.kind === 'dock-slot';
+      const rect = e.active.rect.current.translated;
+      if (isOverDockZone && rect) {
+        const nextIdx = computeDockInsertIndex(
+          rect.left + rect.width / 2,
+          dockInsertIndexRef.current !== null,
+          Math.max(0, dock.length - 1)
+        );
+        if (nextIdx !== dockInsertIndexRef.current) {
+          dockInsertIndexRef.current = nextIdx;
+          setDockInsertIndex(nextIdx);
+        }
+      } else if (dockInsertIndexRef.current !== null) {
+        dockInsertIndexRef.current = null;
+        setDockInsertIndex(null);
+      }
       if (overData?.kind === 'screen') {
         const targetPos = getGridCellFromRect(overData.screenId, e.active.rect.current.translated);
         const dockItem = dock.find((d) => d.id === activeData.dockId) ?? activeData.item;
@@ -945,8 +1103,22 @@ export const App: React.FC = () => {
 
     // Dock item dragged: reorder in Dock OR move out to exact desktop cell under cursor
     if (activeData.kind === 'dock-item') {
-      if (overData?.kind === 'dock-slot') {
-        reorderDock(activeData.dockId, overData.dockId);
+      if (overData?.kind === 'dock' || overData?.kind === 'dock-slot') {
+        const rect = e.active.rect.current.translated;
+        const targetIdx =
+          finalDockInsertIndex ??
+          (rect
+            ? computeDockInsertIndex(
+                rect.left + rect.width / 2,
+                false,
+                Math.max(0, dock.length - 1)
+              )
+            : null);
+        if (targetIdx !== null) {
+          reorderDockToIndex(activeData.dockId, targetIdx);
+        } else if (overData?.kind === 'dock-slot') {
+          reorderDock(activeData.dockId, overData.dockId);
+        }
       } else if (overData?.kind === 'screen') {
         const targetPos = getGridCellFromRect(overData.screenId, e.active.rect.current.translated);
         moveDockItemToScreen(activeData.dockId, overData.screenId, targetPos);
@@ -990,6 +1162,7 @@ export const App: React.FC = () => {
           screenId: activeData.screenId,
           itemId: activeData.item.id,
           targetPos: targetItem.position,
+          isSmallIcon,
           initialScale: isSmallIcon ? 1.06 : 1.035,
           velocityX: releaseVelocity.vx,
           velocityY: releaseVelocity.vy,
@@ -1012,6 +1185,7 @@ export const App: React.FC = () => {
         screenId: activeScreen.id,
         itemId: activeDrag.item.id,
         targetPos: activeDrag.item.position,
+        isSmallIcon,
         initialScale: isSmallIcon ? 1.06 : 1.035,
         velocityX: releaseVelocity.vx,
         velocityY: releaseVelocity.vy,
@@ -1489,6 +1663,12 @@ export const App: React.FC = () => {
           .map((other) => ({ id: other.id, label: getWidgetDisplayLabel(other) }))
       : [];
 
+  const liveAppearanceItem = activeAppearanceModal
+    ? screens
+        .find((sc) => sc.id === activeAppearanceModal.screenId)
+        ?.layout.find((i) => i.id === activeAppearanceModal.itemId) ?? null
+    : null;
+
   const activeContextScreen = widgetContextMenu
     ? screens.find((sc) => sc.id === widgetContextMenu.screenId) ?? null
     : null;
@@ -1549,18 +1729,11 @@ export const App: React.FC = () => {
       case 'tabs':
       case 'history':
       case 'screen-time':
-      case 'downloads': {
-        const nextAppearance =
-          item.data.appearance === 'dark'
-            ? 'light'
-            : item.data.appearance === 'light'
-            ? 'auto'
-            : 'dark';
-        updateScreenItem(screenId, item.id, { appearance: nextAppearance });
+      case 'downloads':
+        setActiveAppearanceModal({ screenId, itemId: item.id });
         break;
-      }
     }
-  }, [updateScreenItem]);
+  }, []);
 
   useEffect(() => {
     const clearSuppressSoon = () => {
@@ -1821,6 +1994,7 @@ export const App: React.FC = () => {
 
       <DndContext
         sensors={sensors}
+        modifiers={DND_MODIFIERS}
         collisionDetection={dockPriorityCollision}
         onDragStart={handleDragStart}
         onDragMove={handleDragMove}
@@ -1905,12 +2079,12 @@ export const App: React.FC = () => {
             return (
               <div
                 data-drag-overlay-card="true"
-                className={`pointer-events-none ${MAC_WIDGET_RADIUS_CLASS} ${
-                  isStackPreview
-                    ? 'opacity-85'
-                    : isSmallIcon
+                className={`relative pointer-events-none ${MAC_WIDGET_RADIUS_CLASS} ${
+                  isSmallIcon
                     ? 'drop-shadow-[0_14px_24px_rgba(0,0,0,0.24)]'
-                    : 'drop-shadow-[0_22px_36px_rgba(0,0,0,0.24)]'
+                    : isStackPreview
+                    ? 'shadow-[0_16px_32px_rgba(0,122,255,0.28)]'
+                    : 'shadow-[0_22px_40px_rgba(0,0,0,0.28)]'
                 }`}
                 style={{
                   width: `${
@@ -1922,12 +2096,15 @@ export const App: React.FC = () => {
                     (activeDrag.item.position.h - 1) * gap
                   }px`,
                   transform: `scale(${liftedScale})`,
-                  transition: 'opacity 150ms ease-out',
+                  transition: 'box-shadow 150ms ease-out',
                 }}
               >
-                <SquircleClipBox enabled={!isSmallIcon}>
+                <SquircleClipBox
+                  enabled={!isSmallIcon && activeDrag.item.data.type !== 'stack'}
+                >
                   {renderWidget(activeDrag.item)}
                 </SquircleClipBox>
+                {!isSmallIcon && <SquircleBorderOverlay />}
               </div>
             );
           })() : activeDrag?.kind === 'dock-item' ? (
@@ -1958,7 +2135,11 @@ export const App: React.FC = () => {
           }}
         >
           <div
-            className={`opacity-90 drop-shadow-[0_18px_32px_rgba(15,23,42,0.28)] transition-transform duration-100 ${MAC_WIDGET_RADIUS_CLASS}`}
+            className={`${
+              rightDrag.item.data.type !== 'bookmark' && rightDrag.item.data.type !== 'folder'
+                ? 'shadow-[0_18px_34px_rgba(15,23,42,0.28)]'
+                : 'opacity-90 drop-shadow-[0_18px_32px_rgba(15,23,42,0.28)]'
+            } transition-transform duration-100 ${MAC_WIDGET_RADIUS_CLASS}`}
             style={{
               width: `${
                 rightDrag.item.position.w * cellSize +
@@ -1974,7 +2155,8 @@ export const App: React.FC = () => {
             <SquircleClipBox
               enabled={
                 rightDrag.item.data.type !== 'bookmark' &&
-                rightDrag.item.data.type !== 'folder'
+                rightDrag.item.data.type !== 'folder' &&
+                rightDrag.item.data.type !== 'stack'
               }
             >
               {renderWidget(rightDrag.item)}
@@ -2163,6 +2345,22 @@ export const App: React.FC = () => {
               unstackWidget(activeStackModal.screenId, activeStackModal.itemId)
             }
             onClose={() => setActiveStackModal(null)}
+          />
+        )}
+        {liveAppearanceItem && activeAppearanceModal && (
+          <WidgetAppearanceModal
+            open
+            item={liveAppearanceItem}
+            title={getWidgetDisplayLabel(liveAppearanceItem)}
+            onUpdateAppearance={(appearance) =>
+              updateScreenItem(activeAppearanceModal.screenId, activeAppearanceModal.itemId, {
+                appearance,
+              })
+            }
+            onResize={(w, h) =>
+              resizeScreenItem(activeAppearanceModal.screenId, activeAppearanceModal.itemId, w, h)
+            }
+            onClose={() => setActiveAppearanceModal(null)}
           />
         )}
 

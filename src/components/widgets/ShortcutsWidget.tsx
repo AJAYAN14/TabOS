@@ -66,7 +66,7 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
   const systemDark = useSystemDark();
 
   const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark';
+  const isDark = surface === 'dark' || surface === 'glass';
   const is1x1 = widthCells === 1 && heightCells === 1;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 

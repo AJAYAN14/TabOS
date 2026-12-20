@@ -64,7 +64,7 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark';
+  const isDark = surface === 'dark' || surface === 'glass';
   const accentBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
   const activeEngine = resolveSearchEngine(data.searchEngine);
   const activeCatIdx = Math.max(0, SEARCH_CATEGORIES.indexOf(data.searchCategory));

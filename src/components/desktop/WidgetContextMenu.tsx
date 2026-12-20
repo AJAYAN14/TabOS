@@ -1,9 +1,10 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Layers, LayoutGrid, SlidersHorizontal, Trash2 } from 'lucide-react';
 import type { ScreenItem } from '../../types';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useSquircle } from '../../hooks/useSquircle';
+import { useMacMenuMotion } from '../../hooks/useMacMenuMotion';
 import {
   getStackSupportedSizes,
   getWidgetSupportedSizes,
@@ -41,7 +42,16 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
 }) => {
   const t = useT();
   const systemDark = useSystemDark();
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [stackListOpen, setStackListOpen] = useState(false);
+  const { menuRef, coords, transformOrigin, isClosing, requestClose } = useMacMenuMotion({
+    open: open && Boolean(item),
+    position,
+    onClose,
+    viewportPadding: VIEWPORT_PADDING,
+    fallbackWidth: 210,
+    fallbackHeight: 240,
+    recalcKey: `${item?.id ?? ''}:${stackListOpen ? 1 : 0}`,
+  });
   const menuSurfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: 14,
     enabled: open && Boolean(position) && Boolean(item),
@@ -54,31 +64,10 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
       color: systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)',
     },
   });
-  const [coords, setCoords] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
-  const [stackListOpen, setStackListOpen] = useState(false);
 
   useEffect(() => {
     setStackListOpen(false);
   }, [open, item?.id]);
-
-  useLayoutEffect(() => {
-    if (!open || !position) return;
-    const el = menuRef.current;
-    const width = el?.offsetWidth ?? 210;
-    const height = el?.offsetHeight ?? 240;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-
-    let left = position.x;
-    let top = position.y;
-    if (left + width + VIEWPORT_PADDING > vw) {
-      left = Math.max(VIEWPORT_PADDING, vw - width - VIEWPORT_PADDING);
-    }
-    if (top + height + VIEWPORT_PADDING > vh) {
-      top = Math.max(VIEWPORT_PADDING, vh - height - VIEWPORT_PADDING);
-    }
-    setCoords({ left, top });
-  }, [open, position, item?.id, stackListOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -88,17 +77,17 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
       if (menuRef.current && target && menuRef.current.contains(target)) {
         return;
       }
-      onClose();
+      requestClose();
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        requestClose();
       }
     };
 
-    const handleWindowChange = () => onClose();
+    const handleWindowChange = () => requestClose();
 
     window.addEventListener('mousedown', handlePointerDown, true);
     window.addEventListener('keydown', handleKeyDown, true);
@@ -111,7 +100,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
       window.removeEventListener('resize', handleWindowChange);
       window.removeEventListener('blur', handleWindowChange);
     };
-  }, [open, onClose]);
+  }, [open, menuRef, requestClose]);
 
   if (!open || !position || !item) return null;
 
@@ -126,17 +115,24 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
   };
 
   const runAction = (action: () => void) => {
-    onClose();
+    requestClose();
     action();
   };
 
-  const menuSurfaceClass = systemDark
-    ? 'bg-[#242426]/86 text-white/92'
-    : 'bg-white/86 text-[#1d1d1f]';
+  const menuSurfaceClass = systemDark ? 'text-white/92' : 'text-[#1d1d1f]';
+
+  const menuSurfaceStyle: React.CSSProperties = {
+    backgroundColor: systemDark ? 'rgba(32, 32, 36, 0.68)' : 'rgba(255, 255, 255, 0.72)',
+    backdropFilter: 'blur(28px) saturate(190%)',
+    WebkitBackdropFilter: 'blur(28px) saturate(190%)',
+    boxShadow: systemDark
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
+      : 'inset 0 1px 0 rgba(255, 255, 255, 0.75)',
+  };
 
   const menuShadowClass = systemDark
-    ? 'drop-shadow-[0_18px_36px_rgba(0,0,0,0.48)]'
-    : 'drop-shadow-[0_16px_32px_rgba(15,23,42,0.18)]';
+    ? 'shadow-[0_18px_36px_rgba(0,0,0,0.48)]'
+    : 'shadow-[0_16px_32px_rgba(15,23,42,0.18)]';
 
   const itemHoverClass = systemDark
     ? 'hover:bg-[#0a84ff] hover:text-white'
@@ -157,13 +153,21 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
       style={{
         left: `${coords.left}px`,
         top: `${coords.top}px`,
+        transformOrigin,
         fontFamily: MAC_SYSTEM_FONT,
       }}
-      className={`fixed z-[11050] min-w-[196px] select-none animate-fade ${menuShadowClass}`}
+      className={`fixed z-[11050] min-w-[196px] select-none will-change-transform ${
+        isClosing ? 'pointer-events-none' : ''
+      }`}
     >
       <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 rounded-[14px] ${menuShadowClass}`}
+      />
+      <div
         ref={menuSurfaceRef}
-        className={`relative rounded-[14px] p-1.5 backdrop-blur-2xl ${menuSurfaceClass}`}
+        style={menuSurfaceStyle}
+        className={`relative rounded-[14px] p-1.5 ${menuSurfaceClass}`}
       >
         <div
           ref={menuBorderRef}

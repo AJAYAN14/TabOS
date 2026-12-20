@@ -3,6 +3,10 @@ import { useAppStore } from '../../store/useAppStore';
 import { WALLPAPER_PRESETS } from '../../data/presets';
 import { useStoredImage } from '../../hooks/useStoredImage';
 import {
+  applyAdaptiveGlassTokens,
+  measureWallpaperLuminance,
+} from '../../utils/wallpaperLuminance';
+import {
   buildUnsplashWallpaperUrl,
   fetchUnsplashPool,
   getCachedUnsplashPool,
@@ -134,6 +138,19 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({ className = ''
       if (rafId) cancelAnimationFrame(rafId);
     };
   }, [targetSrc]);
+
+  useEffect(() => {
+    if (!targetSrc) return;
+    let cancelled = false;
+    void measureWallpaperLuminance(targetSrc, backdropColor).then((luminance) => {
+      if (!cancelled) {
+        applyAdaptiveGlassTokens(luminance);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [targetSrc, backdropColor]);
 
   // Auto-rotation & background preloading for Unsplash wallpapers
   useEffect(() => {

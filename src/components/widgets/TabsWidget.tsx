@@ -50,7 +50,7 @@ export const TabsWidget: React.FC<TabsWidgetProps> = ({
   const isExt = isExtensionEnv();
   const scope = data.scope ?? 'all';
   const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark';
+  const isDark = surface === 'dark' || surface === 'glass';
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
   const refreshTabs = useCallback(async () => {

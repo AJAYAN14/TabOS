@@ -1,6 +1,6 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { X } from 'lucide-react';
+import { Minus } from 'lucide-react';
 import { GRID_COLS, GRID_ROWS } from '../../engine/grid';
 import type { Screen, ScreenItem } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
@@ -64,10 +64,12 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
   }, [isDragging]);
 
   const isSmallIcon = item.data.type === 'bookmark' || item.data.type === 'folder';
+  const isStack = item.data.type === 'stack';
 
   const contentSquircleRef = useSquircle<HTMLDivElement>(null, {
     radius: getMacWidgetRadiusPx,
-    enabled: !isSmallIcon,
+    enabled: !isSmallIcon && !isStack,
+    target: 'first-child',
   });
 
   const overlayBorder = isStackMergeTarget
@@ -129,11 +131,9 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
         <div
           className={`relative h-full w-full rounded-[inherit] transition-all duration-150 ${
             isStackMergeTarget
-              ? 'scale-[1.03] drop-shadow-[0_14px_30px_rgba(0,122,255,0.30)]'
+              ? 'scale-[1.03]'
               : isMergeTarget
               ? 'scale-105'
-              : !isSmallIcon
-              ? 'drop-shadow-[0_12px_26px_rgba(15,23,42,0.16)]'
               : ''
           } ${
             editMode && !isDragging && !isStackMergeTarget
@@ -143,6 +143,16 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
               : ''
           }`}
         >
+          {!isSmallIcon && (
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-0 rounded-[inherit] transition-shadow duration-150 ${
+                isStackMergeTarget
+                  ? 'shadow-[0_14px_30px_rgba(0,122,255,0.30)]'
+                  : 'shadow-[0_12px_26px_rgba(15,23,42,0.16)]'
+              }`}
+            />
+          )}
           <div
             ref={contentSquircleRef}
             className="relative h-full w-full rounded-[inherit]"
@@ -184,22 +194,22 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
                       height: '2.8vmin',
                       minWidth: '20px',
                       minHeight: '20px',
-                      right: '24%',
+                      left: '22%',
                       top: '10%',
                     }
                   : {
-                      width: '3.6vmin',
-                      height: '3.6vmin',
+                      width: '3.2vmin',
+                      height: '3.2vmin',
                       minWidth: '24px',
                       minHeight: '24px',
-                      right: '-1vmin',
-                      top: '-1vmin',
+                      left: '-0.9vmin',
+                      top: '-0.9vmin',
                     }
               }
-              className="absolute z-30 flex items-center justify-center rounded-full bg-white/92 text-[#1d1d1f] shadow-[0_4px_12px_rgba(0,0,0,0.2)] ring-1 ring-black/8 backdrop-blur-md hover:bg-[#ff3b30] hover:text-white transition cursor-pointer"
+              className="absolute z-30 flex items-center justify-center rounded-full bg-[#e5e5ea]/90 text-[#1d1d1f] shadow-[0_3px_10px_rgba(0,0,0,0.22),inset_0_0.5px_0_rgba(255,255,255,0.65)] ring-1 ring-black/10 backdrop-blur-xl hover:bg-[#ff3b30] hover:text-white active:scale-90 transition cursor-pointer"
               aria-label="Remove"
             >
-              <X className="h-[52%] w-[52%] stroke-[2.5]" />
+              <Minus className="h-[56%] w-[56%] stroke-[2.8]" />
             </button>
           )}
         </div>

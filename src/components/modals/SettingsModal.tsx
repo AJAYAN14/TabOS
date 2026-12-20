@@ -10,7 +10,7 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
-import type { UnsplashChangeMode, UnsplashPhotoMeta } from '../../types';
+import type { IconStyle, UnsplashChangeMode, UnsplashPhotoMeta } from '../../types';
 import { useAppStore, uid } from '../../store/useAppStore';
 import { FONT_COLOR_SWATCHES, WALLPAPER_PRESETS } from '../../data/presets';
 import { compressImageFile, saveImageToDB } from '../../platform/storage';
@@ -31,6 +31,7 @@ import { useStoredImage } from '../../hooks/useStoredImage';
 import { useT } from '../../i18n';
 import { FlipClockDisplay } from '../widgets/FlipClockDisplay';
 import { MacTrafficLights } from '../ui/Modal';
+import { LiquidSlider, LiquidSwitch } from '../ui/LiquidControls';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 
 export type SettingsTab = 'general' | 'background' | 'screensaver';
@@ -483,6 +484,123 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
+              {/* Icon Style */}
+              <div className="space-y-3 border-b border-slate-200/70 pb-5">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-2.5 text-sm font-medium text-[#363636]">
+                    <Sparkles className="h-4 w-4 text-[#6946ff] opacity-80" />
+                    <span>{t.iconStyleLabel}</span>
+                  </div>
+                  <div className="inline-flex rounded-xl bg-slate-200/70 p-0.5">
+                    {(
+                      [
+                        { id: 'default', label: t.iconStyleDefault },
+                        { id: 'dark', label: t.iconStyleDark },
+                        { id: 'clear', label: t.iconStyleClear },
+                        { id: 'tinted', label: t.iconStyleTinted },
+                      ] as Array<{ id: IconStyle; label: string }>
+                    ).map((opt) => {
+                      const active = (settings.iconStyle ?? 'default') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateSettings({ iconStyle: opt.id })}
+                          className={`rounded-[10px] px-3 py-1 text-xs font-medium transition cursor-pointer ${
+                            active
+                              ? 'bg-white text-[#1d1d1f] shadow-sm'
+                              : 'text-[#555b70] hover:text-[#1d1d1f]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                {(settings.iconStyle ?? 'default') === 'tinted' && (
+                  <div className="flex items-center justify-between gap-4 pl-6">
+                    <span className="text-xs text-[#6e748a]">{t.iconTintColorLabel}</span>
+                    <div className="flex items-center gap-2">
+                      {['#007aff', '#5856d6', '#ff2d55', '#ff9500', '#34c759', '#32ade6'].map(
+                        (color) => {
+                          const active =
+                            (settings.iconTintColor ?? '#007aff').toLowerCase() ===
+                            color.toLowerCase();
+                          return (
+                            <button
+                              key={color}
+                              type="button"
+                              onClick={() => updateSettings({ iconTintColor: color })}
+                              style={{ backgroundColor: color }}
+                              className={`h-5 w-5 rounded-full transition cursor-pointer ${
+                                active
+                                  ? 'ring-2 ring-[#6946ff] ring-offset-2'
+                                  : 'border border-slate-300/80'
+                              }`}
+                            />
+                          );
+                        }
+                      )}
+                      <input
+                        type="color"
+                        value={settings.iconTintColor ?? '#007aff'}
+                        onChange={(e) => updateSettings({ iconTintColor: e.target.value })}
+                        className="h-6 w-6 cursor-pointer rounded-full border-0 bg-transparent p-0"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Dock Auto-hide & Appearance */}
+              <div className="space-y-4 border-b border-slate-200/70 pb-5">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-sm font-medium text-[#363636]">{t.dockAutoHideLabel}</span>
+                  <LiquidSwitch
+                    checked={Boolean(settings.dockAutoHide)}
+                    onChange={(checked) => updateSettings({ dockAutoHide: checked })}
+                    ariaLabel={t.dockAutoHideLabel}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-sm font-medium text-[#363636]">{t.dockOpacityLabel}</span>
+                  <div className="flex items-center gap-3">
+                    <LiquidSlider
+                      min={0.25}
+                      max={1}
+                      step={0.05}
+                      value={settings.dockOpacity ?? 0.55}
+                      onChange={(val) => updateSettings({ dockOpacity: val })}
+                      ariaLabel={t.dockOpacityLabel}
+                      className="w-32"
+                    />
+                    <span className="w-10 text-right text-xs font-semibold tabular-nums text-[#555b70]">
+                      {Math.round((settings.dockOpacity ?? 0.55) * 100)}%
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-sm font-medium text-[#363636]">
+                    {t.dockBottomOffsetLabel}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <LiquidSlider
+                      min={1}
+                      max={6}
+                      step={0.5}
+                      value={settings.dockBottomOffset ?? 3}
+                      onChange={(val) => updateSettings({ dockBottomOffset: val })}
+                      ariaLabel={t.dockBottomOffsetLabel}
+                      className="w-32"
+                    />
+                    <span className="w-10 text-right text-xs font-semibold tabular-nums text-[#555b70]">
+                      {(settings.dockBottomOffset ?? 3).toFixed(1)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
               {/* Open Website */}
               <div className="flex items-center justify-between gap-4 border-b border-slate-200/70 pb-5">
                 <div className="flex items-center gap-2.5 text-sm font-medium text-[#363636]">
@@ -544,15 +662,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span>{t.wallpaperBlur}</span>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <input
-                    type="range"
+                  <LiquidSlider
                     min={0}
                     max={50}
+                    step={1}
                     value={settings.backgroundBlur}
-                    onChange={(e) =>
-                      updateSettings({ backgroundBlur: Number(e.target.value) })
-                    }
-                    className="w-28 accent-[#6946ff] cursor-pointer"
+                    onChange={(val) => updateSettings({ backgroundBlur: val })}
+                    ariaLabel={t.wallpaperBlur}
+                    className="w-28"
                   />
                   <button
                     type="button"

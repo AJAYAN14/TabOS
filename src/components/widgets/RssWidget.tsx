@@ -43,7 +43,7 @@ export const RssWidget: React.FC<RssWidgetProps> = ({
   const [errorMsg, setErrorMsg] = useState(false);
 
   const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark';
+  const isDark = surface === 'dark' || surface === 'glass';
   const is2x2 = widthCells >= 2 && heightCells >= 2;
   const feedUrl = data.feedUrl || PRESET_RSS_FEEDS[0].url;
 

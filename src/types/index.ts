@@ -54,9 +54,9 @@ export interface FolderData {
   items: FolderItem[];
 }
 
-export type WidgetAppearance = 'auto' | 'light' | 'dark';
+export type WidgetAppearance = 'auto' | 'light' | 'dark' | 'glass';
 
-export type ClockViewType = 'analog' | 'analog-1' | 'analog-2' | 'digital-1' | 'flip';
+export type ClockViewType = 'analog' | 'analog-1' | 'analog-2' | 'digital-1' | 'digital-ticks' | 'flip';
 
 export interface ClockData {
   type: 'clock';
@@ -451,6 +451,8 @@ export interface UnsplashPhotoMeta {
   downloadLocation: string;
 }
 
+export type IconStyle = 'default' | 'dark' | 'clear' | 'tinted';
+
 export interface AppSettings {
   background: {
     type: 'preset' | 'custom' | 'unsplash';
@@ -468,6 +470,11 @@ export interface AppSettings {
   openCase: 'current' | 'newTab';
   lang: 'zh-CN' | 'en';
   theme: 'light' | 'dark';
+  iconStyle?: IconStyle;
+  iconTintColor?: string;
+  dockAutoHide?: boolean;
+  dockOpacity?: number;
+  dockBottomOffset?: number;
   changeLogChecked: boolean;
   screenSaver: {
     enabled: boolean;

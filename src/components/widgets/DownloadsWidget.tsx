@@ -68,7 +68,7 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
 
   const isExt = isExtensionEnv();
   const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark';
+  const isDark = surface === 'dark' || surface === 'glass';
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
   const loadDownloads = useCallback(async () => {

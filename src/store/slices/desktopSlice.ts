@@ -783,6 +783,18 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
         return { dock: next };
       }),
 
+    reorderDockToIndex: (fromId, toIndex) =>
+      commit((s) => {
+        const fromIdx = s.dock.findIndex((d) => d.id === fromId);
+        if (fromIdx === -1) return {};
+        const clampedToIdx = Math.max(0, Math.min(s.dock.length - 1, Math.round(toIndex)));
+        if (fromIdx === clampedToIdx) return {};
+        const next = [...s.dock];
+        const [moved] = next.splice(fromIdx, 1);
+        next.splice(clampedToIdx, 0, moved);
+        return { dock: next };
+      }),
+
     moveDockItemToScreen: (dockId, screenId, targetPos) => {
       const s = get();
       const item = s.dock.find((d) => d.id === dockId);

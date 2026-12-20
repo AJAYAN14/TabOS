@@ -24,7 +24,8 @@ import {
   searchWeatherCities,
   type WeatherCityOption,
 } from '../../platform/weather';
-import { Modal } from '../ui/Modal';
+import { Modal, MacSegmentedControl, macFieldClass } from '../ui/Modal';
+import { useSystemDark } from '../../hooks/useSystemDark';
 import {
   AppleLocationArrow,
   formatDailyLabel,
@@ -43,6 +44,7 @@ interface WeatherModalProps {
 export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate, onClose }) => {
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
+  const systemDark = useSystemDark();
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [cityQuery, setCityQuery] = useState('');
@@ -185,13 +187,17 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
     <Modal
       open={open}
       onClose={onClose}
+      allowFullscreen={false}
       maxWidthClass="max-w-[540px]"
       bodyClassName="p-0"
-      headerClassName="border-b border-slate-200/60 bg-[#f9faff]"
       headerCenter={
         <div className="flex items-center gap-1.5 min-w-0">
           {isAuto && <AppleLocationArrow className="h-3 w-3 shrink-0 text-[#007aff]" />}
-          <h2 className="truncate text-[14px] font-semibold text-[#1d1d1f]">
+          <h2
+            className={`truncate text-[13.5px] font-semibold ${
+              systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
+            }`}
+          >
             {snapshot?.location || t.weatherLocal}
           </h2>
         </div>
@@ -202,19 +208,17 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
           disabled={refreshing}
           onClick={() => void runRefresh()}
           aria-label={t.weatherRefresh}
-          className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 transition cursor-pointer disabled:opacity-50"
+          className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer disabled:opacity-50 ${
+            systemDark
+              ? 'text-white/65 hover:bg-white/10 hover:text-white'
+              : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+          }`}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
         </button>
       }
     >
-      <div
-        className="mx-auto flex w-full flex-col bg-[#f9faff] text-[#1d1d1f]"
-        style={{
-          fontFamily:
-            '"SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif',
-        }}
-      >
+      <div className="mx-auto flex w-full flex-col">
         {/* 苹果天气沉浸式主看板 */}
         <div className="px-5 pt-4 pb-4">
           <div
@@ -430,37 +434,32 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
         {/* 城市搜索与 API 配置 */}
         <div className="space-y-3 px-5 pb-5">
           {(data.viewMode === undefined || data.viewMode === 'forecast') && (
-            <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5">
-              <div className="mb-2 text-[11px] font-semibold text-slate-500">
+            <div
+              className={`rounded-[14px] border px-3.5 py-3 ${
+                systemDark
+                  ? 'border-white/[0.08] bg-white/[0.05]'
+                  : 'border-black/[0.07] bg-white'
+              }`}
+            >
+              <div
+                className={`mb-2 text-[11.5px] font-medium ${
+                  systemDark ? 'text-white/58' : 'text-[#6e6e73]'
+                }`}
+              >
                 {t.weatherDetailSlotTitle}
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    { id: 'overview', label: t.weatherSlotOverview },
-                    { id: 'metrics', label: t.weatherSlotMetrics },
-                    { id: 'hourly', label: t.weatherSlotHourly },
-                    { id: 'daily', label: t.weatherSlotDaily },
-                    { id: 'sun', label: t.weatherSlotSun },
-                  ] as Array<{ id: WeatherDetailSlot; label: string }>
-                ).map((opt) => {
-                  const active = (data.detailSlot ?? 'overview') === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onUpdate({ detailSlot: opt.id })}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
-                        active
-                          ? 'bg-[#007aff] text-white shadow-sm'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <MacSegmentedControl<WeatherDetailSlot>
+                dark={systemDark}
+                value={data.detailSlot ?? 'overview'}
+                onChange={(detailSlot) => onUpdate({ detailSlot })}
+                options={[
+                  { id: 'overview', label: t.weatherSlotOverview },
+                  { id: 'metrics', label: t.weatherSlotMetrics },
+                  { id: 'hourly', label: t.weatherSlotHourly },
+                  { id: 'daily', label: t.weatherSlotDaily },
+                  { id: 'sun', label: t.weatherSlotSun },
+                ]}
+              />
             </div>
           )}
 
@@ -470,12 +469,14 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
               value={cityQuery}
               onChange={(e) => setCityQuery(e.target.value)}
               placeholder={t.weatherSearchPlaceholder}
-              className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-[#1d1d1f] outline-none focus:border-[#007aff]"
+              className={`flex-1 px-3 py-2 text-[13px] ${macFieldClass(systemDark)}`}
             />
             <button
               type="submit"
               disabled={searching}
-              className="inline-flex items-center justify-center rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-4 py-2 text-white transition cursor-pointer disabled:opacity-50"
+              className={`inline-flex items-center justify-center rounded-[10px] px-4 py-2 text-white transition active:scale-[0.97] cursor-pointer disabled:opacity-50 ${
+                systemDark ? 'bg-[#0a84ff] hover:bg-[#0071e3]' : 'bg-[#007aff] hover:bg-[#0066d6]'
+              }`}
             >
               <Search className="h-4 w-4" />
             </button>
@@ -484,10 +485,14 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
           <button
             type="button"
             onClick={handleUseAutoLocation}
-            className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2 text-xs font-medium transition cursor-pointer ${
+            className={`flex w-full items-center justify-between rounded-[11px] border px-3.5 py-2 text-[12px] font-medium transition active:scale-[0.99] cursor-pointer ${
               data.locationMode === 'auto'
-                ? 'border-[#007aff]/40 bg-[#007aff]/8 text-[#007aff]'
-                : 'border-slate-200 bg-white text-[#555b70] hover:bg-slate-50'
+                ? systemDark
+                  ? 'border-[#0a84ff]/45 bg-[#0a84ff]/16 text-[#64b5ff]'
+                  : 'border-[#007aff]/40 bg-[#007aff]/8 text-[#007aff]'
+                : systemDark
+                ? 'border-white/[0.08] bg-white/[0.05] text-white/75 hover:bg-white/[0.1]'
+                : 'border-black/[0.07] bg-white text-[#3a3a3c] hover:bg-black/[0.03]'
             }`}
           >
             <span className="inline-flex items-center gap-1.5">
@@ -497,7 +502,11 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
             {data.locationMode === 'auto' && <span>{t.weatherAutoActive}</span>}
           </button>
 
-          {searchError && <p className="text-xs text-rose-500">{searchError}</p>}
+          {searchError && (
+            <p className={`text-[12px] ${systemDark ? 'text-[#ff453a]' : 'text-[#ff3b30]'}`}>
+              {searchError}
+            </p>
+          )}
 
           {cityResults.length > 0 && (
             <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
@@ -506,26 +515,34 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
                   key={city.id}
                   type="button"
                   onClick={() => handleSelectCity(city)}
-                  className="flex w-full items-center justify-between rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-left hover:border-[#007aff] hover:bg-[#007aff]/5 transition cursor-pointer"
+                  className={`flex w-full items-center justify-between rounded-[11px] border px-3.5 py-2 text-left transition cursor-pointer ${
+                    systemDark
+                      ? 'border-white/[0.08] bg-white/[0.05] hover:border-[#0a84ff] hover:bg-[#0a84ff]/12'
+                      : 'border-black/[0.07] bg-white hover:border-[#007aff] hover:bg-[#007aff]/6'
+                  }`}
                 >
                   <div>
-                    <div className="text-xs font-semibold text-[#1d1d1f]">{city.name}</div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-[12.5px] font-semibold">{city.name}</div>
+                    <div className={`text-[11px] ${systemDark ? 'text-white/50' : 'text-[#8e8e93]'}`}>
                       {city.adm2 !== city.name ? `${city.adm2}, ` : ''}
                       {city.adm1}
                     </div>
                   </div>
-                  <span className="font-mono text-[11px] text-slate-400">{city.id}</span>
+                  <span className={`font-mono text-[11px] ${systemDark ? 'text-white/45' : 'text-[#8e8e93]'}`}>
+                    {city.id}
+                  </span>
                 </button>
               ))}
             </div>
           )}
 
-          <div className="border-t border-slate-200/70 pt-3">
+          <div className={`border-t pt-3 ${systemDark ? 'border-white/[0.08]' : 'border-black/[0.07]'}`}>
             <button
               type="button"
               onClick={() => setShowApiConfig((v) => !v)}
-              className="flex w-full items-center justify-between text-xs font-medium text-slate-500 hover:text-[#1d1d1f] transition cursor-pointer"
+              className={`flex w-full items-center justify-between text-[12px] font-medium transition cursor-pointer ${
+                systemDark ? 'text-white/60 hover:text-white' : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+              }`}
             >
               <span>{t.weatherApiConfig}</span>
               {showApiConfig ? (
@@ -542,19 +559,21 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
                   value={hostDraft}
                   onChange={(e) => setHostDraft(e.target.value)}
                   placeholder={t.weatherApiHostPlaceholder}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#1d1d1f] outline-none focus:border-[#007aff]"
+                  className={`w-full px-3 py-1.5 text-[12px] ${macFieldClass(systemDark)}`}
                 />
                 <input
                   type="password"
                   value={keyDraft}
                   onChange={(e) => setKeyDraft(e.target.value)}
                   placeholder={t.weatherApiKeyPlaceholder}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-[#1d1d1f] outline-none focus:border-[#007aff]"
+                  className={`w-full px-3 py-1.5 text-[12px] ${macFieldClass(systemDark)}`}
                 />
                 <div className="flex justify-end">
                   <button
                     type="submit"
-                    className="rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-4 py-1.5 text-xs font-medium text-white transition cursor-pointer"
+                    className={`rounded-[9px] px-4 py-1.5 text-[12px] font-medium text-white transition active:scale-[0.97] cursor-pointer ${
+                      systemDark ? 'bg-[#0a84ff] hover:bg-[#0071e3]' : 'bg-[#007aff] hover:bg-[#0066d6]'
+                    }`}
                   >
                     {t.save}
                   </button>

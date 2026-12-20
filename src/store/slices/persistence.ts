@@ -89,6 +89,11 @@ export function createDefaultState(): PersistedState & { todoLists: TodoList[] }
       openCase: 'current',
       lang: 'zh-CN',
       theme: 'light',
+      iconStyle: 'default',
+      iconTintColor: '#007aff',
+      dockAutoHide: false,
+      dockOpacity: 0.55,
+      dockBottomOffset: 3,
       changeLogChecked: true,
       screenSaver: {
         enabled: false,
@@ -276,6 +281,28 @@ export function migrateAndNormalizePersistedState(
     settings: {
       ...defaultStateSnapshot.settings,
       ...(migrated.settings || {}),
+      iconStyle:
+        migrated.settings?.iconStyle === 'dark' ||
+        migrated.settings?.iconStyle === 'clear' ||
+        migrated.settings?.iconStyle === 'tinted'
+          ? migrated.settings.iconStyle
+          : 'default',
+      iconTintColor:
+        typeof migrated.settings?.iconTintColor === 'string' &&
+        migrated.settings.iconTintColor.trim()
+          ? migrated.settings.iconTintColor
+          : '#007aff',
+      dockAutoHide: Boolean(migrated.settings?.dockAutoHide),
+      dockOpacity:
+        typeof migrated.settings?.dockOpacity === 'number' &&
+        Number.isFinite(migrated.settings.dockOpacity)
+          ? Math.min(1, Math.max(0.25, migrated.settings.dockOpacity))
+          : 0.55,
+      dockBottomOffset:
+        typeof migrated.settings?.dockBottomOffset === 'number' &&
+        Number.isFinite(migrated.settings.dockBottomOffset)
+          ? Math.min(6, Math.max(1, migrated.settings.dockBottomOffset))
+          : 3,
       background: (() => {
         const mergedBg = {
           ...defaultStateSnapshot.settings.background,

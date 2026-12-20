@@ -71,7 +71,7 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
 
   const isExt = isExtensionEnv();
   const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark';
+  const isDark = surface === 'dark' || surface === 'glass';
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
   const loadFolder = useCallback(async () => {

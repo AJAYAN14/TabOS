@@ -49,7 +49,7 @@ interface TodoWidgetProps {
 }
 
 const APPLE_ROUNDED_FONT =
-  'ui-rounded, "SF Pro Rounded", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  'ui-rounded, "SF Pro Rounded", "San Francisco Display", "San Francisco Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
 
 export const TodoListGlyph: React.FC<{ icon: TodoListIcon; className?: string }> = ({
   icon,

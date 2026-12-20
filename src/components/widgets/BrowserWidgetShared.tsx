@@ -42,15 +42,30 @@ export const ExtensionPermissionCard: React.FC<{
   desc: string;
   actionLabel?: string;
   isDark: boolean;
+  compact?: boolean;
   onAction?: () => void;
-}> = ({ title, desc, actionLabel, isDark, onAction }) => (
-  <div className="flex flex-1 flex-col items-center justify-center gap-[0.7vmin] px-[1vmin] text-center">
-    <ShieldCheck className="h-[2.6vmin] w-[2.6vmin] text-[#007aff]" />
-    <div className="text-[1.25vmin] font-semibold leading-tight">{title}</div>
-    <div
-      className={`line-clamp-2 text-[1.05vmin] leading-snug ${
-        isDark ? 'text-white/55' : 'text-[#8e8e93]'
+}> = ({ title, desc, actionLabel, isDark, compact = false, onAction }) => (
+  <div
+    className={`flex min-h-0 flex-1 flex-col items-center justify-center text-center ${
+      compact ? 'gap-[0.45vmin] px-[0.5vmin]' : 'gap-[0.7vmin] px-[1vmin]'
+    }`}
+  >
+    <ShieldCheck
+      className={`shrink-0 text-[#007aff] ${
+        compact ? 'h-[2.1vmin] w-[2.1vmin]' : 'h-[2.6vmin] w-[2.6vmin]'
       }`}
+    />
+    <div
+      className={`font-semibold leading-tight ${
+        compact ? 'text-[1.18vmin]' : 'text-[1.25vmin]'
+      }`}
+    >
+      {title}
+    </div>
+    <div
+      className={`line-clamp-2 leading-snug ${
+        compact ? 'text-[0.98vmin]' : 'text-[1.05vmin]'
+      } ${isDark ? 'text-white/55' : 'text-[#8e8e93]'}`}
     >
       {desc}
     </div>
@@ -62,7 +77,11 @@ export const ExtensionPermissionCard: React.FC<{
           e.stopPropagation();
           onAction();
         }}
-        className="mt-[0.2vmin] rounded-full bg-[#007aff] px-[1.4vmin] py-[0.45vmin] text-[1.1vmin] font-medium text-white shadow-xs hover:bg-[#0066d6] transition cursor-pointer"
+        className={`shrink-0 rounded-full bg-[#007aff] font-medium text-white shadow-xs hover:bg-[#0066d6] transition cursor-pointer ${
+          compact
+            ? 'mt-[0.1vmin] px-[1.1vmin] py-[0.35vmin] text-[1.02vmin]'
+            : 'mt-[0.2vmin] px-[1.4vmin] py-[0.45vmin] text-[1.1vmin]'
+        }`}
       >
         {actionLabel}
       </button>

@@ -96,7 +96,7 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
   const systemDark = useSystemDark();
 
   const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark';
+  const isDark = surface === 'dark' || surface === 'glass';
   const accentBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
   const todayKey = getLocalDateKey();
 

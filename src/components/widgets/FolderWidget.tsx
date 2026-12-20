@@ -5,8 +5,12 @@ import { useAppStore } from '../../store/useAppStore';
 import { getElementOriginRect, type OriginRect } from '../../utils/originRect';
 import { useSquircle } from '../../hooks/useSquircle';
 
-const getFolderOuterRadius = (w: number, h: number) => Math.min(w, h) * 0.2;
-const getFolderMiniIconRadius = (w: number, h: number) => Math.min(w, h) * 0.3;
+const getFolderOuterRadius = (w: number, h: number) => Math.min(w, h) * 0.22;
+const getFolderMiniIconRadius = (w: number, h: number) => Math.min(w, h) * 0.26;
+const FOLDER_OUTER_BORDER = {
+  width: 1,
+  color: 'rgba(255, 255, 255, 0.44)',
+} as const;
 
 const FolderMiniIconTile: React.FC<{
   tileBg: string;
@@ -51,6 +55,10 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
   const folderSurfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: getFolderOuterRadius,
   });
+  const folderBorderRef = useSquircle<HTMLDivElement>(null, {
+    radius: getFolderOuterRadius,
+    border: FOLDER_OUTER_BORDER,
+  });
 
   const handleOpen = () => {
     onOpen(getElementOriginRect(iconBoxRef.current));
@@ -72,20 +80,31 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
       }}
       className={`flex h-full w-full flex-col items-center justify-center cursor-pointer select-none focus:outline-none ${visibilityClass}`}
     >
-      {/* Outer 40%x40% .icon-container so inner padding: 16% is relative to the icon box, not the full grid cell */}
       <div
         ref={iconBoxRef}
         data-icon-hitbox="true"
         data-folder-origin-key={originKey}
-        className={`shrink-0 ${compact ? 'h-full w-full' : 'w-[40%] aspect-square'}`}
+        className={`mac-pressable relative shrink-0 ${compact ? 'h-full w-full' : 'w-[40%] aspect-square'}`}
       >
         <div
-          ref={folderSurfaceRef}
-          className="h-full w-full overflow-hidden backdrop-blur-md"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
           style={{
-            borderRadius: '20%',
-            background: 'rgba(255, 255, 255, 0.5)',
-            padding: '16%',
+            borderRadius: '22%',
+            boxShadow: '0 6px 14px rgba(0, 0, 0, 0.2)',
+          }}
+        />
+        <div
+          ref={folderSurfaceRef}
+          className="relative h-full w-full overflow-hidden"
+          style={{
+            borderRadius: '22%',
+            background:
+              'var(--glass-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.22) 100%))',
+            backdropFilter: 'blur(20px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(20px) saturate(180%)',
+            boxShadow: 'inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, 0.45))',
+            padding: '15%',
           }}
         >
           <div
@@ -134,6 +153,11 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
             })}
           </div>
         </div>
+        <div
+          ref={folderBorderRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10"
+        />
       </div>
 
       {!compact && (

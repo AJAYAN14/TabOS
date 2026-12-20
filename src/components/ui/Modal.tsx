@@ -1,10 +1,77 @@
 import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
+import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
+import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 
 const getModalSquircleRadius = () => getViewportVminPx(3);
+
+export function macFieldClass(dark: boolean): string {
+  return dark
+    ? 'rounded-[10px] border border-white/12 bg-white/[0.08] text-white/95 placeholder:text-white/38 outline-none transition focus:border-[#0a84ff] focus:ring-[3px] focus:ring-[#0a84ff]/28'
+    : 'rounded-[10px] border border-black/12 bg-white text-[#1d1d1f] placeholder:text-[#8e8e93] outline-none transition focus:border-[#007aff] focus:ring-[3px] focus:ring-[#007aff]/24';
+}
+
+export interface MacSegmentedOption<T extends string> {
+  id: T;
+  label: string;
+  icon?: React.ReactNode;
+}
+
+interface MacSegmentedControlProps<T extends string> {
+  options: Array<MacSegmentedOption<T>>;
+  value: T;
+  onChange: (value: T) => void;
+  dark?: boolean;
+  className?: string;
+}
+
+export function MacSegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  dark = false,
+  className = '',
+}: MacSegmentedControlProps<T>) {
+  return (
+    <div
+      role="radiogroup"
+      className={`grid gap-0.5 rounded-[9px] p-[3px] select-none ${
+        dark
+          ? 'bg-white/[0.09] shadow-[inset_0_0.5px_1px_rgba(0,0,0,0.35)]'
+          : 'bg-black/[0.065] shadow-[inset_0_0.5px_1px_rgba(0,0,0,0.06)]'
+      } ${className}`}
+      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+    >
+      {options.map((opt) => {
+        const active = opt.id === value;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(opt.id)}
+            className={`inline-flex items-center justify-center gap-1 rounded-[7px] px-2 py-[5px] text-[12px] font-medium transition-all duration-150 cursor-pointer active:scale-[0.98] ${
+              active
+                ? dark
+                  ? 'bg-[#636366] text-white shadow-[0_1px_3px_rgba(0,0,0,0.35),inset_0_0.5px_0_rgba(255,255,255,0.18)]'
+                  : 'bg-white text-[#1d1d1f] shadow-[0_1px_3px_rgba(0,0,0,0.12),0_0.5px_1px_rgba(0,0,0,0.06)]'
+                : dark
+                ? 'text-white/62 hover:text-white/88'
+                : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+            }`}
+          >
+            {opt.icon}
+            <span className="truncate">{opt.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 interface MacTrafficLightsProps {
   onClose: () => void;
@@ -25,7 +92,11 @@ export const MacTrafficLights: React.FC<MacTrafficLightsProps> = ({
 }) => {
   const t = useT();
   const ringBorder =
-    variant === 'dark' ? 'border border-black/30' : 'border border-black/12';
+    variant === 'dark' ? 'border border-black/35' : 'border border-black/12';
+  const disabledDot =
+    variant === 'dark'
+      ? 'bg-white/14 border border-white/10 cursor-default'
+      : 'bg-black/12 border border-black/8 cursor-default';
 
   return (
     <div
@@ -55,23 +126,30 @@ export const MacTrafficLights: React.FC<MacTrafficLightsProps> = ({
 
       <button
         type="button"
-        onClick={onMinimize ?? onClose}
+        onClick={onMinimize}
+        disabled={!onMinimize}
         aria-label={t.minimize}
-        title={t.minimize}
-        className={`relative flex h-3 w-3 items-center justify-center rounded-full bg-[#febc2e] ${ringBorder} shadow-[inset_0_0.5px_0_rgba(255,255,255,0.4)] transition-transform duration-150 active:brightness-90 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#febc2e]/50`}
+        title={onMinimize ? t.minimize : undefined}
+        className={`relative flex h-3 w-3 items-center justify-center rounded-full ${
+          onMinimize
+            ? `bg-[#febc2e] ${ringBorder} shadow-[inset_0_0.5px_0_rgba(255,255,255,0.4)] active:brightness-90 cursor-pointer`
+            : disabledDot
+        } transition-transform duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#febc2e]/50`}
       >
-        <svg
-          viewBox="0 0 12 12"
-          className="h-[8px] w-[8px] opacity-0 transition-opacity duration-150 group-hover/traffic:opacity-100 group-focus-within/traffic:opacity-100"
-          aria-hidden="true"
-        >
-          <path
-            d="M2.6 6H9.4"
-            stroke="#5c3c00"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-        </svg>
+        {onMinimize && (
+          <svg
+            viewBox="0 0 12 12"
+            className="h-[8px] w-[8px] opacity-0 transition-opacity duration-150 group-hover/traffic:opacity-100 group-focus-within/traffic:opacity-100"
+            aria-hidden="true"
+          >
+            <path
+              d="M2.6 6H9.4"
+              stroke="#5c3c00"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
+        )}
       </button>
 
       <button
@@ -79,11 +157,11 @@ export const MacTrafficLights: React.FC<MacTrafficLightsProps> = ({
         onClick={onToggleFullscreen}
         disabled={!onToggleFullscreen}
         aria-label={fullscreen ? t.exitFullscreen : t.enterFullscreen}
-        title={fullscreen ? t.exitFullscreen : t.enterFullscreen}
+        title={onToggleFullscreen ? (fullscreen ? t.exitFullscreen : t.enterFullscreen) : undefined}
         className={`relative flex h-3 w-3 items-center justify-center rounded-full ${
           onToggleFullscreen
             ? `bg-[#28c840] ${ringBorder} shadow-[inset_0_0.5px_0_rgba(255,255,255,0.35)] active:brightness-90 cursor-pointer`
-            : 'bg-slate-300/80 border border-black/10 cursor-default'
+            : disabledDot
         } transition-transform duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#28c840]/50`}
       >
         {onToggleFullscreen && (
@@ -121,7 +199,10 @@ interface ModalProps {
   headerCenter?: React.ReactNode;
   headerRight?: React.ReactNode;
   headerClassName?: string;
+  footer?: React.ReactNode;
+  showDoneFooter?: boolean;
   allowFullscreen?: boolean;
+  appearance?: 'auto' | 'light' | 'dark';
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -134,12 +215,20 @@ export const Modal: React.FC<ModalProps> = ({
   hideHeader = false,
   headerCenter,
   headerRight,
-  headerClassName = 'border-b border-slate-200/70 bg-white',
+  headerClassName,
+  footer,
+  showDoneFooter = false,
   allowFullscreen = true,
+  appearance = 'auto',
 }) => {
+  const t = useT();
+  const systemDark = useSystemDark();
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
   const [fullscreen, setFullscreen] = useState(false);
+
+  const isDark = appearance === 'dark' ? true : appearance === 'light' ? false : systemDark;
+
   const modalSurfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: getModalSquircleRadius,
     enabled: open && !fullscreen,
@@ -172,6 +261,40 @@ export const Modal: React.FC<ModalProps> = ({
 
   if (!open) return null;
 
+  const resolvedHeaderClass =
+    headerClassName ??
+    (isDark
+      ? 'border-b border-white/[0.08] bg-[#28282c]/78'
+      : 'border-b border-black/[0.07] bg-white/75');
+
+  const surfaceThemeClass = isDark
+    ? 'bg-[#1e1e22]/90 text-white/95 ring-1 ring-inset ring-white/[0.12]'
+    : 'bg-[#f5f5f7]/92 text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07]';
+
+  const footerNode =
+    footer ??
+    (showDoneFooter ? (
+      <div
+        className={`flex items-center justify-end px-5 py-3 shrink-0 border-t ${
+          isDark
+            ? 'border-white/[0.08] bg-[#26262a]/72'
+            : 'border-black/[0.07] bg-white/70'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={requestClose}
+          className={`rounded-[8px] px-4 py-1.5 text-[12.5px] font-medium text-white transition active:scale-[0.97] cursor-pointer ${
+            isDark
+              ? 'bg-[#0a84ff] hover:bg-[#0071e3]'
+              : 'bg-[#007aff] hover:bg-[#0066d6]'
+          }`}
+        >
+          {t.done}
+        </button>
+      </div>
+    ) : null);
+
   return (
     <div
       ref={backdropRef}
@@ -187,23 +310,25 @@ export const Modal: React.FC<ModalProps> = ({
         className={`flex flex-col will-change-transform ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none'
-            : `w-full ${maxWidthClass} max-h-[90vh] drop-shadow-[0_24px_48px_rgba(0,0,0,0.28)]`
+            : `w-full ${maxWidthClass} max-h-[90vh] drop-shadow-[0_24px_48px_rgba(0,0,0,0.32)]`
         }`}
       >
         <div
           ref={modalSurfaceRef}
-          className={`flex min-h-0 flex-1 flex-col bg-[#f9faff] text-[#363636] overflow-hidden ${
+          data-theme={isDark ? 'dark' : 'light'}
+          style={{ fontFamily: MAC_SYSTEM_FONT }}
+          className={`mac-modal-glass flex min-h-0 flex-1 flex-col backdrop-blur-2xl overflow-hidden ${surfaceThemeClass} ${
             fullscreen ? 'rounded-none' : 'rounded-[3vmin]'
           }`}
         >
           {!hideHeader && (
             <div
-              className={`grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-5 py-3.5 shrink-0 ${headerClassName}`}
+              className={`grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-5 py-3 shrink-0 ${resolvedHeaderClass}`}
             >
               <div className="flex items-center justify-start">
                 <MacTrafficLights
+                  variant={isDark ? 'dark' : 'light'}
                   onClose={requestClose}
-                  onMinimize={requestClose}
                   onToggleFullscreen={allowFullscreen ? () => setFullscreen((v) => !v) : undefined}
                   fullscreen={fullscreen}
                 />
@@ -211,7 +336,11 @@ export const Modal: React.FC<ModalProps> = ({
               <div className="flex items-center justify-center min-w-0">
                 {headerCenter ??
                   (title ? (
-                    <h2 className="truncate text-[14px] font-semibold tracking-tight text-[#363636]">
+                    <h2
+                      className={`truncate text-[13.5px] font-semibold tracking-tight ${
+                        isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                      }`}
+                    >
                       {title}
                     </h2>
                   ) : null)}
@@ -220,6 +349,7 @@ export const Modal: React.FC<ModalProps> = ({
             </div>
           )}
           <div className={`flex-1 min-h-0 overflow-y-auto ${bodyClassName}`}>{children}</div>
+          {footerNode}
         </div>
       </div>
     </div>

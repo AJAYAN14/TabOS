@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useDndContext, useDraggable, useDroppable } from '@dnd-kit/core';
 import { Plus, X } from 'lucide-react';
 import { DOCK_MAX_LENGTH, useAppStore } from '../../store/useAppStore';
@@ -10,6 +10,7 @@ import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { BookmarkWidget } from '../widgets/BookmarkWidget';
 import { FolderWidget } from '../widgets/FolderWidget';
 import type { OriginRect } from '../../utils/originRect';
+import { solveAnalyticSpring } from '../../utils/spring';
 
 const getQuarterSquircleRadius = (w: number, h: number) => Math.min(w, h) * 0.25;
 const getDesktopDockRadius = () => getViewportVminPx(3.2);
@@ -27,10 +28,22 @@ const DockInsertSlot: React.FC<{ style: React.CSSProperties }> = ({ style }) => 
   );
 };
 
+const DockTooltip: React.FC<{ label: string }> = ({ label }) => (
+  <span
+    role="tooltip"
+    aria-hidden="true"
+    style={{
+      bottom: 'calc(var(--dock-item-size) * var(--dock-scale, 1) + 12px)',
+    }}
+    className="pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 translate-y-1 opacity-0 transition-all duration-150 ease-out group-hover/dock-item:translate-y-0 group-hover/dock-item:opacity-100 whitespace-nowrap rounded-lg border border-white/18 bg-[#1d1d1f]/82 px-2.5 py-1 text-[12px] font-medium leading-tight text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.28)] backdrop-blur-xl select-none"
+  >
+    {label}
+  </span>
+);
+
 const DOCK_MAX_SCALE = 1.4;
-const DOCK_SPRING_MASS = 0.1;
-const DOCK_SPRING_STIFFNESS = 150;
-const DOCK_SPRING_DAMPING = 14;
+const DOCK_MAGNIFY_RESPONSE = 0.2;
+const DOCK_MAGNIFY_DAMPING = 0.92;
 
 interface SpringState {
   scale: number;
@@ -57,8 +70,11 @@ interface DockProps {
 interface DraggableDockTileProps {
   item: DockItem;
   editMode: boolean;
+  showTooltip: boolean;
   hiddenFolder?: boolean;
   revealingFolder?: boolean;
+  shiftSteps?: -1 | 0 | 1;
+  animateShift?: boolean;
   onSetEditMode: (active: boolean) => void;
   onOpenFolder: (id: string, originRect?: OriginRect | null) => void;
   onEditBookmark?: (id: string) => void;
@@ -70,8 +86,11 @@ interface DraggableDockTileProps {
 const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
   item,
   editMode,
+  showTooltip,
   hiddenFolder = false,
   revealingFolder = false,
+  shiftSteps = 0,
+  animateShift = false,
   onSetEditMode,
   onOpenFolder,
   onEditBookmark,
@@ -85,7 +104,7 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
     disabled: editMode,
   });
 
-  const { setNodeRef: setDropRef, isOver } = useDroppable({
+  const { setNodeRef: setDropRef } = useDroppable({
     id: `dock_slot_${item.id}`,
     data: { kind: 'dock-slot', dockId: item.id },
   });
@@ -109,6 +128,13 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
   const dragStyle: React.CSSProperties = {
     opacity: isDragging ? 0 : 1,
     pointerEvents: isDragging ? 'none' : undefined,
+    transform:
+      !isDragging && shiftSteps !== 0
+        ? `translateX(calc(var(--dock-step) * ${shiftSteps}))`
+        : undefined,
+    transition: animateShift
+      ? 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)'
+      : 'none',
   };
 
   const handleContextMenu = (e: React.MouseEvent) => {
@@ -117,6 +143,8 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
     onSetEditMode(true);
   };
 
+  const tooltipLabel = item.data.title?.trim() ?? '';
+
   return (
     <div
       ref={setRef}
@@ -124,11 +152,15 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
       {...attributes}
       {...listeners}
       onContextMenu={handleContextMenu}
-      className={`relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)] transition-transform ${
-        isOver && !isDragging ? 'scale-105' : ''
-      } ${editMode && !isDragging ? 'edit-jiggle-bookmark' : ''}`}
+      className={`group/dock-item relative z-10 shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)] ${
+        editMode && !isDragging ? 'edit-jiggle-bookmark' : ''
+      }`}
     >
-      <div ref={setContentRef} className="absolute bottom-0 left-0 h-full w-full">
+      {showTooltip && !isDragging && tooltipLabel && <DockTooltip label={tooltipLabel} />}
+      <div
+        ref={setContentRef}
+        className="absolute bottom-0 left-0 h-full w-full"
+      >
         {item.data.type === 'folder' ? (
           <FolderWidget
             data={item.data}
@@ -188,9 +220,14 @@ export const Dock: React.FC<DockProps> = ({
 }) => {
   const dock = useAppStore((s) => s.dock);
   const removeDockItem = useAppStore((s) => s.removeDockItem);
+  const dockAutoHide = useAppStore((s) => Boolean(s.settings.dockAutoHide));
+  const dockOpacity = useAppStore((s) => s.settings.dockOpacity ?? 0.55);
+  const dockBottomOffset = useAppStore((s) => s.settings.dockBottomOffset ?? 3);
   const t = useT();
   const { dockItemSize } = useGridMetrics();
   const isMobile = useViewportMode() === 'mobile';
+  const [autoHideRevealed, setAutoHideRevealed] = useState(false);
+  const hideTimerRef = useRef<number | null>(null);
 
   const { active, over } = useDndContext();
   const { setNodeRef } = useDroppable({
@@ -222,6 +259,34 @@ export const Dock: React.FC<DockProps> = ({
   const canMagnify = !editMode && !active && !isMobile;
   const canMagnifyRef = useRef(canMagnify);
   canMagnifyRef.current = canMagnify;
+
+  const clearHideTimer = useCallback(() => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+  }, []);
+
+  const revealDock = useCallback(() => {
+    clearHideTimer();
+    setAutoHideRevealed(true);
+  }, [clearHideTimer]);
+
+  const scheduleHideDock = useCallback(() => {
+    clearHideTimer();
+    hideTimerRef.current = window.setTimeout(() => {
+      setAutoHideRevealed(false);
+      hideTimerRef.current = null;
+    }, 260);
+  }, [clearHideTimer]);
+
+  useEffect(() => {
+    if (!dockAutoHide || isMobile) {
+      clearHideTimer();
+      setAutoHideRevealed(false);
+    }
+    return () => clearHideTimer();
+  }, [dockAutoHide, isMobile, clearHideTimer]);
 
   const dockItemSizeRef = useRef(dockItemSize);
   dockItemSizeRef.current = dockItemSize;
@@ -262,16 +327,23 @@ export const Dock: React.FC<DockProps> = ({
       }
 
       let state = springStatesRef.current.get(key);
-      if (!state) {
+      if (!state || !Number.isFinite(state.scale) || !Number.isFinite(state.velocity)) {
         state = { scale: 1, velocity: 0 };
         springStatesRef.current.set(key, state);
       }
 
-      const force = (targetScale - state.scale) * DOCK_SPRING_STIFFNESS;
-      const dampingForce = state.velocity * DOCK_SPRING_DAMPING;
-      const acceleration = (force - dampingForce) / DOCK_SPRING_MASS;
-      state.velocity += acceleration * dt;
-      state.scale += state.velocity * dt;
+      const solved = solveAnalyticSpring(
+        state.scale - targetScale,
+        state.velocity,
+        dt,
+        DOCK_MAGNIFY_RESPONSE,
+        DOCK_MAGNIFY_DAMPING
+      );
+      const nextScale = targetScale + solved.value;
+      state.scale = Number.isFinite(nextScale)
+        ? Math.min(DOCK_MAX_SCALE + 0.12, Math.max(0.92, nextScale))
+        : targetScale;
+      state.velocity = Number.isFinite(solved.velocity) ? solved.velocity : 0;
 
       if (Math.abs(targetScale - state.scale) < 0.001 && Math.abs(state.velocity) < 0.001) {
         state.scale = targetScale;
@@ -282,12 +354,14 @@ export const Dock: React.FC<DockProps> = ({
 
       if (state.scale <= 1.0005 && state.scale >= 0.9995) {
         if (slot.style.width) slot.style.width = '';
+        if (slot.style.getPropertyValue('--dock-scale')) slot.style.removeProperty('--dock-scale');
         if (content.style.width) content.style.width = '';
         if (content.style.height) content.style.height = '';
         if (content.style.zIndex) content.style.zIndex = '';
       } else {
         const currentSize = `${(baseSize * state.scale).toFixed(2)}px`;
         slot.style.width = currentSize;
+        slot.style.setProperty('--dock-scale', state.scale.toFixed(4));
         content.style.width = currentSize;
         content.style.height = currentSize;
         content.style.zIndex = String(Math.round((state.scale - 1) * 100) + 1);
@@ -348,36 +422,32 @@ export const Dock: React.FC<DockProps> = ({
     [registerMagnifyContent],
   );
 
-  const setAddButtonRefs = useCallback(
-    (el: HTMLButtonElement | null) => {
-      addButtonSquircleRef.current = el;
-      addContentRef(el);
-    },
-    [addButtonSquircleRef, addContentRef],
-  );
-
-  const setSettingsButtonRefs = useCallback(
-    (el: HTMLButtonElement | null) => {
-      settingsButtonSquircleRef.current = el;
-      settingsContentRef(el);
-    },
-    [settingsButtonSquircleRef, settingsContentRef],
-  );
-
   const handleDockMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
+      const surfaceEl = dockSurfaceRef.current;
+      if (surfaceEl) {
+        const rect = surfaceEl.getBoundingClientRect();
+        if (rect.width > 0) {
+          const pct = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+          surfaceEl.style.setProperty('--dock-glow-x', `${pct.toFixed(1)}%`);
+          surfaceEl.style.setProperty('--dock-glow-opacity', '1');
+        }
+      }
       if (!canMagnifyRef.current) return;
       if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
       mouseXRef.current = e.clientX;
       startAnimation();
     },
-    [startAnimation],
+    [dockSurfaceRef, startAnimation],
   );
 
   const handleDockMouseLeave = useCallback(() => {
+    if (dockSurfaceRef.current) {
+      dockSurfaceRef.current.style.setProperty('--dock-glow-opacity', '0');
+    }
     mouseXRef.current = null;
     startAnimation();
-  }, [startAnimation]);
+  }, [dockSurfaceRef, startAnimation]);
 
   useEffect(() => {
     if (!canMagnify) {
@@ -395,18 +465,26 @@ export const Dock: React.FC<DockProps> = ({
   }, []);
 
   const activeData = active?.data.current as
-    | { kind?: string; item?: { data?: { type?: string } } }
+    | { kind?: string; dockId?: string; item?: { data?: { type?: string } } }
     | undefined;
   const overKind = (over?.data.current as { kind?: string } | undefined)?.kind;
   const isOverDock = overKind === 'dock' || overKind === 'dock-slot';
   const isDraggingGridBookmarkOrFolder =
     activeData?.kind === 'grid-item' &&
     (activeData.item?.data?.type === 'bookmark' || activeData.item?.data?.type === 'folder');
+  const draggingDockId = activeData?.kind === 'dock-item' ? (activeData.dockId ?? null) : null;
+  const draggingDockIndex = draggingDockId
+    ? dock.findIndex((item) => item.id === draggingDockId)
+    : -1;
   const showDockInsertSlot =
     isOverDock && isDraggingGridBookmarkOrFolder && dock.length < DOCK_MAX_LENGTH;
   const effectiveInsertIndex = showDockInsertSlot
     ? Math.max(0, Math.min(insertIndex ?? dock.length, dock.length))
     : null;
+  const reorderTargetIndex =
+    draggingDockIndex !== -1 && insertIndex !== null && dock.length > 0
+      ? Math.max(0, Math.min(insertIndex, dock.length - 1))
+      : null;
   const showDockFullAlert =
     isOverDock && isDraggingGridBookmarkOrFolder && dock.length >= DOCK_MAX_LENGTH;
 
@@ -415,37 +493,79 @@ export const Dock: React.FC<DockProps> = ({
     height: `${dockItemSize}px`,
   };
 
+  const shouldHideDock =
+    dockAutoHide && !isMobile && !editMode && !active && !autoHideRevealed;
+
   return (
-    <div
-      data-dock-container="true"
-      style={{ '--dock-item-size': `${dockItemSize}px` } as React.CSSProperties}
-      className={`fixed bottom-[3vmin] left-1/2 z-30 -translate-x-1/2 max-w-[94vw] ${
-        isMobile ? 'w-[94vw]' : ''
-      }`}
-    >
+    <>
+      {dockAutoHide && !isMobile && (
+        <div
+          aria-hidden="true"
+          data-dock-hotzone="true"
+          onMouseEnter={revealDock}
+          className="fixed inset-x-0 bottom-0 z-29 h-4"
+        />
+      )}
       <div
-        className={`drop-shadow-[0_8px_22px_rgba(0,0,0,0.14)] ${
-          isMobile ? 'w-full' : ''
-        } ${showDockFullAlert ? 'dock-full-shake' : ''}`}
+        style={{
+          bottom: isMobile ? '3vmin' : `${dockBottomOffset}vmin`,
+          transition: 'bottom 220ms ease',
+        }}
+        className="pointer-events-none fixed inset-x-0 z-30 flex justify-center"
       >
         <div
-          ref={setNodeRef}
-          onMouseMove={handleDockMouseMove}
-          onMouseLeave={handleDockMouseLeave}
-          className={`relative flex items-center transition-all duration-200 ${
-            isMobile
-              ? 'w-full gap-2.5 px-2.5 py-2'
-              : 'gap-[5vmin] p-[1.4vmin]'
-          }`}
+          data-dock-container="true"
+          data-dock-hidden={shouldHideDock ? 'true' : 'false'}
+          onMouseEnter={dockAutoHide && !isMobile ? revealDock : undefined}
+          onMouseLeave={dockAutoHide && !isMobile ? scheduleHideDock : undefined}
+          style={
+            {
+              '--dock-item-size': `${dockItemSize}px`,
+              transform: shouldHideDock
+                ? `translateY(calc(100% + ${dockBottomOffset + 2}vmin))`
+                : 'none',
+              opacity: shouldHideDock ? 0 : 1,
+              transition:
+                'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+            } as React.CSSProperties
+          }
+          className={`max-w-[94vw] ${
+            isMobile ? 'w-[94vw]' : ''
+          } ${shouldHideDock ? 'pointer-events-none' : 'pointer-events-auto'}`}
+        >
+        <div
+          className={`${
+            isMobile ? 'w-full' : ''
+          } ${showDockFullAlert ? 'dock-full-shake' : ''}`}
         >
           <div
-            ref={dockSurfaceRef}
-            aria-hidden="true"
-            className={`glass-dock pointer-events-none absolute inset-0 z-0 ${
-              isMobile ? 'rounded-2xl' : 'rounded-[3.2vmin]'
+            ref={setNodeRef}
+            onMouseMove={handleDockMouseMove}
+            onMouseLeave={handleDockMouseLeave}
+            className={`relative flex items-center transition-all duration-200 ${
+              isMobile
+                ? 'w-full gap-2.5 px-2.5 py-2'
+                : 'gap-[5vmin] p-[1.4vmin]'
             }`}
-            style={{ border: 'none', boxShadow: 'none' }}
-          />
+          >
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-0 z-0 shadow-[0_8px_22px_rgba(0,0,0,0.14)] ${
+                isMobile ? 'rounded-2xl' : 'rounded-[3.2vmin]'
+              }`}
+            />
+            <div
+              ref={dockSurfaceRef}
+              aria-hidden="true"
+              className={`glass-dock pointer-events-none absolute inset-0 z-0 ${
+                isMobile ? 'rounded-2xl' : 'rounded-[3.2vmin]'
+              }`}
+              style={{
+                border: 'none',
+                opacity: dockOpacity,
+                boxShadow: 'inset 0 1px 0 var(--dock-glass-highlight)',
+              }}
+            />
           <div
             ref={dockBorderRef}
             aria-hidden="true"
@@ -454,29 +574,73 @@ export const Dock: React.FC<DockProps> = ({
           {(dock.length > 0 || showDockInsertSlot) && (
             <div
               id="dock-items-list"
+              style={
+                {
+                  '--dock-step': isMobile
+                    ? 'calc(var(--dock-item-size) + 0.625rem)'
+                    : 'calc(var(--dock-item-size) + 2vmin)',
+                } as React.CSSProperties
+              }
               className={`relative z-10 flex items-center ${
                 isMobile ? 'min-w-0 flex-1 overflow-x-auto gap-2.5 py-0.5' : 'gap-[2vmin]'
               }`}
             >
-              {dock.map((item, idx) => (
-                <React.Fragment key={item.id}>
-                  {effectiveInsertIndex === idx && (
-                    <DockInsertSlot style={itemBoxStyle} />
-                  )}
-                  <DraggableDockTile
-                    item={item}
-                    editMode={editMode}
-                    hiddenFolder={hiddenFolderId === item.id && !folderClosing}
-                    revealingFolder={hiddenFolderId === item.id && folderClosing}
-                    onSetEditMode={onSetEditMode}
-                    onOpenFolder={onOpenFolder}
-                    onEditBookmark={onEditBookmark}
-                    onRemove={removeDockItem}
-                    onRegisterSlot={registerMagnifySlot}
-                    onRegisterContent={registerMagnifyContent}
-                  />
-                </React.Fragment>
-              ))}
+              {reorderTargetIndex !== null && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 left-0 z-0"
+                  style={{
+                    transform: `translateX(calc(var(--dock-step) * ${reorderTargetIndex}))`,
+                    transition: 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  }}
+                >
+                  <DockInsertSlot style={itemBoxStyle} />
+                </div>
+              )}
+              {dock.map((item, idx) => {
+                let shiftSteps: -1 | 0 | 1 = 0;
+                if (
+                  draggingDockIndex !== -1 &&
+                  reorderTargetIndex !== null &&
+                  idx !== draggingDockIndex
+                ) {
+                  if (
+                    draggingDockIndex < reorderTargetIndex &&
+                    idx > draggingDockIndex &&
+                    idx <= reorderTargetIndex
+                  ) {
+                    shiftSteps = -1;
+                  } else if (
+                    draggingDockIndex > reorderTargetIndex &&
+                    idx >= reorderTargetIndex &&
+                    idx < draggingDockIndex
+                  ) {
+                    shiftSteps = 1;
+                  }
+                }
+                return (
+                  <React.Fragment key={item.id}>
+                    {effectiveInsertIndex === idx && (
+                      <DockInsertSlot style={itemBoxStyle} />
+                    )}
+                    <DraggableDockTile
+                      item={item}
+                      editMode={editMode}
+                      showTooltip={canMagnify}
+                      hiddenFolder={hiddenFolderId === item.id && !folderClosing}
+                      revealingFolder={hiddenFolderId === item.id && folderClosing}
+                      shiftSteps={shiftSteps}
+                      animateShift={draggingDockIndex !== -1}
+                      onSetEditMode={onSetEditMode}
+                      onOpenFolder={onOpenFolder}
+                      onEditBookmark={onEditBookmark}
+                      onRemove={removeDockItem}
+                      onRegisterSlot={registerMagnifySlot}
+                      onRegisterContent={registerMagnifyContent}
+                    />
+                  </React.Fragment>
+                );
+              })}
               {effectiveInsertIndex === dock.length && (
                 <DockInsertSlot style={itemBoxStyle} />
               )}
@@ -496,48 +660,62 @@ export const Dock: React.FC<DockProps> = ({
           <div className={`relative z-10 flex items-center shrink-0 ${isMobile ? 'gap-2' : 'gap-[1.5vmin]'}`}>
             <div
               ref={addSlotRef}
-              className="relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
+              className="group/dock-item relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
             >
-              <button
-                ref={setAddButtonRefs}
-                type="button"
-                onClick={onOpenAddModal}
-                title={t.addWidget}
-                style={{ color: 'var(--dock-icon-color)' }}
-                className="absolute bottom-0 left-0 flex h-full w-full items-center justify-center rounded-[25%] bg-white cursor-pointer"
+              {canMagnify && <DockTooltip label={t.addWidget} />}
+              <div
+                ref={addContentRef}
+                className="absolute bottom-0 left-0 h-full w-full"
               >
-                <Plus className="w-[40%] h-[40%] stroke-[2.2]" />
-              </button>
+                <button
+                  ref={addButtonSquircleRef}
+                  type="button"
+                  onClick={onOpenAddModal}
+                  aria-label={t.addWidget}
+                  style={{ color: 'var(--dock-icon-color)' }}
+                  className="mac-pressable flex h-full w-full items-center justify-center rounded-[25%] bg-white cursor-pointer"
+                >
+                  <Plus className="w-[40%] h-[40%] stroke-[2.2]" />
+                </button>
+              </div>
             </div>
 
             <div
               ref={settingsSlotRef}
-              className="relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
+              className="group/dock-item relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
             >
-              <button
-                ref={setSettingsButtonRefs}
-                type="button"
-                onClick={onOpenSettings}
-                title={t.settings}
-                style={{ color: 'var(--dock-icon-color)' }}
-                className="absolute bottom-0 left-0 flex h-full w-full items-center justify-center rounded-[25%] bg-white cursor-pointer"
+              {canMagnify && <DockTooltip label={t.settings} />}
+              <div
+                ref={settingsContentRef}
+                className="absolute bottom-0 left-0 h-full w-full"
               >
-                <svg viewBox="0 0 24 24" fill="currentColor" className="w-[42%] h-[42%]">
-                  <circle cx="5" cy="5" r="2.1" />
-                  <circle cx="12" cy="5" r="2.1" />
-                  <circle cx="19" cy="5" r="2.1" />
-                  <circle cx="5" cy="12" r="2.1" />
-                  <circle cx="12" cy="12" r="2.1" />
-                  <circle cx="19" cy="12" r="2.1" />
-                  <circle cx="5" cy="19" r="2.1" />
-                  <circle cx="12" cy="19" r="2.1" />
-                  <circle cx="19" cy="19" r="2.1" />
-                </svg>
-              </button>
+                <button
+                  ref={settingsButtonSquircleRef}
+                  type="button"
+                  onClick={onOpenSettings}
+                  aria-label={t.settings}
+                  style={{ color: 'var(--dock-icon-color)' }}
+                  className="mac-pressable flex h-full w-full items-center justify-center rounded-[25%] bg-white cursor-pointer"
+                >
+                  <svg viewBox="0 0 24 24" fill="currentColor" className="w-[42%] h-[42%]">
+                    <circle cx="5" cy="5" r="2.1" />
+                    <circle cx="12" cy="5" r="2.1" />
+                    <circle cx="19" cy="5" r="2.1" />
+                    <circle cx="5" cy="12" r="2.1" />
+                    <circle cx="12" cy="12" r="2.1" />
+                    <circle cx="19" cy="12" r="2.1" />
+                    <circle cx="5" cy="19" r="2.1" />
+                    <circle cx="12" cy="19" r="2.1" />
+                    <circle cx="19" cy="19" r="2.1" />
+                  </svg>
+                </button>
+              </div>
             </div>
           </div>
+          </div>
+        </div>
         </div>
       </div>
-    </div>
+    </>
   );
 };

@@ -5,8 +5,13 @@ import { IMAGE_WIDGET_PRESETS } from '../../data/presets';
 import { useAppStore, uid } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { CroppedImageView } from '../widgets/ImageWidget';
-import { MacTrafficLights } from '../ui/Modal';
+import { MacTrafficLights, macFieldClass } from '../ui/Modal';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
+import { useSystemDark } from '../../hooks/useSystemDark';
+import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
+import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+
+const getImageModalRadius = () => getViewportVminPx(3);
 
 const ImageEditCropModal: React.FC<{
   open: boolean;
@@ -19,11 +24,16 @@ const ImageEditCropModal: React.FC<{
 }> = ({ open, imageUrl, initialCrop, isExisting, onCancel, onRemove, onSave }) => {
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
+  const systemDark = useSystemDark();
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [natSize, setNatSize] = useState<{ w: number; h: number } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [box, setBox] = useState({ x: 0.1, y: 0.1, size: 0.8 });
   const [fullscreen, setFullscreen] = useState(false);
+  const cropSurfaceRef = useSquircle<HTMLDivElement>(null, {
+    radius: getImageModalRadius,
+    enabled: open && !fullscreen,
+  });
   const dragModeRef = useRef<{
     type: 'move' | 'resize';
     startX: number;
@@ -167,16 +177,24 @@ const ImageEditCropModal: React.FC<{
     >
       <div
         ref={cropDialogRef}
-        className={`flex flex-col overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.45)] will-change-transform ${
-          fullscreen ? 'h-screen w-screen rounded-none' : 'w-[110vmin] h-[76vmin] max-w-[94vw] max-h-[88vh] rounded-[3vmin]'
+        className={`flex flex-col will-change-transform ${
+          fullscreen
+            ? 'h-screen w-screen'
+            : 'w-[110vmin] h-[76vmin] max-w-[94vw] max-h-[88vh] drop-shadow-[0_24px_64px_rgba(0,0,0,0.45)]'
         }`}
       >
+        <div
+          ref={cropSurfaceRef}
+          style={{ fontFamily: MAC_SYSTEM_FONT }}
+          className={`flex min-h-0 flex-1 flex-col overflow-hidden ${
+            fullscreen ? 'rounded-none' : 'rounded-[3vmin]'
+          }`}
+        >
         <div className="grid grid-cols-[1fr_auto_1fr] items-center bg-[#181a1f] px-5 py-3 border-b border-white/10 shrink-0">
           <div className="flex items-center justify-start">
             <MacTrafficLights
               variant="dark"
               onClose={requestCancel}
-              onMinimize={requestCancel}
               onToggleFullscreen={() => setFullscreen((v) => !v)}
               fullscreen={fullscreen}
             />
@@ -230,23 +248,37 @@ const ImageEditCropModal: React.FC<{
           )}
         </div>
 
-        <div className="flex h-[11vmin] min-h-[64px] shrink-0 items-center justify-between bg-[#f9faff] px-8">
+        <div
+          className={`flex h-[64px] shrink-0 items-center justify-between border-t px-6 ${
+            systemDark
+              ? 'border-white/[0.08] bg-[#242428] text-white'
+              : 'border-black/[0.07] bg-[#f5f5f7] text-[#1d1d1f]'
+          }`}
+        >
           <div>
             {isExisting && onRemove && (
               <button
                 type="button"
                 onClick={onRemove}
-                className="rounded-xl bg-rose-50 hover:bg-rose-100 px-5 py-2.5 text-sm font-medium text-rose-600 transition cursor-pointer"
+                className={`rounded-[9px] px-4 py-1.5 text-[12.5px] font-medium transition active:scale-[0.97] cursor-pointer ${
+                  systemDark
+                    ? 'bg-[#ff453a]/16 text-[#ff453a] hover:bg-[#ff453a]/25'
+                    : 'bg-[#ff3b30]/10 text-[#ff3b30] hover:bg-[#ff3b30]/18'
+                }`}
               >
                 {t.delete}
               </button>
             )}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={requestCancel}
-              className="rounded-xl bg-[#e9ecf7] hover:bg-[#dce1f2] px-6 py-2.5 text-sm font-medium text-[#555b70] transition cursor-pointer"
+              className={`rounded-[9px] px-4 py-1.5 text-[12.5px] font-medium transition active:scale-[0.97] cursor-pointer ${
+                systemDark
+                  ? 'bg-white/[0.1] text-white/85 hover:bg-white/[0.16]'
+                  : 'bg-black/[0.06] text-[#1d1d1f] hover:bg-black/[0.1]'
+              }`}
             >
               {t.cancel}
             </button>
@@ -254,11 +286,14 @@ const ImageEditCropModal: React.FC<{
               type="button"
               onClick={handleSave}
               disabled={!natSize}
-              className="rounded-xl bg-[#007aff] hover:bg-[#0066d6] disabled:opacity-50 px-7 py-2.5 text-sm font-medium text-white transition cursor-pointer"
+              className={`rounded-[9px] disabled:opacity-50 px-5 py-1.5 text-[12.5px] font-medium text-white transition active:scale-[0.97] cursor-pointer ${
+                systemDark ? 'bg-[#0a84ff] hover:bg-[#0071e3]' : 'bg-[#007aff] hover:bg-[#0066d6]'
+              }`}
             >
               {t.save}
             </button>
           </div>
+        </div>
         </div>
       </div>
     </div>
@@ -280,6 +315,7 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
 }) => {
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
+  const systemDark = useSystemDark();
   const loadedImages = useAppStore((s) => s.loadedImages);
   const addLoadedImage = useAppStore((s) => s.addLoadedImage);
   const editLoadedImage = useAppStore((s) => s.editLoadedImage);
@@ -290,6 +326,10 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
   const [urlInput, setUrlInput] = useState('');
   const [pushId, setPushId] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const surfaceRef = useSquircle<HTMLDivElement>(null, {
+    radius: getImageModalRadius,
+    enabled: Boolean(open && data) && !fullscreen,
+  });
   const [cropState, setCropState] = useState<{
     mode: 'new' | 'edit';
     id?: string;
@@ -394,28 +434,56 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
       >
         <div
           ref={dialogRef}
-          className={`relative flex flex-col bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden will-change-transform ${
+          className={`relative flex flex-col will-change-transform ${
             fullscreen
-              ? 'h-screen w-screen rounded-none'
-              : 'w-[min(90vmin,94vw)] min-w-[min(660px,94vw)] h-[min(66vmin,86vh)] min-h-[min(460px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin]'
+              ? 'h-screen w-screen'
+              : 'w-[min(90vmin,94vw)] min-w-[min(640px,94vw)] h-[min(66vmin,86vh)] min-h-[min(460px,86vh)] max-w-[94vw] max-h-[86vh] drop-shadow-[0_24px_56px_rgba(0,0,0,0.34)]'
           }`}
         >
-          <header className="grid grid-cols-[1fr_auto_1fr] items-center border-b border-slate-200/70 bg-white px-5 py-3.5 shrink-0">
+          <div
+            ref={surfaceRef}
+            data-theme={systemDark ? 'dark' : 'light'}
+            style={{ fontFamily: MAC_SYSTEM_FONT }}
+            className={`mac-modal-glass flex min-h-0 flex-1 flex-col backdrop-blur-2xl overflow-hidden ${
+              systemDark
+                ? 'bg-[#1e1e22]/90 text-white/95 ring-1 ring-inset ring-white/[0.12]'
+                : 'bg-[#f5f5f7]/92 text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07]'
+            } ${fullscreen ? 'rounded-none' : 'rounded-[3vmin]'}`}
+          >
+          <header
+            className={`grid grid-cols-[1fr_auto_1fr] items-center border-b px-5 py-3 shrink-0 ${
+              systemDark
+                ? 'border-white/[0.08] bg-[#28282c]/78'
+                : 'border-black/[0.07] bg-white/75'
+            }`}
+          >
             <div className="flex items-center justify-start">
               <MacTrafficLights
+                variant={systemDark ? 'dark' : 'light'}
                 onClose={requestClose}
-                onMinimize={requestClose}
-                onToggleFullscreen={() => setFullscreen((v) => !v)}
-                fullscreen={fullscreen}
               />
             </div>
-            <h2 className="text-[14px] font-semibold text-[#363636]">{t.imageWidget}</h2>
+            <h2
+              className={`text-[13.5px] font-semibold ${
+                systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
+              }`}
+            >
+              {t.imageWidget}
+            </h2>
             <div />
           </header>
-          <div className="shrink-0 px-8 py-5 space-y-4 border-b border-slate-200/70">
+          <div
+            className={`shrink-0 px-6 py-4 space-y-3.5 border-b ${
+              systemDark ? 'border-white/[0.08]' : 'border-black/[0.07]'
+            }`}
+          >
             <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2.5 text-sm font-medium text-[#363636]">
-                <img src="./static/svg/clock.svg" alt="" className="h-4 w-4 opacity-70" />
+              <div className="flex items-center gap-2 text-[13px] font-medium">
+                <img
+                  src="./static/svg/clock.svg"
+                  alt=""
+                  className={`h-4 w-4 opacity-70 ${systemDark ? 'brightness-0 invert' : ''}`}
+                />
                 <span>{lang === 'zh-CN' ? '更换图片' : 'Change picture'}</span>
               </div>
               <select
@@ -426,7 +494,7 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
                     dateUpdated: Date.now(),
                   })
                 }
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-[#363636] outline-none focus:border-[#007aff]"
+                className={`px-3 py-1.5 text-[12.5px] cursor-pointer ${macFieldClass(systemDark)}`}
               >
                 <option value="static">{lang === 'zh-CN' ? '固定不变' : 'Static'}</option>
                 <option value="newtab">{lang === 'zh-CN' ? '每次新建标签页' : 'Every new tab'}</option>
@@ -434,9 +502,13 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
               </select>
             </div>
 
-            <form onSubmit={handleAddUrl} className="flex items-center gap-3">
-              <div className="flex items-center gap-2.5 text-sm font-medium text-[#363636] shrink-0">
-                <img src="./static/svg/picture.svg" alt="" className="h-4 w-4 opacity-70" />
+            <form onSubmit={handleAddUrl} className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2 text-[13px] font-medium shrink-0">
+                <img
+                  src="./static/svg/picture.svg"
+                  alt=""
+                  className={`h-4 w-4 opacity-70 ${systemDark ? 'brightness-0 invert' : ''}`}
+                />
                 <span>{lang === 'zh-CN' ? '添加图片' : 'Add image'}</span>
               </div>
               <input
@@ -448,18 +520,20 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
                     ? '粘贴图片链接 (.png .jpg .gif)'
                     : 'Paste image address (.png .jpg .gif)'
                 }
-                className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-[#363636] outline-none focus:border-[#007aff]"
+                className={`flex-1 px-3 py-1.5 text-[13px] ${macFieldClass(systemDark)}`}
               />
               <button
                 type="submit"
-                className="rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer shrink-0"
+                className={`rounded-[9px] px-4 py-1.5 text-[12.5px] font-medium text-white transition active:scale-[0.97] cursor-pointer shrink-0 ${
+                  systemDark ? 'bg-[#0a84ff] hover:bg-[#0071e3]' : 'bg-[#007aff] hover:bg-[#0066d6]'
+                }`}
               >
                 {lang === 'zh-CN' ? '添加' : 'Add'}
               </button>
             </form>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-8 py-5">
+          <div className="flex-1 overflow-y-auto px-6 py-5">
             <div className="grid grid-cols-4 gap-4">
               {loadedImages.map((img) => {
                 const isSelected = data.sourceType === 'custom' && data.loadedImageId === img.id;
@@ -476,9 +550,15 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
                         change: 'static',
                       });
                     }}
-                    className={`group relative aspect-square overflow-hidden rounded-[2.8vmin] bg-slate-200 cursor-pointer ${
-                      pushId === img.id ? 'push-animation' : ''
-                    } ${isSelected ? 'ring-2 ring-[#007aff] ring-offset-2' : ''}`}
+                    className={`group relative aspect-square overflow-hidden rounded-[16px] cursor-pointer transition ${
+                      systemDark ? 'bg-white/10' : 'bg-black/10'
+                    } ${pushId === img.id ? 'push-animation' : ''} ${
+                      isSelected
+                        ? systemDark
+                          ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#1e1e22]'
+                          : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-[#f5f5f7]'
+                        : ''
+                    }`}
                   >
                     <CroppedImageView src={img.imageId} cropData={img.cropData} lang={lang} />
                     {isSelected && (
@@ -527,9 +607,15 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
                         cropData: undefined,
                       });
                     }}
-                    className={`relative aspect-square overflow-hidden rounded-[2.8vmin] bg-slate-200 cursor-pointer ${
-                      pushId === preset.id ? 'push-animation' : ''
-                    } ${isSelected ? 'ring-2 ring-[#007aff] ring-offset-2' : ''}`}
+                    className={`relative aspect-square overflow-hidden rounded-[16px] cursor-pointer transition ${
+                      systemDark ? 'bg-white/10' : 'bg-black/10'
+                    } ${pushId === preset.id ? 'push-animation' : ''} ${
+                      isSelected
+                        ? systemDark
+                          ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#1e1e22]'
+                          : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-[#f5f5f7]'
+                        : ''
+                    }`}
                   >
                     <img src={preset.src} alt={preset.name} className="h-full w-full object-cover" />
                     {isSelected && (
@@ -541,6 +627,25 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
                 );
               })}
             </div>
+          </div>
+
+          <div
+            className={`flex items-center justify-end px-6 py-3 shrink-0 border-t ${
+              systemDark
+                ? 'border-white/[0.08] bg-[#26262a]/72'
+                : 'border-black/[0.07] bg-white/70'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={requestClose}
+              className={`rounded-[8px] px-4 py-1.5 text-[12.5px] font-medium text-white transition active:scale-[0.97] cursor-pointer ${
+                systemDark ? 'bg-[#0a84ff] hover:bg-[#0071e3]' : 'bg-[#007aff] hover:bg-[#0066d6]'
+              }`}
+            >
+              {t.done}
+            </button>
+          </div>
           </div>
         </div>
       </div>

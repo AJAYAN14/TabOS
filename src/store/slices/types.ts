@@ -70,6 +70,7 @@ export interface DesktopSlice {
   updateDockBookmark: (dockId: string, patch: Partial<BookmarkData>) => void;
   removeDockItem: (dockId: string) => void;
   reorderDock: (fromId: string, toId: string) => void;
+  reorderDockToIndex: (fromId: string, toIndex: number) => void;
   moveDockItemToScreen: (
     dockId: string,
     screenId: string,

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ClockData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
@@ -131,7 +131,7 @@ export const AppleClockAnalogFace: React.FC<{ dark?: boolean; compact?: boolean 
   return (
     <div
       className={`relative flex items-center justify-center rounded-full ${
-        compact ? 'h-[78%] aspect-square' : 'h-[82%] aspect-square'
+        compact ? 'h-[90%] aspect-square' : 'h-[82%] aspect-square'
       }`}
       style={{
         background: dark
@@ -245,7 +245,7 @@ export const MacMinimalAnalogFace: React.FC<{ dark?: boolean; compact?: boolean 
   return (
     <div
       className={`relative flex items-center justify-center rounded-full ${
-        compact ? 'h-[78%] aspect-square' : 'h-[82%] aspect-square'
+        compact ? 'h-[90%] aspect-square' : 'h-[82%] aspect-square'
       }`}
       style={{
         backgroundColor: dark ? '#1c1c1e' : '#ffffff',
@@ -350,7 +350,7 @@ export const AppleWatchAnalogFace: React.FC<{ dark?: boolean; compact?: boolean 
   return (
     <div
       className={`relative flex items-center justify-center rounded-full ${
-        compact ? 'h-[82%] aspect-square' : 'h-[86%] aspect-square'
+        compact ? 'h-[94%] aspect-square' : 'h-[86%] aspect-square'
       }`}
     >
       <svg viewBox="0 0 325 325" className="h-full w-full">
@@ -378,6 +378,195 @@ export const AppleWatchAnalogFace: React.FC<{ dark?: boolean; compact?: boolean 
   );
 };
 
+interface TickSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+const DIGITAL_TICKS_FONT = '"Barlow", "San Francisco Display", -apple-system, BlinkMacSystemFont, sans-serif';
+
+function buildRoundedRectTicks(
+  width: number,
+  height: number,
+  inset: number,
+  radius: number,
+  tickLength: number,
+  count = 60
+): TickSegment[] {
+  const left = inset;
+  const right = width - inset;
+  const top = inset;
+  const bottom = height - inset;
+  const r = Math.min(radius, (right - left) / 2, (bottom - top) / 2);
+  const topLen = Math.max(0, right - left - 2 * r);
+  const sideLen = Math.max(0, bottom - top - 2 * r);
+  const arcLen = (Math.PI / 2) * r;
+  const halfTop = topLen / 2;
+  const perimeter = 2 * topLen + 2 * sideLen + 4 * arcLen;
+
+  const sampleAt = (dist: number): { x: number; y: number; nx: number; ny: number } => {
+    let d = ((dist % perimeter) + perimeter) % perimeter;
+
+    if (d <= halfTop) {
+      return { x: width / 2 + d, y: top, nx: 0, ny: 1 };
+    }
+    d -= halfTop;
+
+    if (d <= arcLen) {
+      const a = -Math.PI / 2 + (d / arcLen) * (Math.PI / 2);
+      const cx = right - r;
+      const cy = top + r;
+      return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, nx: -Math.cos(a), ny: -Math.sin(a) };
+    }
+    d -= arcLen;
+
+    if (d <= sideLen) {
+      return { x: right, y: top + r + d, nx: -1, ny: 0 };
+    }
+    d -= sideLen;
+
+    if (d <= arcLen) {
+      const a = (d / arcLen) * (Math.PI / 2);
+      const cx = right - r;
+      const cy = bottom - r;
+      return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, nx: -Math.cos(a), ny: -Math.sin(a) };
+    }
+    d -= arcLen;
+
+    if (d <= topLen) {
+      return { x: right - r - d, y: bottom, nx: 0, ny: -1 };
+    }
+    d -= topLen;
+
+    if (d <= arcLen) {
+      const a = Math.PI / 2 + (d / arcLen) * (Math.PI / 2);
+      const cx = left + r;
+      const cy = bottom - r;
+      return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, nx: -Math.cos(a), ny: -Math.sin(a) };
+    }
+    d -= arcLen;
+
+    if (d <= sideLen) {
+      return { x: left, y: bottom - r - d, nx: 1, ny: 0 };
+    }
+    d -= sideLen;
+
+    if (d <= arcLen) {
+      const a = Math.PI + (d / arcLen) * (Math.PI / 2);
+      const cx = left + r;
+      const cy = top + r;
+      return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, nx: -Math.cos(a), ny: -Math.sin(a) };
+    }
+    d -= arcLen;
+
+    return { x: left + r + d, y: top, nx: 0, ny: 1 };
+  };
+
+  return Array.from({ length: count }, (_, idx) => {
+    const p = sampleAt((idx / count) * perimeter);
+    return {
+      x1: p.x,
+      y1: p.y,
+      x2: p.x + p.nx * tickLength,
+      y2: p.y + p.ny * tickLength,
+    };
+  });
+}
+
+export const DigitalTicksClockFace: React.FC<{
+  now: Date;
+  timeFormat: 12 | 24;
+  dark?: boolean;
+  wide?: boolean;
+}> = ({ now, timeFormat, dark = false, wide = false }) => {
+  const vbW = wide ? 420 : 200;
+  const vbH = 200;
+  const ticks = useMemo(
+    () => buildRoundedRectTicks(vbW, vbH, 11, 34, 9.5, 60),
+    [vbW, vbH]
+  );
+
+  const rawH = now.getHours();
+  const isPM = rawH >= 12;
+  const h = timeFormat === 12 ? (rawH % 12 || 12) : rawH;
+  const hh = String(h).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const sec = now.getSeconds();
+  const ampm = timeFormat === 12 ? (isPM ? 'PM' : 'AM') : '';
+
+  const inkColor = dark ? '#ffffff' : '#0b0b0c';
+  const baseOpacity = dark ? 0.22 : 0.2;
+  const trailSpan = 34;
+
+  return (
+    <svg viewBox={`0 0 ${vbW} ${vbH}`} className="h-full w-full block">
+      {ticks.map((tick, idx) => {
+        const lag = (sec - idx + 60) % 60;
+        let opacity = baseOpacity;
+        if (lag === 0) {
+          opacity = 0.96;
+        } else if (lag < trailSpan) {
+          const progress = 1 - lag / trailSpan;
+          opacity = baseOpacity + (0.94 - baseOpacity) * Math.pow(progress, 1.8);
+        }
+
+        return (
+          <line
+            key={idx}
+            x1={tick.x1}
+            y1={tick.y1}
+            x2={tick.x2}
+            y2={tick.y2}
+            stroke={inkColor}
+            strokeOpacity={opacity}
+            strokeWidth={2.6}
+            strokeLinecap="round"
+            style={{ transition: 'stroke-opacity 280ms ease-out' }}
+          />
+        );
+      })}
+
+      {ampm && (
+        <text
+          x={vbW / 2}
+          y={46}
+          fill={inkColor}
+          fillOpacity={0.48}
+          fontSize="14"
+          fontWeight="600"
+          fontFamily={MAC_SYSTEM_FONT}
+          letterSpacing="0.08em"
+          textAnchor="middle"
+          dominantBaseline="central"
+        >
+          {ampm}
+        </text>
+      )}
+
+      <g transform={`translate(${vbW / 2} ${vbH / 2 + 2}) scale(${wide ? '0.96 1.14' : '0.88 1.16'})`}>
+        <text
+          x="0"
+          y="0"
+          fill={inkColor}
+          fontSize={wide ? '86' : '66'}
+          fontWeight="700"
+          fontFamily={DIGITAL_TICKS_FONT}
+          letterSpacing="-0.03em"
+          textAnchor="middle"
+          dominantBaseline="central"
+          style={{ fontVariantNumeric: 'tabular-nums' }}
+        >
+          {hh}
+          <tspan dx="1" dy="-3">:</tspan>
+          <tspan dx="1" dy="3">{mm}</tspan>
+        </text>
+      </g>
+    </svg>
+  );
+};
+
 export const ClockWidget: React.FC<ClockWidgetProps> = ({
   data,
   widthCells = 1,
@@ -392,7 +581,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
   const [now, setNow] = useState(() => new Date());
 
   const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark';
+  const isDark = surface === 'dark' || surface === 'glass';
   const isWide = widthCells >= 2;
   const isLarge = widthCells >= 2 && heightCells >= 2;
 
@@ -436,6 +625,31 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
           showDate
           locale={locale}
           theme={isDark ? 'dark' : 'light'}
+        />
+      </div>
+    );
+  }
+
+  if (data.viewType === 'digital-ticks') {
+    const ticksSurfaceStyle: React.CSSProperties =
+      surface === 'light'
+        ? {
+            ...surfaceStyle,
+            backgroundColor: 'rgba(255, 255, 255, 0.94)',
+          }
+        : surfaceStyle;
+
+    return (
+      <div
+        onClick={onOpenModal}
+        style={ticksSurfaceStyle}
+        className={`flex h-full w-full items-center justify-center cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS}`}
+      >
+        <DigitalTicksClockFace
+          now={now}
+          timeFormat={timeFormat}
+          dark={isDark}
+          wide={isWide && !isLarge}
         />
       </div>
     );
@@ -594,20 +808,11 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
     <div
       onClick={onOpenModal}
       style={surfaceStyle}
-      className={`flex h-full w-full flex-col items-center justify-between px-[1.4vmin] py-[1.15vmin] cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
+      className={`flex h-full w-full items-center justify-center p-[0.8vmin] cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
         isDark ? 'text-white' : 'text-[#1d1d1f]'
       }`}
     >
-      <div className="flex flex-1 min-h-0 w-full items-center justify-center">
-        {renderDial(true)}
-      </div>
-      <span
-        className={`max-w-full truncate text-[1.12vmin] font-semibold leading-none ${
-          isDark ? 'text-white/72' : 'text-[#6e6e73]'
-        }`}
-      >
-        {cityLabel}
-      </span>
+      {renderDial(true)}
     </div>
   );
 };

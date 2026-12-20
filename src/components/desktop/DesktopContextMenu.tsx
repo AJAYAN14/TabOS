@@ -1,8 +1,9 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Image, Monitor, Moon, Pencil, Plus, Settings, Check } from 'lucide-react';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useSquircle } from '../../hooks/useSquircle';
+import { useMacMenuMotion } from '../../hooks/useMacMenuMotion';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 
 interface DesktopContextMenuProps {
@@ -34,7 +35,14 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
 }) => {
   const t = useT();
   const systemDark = useSystemDark();
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  const { menuRef, coords, transformOrigin, isClosing, requestClose } = useMacMenuMotion({
+    open,
+    position,
+    onClose,
+    viewportPadding: VIEWPORT_PADDING,
+    fallbackWidth: 196,
+    fallbackHeight: 240,
+  });
   const menuSurfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: 14,
     enabled: open && Boolean(position),
@@ -47,26 +55,6 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
       color: systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)',
     },
   });
-  const [coords, setCoords] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
-
-  useLayoutEffect(() => {
-    if (!open || !position) return;
-    const el = menuRef.current;
-    const width = el?.offsetWidth ?? 196;
-    const height = el?.offsetHeight ?? 240;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-
-    let left = position.x;
-    let top = position.y;
-    if (left + width + VIEWPORT_PADDING > vw) {
-      left = Math.max(VIEWPORT_PADDING, vw - width - VIEWPORT_PADDING);
-    }
-    if (top + height + VIEWPORT_PADDING > vh) {
-      top = Math.max(VIEWPORT_PADDING, vh - height - VIEWPORT_PADDING);
-    }
-    setCoords({ left, top });
-  }, [open, position]);
 
   useEffect(() => {
     if (!open) return;
@@ -76,17 +64,17 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
       if (menuRef.current && target && menuRef.current.contains(target)) {
         return;
       }
-      onClose();
+      requestClose();
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        requestClose();
       }
     };
 
-    const handleWindowChange = () => onClose();
+    const handleWindowChange = () => requestClose();
 
     window.addEventListener('mousedown', handlePointerDown, true);
     window.addEventListener('keydown', handleKeyDown, true);
@@ -99,12 +87,12 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
       window.removeEventListener('resize', handleWindowChange);
       window.removeEventListener('blur', handleWindowChange);
     };
-  }, [open, onClose]);
+  }, [open, menuRef, requestClose]);
 
   if (!open || !position) return null;
 
   const runAction = (action: () => void) => {
-    onClose();
+    requestClose();
     action();
   };
 
@@ -161,13 +149,20 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
     },
   ];
 
-  const menuSurfaceClass = systemDark
-    ? 'bg-[#242426]/86 text-white/92'
-    : 'bg-white/88 text-[#1d1d1f]';
+  const menuSurfaceClass = systemDark ? 'text-white/92' : 'text-[#1d1d1f]';
+
+  const menuSurfaceStyle: React.CSSProperties = {
+    backgroundColor: systemDark ? 'rgba(32, 32, 36, 0.68)' : 'rgba(255, 255, 255, 0.72)',
+    backdropFilter: 'blur(28px) saturate(190%)',
+    WebkitBackdropFilter: 'blur(28px) saturate(190%)',
+    boxShadow: systemDark
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
+      : 'inset 0 1px 0 rgba(255, 255, 255, 0.75)',
+  };
 
   const menuShadowClass = systemDark
-    ? 'drop-shadow-[0_18px_36px_rgba(0,0,0,0.48)]'
-    : 'drop-shadow-[0_14px_30px_rgba(0,0,0,0.18)]';
+    ? 'shadow-[0_18px_36px_rgba(0,0,0,0.48)]'
+    : 'shadow-[0_14px_30px_rgba(0,0,0,0.18)]';
 
   return (
     <div
@@ -182,13 +177,21 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
       style={{
         left: `${coords.left}px`,
         top: `${coords.top}px`,
+        transformOrigin,
         fontFamily: MAC_SYSTEM_FONT,
       }}
-      className={`fixed z-[11000] min-w-[192px] select-none animate-fade ${menuShadowClass}`}
+      className={`fixed z-[11000] min-w-[192px] select-none will-change-transform ${
+        isClosing ? 'pointer-events-none' : ''
+      }`}
     >
       <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 rounded-[14px] ${menuShadowClass}`}
+      />
+      <div
         ref={menuSurfaceRef}
-        className={`relative rounded-[14px] p-1.5 backdrop-blur-2xl ${menuSurfaceClass}`}
+        style={menuSurfaceStyle}
+        className={`relative rounded-[14px] p-1.5 ${menuSurfaceClass}`}
       >
         <div
           ref={menuBorderRef}

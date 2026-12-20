@@ -7,8 +7,8 @@ import type {
   WidgetAppearance,
 } from '../../types';
 import { useT } from '../../i18n';
-import { Modal } from '../ui/Modal';
-import { MAC_BLUE, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+import { useSystemDark } from '../../hooks/useSystemDark';
+import { MacSegmentedControl, Modal, macFieldClass } from '../ui/Modal';
 import { createDefaultShortcutItems } from '../widgets/ShortcutsWidget';
 
 interface ShortcutsModalProps {
@@ -27,9 +27,11 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
   onClose,
 }) => {
   const t = useT();
+  const systemDark = useSystemDark();
   if (!open || !data) return null;
 
   const items = data.items && data.items.length > 0 ? data.items : createDefaultShortcutItems();
+  const labelClass = systemDark ? 'text-white/58' : 'text-[#6e6e73]';
 
   const updateItem = (id: string, patch: Partial<ShortcutActionItem>) => {
     onUpdate({
@@ -57,63 +59,62 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
     <Modal
       open={open}
       onClose={onClose}
-      maxWidthClass="max-w-[540px]"
-      bodyClassName="p-0"
+      allowFullscreen={false}
+      showDoneFooter
+      maxWidthClass="max-w-[520px]"
+      bodyClassName="p-5"
       headerCenter={
-        <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[#1d1d1f]">
+        <div
+          className={`flex items-center gap-1.5 text-[13.5px] font-semibold ${
+            systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
+          }`}
+        >
           <Zap className="h-3.5 w-3.5 text-[#007aff]" />
           <span>{t.shortcutsTitle}</span>
         </div>
       }
     >
-      <div
-        className="max-h-[70vh] overflow-y-auto bg-[#f5f5f7] p-5 space-y-4 text-[#1d1d1f]"
-        style={{ fontFamily: MAC_SYSTEM_FONT }}
-      >
-        <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-black/8 bg-white p-1">
-          {(
-            [
+      <div className="space-y-4">
+        <div>
+          <label className={`mb-1.5 block text-[11.5px] font-medium ${labelClass}`}>
+            {t.calendarAppearance}
+          </label>
+          <MacSegmentedControl<WidgetAppearance>
+            dark={systemDark}
+            value={data.appearance ?? 'auto'}
+            onChange={(appearance) => onUpdate({ appearance })}
+            options={[
               { id: 'auto', label: t.widgetAppearanceAuto },
               { id: 'light', label: t.todoAppearanceLight },
               { id: 'dark', label: t.todoAppearanceDark },
-            ] as Array<{ id: WidgetAppearance; label: string }>
-          ).map((opt) => {
-            const active = (data.appearance ?? 'auto') === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onUpdate({ appearance: opt.id })}
-                className={`rounded-lg py-1.5 text-xs font-medium transition cursor-pointer ${
-                  active ? 'text-white shadow-xs' : 'text-[#555b70] hover:bg-slate-50'
-                }`}
-                style={active ? { backgroundColor: MAC_BLUE } : undefined}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
+              { id: 'glass', label: t.todoAppearanceGlass },
+            ]}
+          />
         </div>
 
         <div className="space-y-3">
           {items.map((item) => (
             <div
               key={item.id}
-              className="rounded-2xl border border-black/6 bg-white p-3.5 space-y-2.5 shadow-xs"
+              className={`rounded-[14px] border p-3.5 space-y-2.5 ${
+                systemDark
+                  ? 'border-white/[0.08] bg-white/[0.05]'
+                  : 'border-black/[0.07] bg-white shadow-2xs'
+              }`}
             >
               <div className="flex items-center gap-2">
                 <input
                   type="text"
                   value={item.label}
                   onChange={(e) => updateItem(item.id, { label: e.target.value })}
-                  className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm font-medium outline-none focus:border-[#007aff]"
+                  className={`flex-1 px-2.5 py-1.5 text-[13px] font-medium ${macFieldClass(systemDark)}`}
                 />
                 <select
                   value={item.actionType}
                   onChange={(e) =>
                     updateItem(item.id, { actionType: e.target.value as ShortcutActionType })
                   }
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium outline-none focus:border-[#007aff]"
+                  className={`px-2.5 py-1.5 text-[12px] font-medium cursor-pointer ${macFieldClass(systemDark)}`}
                 >
                   <option value="open_urls">{t.shortcutsActionOpenUrls}</option>
                   <option value="toggle_theme">{t.shortcutsActionToggleTheme}</option>
@@ -124,7 +125,11 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleRemove(item.id)}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-[#ff3b30] cursor-pointer"
+                    className={`rounded-lg p-1.5 transition active:scale-95 cursor-pointer ${
+                      systemDark
+                        ? 'text-white/45 hover:bg-[#ff453a]/15 hover:text-[#ff453a]'
+                        : 'text-[#8e8e93] hover:bg-[#ff3b30]/10 hover:text-[#ff3b30]'
+                    }`}
                     aria-label={t.delete}
                   >
                     <Trash2 className="h-4 w-4" />
@@ -145,19 +150,23 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
                     })
                   }
                   placeholder={t.shortcutsUrlsPlaceholder}
-                  className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs outline-none focus:border-[#007aff]"
+                  className={`w-full px-2.5 py-1.5 text-[12px] ${macFieldClass(systemDark)}`}
                 />
               )}
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 pt-0.5">
                 {ACTION_COLORS.map((c) => (
                   <button
                     key={c}
                     type="button"
                     onClick={() => updateItem(item.id, { color: c })}
                     style={{ backgroundColor: c }}
-                    className={`h-5 w-5 rounded-full cursor-pointer transition ${
-                      item.color === c ? 'ring-2 ring-offset-1 ring-[#007aff] scale-110' : ''
+                    className={`h-5 w-5 rounded-full cursor-pointer transition active:scale-95 ${
+                      item.color === c
+                        ? systemDark
+                          ? 'ring-2 ring-offset-2 ring-offset-[#26262a] ring-[#0a84ff] scale-110'
+                          : 'ring-2 ring-offset-2 ring-offset-white ring-[#007aff] scale-110'
+                        : 'hover:scale-105'
                     }`}
                     aria-label={c}
                   />
@@ -170,7 +179,11 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
         <button
           type="button"
           onClick={handleAdd}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#007aff]/40 bg-white py-2.5 text-xs font-semibold text-[#007aff] hover:bg-[#007aff]/5 cursor-pointer"
+          className={`flex w-full items-center justify-center gap-1.5 rounded-[11px] border border-dashed py-2.5 text-[12.5px] font-medium transition active:scale-[0.98] cursor-pointer ${
+            systemDark
+              ? 'border-[#0a84ff]/45 bg-[#0a84ff]/8 text-[#64b5ff] hover:bg-[#0a84ff]/15'
+              : 'border-[#007aff]/40 bg-white text-[#007aff] hover:bg-[#007aff]/6'
+          }`}
         >
           <Plus className="h-3.5 w-3.5" />
           <span>{t.shortcutsAddGroup}</span>

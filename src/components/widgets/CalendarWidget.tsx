@@ -60,11 +60,11 @@ const VerticalLunarText: React.FC<{
   const isFiveChars = chars.length >= 5;
   const sizeClass = compact
     ? isFiveChars
-      ? 'text-[1.05vmin] leading-[1.02]'
-      : 'text-[1.22vmin] leading-[1.06]'
+      ? 'text-[7.6cqh] leading-[1.02]'
+      : 'text-[8.8cqh] leading-[1.06]'
     : isFiveChars
-    ? 'text-[1.16vmin] leading-[1.02]'
-    : 'text-[1.38vmin] leading-[1.08]';
+    ? 'text-[8.2cqh] leading-[1.04]'
+    : 'text-[9.5cqh] leading-[1.08]';
 
   return (
     <div
@@ -117,7 +117,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
   }, [preview]);
 
   const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark';
+  const isDark = surface === 'dark' || surface === 'glass';
   const weekStartsOn: 0 | 1 = data.weekStartsOn ?? 1;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
   const is2x1 = widthCells >= 2 && heightCells === 1;
@@ -274,15 +274,15 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
       <div
         onClick={onOpenModal}
         className={`flex h-full w-full items-stretch justify-between gap-[1.4vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[2vmin] py-[1.4vmin] cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
-        style={cardSurfaceStyle}
+        style={{ ...cardSurfaceStyle, containerType: 'size' }}
       >
-        <div className="flex w-[42%] shrink-0 flex-col items-center justify-center gap-[0.45vmin]">
-          <div className="flex items-baseline justify-center gap-[0.45vmin] leading-none">
-            <span className="text-[1.48vmin] font-bold" style={{ color: accentRed }}>
+        <div className="flex w-[42%] shrink-0 flex-col items-center justify-center gap-[3.5cqh]">
+          <div className="flex items-baseline justify-center gap-[3cqh] leading-none whitespace-nowrap">
+            <span className="text-[13cqh] font-bold" style={{ color: accentRed }}>
               {shortWeekday}
             </span>
             <span
-              className={`text-[1.48vmin] font-bold ${
+              className={`text-[13cqh] font-bold ${
                 isDark ? 'text-white/55' : 'text-[#8e8e93]'
               }`}
             >
@@ -290,8 +290,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center justify-center gap-[0.45vmin]">
-            <span className="text-[5.4vmin] font-bold leading-[0.88] tracking-tight tabular-nums">
+          <div className="flex items-center justify-center gap-[3.2cqh]">
+            <span className="text-[44cqh] font-bold leading-[0.86] tracking-tight tabular-nums">
               {dayNum}
             </span>
             {lang === 'zh-CN' && (
@@ -301,7 +301,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
 
           {todayEventText && (
             <span
-              className="mt-[0.1vmin] max-w-full truncate rounded-full px-[0.8vmin] py-[0.15vmin] text-[1vmin] font-semibold"
+              className="mt-[0.8cqh] max-w-full truncate rounded-full px-[5cqh] py-[1.2cqh] text-[7.5cqh] font-semibold leading-none"
               style={{
                 backgroundColor: isDark ? 'rgba(255,69,58,0.18)' : 'rgba(255,59,48,0.1)',
                 color: accentRed,
@@ -365,27 +365,29 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
   return (
     <div
       onClick={onOpenModal}
-      className={`flex h-full w-full flex-col items-center justify-center gap-[0.65vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[1.4vmin] pb-[0.35vmin] cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
-      style={cardSurfaceStyle}
+      className={`h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
+      style={{ ...cardSurfaceStyle, containerType: 'size' }}
     >
-      <div className="flex items-baseline justify-center gap-[0.48vmin] leading-none">
-        <span className="text-[1.78vmin] font-bold tracking-tight" style={{ color: accentRed }}>
-          {shortWeekday}
-        </span>
-        <span
-          className={`text-[1.78vmin] font-bold tracking-tight ${
-            isDark ? 'text-white/55' : 'text-[#8e8e93]'
-          }`}
-        >
-          {lang === 'zh-CN' ? monthLabel : enShortMonth}
-        </span>
-      </div>
+      <div className="flex h-full w-full flex-col items-center justify-center gap-[4cqh] px-[6cqh] pb-[2cqh]">
+        <div className="flex items-baseline justify-center gap-[3.2cqh] leading-none whitespace-nowrap">
+          <span className="text-[14cqh] font-bold tracking-tight" style={{ color: accentRed }}>
+            {shortWeekday}
+          </span>
+          <span
+            className={`text-[14cqh] font-bold tracking-tight ${
+              isDark ? 'text-white/55' : 'text-[#8e8e93]'
+            }`}
+          >
+            {lang === 'zh-CN' ? monthLabel : enShortMonth}
+          </span>
+        </div>
 
-      <div className="flex items-center justify-center gap-[0.5vmin]">
-        <span className="text-[6.4vmin] font-bold leading-[0.88] tracking-tight tabular-nums">
-          {dayNum}
-        </span>
-        {lang === 'zh-CN' && <VerticalLunarText text={verticalLunarLabel} isDark={isDark} />}
+        <div className="flex items-center justify-center gap-[3.5cqh]">
+          <span className="text-[48cqh] font-bold leading-[0.86] tracking-tight tabular-nums">
+            {dayNum}
+          </span>
+          {lang === 'zh-CN' && <VerticalLunarText text={verticalLunarLabel} isDark={isDark} />}
+        </div>
       </div>
     </div>
   );

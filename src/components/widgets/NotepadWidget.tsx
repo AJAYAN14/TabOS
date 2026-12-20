@@ -48,7 +48,7 @@ export const NotepadWidget: React.FC<NotepadWidgetProps> = ({
   const t = useT();
 
   const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark';
+  const isDark = surface === 'dark' || surface === 'glass';
   const accentAmber = isDark ? NOTES_ACCENT_DARK : NOTES_ACCENT_LIGHT;
   const is2x1 = widthCells >= 2 && heightCells === 1;
   const is2x2 = widthCells >= 2 && heightCells >= 2;

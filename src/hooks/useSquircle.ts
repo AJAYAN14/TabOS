@@ -30,6 +30,8 @@ export interface UseSquircleOptions {
   border?: BorderConfig | null;
   enabled?: boolean;
   updateOnResize?: boolean;
+  target?: 'self' | 'first-child';
+  syncKey?: string | number;
 }
 
 function resolveRadius(
@@ -50,13 +52,15 @@ export function useSquircle<T extends HTMLElement = HTMLDivElement>(
 ): React.RefObject<T | null> {
   const internalRef = useRef<T | null>(null);
   const ref = externalRef ?? internalRef;
-  const attachedElRef = useRef<T | null>(null);
+  const attachedElRef = useRef<HTMLElement | null>(null);
   const radiusRef = useRef(options.radius);
   radiusRef.current = options.radius;
 
   const smoothing = options.smoothing ?? APPLE_SQUIRCLE_SMOOTHING;
   const enabled = options.enabled ?? true;
   const updateOnResize = options.updateOnResize ?? true;
+  const targetMode = options.target ?? 'self';
+  const syncKey = options.syncKey;
   const borderWidth = options.border?.width ?? 0;
   const borderColor = options.border?.color;
   const borderStyle = options.border?.style;
@@ -73,36 +77,65 @@ export function useSquircle<T extends HTMLElement = HTMLDivElement>(
   borderRef.current = options.border ?? null;
 
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    const hostEl = ref.current;
     const ck = getCornerKit();
 
-    if (!enabled) {
-      if (ck.inspect(el)) {
-        ck.remove(el);
+    const detachCurrent = () => {
+      const prev = attachedElRef.current;
+      if (prev && ck.inspect(prev)) {
+        ck.remove(prev);
       }
       attachedElRef.current = null;
+    };
+
+    if (!hostEl || !enabled) {
+      detachCurrent();
       return;
     }
 
+    const resolveTargetEl = (): HTMLElement | null => {
+      if (targetMode === 'first-child') {
+        const first = hostEl.firstElementChild;
+        return first instanceof HTMLElement ? first : null;
+      }
+      return hostEl;
+    };
+
+    let observedTarget: HTMLElement | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+
     const sync = () => {
-      if (el.offsetWidth < 1 || el.offsetHeight < 1) return;
-      const nextRadius = resolveRadius(radiusRef.current, el);
+      const targetEl = resolveTargetEl();
+      if (attachedElRef.current && attachedElRef.current !== targetEl) {
+        if (ck.inspect(attachedElRef.current)) {
+          ck.remove(attachedElRef.current);
+        }
+        attachedElRef.current = null;
+      }
+      if (resizeObserver && observedTarget && observedTarget !== targetEl) {
+        resizeObserver.unobserve(observedTarget);
+        observedTarget = null;
+      }
+      if (!targetEl) return;
+      if (resizeObserver && observedTarget !== targetEl) {
+        resizeObserver.observe(targetEl);
+        observedTarget = targetEl;
+      }
+      if (targetEl.offsetWidth < 1 || targetEl.offsetHeight < 1) return;
+      const nextRadius = resolveRadius(radiusRef.current, targetEl);
       const nextBorder = hasBorder ? borderRef.current : null;
       const config = {
         radius: nextRadius,
         smoothing,
         border: nextBorder,
       };
-      if (ck.inspect(el)) {
-        ck.update(el, config);
+      if (ck.inspect(targetEl)) {
+        ck.update(targetEl, config);
       } else {
-        ck.apply(el, config);
+        ck.apply(targetEl, config);
       }
-      attachedElRef.current = el;
+      attachedElRef.current = targetEl;
     };
-
-    sync();
 
     let rafId: number | null = null;
     const scheduleSync = () => {
@@ -113,10 +146,21 @@ export function useSquircle<T extends HTMLElement = HTMLDivElement>(
       });
     };
 
-    let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(scheduleSync);
-      resizeObserver.observe(el);
+      if (targetMode === 'first-child') {
+        resizeObserver.observe(hostEl);
+      }
+    }
+
+    sync();
+
+    let mutationObserver: MutationObserver | null = null;
+    if (targetMode === 'first-child' && typeof MutationObserver !== 'undefined') {
+      mutationObserver = new MutationObserver(() => {
+        sync();
+      });
+      mutationObserver.observe(hostEl, { childList: true });
     }
 
     if (updateOnResize && typeof window !== 'undefined') {
@@ -125,6 +169,7 @@ export function useSquircle<T extends HTMLElement = HTMLDivElement>(
 
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
+      mutationObserver?.disconnect();
       resizeObserver?.disconnect();
       if (updateOnResize && typeof window !== 'undefined') {
         window.removeEventListener('resize', scheduleSync);
@@ -135,6 +180,8 @@ export function useSquircle<T extends HTMLElement = HTMLDivElement>(
     enabled,
     smoothing,
     updateOnResize,
+    targetMode,
+    syncKey,
     hasBorder,
     borderWidth,
     borderColor,
@@ -146,13 +193,13 @@ export function useSquircle<T extends HTMLElement = HTMLDivElement>(
 
   useLayoutEffect(() => {
     return () => {
-      const el = attachedElRef.current ?? ref.current;
+      const el = attachedElRef.current ?? (targetMode === 'self' ? ref.current : null);
       if (el && sharedCornerKit && sharedCornerKit.inspect(el)) {
         sharedCornerKit.remove(el);
       }
       attachedElRef.current = null;
     };
-  }, [ref]);
+  }, [ref, targetMode]);
 
   return ref;
 }

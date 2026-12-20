@@ -63,7 +63,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
 
   const mode: CalculatorMode = data.mode ?? 'calc';
   const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark';
+  const isDark = surface === 'dark' || surface === 'glass';
   const is1x1 = widthCells === 1 && heightCells === 1;
   const is2x1 = widthCells >= 2 && heightCells === 1;
 

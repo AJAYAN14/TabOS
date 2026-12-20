@@ -113,7 +113,7 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
           className="flex h-full w-full flex-col items-center justify-center gap-[3px] rounded-[24%] bg-white pb-[2px] text-[#000000]"
           style={{
             fontFamily:
-              'ui-rounded, "SF Pro Rounded", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif',
+              'ui-rounded, "SF Pro Rounded", "San Francisco Display", "San Francisco Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif',
           }}
         >
           <div className="flex items-baseline justify-center gap-[3px] text-[10px] font-bold leading-none">

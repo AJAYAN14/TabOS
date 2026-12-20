@@ -2,10 +2,10 @@ import type React from 'react';
 import type { WidgetType } from '../../types';
 
 export const MAC_SYSTEM_FONT =
-  '"SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif';
+  '"San Francisco Display", "San Francisco Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif';
 
 export const MAC_ROUNDED_FONT =
-  'ui-rounded, "SF Pro Rounded", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+  'ui-rounded, "SF Pro Rounded", "San Francisco Display", "San Francisco Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
 
 export const MAC_WIDGET_RADIUS_CLASS = 'rounded-[clamp(18px,2.4vmin,24px)]';
 
@@ -30,28 +30,36 @@ export function resolveMacSurface(
   return 'light';
 }
 
+export function isDarkMacSurface(mode: ResolvedMacSurface): boolean {
+  return mode === 'dark' || mode === 'glass';
+}
+
 export function getMacWidgetSurfaceStyle(mode: ResolvedMacSurface): React.CSSProperties {
   if (mode === 'glass') {
     return {
-      backgroundColor: 'rgba(28, 28, 30, 0.36)',
-      backdropFilter: 'blur(24px) saturate(180%)',
-      WebkitBackdropFilter: 'blur(24px) saturate(180%)',
-      boxShadow: '0 12px 32px rgba(0, 0, 0, 0.24), inset 0 0 0 1px rgba(255, 255, 255, 0.22)',
+      background:
+        'var(--widget-glass-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.06) 46%, rgba(16, 18, 24, 0.14) 100%), rgba(24, 26, 32, 0.28))',
+      backdropFilter: 'blur(28px) saturate(200%)',
+      WebkitBackdropFilter: 'blur(28px) saturate(200%)',
+      boxShadow:
+        '0 14px 36px rgba(0, 0, 0, 0.26), inset 0 1px 0.5px var(--glass-highlight, rgba(255, 255, 255, 0.46)), inset 0 -1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px var(--widget-glass-border, rgba(255, 255, 255, 0.28))',
     };
   }
   if (mode === 'dark') {
     return {
-      backgroundColor: 'rgba(28, 28, 30, 0.76)',
-      backdropFilter: 'blur(24px) saturate(180%)',
-      WebkitBackdropFilter: 'blur(24px) saturate(180%)',
-      boxShadow: '0 14px 36px rgba(0, 0, 0, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.12)',
+      backgroundColor: 'rgba(28, 28, 30, 0.68)',
+      backdropFilter: 'blur(26px) saturate(185%)',
+      WebkitBackdropFilter: 'blur(26px) saturate(185%)',
+      boxShadow:
+        '0 14px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.11)',
     };
   }
   return {
-    backgroundColor: 'rgba(255, 255, 255, 0.78)',
-    backdropFilter: 'blur(24px) saturate(180%)',
-    WebkitBackdropFilter: 'blur(24px) saturate(180%)',
-    boxShadow: '0 12px 30px rgba(15, 23, 42, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.62)',
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    backdropFilter: 'blur(26px) saturate(185%)',
+    WebkitBackdropFilter: 'blur(26px) saturate(185%)',
+    boxShadow:
+      '0 12px 30px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.56)',
   };
 }
 

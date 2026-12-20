@@ -26,12 +26,9 @@ interface BookmarkPreviewSelectProps {
     icon?: string;
   }) => void;
   lang: 'zh-CN' | 'en';
+  dark?: boolean;
 }
 
-/**
- * Exact 1:1 Tabrr PreviewSelect component:
- * 4 square/rounded visual preview tiles in a row: Logo, Text, Upload, Create.
- */
 export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
   title,
   url,
@@ -42,6 +39,7 @@ export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
   previewImageId,
   onChange,
   lang,
+  dark = false,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cleanupCaptureRef = useRef<(() => void) | null>(null);
@@ -108,27 +106,32 @@ export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
       : { logo: 'Logo', text: 'Text', upload: 'Upload', create: 'Create' };
 
   const tileBase =
-    'relative flex h-[8vmin] w-[8vmin] min-h-[54px] min-w-[54px] items-center justify-center rounded-[25%] overflow-hidden cursor-pointer transition-transform';
+    'relative flex h-[58px] w-[58px] items-center justify-center rounded-[14px] overflow-hidden cursor-pointer transition-transform active:scale-95';
+
+  const activeRing = dark
+    ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#1e1e22]'
+    : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-[#f5f5f7]';
+
+  const activeLabel = dark ? 'text-[#64b5ff] font-medium' : 'text-[#007aff] font-medium';
+  const idleLabel = dark ? 'text-white/55' : 'text-[#6e6e73]';
 
   return (
-    <div className="space-y-2 pt-2">
-      <div className="flex items-start justify-center gap-[3.5vmin]">
+    <div className="space-y-2 pt-1">
+      <div className="flex items-start justify-center gap-5">
       {/* 1. Logo */}
       <button
         type="button"
         onClick={() => onChange({ previewType: 'icon' })}
-        className="flex flex-col items-center gap-2 focus:outline-none"
+        className="flex flex-col items-center gap-1.5 focus:outline-none"
       >
         <div
-          className={`${tileBase} ${
-            previewType === 'icon' ? 'ring-2 ring-[#6946ff] ring-offset-2' : ''
-          }`}
+          className={`${tileBase} ${previewType === 'icon' ? activeRing : ''}`}
           style={{
             background: liveLogo
               ? isFullBleedSvgIcon(icon)
                 ? 'transparent'
                 : iconBg || '#ffffff'
-              : 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+              : 'linear-gradient(135deg, #007aff, #5856d6)',
           }}
         >
           {liveLogo ? (
@@ -141,7 +144,7 @@ export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
             <img src="./static/svg/link.svg" alt="" className="h-[44%] w-[44%] brightness-0 invert" />
           )}
         </div>
-        <span className={`text-[max(1.4vmin,11px)] ${previewType === 'icon' ? 'text-[#6946ff] font-medium' : 'text-[#8c92a4]'}`}>
+        <span className={`text-[11.5px] ${previewType === 'icon' ? activeLabel : idleLabel}`}>
           {labels.logo}
         </span>
       </button>
@@ -150,19 +153,17 @@ export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
       <button
         type="button"
         onClick={() => onChange({ previewType: 'text' })}
-        className="flex flex-col items-center gap-2 focus:outline-none"
+        className="flex flex-col items-center gap-1.5 focus:outline-none"
       >
         <div
-          className={`${tileBase} ${
-            previewType === 'text' ? 'ring-2 ring-[#6946ff] ring-offset-2' : ''
-          }`}
-          style={{ backgroundColor: background || '#f1f1f1' }}
+          className={`${tileBase} ${previewType === 'text' ? activeRing : ''}`}
+          style={{ backgroundColor: background || '#8e8e93' }}
         >
-          <span className="text-[3.4vmin] font-semibold text-white">
+          <span className="text-[22px] font-semibold text-white">
             {(title || url || 'A').trim().slice(0, 1).toUpperCase()}
           </span>
         </div>
-        <span className={`text-[1.4vmin] ${previewType === 'text' ? 'text-[#6946ff] font-medium' : 'text-[#8c92a4]'}`}>
+        <span className={`text-[11.5px] ${previewType === 'text' ? activeLabel : idleLabel}`}>
           {labels.text}
         </span>
       </button>
@@ -171,12 +172,10 @@ export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
       <button
         type="button"
         onClick={() => fileInputRef.current?.click()}
-        className="flex flex-col items-center gap-2 focus:outline-none"
+        className="flex flex-col items-center gap-1.5 focus:outline-none"
       >
         <div
-          className={`${tileBase} ${
-            previewType === 'uploaded' ? 'ring-2 ring-[#6946ff] ring-offset-2' : ''
-          }`}
+          className={`${tileBase} ${previewType === 'uploaded' ? activeRing : ''}`}
           style={{
             background: 'linear-gradient(135deg, #fbbf24, #f97316)',
           }}
@@ -187,7 +186,7 @@ export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
             <img src="./static/svg/upload-01.svg" alt="" className="h-[44%] w-[44%] brightness-0 invert" />
           )}
         </div>
-        <span className={`text-[1.4vmin] ${previewType === 'uploaded' ? 'text-[#6946ff] font-medium' : 'text-[#8c92a4]'}`}>
+        <span className={`text-[11.5px] ${previewType === 'uploaded' ? activeLabel : idleLabel}`}>
           {labels.upload}
         </span>
         <input
@@ -204,13 +203,11 @@ export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
         type="button"
         onClick={handleCreatePreview}
         disabled={!validUrl}
-        className="flex flex-col items-center gap-2 focus:outline-none disabled:opacity-45"
+        className="flex flex-col items-center gap-1.5 focus:outline-none disabled:opacity-45"
       >
         <div
-          className={`${tileBase} ${
-            previewType === 'created' ? 'ring-2 ring-[#6946ff] ring-offset-2' : ''
-          }`}
-          style={{ backgroundColor: '#a3e385' }}
+          className={`${tileBase} ${previewType === 'created' ? activeRing : ''}`}
+          style={{ backgroundColor: '#34c759' }}
         >
           {previewType === 'created' && storedPreview ? (
             <img src={storedPreview} alt="Create" className="h-full w-full object-cover" />
@@ -218,7 +215,7 @@ export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
             <img src="./static/svg/create.svg" alt="" className="h-[44%] w-[44%] brightness-0 invert" />
           )}
         </div>
-        <span className={`text-[1.4vmin] ${previewType === 'created' ? 'text-[#6946ff] font-medium' : 'text-[#8c92a4]'}`}>
+        <span className={`text-[11.5px] ${previewType === 'created' ? activeLabel : idleLabel}`}>
           {labels.create}
         </span>
       </button>

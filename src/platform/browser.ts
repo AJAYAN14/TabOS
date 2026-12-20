@@ -344,12 +344,21 @@ export async function hasOptionalPermissions(
 export async function requestOptionalPermissions(
   permissions: BrowserPermissionName[]
 ): Promise<boolean> {
-  if (!isExtensionEnv() || !chrome.permissions?.request) {
+  if (!isExtensionEnv() || !chrome.permissions?.request || permissions.length === 0) {
     return false;
   }
   try {
     return await chrome.permissions.request({ permissions });
-  } catch {
+  } catch (err) {
+    console.warn('[TabOS] Optional permission request failed:', permissions, err);
+    if (permissions.length > 1) {
+      const primary = permissions[0];
+      try {
+        return await chrome.permissions.request({ permissions: [primary] });
+      } catch (fallbackErr) {
+        console.warn('[TabOS] Fallback permission request failed:', [primary], fallbackErr);
+      }
+    }
     return false;
   }
 }

@@ -54,7 +54,7 @@ export const HistoryWidget: React.FC<HistoryWidgetProps> = ({
   const sortBy = data.sortBy ?? 'recent';
   const range = data.range ?? 'week';
   const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark';
+  const isDark = surface === 'dark' || surface === 'glass';
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
   const loadHistory = useCallback(async () => {

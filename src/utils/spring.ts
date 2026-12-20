@@ -102,6 +102,131 @@ export function sampleSpringProgress(config: SpringConfig = {}): SpringSampleRes
   });
 }
 
+export const SPRING_PRESETS = {
+  EMERGE: { response: 0.28, dampingRatio: 1.0, launch: 1.0 },
+  RECEDE: { response: 0.2, dampingRatio: 1.0, launch: 0.6 },
+  KNOB_SETTLE: { response: 0.18, dampingRatio: 1.0 },
+  PRESS: { response: 0.24, dampingRatio: 0.72 },
+} as const;
+
+/** 计算无起步迟滞的发射初速度：v0 = (to - from) * (2π / response) * launch */
+export function computeLaunchVelocity(
+  from: number,
+  to: number,
+  response: number,
+  launch = 1.0
+): number {
+  const omega = (2 * Math.PI) / Math.max(response, 1e-3);
+  return (to - from) * omega * Math.max(0, launch);
+}
+
+/** 非线性阻尼橡皮筋越界公式：保持符号并渐近逼近 limit */
+export function rubberBand(distance: number, limit: number): number {
+  if (limit <= 0 || distance === 0) return 0;
+  const sign = distance < 0 ? -1 : 1;
+  const abs = Math.abs(distance);
+  return sign * ((abs * limit) / (abs + limit));
+}
+
+export interface AnalyticSpringConfig extends SpringConfig {
+  /** 输出采样帧率（默认 60Hz） */
+  sampleFps?: number;
+}
+
+export function smoothstep(edge0: number, edge1: number, x: number): number {
+  if (edge1 === edge0) return x >= edge1 ? 1 : 0;
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/** 闭式解析求解阻尼谐振子在 tSec 时刻的相对位移与速度，帧率无关 */
+export function solveAnalyticSpring(
+  displacement: number,
+  velocity: number,
+  tSec: number,
+  response = 0.36,
+  dampingRatio = 0.8
+): SpringState {
+  if (tSec <= 0) {
+    return { value: displacement, velocity };
+  }
+  const omega = (2 * Math.PI) / Math.max(response, 1e-3);
+  const zeta = Math.max(dampingRatio, 0.05);
+
+  if (zeta < 1 - 1e-5) {
+    const alpha = zeta * omega;
+    const wd = omega * Math.sqrt(1 - zeta * zeta);
+    const decay = Math.exp(-alpha * tSec);
+    const cos = Math.cos(wd * tSec);
+    const sin = Math.sin(wd * tSec);
+    const b = (velocity + alpha * displacement) / wd;
+    return {
+      value: decay * (displacement * cos + b * sin),
+      velocity: decay * (velocity * cos - (displacement * wd + alpha * b) * sin),
+    };
+  }
+
+  if (zeta <= 1 + 1e-5) {
+    const decay = Math.exp(-omega * tSec);
+    const b = velocity + omega * displacement;
+    return {
+      value: decay * (displacement + b * tSec),
+      velocity: decay * (velocity - omega * b * tSec),
+    };
+  }
+
+  const q = Math.sqrt(zeta * zeta - 1);
+  const r1 = -omega * (zeta - q);
+  const r2 = -omega * (zeta + q);
+  const c2 = (velocity - r1 * displacement) / (r2 - r1);
+  const c1 = displacement - c2;
+  const e1 = Math.exp(r1 * tSec);
+  const e2 = Math.exp(r2 * tSec);
+  return {
+    value: c1 * e1 + c2 * e2,
+    velocity: c1 * r1 * e1 + c2 * r2 * e2,
+  };
+}
+
+/** 使用闭式解析解采样弹簧轨迹，末尾精确收敛至目标值 */
+export function sampleAnalyticSpring(
+  from: number,
+  to: number,
+  initialVelocity = 0,
+  config: AnalyticSpringConfig = {}
+): SpringSampleResult {
+  const {
+    dampingRatio = 0.8,
+    response = 0.36,
+    maxDurationMs = 650,
+    precision = 0.0015,
+    velocityThreshold = 0.015,
+    sampleFps = 60,
+  } = config;
+
+  const dt = 1 / Math.max(30, sampleFps);
+  const maxSteps = Math.max(1, Math.ceil((maxDurationMs / 1000) * Math.max(30, sampleFps)));
+  const x0 = from - to;
+  const values: number[] = [];
+  let steps = 0;
+
+  for (; steps <= maxSteps; steps++) {
+    const tSec = steps * dt;
+    const { value: dx, velocity: v } = solveAnalyticSpring(x0, initialVelocity, tSec, response, dampingRatio);
+    values.push(to + dx);
+    if (steps >= 6 && Math.abs(dx) < precision && Math.abs(v) < velocityThreshold) {
+      break;
+    }
+  }
+
+  values.push(to);
+  const durationMs = Math.max(
+    120,
+    Math.min(maxDurationMs, Math.round(steps * dt * 1000))
+  );
+  return { values, durationMs };
+}
+
 /** 将多组弹簧采样序列补齐到同一长度，便于合成单条 WAAPI 关键帧数组 */
 export function alignSeriesLength(
   values: number[],

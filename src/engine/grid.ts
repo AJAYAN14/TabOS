@@ -91,11 +91,7 @@ export function isWithinBounds(pos: GridPosition): boolean {
 export function clampPosition(pos: GridPosition): GridPosition {
   const w = Math.max(1, Math.min(pos.w, GRID_COLS));
   const h = Math.max(1, Math.min(pos.h, GRID_ROWS));
-  let x = Math.max(0, Math.min(pos.x, GRID_COLS - w));
-  // Exact Tabrr DroppableContainer rule: 2-wide widgets snap to multiples of w (0, 2, 4)
-  if (w > 1) {
-    x -= x % w;
-  }
+  const x = Math.max(0, Math.min(pos.x, GRID_COLS - w));
   return {
     x,
     y: Math.max(0, Math.min(pos.y, GRID_ROWS - h)),
@@ -111,9 +107,8 @@ export function findFirstFreeSlot(
   ignoreId?: string
 ): GridPosition | null {
   const others = ignoreId ? items.filter((it) => it.id !== ignoreId) : items;
-  const stepX = w > 1 ? w : 1;
   for (let y = 0; y <= GRID_ROWS - h; y++) {
-    for (let x = 0; x <= GRID_COLS - w; x += stepX) {
+    for (let x = 0; x <= GRID_COLS - w; x++) {
       const candidate: GridPosition = { x, y, w, h };
       if (!others.some((it) => rectsOverlap(candidate, it.position))) {
         return candidate;

@@ -42,9 +42,6 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
   const indicatorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeCardRef = useRef<HTMLDivElement>(null);
   const leavingCardRef = useRef<HTMLDivElement>(null);
-  const stackRef = useSquircle<HTMLDivElement>(null, {
-    radius: getMacWidgetRadiusPx,
-  });
   const lastAnimatedSeqRef = useRef(0);
 
   const [indicatorVisible, setIndicatorVisible] = useState(false);
@@ -52,7 +49,24 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
     direction: 1 | -1;
     seq: number;
     leaving: LeavingCardState | null;
-  }>({ direction: 1, seq: 0, leaving: null });
+    animating: boolean;
+  }>({ direction: 1, seq: 0, leaving: null, animating: false });
+
+  useSquircle(activeCardRef, {
+    radius: getMacWidgetRadiusPx,
+    enabled: items.length > 0,
+    target: 'first-child',
+    syncKey: `${transition.seq}-${activeIdx}`,
+  });
+
+  useSquircle(leavingCardRef, {
+    radius: getMacWidgetRadiusPx,
+    enabled: Boolean(transition.leaving),
+    target: 'first-child',
+    syncKey: transition.leaving
+      ? `leave-${transition.leaving.seq}-${transition.leaving.index}`
+      : 'none',
+  });
 
   useEffect(() => {
     const prev = prevRef.current;
@@ -72,8 +86,10 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
         clearTimeout(exitTimerRef.current);
       }
 
+      let scheduledSeq = 0;
       setTransition((t) => {
         const nextSeq = t.seq + 1;
+        scheduledSeq = nextSeq;
         return {
           direction: inferredDir,
           seq: nextSeq,
@@ -83,11 +99,16 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
             direction: inferredDir,
             seq: nextSeq,
           },
+          animating: true,
         };
       });
 
       exitTimerRef.current = setTimeout(() => {
-        setTransition((t) => (t.leaving ? { ...t, leaving: null } : t));
+        setTransition((t) =>
+          t.seq === scheduledSeq && (t.leaving || t.animating)
+            ? { ...t, leaving: null, animating: false }
+            : t
+        );
         exitTimerRef.current = null;
       }, STACK_FALLBACK_CLEANUP_MS);
 
@@ -111,19 +132,29 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
     lastAnimatedSeqRef.current = transition.seq;
     const activeEl = activeCardRef.current;
     const leavingEl = leavingCardRef.current;
-    if (!activeEl || typeof activeEl.animate !== 'function') return;
-
-    if (prefersReducedMotion()) {
-      if (transition.leaving) {
-        if (exitTimerRef.current) {
-          clearTimeout(exitTimerRef.current);
-          exitTimerRef.current = null;
-        }
-        setTransition((t) => (t.leaving ? { ...t, leaving: null } : t));
-      }
+    const activeTarget =
+      activeEl?.firstElementChild instanceof HTMLElement ? activeEl.firstElementChild : activeEl;
+    const leavingTarget =
+      leavingEl?.firstElementChild instanceof HTMLElement ? leavingEl.firstElementChild : leavingEl;
+    if (!activeTarget || typeof activeTarget.animate !== 'function') {
+      setTransition((t) =>
+        t.seq === transition.seq ? { ...t, leaving: null, animating: false } : t
+      );
       return;
     }
 
+    if (prefersReducedMotion()) {
+      if (exitTimerRef.current) {
+        clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      setTransition((t) =>
+        t.seq === transition.seq ? { ...t, leaving: null, animating: false } : t
+      );
+      return;
+    }
+
+    const currentSeq = transition.seq;
     const dir = transition.direction;
     const anims: Animation[] = [];
 
@@ -140,15 +171,19 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
       transform: 'translate3d(0, 0, 0) scale(1)',
       opacity: 1,
     };
-    anims.push(
-      activeEl.animate(enterKeyframes, {
-        duration: enterSpring.durationMs,
-        easing: 'linear',
-        fill: 'both',
-      })
-    );
+    const enterAnim = activeTarget.animate(enterKeyframes, {
+      duration: enterSpring.durationMs,
+      easing: 'linear',
+      fill: 'none',
+    });
+    enterAnim.onfinish = () => {
+      setTransition((t) =>
+        t.seq === currentSeq && t.animating ? { ...t, animating: false } : t
+      );
+    };
+    anims.push(enterAnim);
 
-    if (leavingEl && typeof leavingEl.animate === 'function') {
+    if (leavingTarget && typeof leavingTarget.animate === 'function') {
       const leavingSeq = transition.leaving?.seq;
       const leaveSpring = sampleSpringProgress({
         dampingRatio: 1.0,
@@ -163,7 +198,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
         transform: `translate3d(0, ${-dir * 34}%, 0) scale(0.88)`,
         opacity: 0,
       };
-      const leaveAnim = leavingEl.animate(leaveKeyframes, {
+      const leaveAnim = leavingTarget.animate(leaveKeyframes, {
         duration: leaveSpring.durationMs,
         easing: 'linear',
         fill: 'both',
@@ -221,20 +256,20 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
   };
 
   const leaving = transition.leaving;
+  const isTransitioning = transition.animating || Boolean(leaving);
 
   return (
     <div
-      ref={stackRef}
       data-widget-stack={items.length > 1 && !preview ? 'true' : undefined}
       onWheel={handleWheel}
-      className={`group/stack relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS}`}
+      className={`group/stack relative h-full w-full ${isTransitioning ? 'overflow-clip' : ''} ${MAC_WIDGET_RADIUS_CLASS}`}
     >
       {leaving && (
         <div
           ref={leavingCardRef}
           key={`leave-${leaving.seq}`}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 h-full w-full will-change-[transform,opacity]"
+          className="pointer-events-none absolute inset-0 z-0 h-full w-full"
         >
           {renderChild(leaving.child, leaving.index)}
         </div>
@@ -243,7 +278,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
       <div
         ref={activeCardRef}
         key={`active-${transition.seq}`}
-        className="relative z-10 h-full w-full will-change-[transform,opacity]"
+        className="relative z-10 h-full w-full"
       >
         {renderChild(currentChild, activeIdx)}
       </div>
