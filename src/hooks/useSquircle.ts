@@ -24,6 +24,30 @@ export function getMacWidgetRadiusPx(): number {
   return Math.max(18, Math.min(24, getViewportVminPx(2.4)));
 }
 
+export function applyLiveSquircle(
+  element: HTMLElement,
+  radius: number,
+  smoothing = APPLE_SQUIRCLE_SMOOTHING
+): void {
+  if (element.offsetWidth < 1 || element.offsetHeight < 1) return;
+  const ck = getCornerKit();
+  const safeRadius =
+    Number.isFinite(radius) && radius > 0 ? Math.round(radius * 100) / 100 : 0;
+  const config = { radius: safeRadius, smoothing, border: null };
+  if (ck.inspect(element)) {
+    ck.update(element, config);
+  } else {
+    ck.apply(element, config);
+  }
+}
+
+export function removeLiveSquircle(element: HTMLElement | null): void {
+  if (!element || !sharedCornerKit) return;
+  if (sharedCornerKit.inspect(element)) {
+    sharedCornerKit.remove(element);
+  }
+}
+
 export interface UseSquircleOptions {
   radius: number | ((width: number, height: number) => number);
   smoothing?: number;

@@ -14,17 +14,19 @@ const FOLDER_OUTER_BORDER = {
 
 const FolderMiniIconTile: React.FC<{
   tileBg: string;
+  useNativeRadius?: boolean;
   children: React.ReactNode;
-}> = ({ tileBg, children }) => {
+}> = ({ tileBg, useNativeRadius = false, children }) => {
   const tileRef = useSquircle<HTMLDivElement>(null, {
     radius: getFolderMiniIconRadius,
+    enabled: !useNativeRadius,
   });
   return (
     <div
       ref={tileRef}
       className="relative flex h-full w-full min-h-0 min-w-0 items-center justify-center overflow-hidden"
       style={{
-        borderRadius: '30%',
+        borderRadius: useNativeRadius ? '26%' : '30%',
         backgroundColor: tileBg,
       }}
     >
@@ -32,6 +34,68 @@ const FolderMiniIconTile: React.FC<{
     </div>
   );
 };
+
+export const FolderMiniGridPreview: React.FC<{
+  items: FolderData['items'];
+  useNativeRadius?: boolean;
+}> = ({ items, useNativeRadius = false }) => (
+  <div
+    className="grid h-full w-full"
+    style={{
+      gridTemplateColumns: 'repeat(3, 1fr)',
+      gridTemplateRows: 'repeat(3, 1fr)',
+      gap: '8%',
+    }}
+  >
+    {items.slice(0, 9).map((item) => {
+      const fallbackBg = item.data.iconBg || item.data.background || '#ffffff';
+      const useFullBleedSvg =
+        item.data.previewType !== 'text' && isFullBleedSvgIcon(item.data.icon);
+      const tileBg = useFullBleedSvg ? 'transparent' : fallbackBg;
+      const iconSrc = item.data.icon || getFaviconUrl(item.data.url);
+
+      return (
+        <FolderMiniIconTile
+          key={item.id}
+          tileBg={tileBg}
+          useNativeRadius={useNativeRadius}
+        >
+          {item.data.previewType === 'text' ? (
+            <span
+              className="font-semibold leading-none text-white"
+              style={{ fontSize: 'var(--mini-font-size, 0.8vmin)' }}
+            >
+              {(item.data.title || '?').slice(0, 1).toUpperCase()}
+            </span>
+          ) : (
+            <img
+              src={iconSrc}
+              alt=""
+              draggable={false}
+              className={
+                item.data.icon
+                  ? 'h-full w-full object-cover'
+                  : 'w-[65%] h-[65%] object-contain'
+              }
+              onError={(e) => {
+                const img = e.currentTarget as HTMLImageElement;
+                if (item.data.icon && img.src !== getFaviconUrl(item.data.url)) {
+                  img.src = getFaviconUrl(item.data.url);
+                  img.className = 'w-[65%] h-[65%] object-contain';
+                  if (img.parentElement) {
+                    img.parentElement.style.backgroundColor = fallbackBg;
+                  }
+                } else {
+                  img.style.display = 'none';
+                }
+              }}
+            />
+          )}
+        </FolderMiniIconTile>
+      );
+    })}
+  </div>
+);
 
 interface FolderWidgetProps {
   data: FolderData;
@@ -64,10 +128,16 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
     onOpen(getElementOriginRect(iconBoxRef.current));
   };
 
-  const visibilityClass = revealing
-    ? 'folder-origin-revealing'
+  const rootLockClass = hidden || revealing ? 'folder-origin-locked' : '';
+  const iconVisibilityClass = revealing
+    ? 'folder-origin-icon-revealing'
     : hidden
-    ? 'folder-origin-hidden'
+    ? 'folder-origin-icon-hidden'
+    : '';
+  const labelVisibilityClass = revealing
+    ? 'folder-origin-label-revealing'
+    : hidden
+    ? 'folder-origin-label-hidden'
     : '';
 
   return (
@@ -78,13 +148,13 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') handleOpen();
       }}
-      className={`flex h-full w-full flex-col items-center justify-center cursor-pointer select-none focus:outline-none ${visibilityClass}`}
+      className={`flex h-full w-full flex-col items-center justify-center cursor-pointer select-none focus:outline-none ${rootLockClass}`}
     >
       <div
         ref={iconBoxRef}
         data-icon-hitbox="true"
         data-folder-origin-key={originKey}
-        className={`mac-pressable relative shrink-0 ${compact ? 'h-full w-full' : 'w-[40%] aspect-square'}`}
+        className={`mac-pressable mac-pressable-glass relative shrink-0 ${compact ? 'h-full w-full' : 'w-[40%] aspect-square'} ${iconVisibilityClass}`}
       >
         <div
           aria-hidden="true"
@@ -107,51 +177,7 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
             padding: '15%',
           }}
         >
-          <div
-            className="grid h-full w-full"
-            style={{
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gridTemplateRows: 'repeat(3, 1fr)',
-              gap: '8%',
-            }}
-          >
-            {data.items.slice(0, 9).map((item) => {
-              const fallbackBg = item.data.iconBg || item.data.background || '#ffffff';
-              const useFullBleedSvg =
-                item.data.previewType !== 'text' && isFullBleedSvgIcon(item.data.icon);
-              const tileBg = useFullBleedSvg ? 'transparent' : fallbackBg;
-              const iconSrc = item.data.icon || getFaviconUrl(item.data.url);
-
-              return (
-                <FolderMiniIconTile key={item.id} tileBg={tileBg}>
-                  {item.data.previewType === 'text' ? (
-                    <span className="text-[0.8vmin] font-semibold text-white">
-                      {(item.data.title || '?').slice(0, 1).toUpperCase()}
-                    </span>
-                  ) : (
-                    <img
-                      src={iconSrc}
-                      alt=""
-                      draggable={false}
-                      className={item.data.icon ? 'h-full w-full object-cover' : 'w-[65%] h-[65%] object-contain'}
-                      onError={(e) => {
-                        const img = e.currentTarget as HTMLImageElement;
-                        if (item.data.icon && img.src !== getFaviconUrl(item.data.url)) {
-                          img.src = getFaviconUrl(item.data.url);
-                          img.className = 'w-[65%] h-[65%] object-contain';
-                          if (img.parentElement) {
-                            img.parentElement.style.backgroundColor = fallbackBg;
-                          }
-                        } else {
-                          img.style.display = 'none';
-                        }
-                      }}
-                    />
-                  )}
-                </FolderMiniIconTile>
-              );
-            })}
-          </div>
+          <FolderMiniGridPreview items={data.items} />
         </div>
         <div
           ref={folderBorderRef}
@@ -162,7 +188,7 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
 
       {!compact && (
         <span
-          className="pointer-events-none mt-[1.3vmin] w-full px-[12px] min-h-[2.333vmin] truncate text-center text-[1.6vmin] font-normal leading-tight"
+          className={`pointer-events-none mt-[1.3vmin] w-full px-[12px] min-h-[2.333vmin] truncate text-center text-[1.6vmin] font-normal leading-tight ${labelVisibilityClass}`}
           style={{ color: fontColor }}
         >
           {data.title}

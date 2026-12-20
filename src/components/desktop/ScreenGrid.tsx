@@ -20,6 +20,7 @@ interface DraggableItemProps {
   isMergeTarget: boolean;
   isStackMergeTarget: boolean;
   isRightDragSource: boolean;
+  isHiddenByMorph?: boolean;
   stackDropHint: string;
   renderWidget: (item: ScreenItem) => React.ReactNode;
   onRemoveItem: (itemId: string) => void;
@@ -37,6 +38,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
   isMergeTarget,
   isStackMergeTarget,
   isRightDragSource,
+  isHiddenByMorph = false,
   stackDropHint,
   renderWidget,
   onRemoveItem,
@@ -129,7 +131,11 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
         className="h-full w-full rounded-[inherit]"
       >
         <div
-          className={`relative h-full w-full rounded-[inherit] transition-all duration-150 ${
+          className={`relative h-full w-full rounded-[inherit] ${
+            isHiddenByMorph
+              ? 'opacity-0 pointer-events-none transition-none'
+              : 'transition-transform duration-150'
+          } ${
             isStackMergeTarget
               ? 'scale-[1.03]'
               : isMergeTarget
@@ -224,6 +230,7 @@ interface ScreenGridProps {
   mergeTargetId: string | null;
   mergeTargetKind?: 'folder' | 'stack' | null;
   rightDragSourceId?: string | null;
+  hiddenItemId?: string | null;
   editMode: boolean;
   onSetEditMode: (active: boolean) => void;
   onOpenWidgetMenu?: (item: ScreenItem, x: number, y: number) => void;
@@ -237,6 +244,7 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
   mergeTargetId,
   mergeTargetKind = null,
   rightDragSourceId = null,
+  hiddenItemId = null,
   editMode,
   onSetEditMode,
   onOpenWidgetMenu,
@@ -305,6 +313,7 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
             isMergeTarget={mergeTargetId === item.id}
             isStackMergeTarget={mergeTargetId === item.id && mergeTargetKind === 'stack'}
             isRightDragSource={rightDragSourceId === item.id}
+            isHiddenByMorph={hiddenItemId === item.id}
             stackDropHint={t.stackDropHint}
             renderWidget={renderWidget}
             onRemoveItem={handleRemoveItem}

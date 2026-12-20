@@ -304,10 +304,15 @@ const AppleHighLowLabel: React.FC<{
   lang: 'zh-CN' | 'en';
   highLabel: string;
   lowLabel: string;
-  size?: 'compact' | 'default';
+  size?: 'compact' | 'wide' | 'default';
 }> = ({ high, low, lang, highLabel, lowLabel, size = 'default' }) => {
   if (lang !== 'zh-CN') {
-    const textClass = size === 'compact' ? 'text-[1.35vmin]' : 'text-[1.48vmin]';
+    const textClass =
+      size === 'wide'
+        ? 'text-[1.6vmin]'
+        : size === 'compact'
+        ? 'text-[1.35vmin]'
+        : 'text-[1.48vmin]';
     return (
       <span className={`truncate max-w-full ${textClass} font-medium text-white/90 tabular-nums`}>
         {`${highLabel}${high}° ${lowLabel}${low}°`}
@@ -316,11 +321,23 @@ const AppleHighLowLabel: React.FC<{
   }
 
   const stackClass =
-    size === 'compact'
+    size === 'wide'
+      ? 'text-[1.02vmin] leading-[1.02]'
+      : size === 'compact'
       ? 'text-[0.86vmin] leading-[1.02]'
       : 'text-[0.88vmin] leading-[1.02]';
-  const numClass = size === 'compact' ? 'text-[1.88vmin]' : 'text-[2.15vmin]';
-  const gapClass = size === 'compact' ? 'gap-[0.7vmin]' : 'gap-[0.95vmin]';
+  const numClass =
+    size === 'wide'
+      ? 'text-[2.2vmin]'
+      : size === 'compact'
+      ? 'text-[1.88vmin]'
+      : 'text-[2.15vmin]';
+  const gapClass =
+    size === 'wide'
+      ? 'gap-[0.85vmin]'
+      : size === 'compact'
+      ? 'gap-[0.7vmin]'
+      : 'gap-[0.95vmin]';
 
   return (
     <div className={`flex items-center ${gapClass} text-white tabular-nums`}>
@@ -372,18 +389,286 @@ const SNOW_FLAKES = [
   { left: '92%', top: '14%', size: '2.8px', duration: '6.1s', delay: '-0.8s' },
 ] as const;
 
+interface SkyLayerSpec {
+  src: string;
+  opacity: number;
+  objectPosition?: string;
+  durationSec?: number;
+  delaySec?: number;
+  reverse?: boolean;
+  blendClassName?: string;
+  imgClassName?: string;
+  maskImage?: string;
+}
+
+const SKY_PHOTO_PATHS = {
+  clear: './static/sky/clear.jpg',
+  partlyCloudy: './static/sky/partly-cloudy.jpg',
+  overcast: './static/sky/overcast.jpg',
+  rain: './static/sky/rain.jpg',
+  snow: './static/sky/snow.jpg',
+  night: './static/sky/night.jpg',
+} as const;
+
+const UPPER_CLOUD_VEIL_MASK =
+  'linear-gradient(180deg, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.78) 52%, rgba(0,0,0,0.25) 84%, transparent 100%)';
+
+function resolveSkyPhotoLayers(kind: WeatherIconKind | undefined, isNight: boolean): SkyLayerSpec[] {
+  const effectiveKind: WeatherIconKind = kind ?? (isNight ? 'partly-cloudy-night' : 'partly-cloudy');
+
+  switch (effectiveKind) {
+    case 'sun':
+      return [
+        {
+          src: SKY_PHOTO_PATHS.clear,
+          opacity: 0.76,
+          objectPosition: '64% 36%',
+        },
+        {
+          src: SKY_PHOTO_PATHS.partlyCloudy,
+          opacity: 0.52,
+          objectPosition: '48% 26%',
+          durationSec: 56,
+          delaySec: -14,
+          blendClassName: 'mix-blend-screen',
+          imgClassName: 'contrast-125 brightness-90',
+          maskImage: UPPER_CLOUD_VEIL_MASK,
+        },
+      ];
+    case 'moon':
+      return [
+        {
+          src: SKY_PHOTO_PATHS.night,
+          opacity: 0.88,
+          objectPosition: '60% 34%',
+          durationSec: 72,
+          delaySec: -10,
+        },
+        {
+          src: SKY_PHOTO_PATHS.partlyCloudy,
+          opacity: 0.28,
+          objectPosition: '46% 28%',
+          durationSec: 60,
+          delaySec: -24,
+          reverse: true,
+          blendClassName: 'mix-blend-screen',
+          imgClassName: 'saturate-50 contrast-125 brightness-75',
+          maskImage: UPPER_CLOUD_VEIL_MASK,
+        },
+      ];
+    case 'partly-cloudy':
+      return [
+        {
+          src: SKY_PHOTO_PATHS.partlyCloudy,
+          opacity: 0.92,
+          objectPosition: '50% 42%',
+          durationSec: 48,
+          delaySec: -9,
+        },
+        {
+          src: SKY_PHOTO_PATHS.partlyCloudy,
+          opacity: 0.34,
+          objectPosition: '34% 20%',
+          durationSec: 62,
+          delaySec: -28,
+          reverse: true,
+          blendClassName: 'mix-blend-screen',
+          imgClassName: 'scale-x-[-1] contrast-125 brightness-90',
+          maskImage: UPPER_CLOUD_VEIL_MASK,
+        },
+      ];
+    case 'partly-cloudy-night':
+      return [
+        {
+          src: SKY_PHOTO_PATHS.night,
+          opacity: 0.78,
+          objectPosition: '58% 36%',
+          durationSec: 68,
+          delaySec: -12,
+        },
+        {
+          src: SKY_PHOTO_PATHS.partlyCloudy,
+          opacity: 0.46,
+          objectPosition: '50% 38%',
+          durationSec: 50,
+          delaySec: -19,
+          reverse: true,
+          blendClassName: 'mix-blend-screen',
+          imgClassName: 'saturate-50 contrast-125 brightness-75',
+        },
+      ];
+    case 'cloud':
+      return isNight
+        ? [
+            {
+              src: SKY_PHOTO_PATHS.overcast,
+              opacity: 0.44,
+              objectPosition: '50% 42%',
+              durationSec: 52,
+              delaySec: -11,
+            },
+            {
+              src: SKY_PHOTO_PATHS.partlyCloudy,
+              opacity: 0.24,
+              objectPosition: '48% 28%',
+              durationSec: 64,
+              delaySec: -26,
+              reverse: true,
+              blendClassName: 'mix-blend-screen',
+              imgClassName: 'saturate-50 contrast-125 brightness-75',
+            },
+          ]
+        : [
+            {
+              src: SKY_PHOTO_PATHS.overcast,
+              opacity: 0.9,
+              objectPosition: '50% 42%',
+              durationSec: 46,
+              delaySec: -8,
+            },
+            {
+              src: SKY_PHOTO_PATHS.partlyCloudy,
+              opacity: 0.3,
+              objectPosition: '44% 26%',
+              durationSec: 58,
+              delaySec: -22,
+              reverse: true,
+              blendClassName: 'mix-blend-screen',
+              imgClassName: 'saturate-75 contrast-125 brightness-90',
+              maskImage: UPPER_CLOUD_VEIL_MASK,
+            },
+          ];
+    case 'rain':
+    case 'storm':
+      return [
+        {
+          src: SKY_PHOTO_PATHS.rain,
+          opacity: effectiveKind === 'storm' ? 0.64 : isNight ? 0.58 : 0.92,
+          objectPosition: '48% 36%',
+          durationSec: effectiveKind === 'storm' ? 38 : 44,
+          delaySec: -15,
+        },
+        {
+          src: SKY_PHOTO_PATHS.overcast,
+          opacity: isNight ? 0.2 : 0.28,
+          objectPosition: '52% 28%',
+          durationSec: 54,
+          delaySec: -27,
+          reverse: true,
+          maskImage: UPPER_CLOUD_VEIL_MASK,
+        },
+      ];
+    case 'snow':
+      return [
+        {
+          src: SKY_PHOTO_PATHS.snow,
+          opacity: isNight ? 0.44 : 0.9,
+          objectPosition: '50% 24%',
+          durationSec: 56,
+          delaySec: -13,
+          maskImage:
+            'linear-gradient(180deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.94) 76%, rgba(0,0,0,0.35) 100%)',
+        },
+      ];
+    case 'fog':
+      return [
+        {
+          src: SKY_PHOTO_PATHS.overcast,
+          opacity: isNight ? 0.3 : 0.56,
+          objectPosition: '50% 45%',
+          durationSec: 60,
+          delaySec: -16,
+        },
+      ];
+  }
+}
+
+const WeatherSkyBackdrop: React.FC<{
+  isNight: boolean;
+  kind?: WeatherIconKind;
+}> = ({ isNight, kind }) => {
+  const layers = resolveSkyPhotoLayers(kind, isNight);
+  const isBrightDaySky = !isNight && (kind === 'sun' || kind === 'partly-cloudy');
+
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+      {layers.map((layer, idx) => {
+        const animClass = layer.durationSec
+          ? layer.reverse
+            ? 'weather-sky-pan-reverse'
+            : 'weather-sky-pan'
+          : '';
+        return (
+          <div
+            key={`${layer.src}-${idx}`}
+            className={`absolute -left-[13%] -top-[9%] h-[118%] w-[126%] ${animClass} ${layer.blendClassName ?? ''}`}
+            style={{
+              opacity: layer.opacity,
+              animationDuration: layer.durationSec ? `${layer.durationSec}s` : undefined,
+              animationDelay: layer.delaySec ? `${layer.delaySec}s` : undefined,
+              WebkitMaskImage: layer.maskImage,
+              maskImage: layer.maskImage,
+            }}
+          >
+            <img
+              src={layer.src}
+              alt=""
+              draggable={false}
+              decoding="async"
+              className={`h-full w-full max-w-none select-none object-cover ${layer.imgClassName ?? ''}`}
+              style={{ objectPosition: layer.objectPosition ?? '50% 40%' }}
+            />
+          </div>
+        );
+      })}
+
+      {kind === 'storm' && (
+        <div
+          className="weather-storm-flash absolute right-[4%] top-[2%] h-[58%] w-[62%] rounded-full blur-2xl"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(196, 208, 255, 0.85) 0%, rgba(167, 184, 245, 0.28) 48%, transparent 74%)',
+          }}
+        />
+      )}
+
+      {kind === 'fog' && (
+        <div
+          className="weather-sky-pan absolute -left-[12%] top-[18%] h-[68%] w-[124%] blur-xl"
+          style={{
+            animationDuration: '46s',
+            background: isNight
+              ? 'radial-gradient(ellipse at 36% 48%, rgba(168, 192, 206, 0.24) 0%, transparent 66%), radial-gradient(ellipse at 72% 62%, rgba(154, 180, 196, 0.22) 0%, transparent 68%)'
+              : 'radial-gradient(ellipse at 36% 48%, rgba(226, 238, 244, 0.36) 0%, transparent 66%), radial-gradient(ellipse at 72% 62%, rgba(214, 230, 238, 0.32) 0%, transparent 68%)',
+          }}
+        />
+      )}
+
+      <div
+        className="absolute inset-0"
+        style={{
+          background: isBrightDaySky
+            ? 'linear-gradient(180deg, rgba(10, 32, 72, 0.06) 0%, rgba(12, 36, 78, 0.16) 36%, rgba(10, 28, 62, 0.24) 100%)'
+            : 'linear-gradient(180deg, rgba(8, 18, 34, 0.08) 0%, rgba(8, 18, 34, 0.2) 34%, rgba(8, 18, 34, 0.3) 100%)',
+        }}
+      />
+    </div>
+  );
+};
+
 export const WeatherBackdropEffects: React.FC<{
   glowColor: string;
   isNight: boolean;
   kind?: WeatherIconKind;
 }> = ({ glowColor, isNight, kind }) => {
   const isRainy = kind === 'rain' || kind === 'storm';
-  const isCloudy = kind === 'partly-cloudy' || kind === 'cloud';
 
   return (
     <>
+      <WeatherSkyBackdrop isNight={isNight} kind={kind} />
+
       <div
-        className="pointer-events-none absolute -top-1/3 -right-1/4 h-[85%] w-[75%] rounded-full blur-2xl opacity-80"
+        className="pointer-events-none absolute -top-1/3 -right-1/4 h-[85%] w-[75%] rounded-full blur-2xl opacity-75"
         style={{
           background: `radial-gradient(circle, ${glowColor} 0%, transparent 72%)`,
         }}
@@ -391,33 +676,12 @@ export const WeatherBackdropEffects: React.FC<{
 
       {kind === 'sun' && (
         <div
-          className="pointer-events-none absolute -top-1/4 -right-1/6 h-[90%] w-[70%] rounded-full blur-2xl opacity-65"
+          className="pointer-events-none absolute -top-1/4 -right-1/6 h-[90%] w-[70%] rounded-full blur-2xl opacity-55"
           style={{
             background:
-              'radial-gradient(circle, rgba(255, 232, 150, 0.34) 0%, rgba(255, 200, 96, 0.1) 42%, transparent 72%)',
+              'radial-gradient(circle, rgba(255, 232, 150, 0.3) 0%, rgba(255, 200, 96, 0.08) 42%, transparent 72%)',
           }}
         />
-      )}
-
-      {isCloudy && (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div
-            className="absolute -left-[10%] -top-[18%] h-[58%] w-[62%] rounded-full blur-xl"
-            style={{
-              background: isNight
-                ? 'radial-gradient(ellipse, rgba(160, 182, 214, 0.12) 0%, transparent 70%)'
-                : 'radial-gradient(ellipse, rgba(255, 255, 255, 0.22) 0%, transparent 72%)',
-            }}
-          />
-          <div
-            className="absolute -right-[8%] top-[8%] h-[52%] w-[56%] rounded-full blur-xl"
-            style={{
-              background: isNight
-                ? 'radial-gradient(ellipse, rgba(140, 164, 202, 0.1) 0%, transparent 72%)'
-                : 'radial-gradient(ellipse, rgba(236, 245, 255, 0.18) 0%, transparent 74%)',
-            }}
-          />
-        </div>
       )}
 
       {isRainy && (
@@ -1292,19 +1556,19 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
         <div className="relative z-10 flex items-start justify-between gap-2 shrink-0">
           <div className="min-w-0 flex flex-col">
             <div className="flex items-center gap-[0.45vmin]">
-              <span className="truncate text-[1.75vmin] font-semibold tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.16)]">
+              <span className="truncate text-[2.15vmin] font-semibold tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.16)]">
                 {snapshot.location}
               </span>
-              {isAutoLocation && <AppleLocationArrow className="h-[1.2vmin] w-[1.2vmin] shrink-0" />}
+              {isAutoLocation && <AppleLocationArrow className="h-[1.45vmin] w-[1.45vmin] shrink-0" />}
             </div>
-            <div className="text-[5.2vmin] font-normal leading-[0.92] tracking-[-0.03em] tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.14)]">
+            <div className="text-[6.2vmin] font-normal leading-[0.92] tracking-[-0.03em] tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.14)]">
               {snapshot.temp}°
             </div>
           </div>
 
           <div className="flex shrink-0 flex-col items-end text-right">
-            <WeatherIcon kind={theme.kind} className="h-[2.95vmin] w-[2.95vmin]" />
-            <span className="mt-[0.1vmin] text-[1.42vmin] font-semibold leading-tight">
+            <WeatherIcon kind={theme.kind} className="h-[3.4vmin] w-[3.4vmin]" />
+            <span className="mt-[0.1vmin] text-[1.75vmin] font-semibold leading-tight">
               {snapshot.text}
             </span>
             <div className="mt-[0.18vmin]">
@@ -1314,7 +1578,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                 lang={lang}
                 highLabel={t.weatherHighShort}
                 lowLabel={t.weatherLowShort}
-                size="compact"
+                size="wide"
               />
             </div>
           </div>
@@ -1330,17 +1594,17 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                     key={`sun-2x1-${entry.event}-${entry.timeLabel}-${idx}`}
                     className="flex flex-col items-center justify-end gap-[0.3vmin]"
                   >
-                    <span className="text-[1.22vmin] font-semibold text-white/85 leading-none tabular-nums">
+                    <span className="text-[1.5vmin] font-semibold text-white/85 leading-none tabular-nums">
                       {entry.timeLabel}
                     </span>
                     <div
                       className={`flex flex-col items-center justify-start ${
-                        hasHourlyPop ? 'min-h-[3.85vmin]' : ''
+                        hasHourlyPop ? 'min-h-[4.35vmin]' : ''
                       }`}
                     >
-                      <SunEventIcon event={entry.event} className="h-[2.6vmin] w-[2.6vmin]" />
+                      <SunEventIcon event={entry.event} className="h-[3.0vmin] w-[3.0vmin]" />
                     </div>
-                    <span className="text-[1.36vmin] font-semibold leading-none text-white/95">
+                    <span className="text-[1.65vmin] font-semibold leading-none text-white/95">
                       {entry.event === 'sunrise' ? t.weatherSunrise : t.weatherSunset}
                     </span>
                   </div>
@@ -1357,22 +1621,22 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                   key={hour.fxTime}
                   className="flex flex-col items-center justify-end gap-[0.3vmin]"
                 >
-                  <span className="text-[1.25vmin] font-semibold text-white/80 leading-none tabular-nums">
+                  <span className="text-[1.55vmin] font-semibold text-white/80 leading-none tabular-nums">
                     {isNow ? t.weatherNow : formatHourlyLabel(hour.fxTime, lang)}
                   </span>
                   <div
                     className={`flex flex-col items-center justify-start ${
-                      hasHourlyPop ? 'min-h-[3.85vmin]' : ''
+                      hasHourlyPop ? 'min-h-[4.35vmin]' : ''
                     }`}
                   >
-                    <WeatherIcon kind={hourKind} className="h-[2.6vmin] w-[2.6vmin]" />
+                    <WeatherIcon kind={hourKind} className="h-[3.0vmin] w-[3.0vmin]" />
                     {popVal >= 30 && (
-                      <span className="mt-[0.15vmin] text-[1.02vmin] font-semibold leading-none text-[#8AD4FF] tabular-nums">
+                      <span className="mt-[0.15vmin] text-[1.18vmin] font-semibold leading-none text-[#8AD4FF] tabular-nums">
                         {popVal}%
                       </span>
                     )}
                   </div>
-                  <span className="pl-[0.22em] text-[1.52vmin] font-semibold leading-none tabular-nums">
+                  <span className="pl-[0.22em] text-[1.85vmin] font-semibold leading-none tabular-nums">
                     {hourTemp}°
                   </span>
                 </div>
@@ -1380,7 +1644,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
             })}
           </div>
         ) : (
-          <div className="relative z-10 flex items-center justify-between text-[1.4vmin] text-white/85 pt-[0.3vmin]">
+          <div className="relative z-10 flex items-center justify-between text-[1.65vmin] text-white/85 pt-[0.3vmin]">
             <span>
               {t.weatherFeelsLike} {snapshot.feelsLike}°
             </span>

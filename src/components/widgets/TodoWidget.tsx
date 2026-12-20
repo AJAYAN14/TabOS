@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
+  Briefcase,
   Calendar,
   CalendarClock,
-  Check,
   Flag,
   GraduationCap,
   Heart,
@@ -11,13 +11,14 @@ import {
   Inbox,
   List,
   Plus,
+  Repeat,
   ShoppingCart,
   Star,
-  Briefcase,
 } from 'lucide-react';
 import type {
   TodoItem,
   TodoListIcon,
+  TodoRepeat,
   TodoSmartView,
   TodoWidgetData,
 } from '../../types';
@@ -35,6 +36,7 @@ import {
   formatDueBadge,
   getLocalDateKey,
   getPriorityMarker,
+  resolveItemListId,
   resolveTodoAppearance,
   resolveTodoFilter,
   SMART_VIEW_META,
@@ -48,8 +50,7 @@ interface TodoWidgetProps {
   onOpenModal: () => void;
 }
 
-const APPLE_ROUNDED_FONT =
-  'ui-rounded, "SF Pro Rounded", "San Francisco Display", "San Francisco Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+const COMPLETE_DELAY_MS = 1600;
 
 export const TodoListGlyph: React.FC<{ icon: TodoListIcon; className?: string }> = ({
   icon,
@@ -94,17 +95,31 @@ export const TodoSmartGlyph: React.FC<{
 };
 
 const PREVIEW_SAMPLE_ITEMS_ZH: TodoItem[] = [
-  { id: 'preview-1', title: '确认项目季度排期', dueDate: getLocalDateKey(), dueTime: '14:30', priority: 'high', dateAdded: 1 },
+  {
+    id: 'preview-1',
+    title: '确认项目季度排期',
+    dueDate: getLocalDateKey(),
+    dueTime: '14:30',
+    priority: 'high',
+    dateAdded: 1,
+  },
   { id: 'preview-2', title: '整理会议纪要并同步', flagged: true, dateAdded: 2 },
   { id: 'preview-3', title: '购买咖啡豆与燕麦奶', dateAdded: 3 },
-  { id: 'preview-4', title: '晚间阅读 30 分钟', dateAdded: 4 },
+  { id: 'preview-4', title: '晚间阅读 30 分钟', repeat: 'daily', dueDate: getLocalDateKey(), dateAdded: 4 },
 ];
 
 const PREVIEW_SAMPLE_ITEMS_EN: TodoItem[] = [
-  { id: 'preview-1', title: 'Review Q4 roadmap', dueDate: getLocalDateKey(), dueTime: '14:30', priority: 'high', dateAdded: 1 },
+  {
+    id: 'preview-1',
+    title: 'Review Q4 roadmap',
+    dueDate: getLocalDateKey(),
+    dueTime: '14:30',
+    priority: 'high',
+    dateAdded: 1,
+  },
   { id: 'preview-2', title: 'Send meeting summary', flagged: true, dateAdded: 2 },
   { id: 'preview-3', title: 'Pick up coffee beans', dateAdded: 3 },
-  { id: 'preview-4', title: 'Read 30 minutes', dateAdded: 4 },
+  { id: 'preview-4', title: 'Read 30 minutes', repeat: 'daily', dueDate: getLocalDateKey(), dateAdded: 4 },
 ];
 
 export const TodoWidget: React.FC<TodoWidgetProps> = ({
@@ -127,14 +142,25 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickText, setQuickText] = useState('');
   const quickInputRef = useRef<HTMLInputElement | null>(null);
-  const timersRef = useRef<number[]>([]);
+  const pendingTimersRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
-    return () => {
-      for (const id of timersRef.current) {
-        window.clearTimeout(id);
+    const flushPending = () => {
+      if (pendingTimersRef.current.size === 0) return;
+      const ids = Array.from(pendingTimersRef.current.keys());
+      for (const timerId of pendingTimersRef.current.values()) {
+        window.clearTimeout(timerId);
       }
-      timersRef.current = [];
+      pendingTimersRef.current.clear();
+      for (const id of ids) {
+        useAppStore.getState().completeTodo(id);
+      }
+    };
+
+    window.addEventListener('beforeunload', flushPending);
+    return () => {
+      window.removeEventListener('beforeunload', flushPending);
+      flushPending();
     };
   }, []);
 
@@ -153,7 +179,7 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
   const todayKey = getLocalDateKey();
 
   const matchedTodos = useMemo(
-    () => filterTodos(todos, filter, todoLists, todayKey),
+    () => filterTodos(todos, filter, todoLists, todayKey, { excludeSubtasks: true }),
     [todos, filter, todoLists, todayKey]
   );
 
@@ -186,7 +212,25 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
     }
   }, [filter, t]);
 
-  const totalCount = preview && matchedTodos.length === 0 ? displayItems.length : matchedTodos.length;
+  const getRepeatText = (repeat?: TodoRepeat): string => {
+    switch (repeat) {
+      case 'daily':
+        return t.todoRepeatDaily;
+      case 'weekdays':
+        return t.todoRepeatWeekdays;
+      case 'weekly':
+        return t.todoRepeatWeekly;
+      case 'monthly':
+        return t.todoRepeatMonthly;
+      case 'yearly':
+        return t.todoRepeatYearly;
+      default:
+        return '';
+    }
+  };
+
+  const totalCount =
+    preview && matchedTodos.length === 0 ? displayItems.length : matchedTodos.length;
 
   const is1x1 = widthCells === 1 && heightCells === 1;
   const is2x1 = widthCells >= 2 && heightCells === 1;
@@ -194,13 +238,22 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
   const handleToggleComplete = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     if (preview || editMode) return;
-    if (completingIds.includes(id)) return;
+
+    const existingTimer = pendingTimersRef.current.get(id);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      pendingTimersRef.current.delete(id);
+      setCompletingIds((prev) => prev.filter((item) => item !== id));
+      return;
+    }
+
     setCompletingIds((prev) => [...prev, id]);
     const timerId = window.setTimeout(() => {
+      pendingTimersRef.current.delete(id);
       completeTodo(id);
       setCompletingIds((prev) => prev.filter((item) => item !== id));
-    }, 220);
-    timersRef.current.push(timerId);
+    }, COMPLETE_DELAY_MS);
+    pendingTimersRef.current.set(id, timerId);
   };
 
   const handleQuickSubmit = (e: React.FormEvent) => {
@@ -219,6 +272,12 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
     }
     setQuickText('');
     setQuickOpen(false);
+  };
+
+  const resolveCircleColor = (item: TodoItem): string => {
+    if (filter.mode === 'list') return accentColor;
+    const lid = resolveItemListId(item, todoLists);
+    return todoLists.find((l) => l.id === lid)?.color ?? accentColor;
   };
 
   const cardSurfaceClass = isGlass || isDark ? 'text-white' : 'text-[#1c1c1e]';
@@ -268,29 +327,35 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
     </div>
   );
 
-  const renderCheckCircle = (item: TodoItem, circleClass: string, hitAreaPadding = false) => {
+  const renderCheckCircle = (
+    item: TodoItem,
+    circleClass: string,
+    hitAreaPadding = false
+  ) => {
     const done = completingIds.includes(item.id);
+    const circleColor = resolveCircleColor(item);
     return (
       <button
         type="button"
         onClick={(e) => handleToggleComplete(e, item.id)}
         onPointerDown={(e) => e.stopPropagation()}
-        aria-label={t.todoMarkDone}
+        aria-label={done ? t.todoRestore : t.todoMarkDone}
         className={`flex shrink-0 items-center justify-center rounded-full transition-transform cursor-pointer ${
           hitAreaPadding ? 'p-[0.35vmin] -m-[0.35vmin]' : ''
         }`}
       >
         <span
-          className={`flex items-center justify-center rounded-full border-[1.5px] transition-all duration-150 ${circleClass} ${
-            done ? 'scale-95 text-white' : ringBorderClass
+          className={`flex items-center justify-center rounded-full border-[1.5px] p-[2px] transition-all duration-150 ${circleClass} ${
+            done ? '' : ringBorderClass
           }`}
-          style={
-            done
-              ? { backgroundColor: accentColor, borderColor: accentColor }
-              : undefined
-          }
+          style={done ? { borderColor: circleColor } : undefined}
         >
-          {done && <Check className="h-[68%] w-[68%] stroke-[3]" />}
+          {done && (
+            <span
+              className="h-full w-full rounded-full"
+              style={{ backgroundColor: circleColor }}
+            />
+          )}
         </span>
       </button>
     );
@@ -338,7 +403,7 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
                   {renderCheckCircle(item, 'h-[1.45vmin] w-[1.45vmin]', true)}
                   <span
                     className={`truncate text-[1.18vmin] leading-tight transition-opacity ${itemTextClass} ${
-                      done ? 'line-through opacity-50' : ''
+                      done ? 'opacity-50' : ''
                     }`}
                   >
                     {item.title}
@@ -390,6 +455,7 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
                 const done = completingIds.includes(item.id);
                 const priorityStr = getPriorityMarker(item.priority);
                 const dueInfo = formatDueBadge(item.dueDate, item.dueTime, lang);
+                const hasRepeat = Boolean(item.repeat && item.repeat !== 'none');
                 return (
                   <div
                     key={item.id}
@@ -408,8 +474,8 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
                         </span>
                       )}
                       <span
-                        className={`truncate text-[1.32vmin] font-medium ${itemTextClass} ${
-                          done ? 'line-through opacity-50' : ''
+                        className={`truncate text-[1.32vmin] font-medium transition-opacity ${itemTextClass} ${
+                          done ? 'opacity-50' : ''
                         }`}
                       >
                         {item.title}
@@ -417,6 +483,9 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
                     </div>
                     {item.flagged && (
                       <Flag className="h-[1.2vmin] w-[1.2vmin] shrink-0 fill-[#ff9500] text-[#ff9500]" />
+                    )}
+                    {hasRepeat && (
+                      <Repeat className={`h-[1.1vmin] w-[1.1vmin] shrink-0 ${mutedTextClass}`} />
                     )}
                     {dueInfo && (
                       <span
@@ -533,6 +602,7 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
             const done = completingIds.includes(item.id);
             const priorityStr = getPriorityMarker(item.priority);
             const dueInfo = formatDueBadge(item.dueDate, item.dueTime, lang);
+            const repeatLabel = getRepeatText(item.repeat);
             return (
               <div
                 key={item.id}
@@ -554,14 +624,14 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
                       </span>
                     )}
                     <span
-                      className={`truncate text-[1.42vmin] font-medium leading-snug ${itemTextClass} ${
-                        done ? 'line-through opacity-50' : ''
+                      className={`truncate text-[1.42vmin] font-medium leading-snug transition-opacity ${itemTextClass} ${
+                        done ? 'opacity-50' : ''
                       }`}
                     >
                       {item.title}
                     </span>
                   </div>
-                  {(item.text?.trim() || dueInfo || item.flagged) && (
+                  {(item.text?.trim() || dueInfo || repeatLabel || item.flagged) && (
                     <div className="mt-[0.15vmin] flex items-center gap-[0.7vmin] text-[1.12vmin]">
                       {dueInfo && (
                         <span
@@ -570,6 +640,12 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
                           }`}
                         >
                           {dueInfo.label}
+                        </span>
+                      )}
+                      {repeatLabel && (
+                        <span className={`inline-flex shrink-0 items-center gap-[0.25vmin] ${mutedTextClass}`}>
+                          <Repeat className="h-[1vmin] w-[1vmin]" />
+                          <span>{repeatLabel}</span>
                         </span>
                       )}
                       {item.flagged && (

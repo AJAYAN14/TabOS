@@ -81,6 +81,14 @@ export type TodoSmartView = 'today' | 'scheduled' | 'all' | 'flagged';
 
 export type TodoPriority = 'none' | 'low' | 'medium' | 'high';
 
+export type TodoRepeat =
+  | 'none'
+  | 'daily'
+  | 'weekdays'
+  | 'weekly'
+  | 'monthly'
+  | 'yearly';
+
 export type TodoListIcon =
   | 'list'
   | 'briefcase'
@@ -396,10 +404,13 @@ export interface TodoItem {
   title: string;
   text?: string;
   listId?: string;
+  parentId?: string;
   dueDate?: string;
   dueTime?: string;
   flagged?: boolean;
   priority?: TodoPriority;
+  repeat?: TodoRepeat;
+  repeatAnchorDay?: number;
   dateAdded: number;
   dateCompleted?: number;
 }

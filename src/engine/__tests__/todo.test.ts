@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { TodoItem, TodoList } from '../../types';
 import {
+  addMonthsAnchored,
+  advanceTodoDueDate,
   computeTodoCounts,
   createDefaultTodoLists,
   DEFAULT_TODO_LIST_ID,
@@ -70,12 +72,12 @@ describe('todo engine', () => {
     ).toEqual({ mode: 'smart', smartView: 'all' });
   });
 
-  it('filters smart views and sorts scheduled items chronologically', () => {
+  it('filters smart views and sorts today/scheduled items chronologically', () => {
     expect(
       filterTodos(sampleTodos, { mode: 'smart', smartView: 'today' }, lists, today).map(
         (t) => t.id
       )
-    ).toEqual(['t2', 't3']);
+    ).toEqual(['t3', 't2']);
 
     expect(
       filterTodos(sampleTodos, { mode: 'smart', smartView: 'scheduled' }, lists, today).map(
@@ -94,6 +96,85 @@ describe('todo engine', () => {
         (t) => t.id
       )
     ).toEqual(['t1', 't4']);
+  });
+
+  it('groups subtasks beneath parents and preserves orphan subtasks while widgets can exclude active subtasks', () => {
+    const hierarchical: TodoItem[] = [
+      { id: 'p1', title: '父任务一', listId: 'work', dateAdded: 1 },
+      { id: 'p2', title: '父任务二', listId: 'work', dateAdded: 2 },
+      { id: 'c1-1', title: '子任务 1-1', listId: 'work', parentId: 'p1', dateAdded: 3 },
+      { id: 'c1-2', title: '子任务 1-2', listId: 'work', parentId: 'p1', dateAdded: 4 },
+      { id: 'orphan', title: '孤儿子任务', listId: 'work', parentId: 'missing-parent', dateAdded: 5 },
+    ];
+
+    expect(
+      filterTodos(hierarchical, { mode: 'list', list: lists[1] }, lists, today).map(
+        (t) => t.id
+      )
+    ).toEqual(['p1', 'c1-1', 'c1-2', 'p2', 'orphan']);
+
+    expect(
+      filterTodos(
+        hierarchical,
+        { mode: 'list', list: lists[1] },
+        lists,
+        today,
+        { excludeSubtasks: true }
+      ).map((t) => t.id)
+    ).toEqual(['p1', 'p2', 'orphan']);
+  });
+
+  it('advances monthly and yearly repeats while keeping month-end and leap-day anchors', () => {
+    expect(addMonthsAnchored(2026, 1, 31, 1)).toEqual({
+      year: 2026,
+      month: 2,
+      day: 28,
+    });
+    expect(addMonthsAnchored(2028, 1, 31, 1)).toEqual({
+      year: 2028,
+      month: 2,
+      day: 29,
+    });
+
+    const janNow = new Date(2026, 0, 31, 10, 0);
+    const feb = advanceTodoDueDate('2026-01-31', 'monthly', undefined, janNow);
+    expect(feb).toEqual({
+      dueDate: '2026-02-28',
+      repeatAnchorDay: 31,
+    });
+
+    const febNow = new Date(2026, 1, 28, 10, 0);
+    const mar = advanceTodoDueDate(
+      feb.dueDate,
+      'monthly',
+      feb.repeatAnchorDay,
+      febNow
+    );
+    expect(mar).toEqual({
+      dueDate: '2026-03-31',
+      repeatAnchorDay: 31,
+    });
+
+    const leapNow = new Date(2028, 1, 29, 9, 0);
+    const nextYear = advanceTodoDueDate('2028-02-29', 'yearly', undefined, leapNow);
+    expect(nextYear).toEqual({
+      dueDate: '2029-02-28',
+      repeatAnchorDay: 29,
+    });
+  });
+
+  it('skips weekends for weekday repeats and catches up overdue daily tasks past today', () => {
+    const fridayNow = new Date(2026, 11, 18, 16, 0);
+    expect(advanceTodoDueDate('2026-12-18', 'weekdays', undefined, fridayNow)).toEqual({
+      dueDate: '2026-12-21',
+      repeatAnchorDay: undefined,
+    });
+
+    const mondayNow = new Date(2026, 11, 21, 11, 0);
+    expect(advanceTodoDueDate('2026-12-15', 'daily', undefined, mondayNow)).toEqual({
+      dueDate: '2026-12-22',
+      repeatAnchorDay: undefined,
+    });
   });
 
   it('computes smart and per-list counts including legacy items without listId', () => {

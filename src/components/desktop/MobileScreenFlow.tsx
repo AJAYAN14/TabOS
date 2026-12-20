@@ -6,6 +6,7 @@ import { WidgetErrorBoundary } from '../ui/WidgetErrorBoundary';
 
 interface MobileScreenFlowProps {
   screen: Screen;
+  hiddenItemId?: string | null;
   editMode: boolean;
   onSetEditMode: (active: boolean) => void;
   onOpenWidgetMenu?: (item: ScreenItem, x: number, y: number) => void;
@@ -13,7 +14,7 @@ interface MobileScreenFlowProps {
 }
 
 export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
-  ({ screen, editMode, onSetEditMode, onOpenWidgetMenu, renderWidget }) => {
+  ({ screen, hiddenItemId = null, editMode, onSetEditMode, onOpenWidgetMenu, renderWidget }) => {
     const removeScreenItem = useAppStore((s) => s.removeScreenItem);
 
     const orderedItems = useMemo(
@@ -62,7 +63,9 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
                     onSetEditMode(true);
                   }
                 }}
-                className={`relative rounded-[20px] ${spanClass} ${heightClass}`}
+                className={`relative rounded-[20px] ${spanClass} ${heightClass} ${
+                  hiddenItemId === item.id ? 'opacity-0 pointer-events-none' : ''
+                }`}
               >
                 <div
                   className={`relative h-full w-full rounded-[inherit] ${

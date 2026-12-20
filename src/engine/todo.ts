@@ -4,6 +4,7 @@ import type {
   TodoList,
   TodoListIcon,
   TodoPriority,
+  TodoRepeat,
   TodoSmartView,
   TodoWidgetData,
 } from '../types';
@@ -131,6 +132,166 @@ export function getOffsetDateKey(daysOffset: number, base: Date = new Date()): s
   return getLocalDateKey(d);
 }
 
+export function getNextWeekendDateKey(base: Date = new Date()): string {
+  const day = base.getDay();
+  const daysUntilSat = (6 - day + 7) % 7 || 7;
+  return getOffsetDateKey(daysUntilSat, base);
+}
+
+export function getNextWeekMondayDateKey(base: Date = new Date()): string {
+  const day = base.getDay();
+  const daysUntilMon = (1 - day + 7) % 7 || 7;
+  return getOffsetDateKey(daysUntilMon, base);
+}
+
+export function daysInMonth(year: number, month: number): number {
+  if (month === 2) {
+    const isLeap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    return isLeap ? 29 : 28;
+  }
+  if (month === 4 || month === 6 || month === 9 || month === 11) {
+    return 30;
+  }
+  return 31;
+}
+
+export function parseDateKey(
+  dateKey: string
+): { year: number; month: number; day: number } | null {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!parts) return null;
+  const year = Number(parts[1]);
+  const month = Number(parts[2]);
+  const day = Number(parts[3]);
+  if (
+    !Number.isInteger(year) ||
+    year < 1 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > daysInMonth(year, month)
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+function formatDateParts(year: number, month: number, day: number): string {
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/**
+ * 按锚定日推进月份，避免月末日期（如 1 月 31 日 -> 2 月 28 日）在后续月份丢失原始日号。
+ */
+export function addMonthsAnchored(
+  year: number,
+  month: number,
+  anchorDay: number,
+  monthsToAdd: number
+): { year: number; month: number; day: number } {
+  if (month < 1 || month > 12 || monthsToAdd <= 0) {
+    return { year, month, day: anchorDay };
+  }
+  const index = month - 1 + monthsToAdd;
+  const nextYear = year + Math.floor(index / 12);
+  const nextMonth = (index % 12) + 1;
+  const clampedDay = Math.min(Math.max(1, anchorDay), daysInMonth(nextYear, nextMonth));
+  return { year: nextYear, month: nextMonth, day: clampedDay };
+}
+
+export function resolveRepeatAnchorDay(
+  dueDate: string | undefined,
+  repeat: TodoRepeat | undefined,
+  existingAnchor?: number
+): number | undefined {
+  if (!dueDate || (repeat !== 'monthly' && repeat !== 'yearly')) {
+    return undefined;
+  }
+  if (
+    typeof existingAnchor === 'number' &&
+    Number.isInteger(existingAnchor) &&
+    existingAnchor >= 1 &&
+    existingAnchor <= 31
+  ) {
+    return existingAnchor;
+  }
+  const parsed = parseDateKey(dueDate);
+  return parsed ? parsed.day : undefined;
+}
+
+export function advanceTodoDueDate(
+  dueDate: string,
+  repeat: TodoRepeat | undefined,
+  anchorDay?: number,
+  now: Date = new Date(),
+  dueTime?: string
+): { dueDate: string; repeatAnchorDay?: number } {
+  if (!repeat || repeat === 'none') {
+    return { dueDate };
+  }
+  const todayKey = getLocalDateKey(now);
+  const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const initial = parseDateKey(dueDate) ?? parseDateKey(todayKey)!;
+  const resolvedAnchor = resolveRepeatAnchorDay(
+    formatDateParts(initial.year, initial.month, initial.day),
+    repeat,
+    anchorDay
+  );
+
+  let curYear = initial.year;
+  let curMonth = initial.month;
+  let curDay = initial.day;
+
+  for (let step = 0; step < 4000; step++) {
+    if (repeat === 'daily') {
+      const next = new Date(curYear, curMonth - 1, curDay + 1);
+      curYear = next.getFullYear();
+      curMonth = next.getMonth() + 1;
+      curDay = next.getDate();
+    } else if (repeat === 'weekdays') {
+      let next = new Date(curYear, curMonth - 1, curDay + 1);
+      while (next.getDay() === 0 || next.getDay() === 6) {
+        next = new Date(next.getFullYear(), next.getMonth(), next.getDate() + 1);
+      }
+      curYear = next.getFullYear();
+      curMonth = next.getMonth() + 1;
+      curDay = next.getDate();
+    } else if (repeat === 'weekly') {
+      const next = new Date(curYear, curMonth - 1, curDay + 7);
+      curYear = next.getFullYear();
+      curMonth = next.getMonth() + 1;
+      curDay = next.getDate();
+    } else if (repeat === 'monthly' || repeat === 'yearly') {
+      const anchor = resolvedAnchor ?? curDay;
+      const next = addMonthsAnchored(
+        curYear,
+        curMonth,
+        anchor,
+        repeat === 'monthly' ? 1 : 12
+      );
+      curYear = next.year;
+      curMonth = next.month;
+      curDay = next.day;
+    }
+
+    const candidateKey = formatDateParts(curYear, curMonth, curDay);
+    if (
+      candidateKey > todayKey ||
+      (candidateKey === todayKey && Boolean(dueTime) && dueTime! > nowHHMM)
+    ) {
+      return {
+        dueDate: candidateKey,
+        repeatAnchorDay: resolvedAnchor,
+      };
+    }
+  }
+
+  return {
+    dueDate: formatDateParts(curYear, curMonth, curDay),
+    repeatAnchorDay: resolvedAnchor,
+  };
+}
+
 export function resolveItemListId(item: TodoItem, lists: TodoList[]): string {
   if (item.listId && lists.some((l) => l.id === item.listId)) {
     return item.listId;
@@ -161,21 +322,68 @@ export function isTodoOverdue(
   return false;
 }
 
+export function groupTodosWithSubtasks(items: TodoItem[]): TodoItem[] {
+  const itemIds = new Set(items.map((it) => it.id));
+  const childrenByParent = new Map<string, TodoItem[]>();
+  for (const it of items) {
+    if (it.parentId && it.parentId !== it.id && itemIds.has(it.parentId)) {
+      const group = childrenByParent.get(it.parentId);
+      if (group) {
+        group.push(it);
+      } else {
+        childrenByParent.set(it.parentId, [it]);
+      }
+    }
+  }
+
+  const ordered: TodoItem[] = [];
+  for (const it of items) {
+    if (it.parentId && it.parentId !== it.id && itemIds.has(it.parentId)) {
+      continue;
+    }
+    ordered.push(it);
+    const kids = childrenByParent.get(it.id);
+    if (kids) {
+      ordered.push(...kids);
+    }
+  }
+  return ordered;
+}
+
+export interface FilterTodosOptions {
+  excludeSubtasks?: boolean;
+}
+
 export function filterTodos(
   todos: TodoItem[],
   filter: ResolvedTodoFilter,
   lists: TodoList[],
-  todayKey: string = getLocalDateKey()
+  todayKey: string = getLocalDateKey(),
+  options?: FilterTodosOptions
 ): TodoItem[] {
+  const allActiveIds = new Set(todos.map((t) => t.id));
+  const source = options?.excludeSubtasks
+    ? todos.filter((t) => !(t.parentId && t.parentId !== t.id && allActiveIds.has(t.parentId)))
+    : todos;
+
   if (filter.mode === 'list') {
     const targetId = filter.list.id;
-    return todos.filter((item) => resolveItemListId(item, lists) === targetId);
+    const matched = source.filter((item) => resolveItemListId(item, lists) === targetId);
+    return options?.excludeSubtasks ? matched : groupTodosWithSubtasks(matched);
   }
+
   switch (filter.smartView) {
     case 'today':
-      return todos.filter((item) => isTodoDueTodayOrOverdue(item, todayKey));
+      return source
+        .filter((item) => isTodoDueTodayOrOverdue(item, todayKey))
+        .slice()
+        .sort((a, b) => {
+          const da = `${a.dueDate ?? ''}${a.dueTime ? `T${a.dueTime}` : 'T99:99'}`;
+          const db = `${b.dueDate ?? ''}${b.dueTime ? `T${b.dueTime}` : 'T99:99'}`;
+          return da.localeCompare(db);
+        });
     case 'scheduled':
-      return todos
+      return source
         .filter((item) => Boolean(item.dueDate))
         .slice()
         .sort((a, b) => {
@@ -183,11 +391,13 @@ export function filterTodos(
           const db = `${b.dueDate ?? ''}${b.dueTime ? `T${b.dueTime}` : 'T99:99'}`;
           return da.localeCompare(db);
         });
-    case 'flagged':
-      return todos.filter((item) => Boolean(item.flagged));
+    case 'flagged': {
+      const matched = source.filter((item) => Boolean(item.flagged));
+      return options?.excludeSubtasks ? matched : groupTodosWithSubtasks(matched);
+    }
     case 'all':
     default:
-      return todos;
+      return options?.excludeSubtasks ? source : groupTodosWithSubtasks(source);
   }
 }
 

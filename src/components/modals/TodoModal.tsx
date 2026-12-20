@@ -1,11 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronRight,
+  CornerDownRight,
   Flag,
   GripVertical,
   Info,
+  Outdent,
   Pencil,
   Plus,
+  Repeat,
   Search,
   SlidersHorizontal,
   Trash2,
@@ -17,6 +22,7 @@ import type {
   TodoList,
   TodoListIcon,
   TodoPriority,
+  TodoRepeat,
   TodoSmartView,
   TodoWidgetData,
 } from '../../types';
@@ -31,6 +37,8 @@ import {
   filterTodos,
   formatDueBadge,
   getLocalDateKey,
+  getNextWeekendDateKey,
+  getNextWeekMondayDateKey,
   getOffsetDateKey,
   getPriorityMarker,
   resolveItemListId,
@@ -52,23 +60,39 @@ type ActiveNav =
   | { kind: 'list'; listId: string }
   | { kind: 'completed' };
 
-function getNextWeekendDateKey(base: Date = new Date()): string {
-  const day = base.getDay();
-  const daysUntilSat = (6 - day + 7) % 7 || 7;
-  return getOffsetDateKey(daysUntilSat, base);
+const COMPLETE_DELAY_MS = 1600;
+
+function resolveTonightTime(now: Date = new Date()): string {
+  const hour = now.getHours();
+  if (hour < 18) {
+    return '18:00';
+  }
+  if (hour < 23) {
+    return `${String(hour + 1).padStart(2, '0')}:00`;
+  }
+  return '23:59';
 }
 
 interface TodoRowProps {
   item: TodoItem;
+  circleColor: string;
   accentColor: string;
   isDark: boolean;
   lists: TodoList[];
   showListBadge: boolean;
+  isSubtask: boolean;
+  subtaskCount: number;
+  subtasksCollapsed: boolean;
+  canIndent: boolean;
   expanded: boolean;
   isDragging: boolean;
   completing: boolean;
   draggableEnabled: boolean;
   onToggleExpand: () => void;
+  onToggleCollapseSubtasks: () => void;
+  onStartAddSubtask: () => void;
+  onIndent: (currentTitle: string) => void;
+  onOutdent: (currentTitle: string) => void;
   onComplete: () => void;
   onUpdate: (patch: Partial<Omit<TodoItem, 'id' | 'dateAdded'>>) => void;
   onDelete: () => void;
@@ -79,15 +103,24 @@ interface TodoRowProps {
 
 const TodoRow: React.FC<TodoRowProps> = ({
   item,
+  circleColor,
   accentColor,
   isDark,
   lists,
   showListBadge,
+  isSubtask,
+  subtaskCount,
+  subtasksCollapsed,
+  canIndent,
   expanded,
   isDragging,
   completing,
   draggableEnabled,
   onToggleExpand,
+  onToggleCollapseSubtasks,
+  onStartAddSubtask,
+  onIndent,
+  onOutdent,
   onComplete,
   onUpdate,
   onDelete,
@@ -126,14 +159,36 @@ const TodoRow: React.FC<TodoRowProps> = ({
     }
   };
 
+  const getRepeatLabel = (repeat?: TodoRepeat): string => {
+    switch (repeat) {
+      case 'daily':
+        return t.todoRepeatDaily;
+      case 'weekdays':
+        return t.todoRepeatWeekdays;
+      case 'weekly':
+        return t.todoRepeatWeekly;
+      case 'monthly':
+        return t.todoRepeatMonthly;
+      case 'yearly':
+        return t.todoRepeatYearly;
+      default:
+        return '';
+    }
+  };
+
   const currentListId = resolveItemListId(item, lists);
   const itemList = lists.find((l) => l.id === currentListId);
   const dueBadge = formatDueBadge(item.dueDate, item.dueTime, lang);
+  const repeatLabel = getRepeatLabel(item.repeat);
   const priorityStr = getPriorityMarker(item.priority);
 
   const todayKey = getLocalDateKey();
   const tomorrowKey = getOffsetDateKey(1);
   const weekendKey = getNextWeekendDateKey();
+  const nextWeekKey = getNextWeekMondayDateKey();
+  const tonightTime = resolveTonightTime();
+  const isTonightActive =
+    item.dueDate === todayKey && item.dueTime === '18:00';
 
   const rowBorder = isDark ? 'border-white/[0.08]' : 'border-black/[0.07]';
   const titleText = isDark ? 'text-white/92' : 'text-[#1c1c1e]';
@@ -141,6 +196,13 @@ const TodoRow: React.FC<TodoRowProps> = ({
   const surfaceControl = isDark
     ? 'bg-white/[0.07] text-white/90 border-white/10'
     : 'bg-[#f2f2f7] text-[#1c1c1e] border-black/[0.06]';
+
+  const hasMetaRow = Boolean(
+    dueBadge ||
+      repeatLabel ||
+      (showListBadge && itemList && !isSubtask) ||
+      subtaskCount > 0
+  );
 
   return (
     <div
@@ -152,29 +214,30 @@ const TodoRow: React.FC<TodoRowProps> = ({
         onDragOverItem();
       }}
       onDragEnd={onDragEnd}
-      className={`group border-b py-2.5 transition-opacity ${rowBorder} ${
-        isDragging ? 'opacity-45' : ''
-      }`}
+      className={`group border-b py-2.5 transition-opacity ${
+        isSubtask ? 'ml-8' : ''
+      } ${rowBorder} ${isDragging ? 'opacity-45' : ''}`}
     >
       <div className="flex items-start gap-3">
         <button
           type="button"
           onClick={onComplete}
-          aria-label={t.todoMarkDone}
-          className={`mt-0.5 flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full border-[1.6px] transition-all cursor-pointer ${
+          aria-label={completing ? t.todoRestore : t.todoMarkDone}
+          className={`mt-0.5 flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full border-[1.6px] p-[2.5px] transition-all cursor-pointer ${
             completing
-              ? 'scale-95 text-white'
+              ? ''
               : isDark
               ? 'border-white/32 hover:border-white/60'
               : 'border-[#c7c7cc] hover:border-[#8e8e93]'
           }`}
-          style={
-            completing
-              ? { backgroundColor: accentColor, borderColor: accentColor }
-              : undefined
-          }
+          style={completing ? { borderColor: circleColor } : undefined}
         >
-          {completing && <Check className="h-3 w-3 stroke-[3]" />}
+          {completing && (
+            <span
+              className="h-full w-full rounded-full"
+              style={{ backgroundColor: circleColor }}
+            />
+          )}
         </button>
 
         <div className="min-w-0 flex-1">
@@ -195,10 +258,18 @@ const TodoRow: React.FC<TodoRowProps> = ({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.currentTarget.blur();
+                } else if (e.key === 'Tab') {
+                  if (e.shiftKey && isSubtask) {
+                    e.preventDefault();
+                    onOutdent(titleDraft);
+                  } else if (!e.shiftKey && canIndent) {
+                    e.preventDefault();
+                    onIndent(titleDraft);
+                  }
                 }
               }}
-              className={`min-w-0 flex-1 bg-transparent text-[14px] font-medium outline-none ${titleText} ${
-                completing ? 'line-through opacity-50' : ''
+              className={`min-w-0 flex-1 bg-transparent text-[14px] font-medium outline-none transition-opacity ${titleText} ${
+                completing ? 'opacity-50' : ''
               }`}
             />
           </div>
@@ -219,7 +290,7 @@ const TodoRow: React.FC<TodoRowProps> = ({
             />
           )}
 
-          {(dueBadge || (showListBadge && itemList)) && (
+          {hasMetaRow && (
             <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px]">
               {dueBadge && (
                 <span
@@ -230,7 +301,13 @@ const TodoRow: React.FC<TodoRowProps> = ({
                   {dueBadge.label}
                 </span>
               )}
-              {showListBadge && itemList && (
+              {repeatLabel && (
+                <span className={`inline-flex items-center gap-0.5 ${subText}`}>
+                  <Repeat className="h-3 w-3" />
+                  <span>{repeatLabel}</span>
+                </span>
+              )}
+              {showListBadge && itemList && !isSubtask && (
                 <span className={`inline-flex items-center gap-1 ${subText}`}>
                   <span
                     className="h-1.5 w-1.5 rounded-full"
@@ -239,11 +316,40 @@ const TodoRow: React.FC<TodoRowProps> = ({
                   <span>{itemList.name}</span>
                 </span>
               )}
+              {subtaskCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onToggleCollapseSubtasks}
+                  className={`inline-flex items-center gap-0.5 rounded px-1 py-0.2 transition cursor-pointer hover:opacity-80 ${subText}`}
+                >
+                  {subtasksCollapsed ? (
+                    <ChevronRight className="h-3 w-3" />
+                  ) : (
+                    <ChevronDown className="h-3 w-3" />
+                  )}
+                  <span className="tabular-nums">
+                    {subtaskCount} {t.todoSubtasksCount}
+                  </span>
+                </button>
+              )}
             </div>
           )}
         </div>
 
         <div className="flex items-center gap-1 shrink-0 pt-0.5">
+          {!isSubtask && (
+            <button
+              type="button"
+              onClick={onStartAddSubtask}
+              title={t.todoAddSubtask}
+              className={`flex h-7 w-7 items-center justify-center rounded-lg transition cursor-pointer ${subText} opacity-0 group-hover:opacity-100 ${
+                isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+              }`}
+            >
+              <CornerDownRight className="h-3.5 w-3.5" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => onUpdate({ flagged: !item.flagged })}
@@ -251,7 +357,9 @@ const TodoRow: React.FC<TodoRowProps> = ({
             className={`flex h-7 w-7 items-center justify-center rounded-lg transition cursor-pointer ${
               item.flagged
                 ? 'text-[#ff9500]'
-                : `${subText} opacity-0 group-hover:opacity-100 hover:bg-black/5`
+                : `${subText} opacity-0 group-hover:opacity-100 ${
+                    isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                  }`
             }`}
           >
             <Flag
@@ -266,7 +374,9 @@ const TodoRow: React.FC<TodoRowProps> = ({
             className={`flex h-7 w-7 items-center justify-center rounded-lg transition cursor-pointer ${
               expanded
                 ? 'text-[#007aff] bg-[#007aff]/12'
-                : `${subText} opacity-0 group-hover:opacity-100 hover:bg-black/5`
+                : `${subText} opacity-0 group-hover:opacity-100 ${
+                    isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                  }`
             }`}
           >
             <Info className="h-3.5 w-3.5" />
@@ -293,30 +403,76 @@ const TodoRow: React.FC<TodoRowProps> = ({
           <div className="flex flex-wrap items-center gap-1.5">
             <span className={`mr-1 font-medium ${subText}`}>{t.todoDueDate}:</span>
             {[
-              { label: t.todoTodayQuick, value: todayKey },
-              { label: t.todoTomorrowQuick, value: tomorrowKey },
-              { label: t.todoWeekendQuick, value: weekendKey },
-            ].map((chip) => {
-              const active = item.dueDate === chip.value;
-              return (
-                <button
-                  key={chip.value}
-                  type="button"
-                  onClick={() =>
-                    onUpdate({ dueDate: active ? undefined : chip.value })
-                  }
-                  className={`rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition cursor-pointer ${
-                    active
-                      ? 'bg-[#007aff] text-white'
-                      : isDark
-                      ? 'bg-white/[0.08] text-white/80 hover:bg-white/[0.14]'
-                      : 'bg-white text-[#1c1c1e] shadow-2xs hover:bg-slate-100'
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
+              {
+                key: 'today',
+                label: t.todoTodayQuick,
+                active: item.dueDate === todayKey && item.dueTime !== '18:00',
+                apply: () =>
+                  onUpdate({
+                    dueDate:
+                      item.dueDate === todayKey && item.dueTime !== '18:00'
+                        ? undefined
+                        : todayKey,
+                    dueTime:
+                      item.dueDate === todayKey && item.dueTime !== '18:00'
+                        ? undefined
+                        : item.dueTime,
+                  }),
+              },
+              {
+                key: 'tonight',
+                label: t.todoTonightQuick,
+                active: isTonightActive,
+                apply: () =>
+                  onUpdate({
+                    dueDate: isTonightActive ? undefined : todayKey,
+                    dueTime: isTonightActive ? undefined : tonightTime,
+                  }),
+              },
+              {
+                key: 'tomorrow',
+                label: t.todoTomorrowQuick,
+                active: item.dueDate === tomorrowKey,
+                apply: () =>
+                  onUpdate({
+                    dueDate: item.dueDate === tomorrowKey ? undefined : tomorrowKey,
+                  }),
+              },
+              {
+                key: 'weekend',
+                label: t.todoWeekendQuick,
+                active: item.dueDate === weekendKey,
+                apply: () =>
+                  onUpdate({
+                    dueDate: item.dueDate === weekendKey ? undefined : weekendKey,
+                  }),
+              },
+              {
+                key: 'nextweek',
+                label: t.todoNextWeekQuick,
+                active: item.dueDate === nextWeekKey,
+                apply: () =>
+                  onUpdate({
+                    dueDate: item.dueDate === nextWeekKey ? undefined : nextWeekKey,
+                  }),
+              },
+            ].map((chip) => (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={chip.apply}
+                className={`rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition cursor-pointer ${
+                  chip.active
+                    ? 'bg-[#007aff] text-white'
+                    : isDark
+                    ? 'bg-white/[0.08] text-white/80 hover:bg-white/[0.14]'
+                    : 'bg-white text-[#1c1c1e] shadow-2xs hover:bg-slate-100'
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
+
             <input
               type="date"
               value={item.dueDate ?? ''}
@@ -340,7 +496,13 @@ const TodoRow: React.FC<TodoRowProps> = ({
                 />
                 <button
                   type="button"
-                  onClick={() => onUpdate({ dueDate: undefined, dueTime: undefined })}
+                  onClick={() =>
+                    onUpdate({
+                      dueDate: undefined,
+                      dueTime: undefined,
+                      repeat: 'none',
+                    })
+                  }
                   className={`rounded-lg p-1 ${subText} hover:text-[#ff3b30] cursor-pointer`}
                   aria-label={t.clearFilter}
                 >
@@ -352,6 +514,24 @@ const TodoRow: React.FC<TodoRowProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
             <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-1.5">
+                <span className={`font-medium ${subText}`}>{t.todoRepeat}:</span>
+                <select
+                  value={item.repeat ?? 'none'}
+                  onChange={(e) =>
+                    onUpdate({ repeat: e.target.value as TodoRepeat })
+                  }
+                  className={`rounded-lg border px-2 py-1 text-[11.5px] outline-none cursor-pointer ${surfaceControl}`}
+                >
+                  <option value="none">{t.todoRepeatNone}</option>
+                  <option value="daily">{t.todoRepeatDaily}</option>
+                  <option value="weekdays">{t.todoRepeatWeekdays}</option>
+                  <option value="weekly">{t.todoRepeatWeekly}</option>
+                  <option value="monthly">{t.todoRepeatMonthly}</option>
+                  <option value="yearly">{t.todoRepeatYearly}</option>
+                </select>
+              </label>
+
               <label className="flex items-center gap-1.5">
                 <span className={`font-medium ${subText}`}>{t.todoPriority}:</span>
                 <select
@@ -368,30 +548,78 @@ const TodoRow: React.FC<TodoRowProps> = ({
                 </select>
               </label>
 
-              <label className="flex items-center gap-1.5">
-                <span className={`font-medium ${subText}`}>{t.todoListField}:</span>
-                <select
-                  value={currentListId}
-                  onChange={(e) => onUpdate({ listId: e.target.value })}
-                  className={`rounded-lg border px-2 py-1 text-[11.5px] outline-none cursor-pointer ${surfaceControl}`}
-                >
-                  {lists.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {!item.parentId && (
+                <label className="flex items-center gap-1.5">
+                  <span className={`font-medium ${subText}`}>{t.todoListField}:</span>
+                  <select
+                    value={currentListId}
+                    onChange={(e) => onUpdate({ listId: e.target.value })}
+                    className={`rounded-lg border px-2 py-1 text-[11.5px] outline-none cursor-pointer ${surfaceControl}`}
+                  >
+                    {lists.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={onDelete}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-medium text-[#ff3b30] hover:bg-[#ff3b30]/10 transition cursor-pointer"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>{t.delete}</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              {!item.parentId && (
+                <button
+                  type="button"
+                  onClick={onStartAddSubtask}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-medium transition cursor-pointer ${
+                    isDark
+                      ? 'text-white/80 hover:bg-white/10'
+                      : 'text-[#1c1c1e] hover:bg-black/5'
+                  }`}
+                >
+                  <CornerDownRight className="h-3.5 w-3.5" />
+                  <span>{t.todoAddSubtask}</span>
+                </button>
+              )}
+
+              {canIndent && (
+                <button
+                  type="button"
+                  onClick={() => onIndent(titleDraft)}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-medium transition cursor-pointer ${
+                    isDark
+                      ? 'text-white/80 hover:bg-white/10'
+                      : 'text-[#1c1c1e] hover:bg-black/5'
+                  }`}
+                >
+                  <span>{t.todoIndentSubtask}</span>
+                </button>
+              )}
+
+              {Boolean(item.parentId) && (
+                <button
+                  type="button"
+                  onClick={() => onOutdent(titleDraft)}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-medium transition cursor-pointer ${
+                    isDark
+                      ? 'text-white/80 hover:bg-white/10'
+                      : 'text-[#1c1c1e] hover:bg-black/5'
+                  }`}
+                >
+                  <Outdent className="h-3.5 w-3.5" />
+                  <span>{t.todoOutdentSubtask}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onDelete}
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-medium text-[#ff3b30] hover:bg-[#ff3b30]/10 transition cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>{t.delete}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -432,9 +660,17 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [completingIds, setCompletingIds] = useState<string[]>([]);
+  const [collapsedParentIds, setCollapsedParentIds] = useState<string[]>([]);
+
   const [creatingInline, setCreatingInline] = useState(false);
   const [inlineTitle, setInlineTitle] = useState('');
   const [inlineNotes, setInlineNotes] = useState('');
+
+  const [subtaskParentId, setSubtaskParentId] = useState<string | null>(null);
+  const [subtaskTitle, setSubtaskTitle] = useState('');
+
+  const [showListCompleted, setShowListCompleted] = useState(false);
+  const [confirmClearListCompleted, setConfirmClearListCompleted] = useState(false);
   const [widgetConfigOpen, setWidgetConfigOpen] = useState(false);
   const [confirmClearCompleted, setConfirmClearCompleted] = useState(false);
 
@@ -447,12 +683,29 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   } | null>(null);
 
   const inlineInputRef = useRef<HTMLInputElement | null>(null);
+  const subtaskInputRef = useRef<HTMLInputElement | null>(null);
   const listNameRef = useRef<HTMLInputElement | null>(null);
-  const timersRef = useRef<number[]>([]);
+  const pendingTimersRef = useRef<Map<string, number>>(new Map());
+
+  const flushPendingCompletions = () => {
+    if (pendingTimersRef.current.size === 0) return;
+    const ids = Array.from(pendingTimersRef.current.keys());
+    for (const timerId of pendingTimersRef.current.values()) {
+      window.clearTimeout(timerId);
+    }
+    pendingTimersRef.current.clear();
+    setCompletingIds([]);
+    for (const id of ids) {
+      useAppStore.getState().completeTodo(id);
+    }
+  };
 
   const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
     open,
-    onClose,
+    onClose: () => {
+      flushPendingCompletions();
+      onClose();
+    },
     fullscreen,
     offsetDamp: 0.24,
     initialScale: 0.91,
@@ -461,12 +714,16 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     exitDurationMs: 190,
   });
 
+  const handleRequestClose = () => {
+    flushPendingCompletions();
+    requestClose();
+  };
+
   useEffect(() => {
+    window.addEventListener('beforeunload', flushPendingCompletions);
     return () => {
-      for (const id of timersRef.current) {
-        window.clearTimeout(id);
-      }
-      timersRef.current = [];
+      window.removeEventListener('beforeunload', flushPendingCompletions);
+      flushPendingCompletions();
     };
   }, []);
 
@@ -480,6 +737,10 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     setCreatingInline(false);
     setInlineTitle('');
     setInlineNotes('');
+    setSubtaskParentId(null);
+    setSubtaskTitle('');
+    setShowListCompleted(false);
+    setConfirmClearListCompleted(false);
     setWidgetConfigOpen(false);
     setConfirmClearCompleted(false);
     setListDialog(null);
@@ -502,6 +763,9 @@ export const TodoModal: React.FC<TodoModalProps> = ({
         setListDialog(null);
       } else if (widgetConfigOpen) {
         setWidgetConfigOpen(false);
+      } else if (subtaskParentId) {
+        setSubtaskParentId(null);
+        setSubtaskTitle('');
       } else if (creatingInline) {
         setCreatingInline(false);
         setInlineTitle('');
@@ -509,12 +773,19 @@ export const TodoModal: React.FC<TodoModalProps> = ({
       } else if (expandedId) {
         setExpandedId(null);
       } else {
-        requestClose();
+        handleRequestClose();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, listDialog, widgetConfigOpen, creatingInline, expandedId, requestClose]);
+  }, [
+    open,
+    listDialog,
+    widgetConfigOpen,
+    subtaskParentId,
+    creatingInline,
+    expandedId,
+  ]);
 
   useEffect(() => {
     if (creatingInline) {
@@ -522,6 +793,13 @@ export const TodoModal: React.FC<TodoModalProps> = ({
       return () => window.clearTimeout(id);
     }
   }, [creatingInline]);
+
+  useEffect(() => {
+    if (subtaskParentId) {
+      const id = window.setTimeout(() => subtaskInputRef.current?.focus(), 20);
+      return () => window.clearTimeout(id);
+    }
+  }, [subtaskParentId]);
 
   useEffect(() => {
     if (listDialog) {
@@ -548,6 +826,11 @@ export const TodoModal: React.FC<TodoModalProps> = ({
       ? todoLists.find((l) => l.id === nav.listId) ?? todoLists[0]
       : null;
 
+  const isHierarchicalView =
+    nav.kind === 'list' ||
+    (nav.kind === 'smart' &&
+      (nav.smartView === 'all' || nav.smartView === 'flagged'));
+
   const displayedTodos = useMemo(() => {
     if (nav.kind === 'completed') return [];
     const filter =
@@ -569,6 +852,34 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     }
     return result;
   }, [nav, activeList, todos, todoLists, todayKey, searchQuery]);
+
+  const subtaskCountByParent = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of todos) {
+      if (item.parentId) {
+        map.set(item.parentId, (map.get(item.parentId) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [todos]);
+
+  const listCompletedItems = useMemo(() => {
+    if (nav.kind !== 'list' || !activeList) return [];
+    const q = searchQuery.trim().toLowerCase();
+    return [...todosHistory]
+      .filter((it) => {
+        if (resolveItemListId(it, todoLists) !== activeList.id) return false;
+        if (!q) return true;
+        return (
+          it.title.toLowerCase().includes(q) ||
+          (it.text ?? '').toLowerCase().includes(q)
+        );
+      })
+      .sort(
+        (a, b) =>
+          (b.dateCompleted ?? b.dateAdded) - (a.dateCompleted ?? a.dateAdded)
+      );
+  }, [nav.kind, activeList, todosHistory, todoLists, searchQuery]);
 
   const completedGroups = useMemo(() => {
     if (nav.kind !== 'completed') return [];
@@ -650,15 +961,33 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     return '#007aff';
   })();
 
-  const handleCompleteItem = (id: string) => {
-    if (completingIds.includes(id)) return;
+  const resolveItemCircleColor = (item: TodoItem): string => {
+    if (nav.kind === 'list' && activeList) return activeList.color;
+    const lid = resolveItemListId(item, todoLists);
+    return todoLists.find((l) => l.id === lid)?.color ?? currentAccent;
+  };
+
+  const handleToggleCompleteItem = (id: string) => {
+    const existingTimer = pendingTimersRef.current.get(id);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      pendingTimersRef.current.delete(id);
+      setCompletingIds((prev) => prev.filter((x) => x !== id));
+      return;
+    }
+
     setCompletingIds((prev) => [...prev, id]);
     const timerId = window.setTimeout(() => {
+      pendingTimersRef.current.delete(id);
       completeTodo(id);
       setCompletingIds((prev) => prev.filter((x) => x !== id));
       if (expandedId === id) setExpandedId(null);
-    }, 180);
-    timersRef.current.push(timerId);
+      if (subtaskParentId === id) {
+        setSubtaskParentId(null);
+        setSubtaskTitle('');
+      }
+    }, COMPLETE_DELAY_MS);
+    pendingTimersRef.current.set(id, timerId);
   };
 
   const handleCreateInline = (keepOpen: boolean) => {
@@ -693,6 +1022,34 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     }
   };
 
+  const handleCreateSubtask = (parentId: string, keepOpen: boolean) => {
+    const trimmed = subtaskTitle.trim();
+    if (!trimmed) {
+      if (!keepOpen) {
+        setSubtaskParentId(null);
+      }
+      return;
+    }
+    const flagged = nav.kind === 'smart' && nav.smartView === 'flagged';
+    addTodo(trimmed, '', {
+      parentId,
+      flagged,
+    });
+    setSubtaskTitle('');
+    if (!keepOpen) {
+      setSubtaskParentId(null);
+    } else {
+      window.setTimeout(() => subtaskInputRef.current?.focus(), 10);
+    }
+  };
+
+  const handleStartAddSubtask = (parentId: string) => {
+    setCollapsedParentIds((prev) => prev.filter((id) => id !== parentId));
+    setCreatingInline(false);
+    setSubtaskParentId(parentId);
+    setSubtaskTitle('');
+  };
+
   const handleSaveListDialog = (e: React.FormEvent) => {
     e.preventDefault();
     if (!listDialog) return;
@@ -718,11 +1075,17 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     { key: 'flagged', label: t.todoSmartFlagged, count: counts.smart.flagged },
   ];
 
+  const completedCardSelected = nav.kind === 'completed';
+  const completedCardColor = isDark ? '#636366' : '#8e8e93';
+
   const widgetFilter = resolveTodoFilter(widgetData, todoLists);
   const draggableEnabled =
     nav.kind !== 'completed' &&
     !(nav.kind === 'smart' && nav.smartView === 'scheduled') &&
+    !(nav.kind === 'smart' && nav.smartView === 'today') &&
     !searchQuery.trim();
+
+  const visibleActiveIds = new Set(displayedTodos.map((it) => it.id));
 
   const shellClass = isDark
     ? 'bg-[#1c1c1e] text-white'
@@ -735,6 +1098,50 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     ? 'bg-[#323236] text-white hover:bg-[#3a3a3f]'
     : 'bg-white text-[#1c1c1e] shadow-[0_1px_4px_rgba(0,0,0,0.05)] hover:bg-[#fafafa]';
 
+  const renderInlineSubtaskCreator = (parentId: string) => (
+    <div
+      key={`subtask-creator-${parentId}`}
+      className={`ml-8 flex items-center gap-3 border-b py-2 ${
+        isDark ? 'border-white/[0.08]' : 'border-black/[0.07]'
+      }`}
+    >
+      <span
+        className={`h-[17px] w-[17px] shrink-0 rounded-full border-[1.6px] ${
+          isDark ? 'border-white/30' : 'border-[#c7c7cc]'
+        }`}
+      />
+      <input
+        ref={subtaskInputRef}
+        type="text"
+        value={subtaskTitle}
+        onChange={(e) => setSubtaskTitle(e.target.value)}
+        onBlur={() => {
+          if (subtaskTitle.trim()) {
+            handleCreateSubtask(parentId, false);
+          } else {
+            setSubtaskParentId(null);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            handleCreateSubtask(parentId, true);
+          } else if (e.key === 'Escape') {
+            e.stopPropagation();
+            setSubtaskParentId(null);
+            setSubtaskTitle('');
+          }
+        }}
+        placeholder={t.todoAddSubtask}
+        className={`min-w-0 flex-1 bg-transparent text-[13.5px] font-medium outline-none ${
+          isDark
+            ? 'text-white placeholder:text-white/35'
+            : 'text-[#1c1c1e] placeholder:text-[#aeaeb2]'
+        }`}
+      />
+    </div>
+  );
+
   return (
     <div
       ref={backdropRef}
@@ -742,7 +1149,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing ? 'pointer-events-none' : ''}`}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) requestClose();
+        if (e.target === e.currentTarget) handleRequestClose();
       }}
     >
       <div
@@ -761,8 +1168,8 @@ export const TodoModal: React.FC<TodoModalProps> = ({
           <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
             <MacTrafficLights
               variant={isDark ? 'dark' : 'light'}
-              onClose={requestClose}
-              onMinimize={requestClose}
+              onClose={handleRequestClose}
+              onMinimize={handleRequestClose}
               onToggleFullscreen={() => setFullscreen((v) => !v)}
               fullscreen={fullscreen}
             />
@@ -815,6 +1222,8 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                     onClick={() => {
                       setNav({ kind: 'smart', smartView: card.key });
                       setExpandedId(null);
+                      setSubtaskParentId(null);
+                      setConfirmClearListCompleted(false);
                     }}
                     className={`flex flex-col justify-between rounded-xl p-2.5 text-left transition cursor-pointer ${
                       selected ? 'text-white shadow-sm' : cardIdleClass
@@ -854,47 +1263,60 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                   </button>
                 );
               })}
-            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setNav({ kind: 'completed' });
-                setExpandedId(null);
-              }}
-              className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-[12.5px] font-medium transition cursor-pointer ${
-                nav.kind === 'completed'
-                  ? isDark
-                    ? 'bg-[#636366] text-white'
-                    : 'bg-[#8e8e93] text-white'
-                  : cardIdleClass
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                <span
-                  className={`flex h-5 w-5 items-center justify-center rounded-full ${
-                    nav.kind === 'completed'
-                      ? 'bg-white/25 text-white'
-                      : isDark
-                      ? 'bg-white/15 text-white/80'
-                      : 'bg-[#8e8e93] text-white'
+              <button
+                type="button"
+                onClick={() => {
+                  setNav({ kind: 'completed' });
+                  setExpandedId(null);
+                  setSubtaskParentId(null);
+                }}
+                className={`flex flex-col justify-between rounded-xl p-2.5 text-left transition cursor-pointer ${
+                  completedCardSelected ? 'text-white shadow-sm' : cardIdleClass
+                }`}
+                style={
+                  completedCardSelected
+                    ? { backgroundColor: completedCardColor }
+                    : undefined
+                }
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <div
+                    className="flex h-7 w-7 items-center justify-center rounded-full"
+                    style={
+                      completedCardSelected
+                        ? { backgroundColor: 'rgba(255,255,255,0.25)', color: '#fff' }
+                        : { backgroundColor: '#8e8e93', color: '#fff' }
+                    }
+                  >
+                    <Check className="h-3.5 w-3.5 stroke-[2.8]" />
+                  </div>
+                  <span
+                    className={`text-[18px] font-bold leading-none tabular-nums ${
+                      completedCardSelected
+                        ? 'text-white'
+                        : isDark
+                        ? 'text-white/90'
+                        : 'text-[#1c1c1e]'
+                    }`}
+                  >
+                    {todosHistory.length}
+                  </span>
+                </div>
+                <div
+                  className={`mt-2 truncate text-[12px] font-semibold ${
+                    completedCardSelected ? 'text-white/95' : subTextClass
                   }`}
                 >
-                  <Check className="h-3 w-3 stroke-[2.8]" />
-                </span>
-                <span>{t.todoCompleted}</span>
-              </span>
-              <span
-                className={`text-[12px] font-semibold tabular-nums ${
-                  nav.kind === 'completed' ? 'text-white/90' : subTextClass
-                }`}
-              >
-                {todosHistory.length}
-              </span>
-            </button>
+                  {t.todoCompleted}
+                </div>
+              </button>
+            </div>
 
             <div>
-              <div className={`px-1.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wide ${subTextClass}`}>
+              <div
+                className={`px-1.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wide ${subTextClass}`}
+              >
                 {t.todoMyLists}
               </div>
               <div className="space-y-0.5">
@@ -908,6 +1330,8 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                       onClick={() => {
                         setNav({ kind: 'list', listId: list.id });
                         setExpandedId(null);
+                        setSubtaskParentId(null);
+                        setConfirmClearListCompleted(false);
                       }}
                       className={`group flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13px] transition cursor-pointer ${
                         selected
@@ -960,7 +1384,9 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                             <Trash2 className="h-3 w-3" />
                           </button>
                         )}
-                        <span className={`text-[12px] tabular-nums group-hover:hidden ${subTextClass}`}>
+                        <span
+                          className={`text-[12px] tabular-nums group-hover:hidden ${subTextClass}`}
+                        >
                           {count}
                         </span>
                       </div>
@@ -999,7 +1425,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
         </aside>
 
         <main className="relative flex min-w-0 flex-1 flex-col">
-          <header className="flex items-center justify-between gap-3 px-6 pt-5 pb-3 shrink-0">
+          <header className="flex items-center justify-between gap-3 px-6 pt-5 pb-2.5 shrink-0">
             <div className="flex items-baseline gap-3 min-w-0">
               <h2
                 className="truncate text-[26px] font-bold tracking-tight leading-tight"
@@ -1018,8 +1444,11 @@ export const TodoModal: React.FC<TodoModalProps> = ({
               {nav.kind !== 'completed' && (
                 <button
                   type="button"
-                  onClick={() => setCreatingInline(true)}
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-semibold text-white transition cursor-pointer`}
+                  onClick={() => {
+                    setSubtaskParentId(null);
+                    setCreatingInline(true);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-semibold text-white transition cursor-pointer"
                   style={{ backgroundColor: currentAccent }}
                 >
                   <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
@@ -1146,6 +1575,54 @@ export const TodoModal: React.FC<TodoModalProps> = ({
             </div>
           </header>
 
+          {nav.kind === 'list' && activeList && (
+            <div
+              className={`mx-6 mb-1 flex items-center justify-between border-b pb-2 text-[12.5px] shrink-0 ${
+                isDark ? 'border-white/[0.08]' : 'border-black/[0.08]'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span className={`tabular-nums ${subTextClass}`}>
+                  {listCompletedItems.length} {t.todoCompletedCountSuffix}
+                </span>
+                {listCompletedItems.length > 0 && (
+                  <>
+                    <span className={subTextClass}>•</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!confirmClearListCompleted) {
+                          setConfirmClearListCompleted(true);
+                          return;
+                        }
+                        clearTodoHistory(activeList.id);
+                        setConfirmClearListCompleted(false);
+                      }}
+                      onMouseLeave={() => setConfirmClearListCompleted(false)}
+                      className={`font-medium transition cursor-pointer ${
+                        confirmClearListCompleted
+                          ? 'text-[#ff3b30]'
+                          : 'text-[#007aff] hover:opacity-80'
+                      }`}
+                    >
+                      {confirmClearListCompleted
+                        ? `${t.delete}?`
+                        : t.todoClearListCompleted}
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowListCompleted((v) => !v)}
+                className="font-medium text-[#007aff] hover:opacity-80 transition cursor-pointer"
+              >
+                {showListCompleted ? t.todoHideCompleted : t.todoShowCompleted}
+              </button>
+            </div>
+          )}
+
           {nav.kind === 'completed' ? (
             <div className="flex flex-1 min-h-0 flex-col px-6 pb-5">
               <div className="mb-3 flex items-center justify-between gap-2 shrink-0">
@@ -1198,7 +1675,9 @@ export const TodoModal: React.FC<TodoModalProps> = ({
 
               <div className="flex-1 overflow-y-auto pr-1 space-y-5">
                 {completedGroups.length === 0 ? (
-                  <div className={`flex h-full items-center justify-center text-[13.5px] ${subTextClass}`}>
+                  <div
+                    className={`flex h-full items-center justify-center text-[13.5px] ${subTextClass}`}
+                  >
                     {t.todoNoCompleted}
                   </div>
                 ) : (
@@ -1207,43 +1686,50 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                       <div className={`text-[12px] font-semibold pb-1 ${subTextClass}`}>
                         {group.label}
                       </div>
-                      {group.items.map((item) => (
-                        <div
-                          key={item.id}
-                          className={`group flex items-center gap-3 border-b py-2.5 ${
-                            isDark ? 'border-white/[0.08]' : 'border-black/[0.07]'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => uncompleteTodo(item.id)}
-                            title={t.todoRestore}
-                            className="flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full bg-[#007aff] text-white cursor-pointer"
+                      {group.items.map((item) => {
+                        const itemColor = resolveItemCircleColor(item);
+                        return (
+                          <div
+                            key={item.id}
+                            className={`group flex items-center gap-3 border-b py-2.5 ${
+                              isDark ? 'border-white/[0.08]' : 'border-black/[0.07]'
+                            }`}
                           >
-                            <Check className="h-3 w-3 stroke-[3]" />
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <div
-                              className={`truncate text-[13.5px] line-through ${subTextClass}`}
+                            <button
+                              type="button"
+                              onClick={() => uncompleteTodo(item.id)}
+                              title={t.todoRestore}
+                              className="flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full border-[1.6px] p-[2.5px] cursor-pointer"
+                              style={{ borderColor: itemColor }}
                             >
-                              {item.title}
-                            </div>
-                            {item.text?.trim() && (
-                              <div className={`truncate text-[11.5px] opacity-70 ${subTextClass}`}>
-                                {item.text}
+                              <span
+                                className="h-full w-full rounded-full"
+                                style={{ backgroundColor: itemColor }}
+                              />
+                            </button>
+                            <div className="min-w-0 flex-1">
+                              <div className={`truncate text-[13.5px] ${subTextClass}`}>
+                                {item.title}
                               </div>
-                            )}
+                              {item.text?.trim() && (
+                                <div
+                                  className={`truncate text-[11.5px] opacity-70 ${subTextClass}`}
+                                >
+                                  {item.text}
+                                </div>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => removeTodoHistory(item.id)}
+                              className={`opacity-0 group-hover:opacity-100 rounded p-1 ${subTextClass} hover:text-[#ff3b30] cursor-pointer`}
+                              aria-label={t.delete}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => removeTodoHistory(item.id)}
-                            className={`opacity-0 group-hover:opacity-100 rounded p-1 ${subTextClass} hover:text-[#ff3b30] cursor-pointer`}
-                            aria-label={t.delete}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ))
                 )}
@@ -1251,36 +1737,139 @@ export const TodoModal: React.FC<TodoModalProps> = ({
             </div>
           ) : (
             <div className="flex-1 overflow-y-auto px-6 pb-6">
-              {displayedTodos.map((item) => (
-                <TodoRow
-                  key={item.id}
-                  item={item}
-                  accentColor={currentAccent}
-                  isDark={isDark}
-                  lists={todoLists}
-                  showListBadge={nav.kind !== 'list'}
-                  expanded={expandedId === item.id}
-                  isDragging={draggingId === item.id}
-                  completing={completingIds.includes(item.id)}
-                  draggableEnabled={draggableEnabled}
-                  onToggleExpand={() =>
-                    setExpandedId((prev) => (prev === item.id ? null : item.id))
+              {(() => {
+                const nodes: React.ReactNode[] = [];
+                let lastTopTaskId: string | null = null;
+
+                for (let idx = 0; idx < displayedTodos.length; idx++) {
+                  const item = displayedTodos[idx];
+                  const isIndentedSubtask = Boolean(
+                    isHierarchicalView &&
+                      item.parentId &&
+                      visibleActiveIds.has(item.parentId)
+                  );
+
+                  if (
+                    isIndentedSubtask &&
+                    item.parentId &&
+                    collapsedParentIds.includes(item.parentId)
+                  ) {
+                    continue;
                   }
-                  onComplete={() => handleCompleteItem(item.id)}
-                  onUpdate={(patch) => updateTodo(item.id, patch)}
-                  onDelete={() => {
-                    removeTodo(item.id);
-                    if (expandedId === item.id) setExpandedId(null);
-                  }}
-                  onDragStart={() => setDraggingId(item.id)}
-                  onDragOverItem={() => {
-                    if (draggingId && draggingId !== item.id) {
-                      reorderTodos(draggingId, item.id);
-                    }
-                  }}
-                  onDragEnd={() => setDraggingId(null)}
-                />
-              ))}
+
+                  const prevTopId = !isIndentedSubtask ? lastTopTaskId : null;
+                  if (!isIndentedSubtask && !item.parentId) {
+                    lastTopTaskId = item.id;
+                  }
+
+                  const subtaskCount = isHierarchicalView
+                    ? subtaskCountByParent.get(item.id) ?? 0
+                    : 0;
+                  const canIndent = Boolean(
+                    isHierarchicalView &&
+                      !item.parentId &&
+                      subtaskCount === 0 &&
+                      prevTopId
+                  );
+
+                  const parentCompletingCascade = Boolean(
+                    item.parentId &&
+                      completingIds.includes(item.parentId) &&
+                      !todos.find((p) => p.id === item.parentId)?.repeat
+                  );
+                  const isItemCompleting =
+                    completingIds.includes(item.id) || parentCompletingCascade;
+
+                  const nextItem = displayedTodos[idx + 1];
+                  const isLastRowOfParentGroup =
+                    subtaskParentId !== null &&
+                    (item.id === subtaskParentId ||
+                      item.parentId === subtaskParentId) &&
+                    (!nextItem || nextItem.parentId !== subtaskParentId);
+
+                  nodes.push(
+                    <TodoRow
+                      key={item.id}
+                      item={item}
+                      circleColor={resolveItemCircleColor(item)}
+                      accentColor={currentAccent}
+                      isDark={isDark}
+                      lists={todoLists}
+                      showListBadge={nav.kind !== 'list'}
+                      isSubtask={isIndentedSubtask}
+                      subtaskCount={subtaskCount}
+                      subtasksCollapsed={collapsedParentIds.includes(item.id)}
+                      canIndent={canIndent}
+                      expanded={expandedId === item.id}
+                      isDragging={draggingId === item.id}
+                      completing={isItemCompleting}
+                      draggableEnabled={draggableEnabled}
+                      onToggleExpand={() =>
+                        setExpandedId((prev) => (prev === item.id ? null : item.id))
+                      }
+                      onToggleCollapseSubtasks={() =>
+                        setCollapsedParentIds((prev) =>
+                          prev.includes(item.id)
+                            ? prev.filter((x) => x !== item.id)
+                            : [...prev, item.id]
+                        )
+                      }
+                      onStartAddSubtask={() => handleStartAddSubtask(item.id)}
+                      onIndent={(draftTitle) => {
+                        if (!prevTopId) return;
+                        const trimmed = draftTitle.trim();
+                        updateTodo(item.id, {
+                          ...(trimmed ? { title: trimmed } : {}),
+                          parentId: prevTopId,
+                        });
+                        setCollapsedParentIds((prev) =>
+                          prev.filter((x) => x !== prevTopId)
+                        );
+                      }}
+                      onOutdent={(draftTitle) => {
+                        const trimmed = draftTitle.trim();
+                        updateTodo(item.id, {
+                          ...(trimmed ? { title: trimmed } : {}),
+                          parentId: undefined,
+                        });
+                      }}
+                      onComplete={() => handleToggleCompleteItem(item.id)}
+                      onUpdate={(patch) => updateTodo(item.id, patch)}
+                      onDelete={() => {
+                        const existingTimer = pendingTimersRef.current.get(item.id);
+                        if (existingTimer !== undefined) {
+                          window.clearTimeout(existingTimer);
+                          pendingTimersRef.current.delete(item.id);
+                          setCompletingIds((prev) => prev.filter((x) => x !== item.id));
+                        }
+                        removeTodo(item.id);
+                        if (expandedId === item.id) setExpandedId(null);
+                        if (subtaskParentId === item.id) {
+                          setSubtaskParentId(null);
+                          setSubtaskTitle('');
+                        }
+                      }}
+                      onDragStart={() => setDraggingId(item.id)}
+                      onDragOverItem={() => {
+                        if (!draggingId || draggingId === item.id) return;
+                        const dragged = todos.find((x) => x.id === draggingId);
+                        if (!dragged) return;
+                        if ((dragged.parentId ?? null) !== (item.parentId ?? null)) {
+                          return;
+                        }
+                        reorderTodos(draggingId, item.id);
+                      }}
+                      onDragEnd={() => setDraggingId(null)}
+                    />
+                  );
+
+                  if (isLastRowOfParentGroup && subtaskParentId) {
+                    nodes.push(renderInlineSubtaskCreator(subtaskParentId));
+                  }
+                }
+
+                return nodes;
+              })()}
 
               {creatingInline ? (
                 <div
@@ -1360,7 +1949,10 @@ export const TodoModal: React.FC<TodoModalProps> = ({
               ) : (
                 <button
                   type="button"
-                  onClick={() => setCreatingInline(true)}
+                  onClick={() => {
+                    setSubtaskParentId(null);
+                    setCreatingInline(true);
+                  }}
                   className={`mt-2 flex w-full items-center gap-3 py-2 text-left text-[13.5px] transition cursor-pointer ${subTextClass} hover:opacity-80`}
                 >
                   <Plus className="h-4 w-4" />
@@ -1368,11 +1960,65 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 </button>
               )}
 
-              {displayedTodos.length === 0 && !creatingInline && (
-                <div className={`py-16 text-center text-[13.5px] ${subTextClass}`}>
-                  {t.todoEmpty}
-                </div>
-              )}
+              {nav.kind === 'list' &&
+                showListCompleted &&
+                listCompletedItems.length > 0 && (
+                  <div className="mt-4">
+                    {listCompletedItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`group flex items-center gap-3 border-b py-2.5 ${
+                          isDark ? 'border-white/[0.08]' : 'border-black/[0.07]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => uncompleteTodo(item.id)}
+                          title={t.todoRestore}
+                          className="flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full border-[1.6px] p-[2.5px] cursor-pointer"
+                          style={{ borderColor: currentAccent }}
+                        >
+                          <span
+                            className="h-full w-full rounded-full"
+                            style={{ backgroundColor: currentAccent }}
+                          />
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <div className={`truncate text-[13.5px] ${subTextClass}`}>
+                            {item.title}
+                          </div>
+                          {item.text?.trim() && (
+                            <div
+                              className={`truncate text-[11.5px] opacity-70 ${subTextClass}`}
+                            >
+                              {item.text}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeTodoHistory(item.id)}
+                          className={`opacity-0 group-hover:opacity-100 rounded p-1 ${subTextClass} hover:text-[#ff3b30] cursor-pointer`}
+                          aria-label={t.delete}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+              {displayedTodos.length === 0 &&
+                !creatingInline &&
+                !(
+                  nav.kind === 'list' &&
+                  showListCompleted &&
+                  listCompletedItems.length > 0
+                ) && (
+                  <div className={`py-16 text-center text-[13.5px] ${subTextClass}`}>
+                    {t.todoEmpty}
+                  </div>
+                )}
             </div>
           )}
         </main>

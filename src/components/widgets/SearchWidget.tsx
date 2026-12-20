@@ -4,8 +4,10 @@ import type { SearchCategory, SearchData, SearchEngine } from '../../types';
 import { getSearchEngineOrigin, warmUpOrigin } from '../../platform/browser';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
+import { getUnscaledElementOriginRect } from '../../utils/originRect';
 import {
   getMacWidgetSurfaceStyle,
+  isDarkMacSurface,
   MAC_BLUE,
   MAC_BLUE_DARK,
   MAC_SYSTEM_FONT,
@@ -22,6 +24,7 @@ export interface SearchOriginRect {
 
 interface SearchWidgetProps {
   data: SearchData;
+  originKey?: string;
   hidden?: boolean;
   onUpdate: (patch: Partial<SearchData>) => void;
   onOpenModal?: (originRect?: SearchOriginRect) => void;
@@ -52,8 +55,98 @@ export const EngineSvg: React.FC<{ engine: SearchEngine; className?: string }> =
   />
 );
 
+export const SearchWidgetCompactPreview: React.FC<{
+  data: SearchData;
+  isDark: boolean;
+}> = ({ data, isDark }) => {
+  const t = useT();
+  const activeEngine = resolveSearchEngine(data.searchEngine);
+  const activeCatIdx = Math.max(0, SEARCH_CATEGORIES.indexOf(data.searchCategory));
+  const catLabels: Record<SearchCategory, string> = {
+    web: t.web,
+    images: t.images,
+    news: t.news,
+    videos: t.videos,
+  };
+
+  return (
+    <div
+      className="flex h-full w-full flex-col justify-center gap-[1.5vmin] px-[2.2vmin] py-[1.5vmin] select-none"
+      style={{ fontFamily: MAC_SYSTEM_FONT }}
+    >
+      <div
+        className={`relative shrink-0 rounded-full p-[0.35vmin] ${
+          isDark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
+        }`}
+      >
+        <div className="relative grid grid-cols-4 items-center">
+          <div
+            className={`pointer-events-none absolute inset-y-0 left-0 w-1/4 rounded-full shadow-xs ${
+              isDark ? 'bg-white/20' : 'bg-white'
+            }`}
+            style={{ transform: `translateX(${activeCatIdx * 100}%)` }}
+          />
+          {SEARCH_CATEGORIES.map((cat) => {
+            const active = data.searchCategory === cat;
+            return (
+              <span
+                key={cat}
+                className={`relative z-10 rounded-full py-[0.7vmin] text-center text-[1.35vmin] leading-none ${
+                  active
+                    ? isDark
+                      ? 'text-white font-semibold'
+                      : 'text-[#1d1d1f] font-semibold'
+                    : isDark
+                    ? 'text-white/60 font-medium'
+                    : 'text-[#6e6e73] font-medium'
+                }`}
+              >
+                {catLabels[cat]}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+
+      <div
+        className={`relative flex h-[5.6vmin] min-h-[36px] shrink-0 w-full items-center rounded-[1.5vmin] px-[1.1vmin] ${
+          isDark
+            ? 'bg-white/[0.1] ring-1 ring-white/[0.08]'
+            : 'bg-black/[0.05] ring-1 ring-black/[0.05]'
+        }`}
+      >
+        <div
+          className={`flex h-[3.8vmin] shrink-0 items-center gap-[0.4vmin] rounded-[1.1vmin] px-[0.75vmin] ${
+            isDark ? 'bg-white/12' : 'bg-white/80 shadow-xs'
+          }`}
+        >
+          <EngineSvg engine={activeEngine} className="h-[2.2vmin] w-[2.2vmin]" />
+          <ChevronDown
+            className={`h-[1.3vmin] w-[1.3vmin] ${isDark ? 'text-white/70' : 'text-[#6e6e73]'}`}
+          />
+        </div>
+        <span
+          className={`ml-[1.1vmin] flex-1 truncate text-[1.55vmin] font-normal ${
+            isDark ? 'text-white/55' : 'text-[#8e8e93]'
+          }`}
+        >
+          {t.searchPlaceholder}
+        </span>
+        <div
+          className={`flex h-[3.6vmin] w-[3.6vmin] shrink-0 items-center justify-center rounded-[1vmin] ${
+            isDark ? 'text-white/75' : 'text-[#6e6e73]'
+          }`}
+        >
+          <Search className="h-[1.9vmin] w-[1.9vmin]" />
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const SearchWidget: React.FC<SearchWidgetProps> = ({
   data,
+  originKey,
   hidden = false,
   onUpdate,
   onOpenModal,
@@ -64,7 +157,7 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
+  const isDark = isDarkMacSurface(surface);
   const accentBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
   const activeEngine = resolveSearchEngine(data.searchEngine);
   const activeCatIdx = Math.max(0, SEARCH_CATEGORIES.indexOf(data.searchCategory));
@@ -90,9 +183,10 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
   return (
     <div
       ref={cardRef}
+      data-search-origin-key={originKey}
       onMouseEnter={() => warmUpOrigin(getSearchEngineOrigin(activeEngine))}
       aria-hidden={hidden || undefined}
-      className={`relative flex h-full w-full flex-col justify-center gap-[1.5vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[2.2vmin] py-[1.5vmin] select-none transition-opacity duration-150 ${
+      className={`relative flex h-full w-full flex-col justify-center gap-[1.5vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[2.2vmin] py-[1.5vmin] select-none ${
         hidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       style={{
@@ -144,19 +238,10 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
       <div
         onClick={() => {
           setEnginesOpen(false);
-          const rect = cardRef.current?.getBoundingClientRect();
-          onOpenModal?.(
-            rect
-              ? {
-                  left: rect.left,
-                  top: rect.top,
-                  width: rect.width,
-                  height: rect.height,
-                }
-              : undefined
-          );
+          const rect = getUnscaledElementOriginRect(cardRef.current);
+          onOpenModal?.(rect ?? undefined);
         }}
-        className={`group relative flex h-[5.6vmin] min-h-[36px] shrink-0 w-full items-center rounded-[1.5vmin] px-[1.1vmin] cursor-text transition duration-200 ${
+        className={`group relative flex h-[5.6vmin] min-h-[36px] shrink-0 w-full items-center rounded-[1.5vmin] px-[1.1vmin] cursor-text transition duration-150 active:scale-[0.985] ${
           isDark
             ? 'bg-white/[0.1] hover:bg-white/[0.14] ring-1 ring-white/[0.08]'
             : 'bg-black/[0.05] hover:bg-black/[0.08] ring-1 ring-black/[0.05]'

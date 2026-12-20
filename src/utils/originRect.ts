@@ -13,6 +13,7 @@ interface CapturedOrigin {
 const DEFAULT_MAX_AGE_MS = 600;
 const INTERACTIVE_SELECTOR = [
   '[data-folder-origin-key]',
+  '[data-search-origin-key]',
   '[data-icon-hitbox="true"]',
   '[data-draggable-grid-item="true"]',
   '[data-dock-container="true"] button',
@@ -47,6 +48,54 @@ export function getElementOriginRect(el: Element | null | undefined): OriginRect
     height: r.height,
   };
   return isValidRect(rect) ? rect : null;
+}
+
+/**
+ * 抵消 `.folder-depth-layer` 当前瞬时缩放矩阵引起的向心偏移，还原元素在 scale(1) 静止态下的视口矩形。
+ */
+export function getUnscaledElementOriginRect(el: Element | null | undefined): OriginRect | null {
+  const rect = getElementOriginRect(el);
+  if (!rect || !el || typeof window === 'undefined' || typeof DOMMatrixReadOnly === 'undefined') {
+    return rect;
+  }
+  const depthLayer = el.closest('.folder-depth-layer');
+  if (!depthLayer) return rect;
+
+  try {
+    const transform = window.getComputedStyle(depthLayer).transform;
+    if (!transform || transform === 'none') return rect;
+    const matrix = new DOMMatrixReadOnly(transform);
+    const sx = Math.hypot(matrix.a, matrix.b);
+    const sy = Math.hypot(matrix.c, matrix.d);
+    if (
+      !Number.isFinite(sx) ||
+      !Number.isFinite(sy) ||
+      sx < 0.05 ||
+      sy < 0.05 ||
+      (Math.abs(sx - 1) < 1e-4 && Math.abs(sy - 1) < 1e-4)
+    ) {
+      return rect;
+    }
+
+    const depthRect = depthLayer.getBoundingClientRect();
+    const cx = depthRect.left + depthRect.width / 2;
+    const cy = depthRect.top + depthRect.height / 2;
+    const rx = rect.left + rect.width / 2;
+    const ry = rect.top + rect.height / 2;
+    const ux = cx + (rx - cx) / sx;
+    const uy = cy + (ry - cy) / sy;
+    const uw = rect.width / sx;
+    const uh = rect.height / sy;
+    const unscaled: OriginRect = {
+      left: ux - uw / 2,
+      top: uy - uh / 2,
+      width: uw,
+      height: uh,
+    };
+    return isValidRect(unscaled) ? unscaled : rect;
+  } catch {
+    return rect;
+  }
 }
 
 function captureFromEventTarget(target: EventTarget | null): void {
@@ -128,6 +177,15 @@ export function getFolderOriginElement(originKey: string | null | undefined): HT
       ? CSS.escape(originKey)
       : originKey.replace(/["\\]/g, '\\$&');
   return document.querySelector<HTMLElement>(`[data-folder-origin-key="${escaped}"]`);
+}
+
+export function getSearchOriginElement(originKey: string | null | undefined): HTMLElement | null {
+  if (!originKey || typeof document === 'undefined') return null;
+  const escaped =
+    typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(originKey)
+      : originKey.replace(/["\\]/g, '\\$&');
+  return document.querySelector<HTMLElement>(`[data-search-origin-key="${escaped}"]`);
 }
 
 installOriginRectTracker();

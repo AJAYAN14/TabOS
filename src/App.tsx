@@ -35,7 +35,11 @@ import { MAC_WIDGET_RADIUS_CLASS } from './components/widgets/widgetTheme';
 import { getMacWidgetRadiusPx, useSquircle } from './hooks/useSquircle';
 import { BookmarkWidget } from './components/widgets/BookmarkWidget';
 import { FolderWidget } from './components/widgets/FolderWidget';
-import type { OriginRect } from './utils/originRect';
+import {
+  getSearchOriginElement,
+  getUnscaledElementOriginRect,
+  type OriginRect,
+} from './utils/originRect';
 import { ClockWidget } from './components/widgets/ClockWidget';
 import { SearchWidget, type SearchOriginRect } from './components/widgets/SearchWidget';
 import { SearchWidgetModal } from './components/modals/SearchWidgetModal';
@@ -162,6 +166,16 @@ interface PointerSample {
 }
 
 const MAX_RELEASE_VELOCITY = 2400;
+
+function buildSearchOriginKey(
+  screenId: string,
+  itemId: string,
+  stackChildIndex?: number
+): string {
+  return stackChildIndex !== undefined
+    ? `search:${screenId}:${itemId}:${stackChildIndex}`
+    : `search:${screenId}:${itemId}`;
+}
 
 function clampVelocity(v: number): number {
   return Math.max(-MAX_RELEASE_VELOCITY, Math.min(MAX_RELEASE_VELOCITY, v));
@@ -374,6 +388,7 @@ export const App: React.FC = () => {
   const mergeKindRef = useRef<'folder' | 'stack' | null>(null);
   const dockInsertIndexRef = useRef<number | null>(null);
   const dockPreviewKeyRef = useRef<string | null>(null);
+  const gridPreviewKeyRef = useRef<string | null>(null);
   const pointerHistoryRef = useRef<PointerSample[]>([]);
   const lastDropMetaRef = useRef<DropMeta | null>(null);
   const activeDropCleanupRef = useRef<(() => void) | null>(null);
@@ -409,7 +424,7 @@ export const App: React.FC = () => {
   >(null);
 
   const [activeSearchModal, setActiveSearchModal] = useState<
-    (WidgetTargetRef & { originRect?: SearchOriginRect }) | null
+    (WidgetTargetRef & { originKey?: string; originRect?: SearchOriginRect | null }) | null
   >(null);
 
   const [editingImage, setEditingImage] = useState<WidgetTargetRef | null>(null);
@@ -812,6 +827,7 @@ export const App: React.FC = () => {
     setDockInsertIndex(null);
     dockInsertIndexRef.current = null;
     dockPreviewKeyRef.current = null;
+    gridPreviewKeyRef.current = null;
     const activeData = e.active.data.current as
       | { kind: 'grid-item'; screenId: string; item: ScreenItem }
       | { kind: 'dock-item'; dockId: string; item: DockItem }
@@ -820,6 +836,7 @@ export const App: React.FC = () => {
       setActiveDrag({ kind: 'grid-item', item: activeData.item });
       setPreviewLayout(activeScreen.layout);
       latestPreviewRef.current = activeScreen.layout;
+      gridPreviewKeyRef.current = `${activeScreen.id}:${activeData.item.id}:${activeData.item.position.x}:${activeData.item.position.y}`;
     } else if (activeData?.kind === 'dock-item') {
       setActiveDrag({ kind: 'dock-item', item: activeData.item });
       const startIdx = dock.findIndex((d) => d.id === activeData.dockId);
@@ -966,6 +983,7 @@ export const App: React.FC = () => {
               mergeKindRef.current = null;
               setPreviewLayout(null);
               latestPreviewRef.current = null;
+              gridPreviewKeyRef.current = null;
             }
             clearEdgeTimer();
           }, 800);
@@ -1029,6 +1047,7 @@ export const App: React.FC = () => {
             });
 
             latestPreviewRef.current = previewWithFolder;
+            gridPreviewKeyRef.current = null;
             setPreviewLayout(previewWithFolder);
           }, delayMs);
         }
@@ -1056,6 +1075,11 @@ export const App: React.FC = () => {
 
     const targetX = Math.max(0, Math.min(Math.round(rawX), GRID_COLS - item.position.w));
     const targetY = Math.max(0, Math.min(Math.round(rawY), GRID_ROWS - item.position.h));
+    const nextGridKey = `${activeScreen.id}:${item.id}:${targetX}:${targetY}`;
+    if (gridPreviewKeyRef.current === nextGridKey) {
+      return;
+    }
+    gridPreviewKeyRef.current = nextGridKey;
 
     const next = resolveGridMove(activeScreen.layout, item.id, targetX, targetY);
     if (next) {
@@ -1092,6 +1116,7 @@ export const App: React.FC = () => {
     setDockInsertIndex(null);
     dockInsertIndexRef.current = null;
     dockPreviewKeyRef.current = null;
+    gridPreviewKeyRef.current = null;
     setMergeTargetId(null);
     setMergeTargetKind(null);
     mergeTargetRef.current = null;
@@ -1197,6 +1222,7 @@ export const App: React.FC = () => {
     setDockInsertIndex(null);
     dockInsertIndexRef.current = null;
     dockPreviewKeyRef.current = null;
+    gridPreviewKeyRef.current = null;
     setMergeTargetId(null);
     setMergeTargetKind(null);
     mergeTargetRef.current = null;
@@ -1280,7 +1306,8 @@ export const App: React.FC = () => {
       itemId: string,
       widthCells: number,
       heightCells: number,
-      stackChildIndex?: number
+      stackChildIndex?: number,
+      isOverlay = false
     ): React.ReactNode => {
       const targetRef: WidgetTargetRef = {
         screenId: activeScreen.id,
@@ -1339,21 +1366,35 @@ export const App: React.FC = () => {
               }}
             />
           );
-        case 'search':
+        case 'search': {
+          const searchOriginKey = buildSearchOriginKey(
+            activeScreen.id,
+            itemId,
+            stackChildIndex
+          );
+          const isSearchHidden =
+            !isOverlay &&
+            activeSearchModal?.screenId === activeScreen.id &&
+            activeSearchModal?.itemId === itemId &&
+            activeSearchModal?.stackChildIndex === stackChildIndex;
           return (
             <SearchWidget
               data={widgetData}
-              hidden={
-                activeSearchModal?.screenId === activeScreen.id &&
-                activeSearchModal?.itemId === itemId &&
-                activeSearchModal?.stackChildIndex === stackChildIndex
-              }
+              originKey={isOverlay ? undefined : searchOriginKey}
+              hidden={isSearchHidden}
               onUpdate={patchSelf}
               onOpenModal={(originRect) => {
-                if (!editMode) setActiveSearchModal({ ...targetRef, originRect });
+                if (!editMode) {
+                  setActiveSearchModal({
+                    ...targetRef,
+                    originKey: searchOriginKey,
+                    originRect: originRect ?? null,
+                  });
+                }
               }}
             />
           );
+        }
         case 'todo':
           return (
             <TodoWidget
@@ -1535,7 +1576,14 @@ export const App: React.FC = () => {
               heightCells={heightCells}
               onChangeIndex={(nextIdx) => setStackActiveIndex(activeScreen.id, itemId, nextIdx)}
               renderChild={(childData, childIdx) =>
-                renderWidgetDataNode(childData, itemId, widthCells, heightCells, childIdx)
+                renderWidgetDataNode(
+                  childData,
+                  itemId,
+                  widthCells,
+                  heightCells,
+                  childIdx,
+                  isOverlay
+                )
               }
             />
           );
@@ -1560,6 +1608,22 @@ export const App: React.FC = () => {
     (item: ScreenItem) => (
       <Suspense fallback={null}>
         {renderWidgetDataNode(item.data, item.id, item.position.w, item.position.h)}
+      </Suspense>
+    ),
+    [renderWidgetDataNode]
+  );
+
+  const renderOverlayWidget = useCallback(
+    (item: ScreenItem) => (
+      <Suspense fallback={null}>
+        {renderWidgetDataNode(
+          item.data,
+          item.id,
+          item.position.w,
+          item.position.h,
+          undefined,
+          true
+        )}
       </Suspense>
     ),
     [renderWidgetDataNode]
@@ -1687,9 +1751,17 @@ export const App: React.FC = () => {
       case 'clock':
         setActiveClockModal({ screenId, itemId: item.id });
         break;
-      case 'search':
-        setActiveSearchModal({ screenId, itemId: item.id });
+      case 'search': {
+        const originKey = buildSearchOriginKey(screenId, item.id);
+        const originRect = getUnscaledElementOriginRect(getSearchOriginElement(originKey));
+        setActiveSearchModal({
+          screenId,
+          itemId: item.id,
+          originKey,
+          originRect,
+        });
         break;
+      }
       case 'todo':
         setActiveTodoModal({ screenId, itemId: item.id });
         break;
@@ -2010,34 +2082,60 @@ export const App: React.FC = () => {
             ref={screenTrackRef}
             className="flex h-full w-full will-change-transform"
           >
-            {screens.map((sc) => (
-              <div key={sc.id} className="h-full w-full shrink-0">
-                {viewportMode === 'mobile' ? (
-                  <MobileScreenFlow
-                    screen={sc}
-                    editMode={editMode}
-                    onSetEditMode={setEditMode}
-                    onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
-                    renderWidget={renderWidget}
-                  />
-                ) : (
-                  <ScreenGrid
-                    screen={sc}
-                    previewLayout={sc.id === activeScreen.id ? previewLayout : null}
-                    mergeTargetId={sc.id === activeScreen.id ? mergeTargetId : null}
-                    mergeTargetKind={sc.id === activeScreen.id ? mergeTargetKind : null}
-                    rightDragSourceId={
-                      rightDrag && rightDrag.screenId === sc.id ? rightDrag.item.id : null
+            {screens.map((sc) => {
+              let hiddenSearchItemId: string | null = null;
+              if (activeSearchModal && activeSearchModal.screenId === sc.id) {
+                if (activeSearchModal.stackChildIndex === undefined) {
+                  hiddenSearchItemId = activeSearchModal.itemId;
+                } else {
+                  const stackItem = sc.layout.find((it) => it.id === activeSearchModal.itemId);
+                  if (stackItem?.data.type === 'stack') {
+                    const stackItems = stackItem.data.items;
+                    const activeChildIdx =
+                      stackItems.length > 0
+                        ? Math.max(
+                            0,
+                            Math.min(stackItem.data.activeIndex ?? 0, stackItems.length - 1)
+                          )
+                        : 0;
+                    if (activeChildIdx === activeSearchModal.stackChildIndex) {
+                      hiddenSearchItemId = stackItem.id;
                     }
-                    editMode={editMode}
-                    onSetEditMode={setEditMode}
-                    onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
-                    onNavigateEdge={handleNavigateEdge}
-                    renderWidget={renderWidget}
-                  />
-                )}
-              </div>
-            ))}
+                  }
+                }
+              }
+
+              return (
+                <div key={sc.id} className="h-full w-full shrink-0">
+                  {viewportMode === 'mobile' ? (
+                    <MobileScreenFlow
+                      screen={sc}
+                      hiddenItemId={hiddenSearchItemId}
+                      editMode={editMode}
+                      onSetEditMode={setEditMode}
+                      onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
+                      renderWidget={renderWidget}
+                    />
+                  ) : (
+                    <ScreenGrid
+                      screen={sc}
+                      previewLayout={sc.id === activeScreen.id ? previewLayout : null}
+                      mergeTargetId={sc.id === activeScreen.id ? mergeTargetId : null}
+                      mergeTargetKind={sc.id === activeScreen.id ? mergeTargetKind : null}
+                      rightDragSourceId={
+                        rightDrag && rightDrag.screenId === sc.id ? rightDrag.item.id : null
+                      }
+                      hiddenItemId={hiddenSearchItemId}
+                      editMode={editMode}
+                      onSetEditMode={setEditMode}
+                      onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
+                      onNavigateEdge={handleNavigateEdge}
+                      renderWidget={renderWidget}
+                    />
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -2080,7 +2178,9 @@ export const App: React.FC = () => {
               <div
                 data-drag-overlay-card="true"
                 className={`relative pointer-events-none ${MAC_WIDGET_RADIUS_CLASS} ${
-                  isSmallIcon
+                  activeDrag.item.data.type === 'folder'
+                    ? ''
+                    : isSmallIcon
                     ? 'drop-shadow-[0_14px_24px_rgba(0,0,0,0.24)]'
                     : isStackPreview
                     ? 'shadow-[0_16px_32px_rgba(0,122,255,0.28)]'
@@ -2102,14 +2202,16 @@ export const App: React.FC = () => {
                 <SquircleClipBox
                   enabled={!isSmallIcon && activeDrag.item.data.type !== 'stack'}
                 >
-                  {renderWidget(activeDrag.item)}
+                  {renderOverlayWidget(activeDrag.item)}
                 </SquircleClipBox>
                 {!isSmallIcon && <SquircleBorderOverlay />}
               </div>
             );
           })() : activeDrag?.kind === 'dock-item' ? (
             <div
-              className="pointer-events-none opacity-90"
+              className={`pointer-events-none ${
+                activeDrag.item.data.type === 'folder' ? '' : 'opacity-90'
+              }`}
               style={{
                 width: `${dockItemSize}px`,
                 height: `${dockItemSize}px`,
@@ -2159,7 +2261,7 @@ export const App: React.FC = () => {
                 rightDrag.item.data.type !== 'stack'
               }
             >
-              {renderWidget(rightDrag.item)}
+              {renderOverlayWidget(rightDrag.item)}
             </SquircleClipBox>
           </div>
           {rightDrag.hint && (
@@ -2368,6 +2470,7 @@ export const App: React.FC = () => {
         <SearchWidgetModal
           open
           data={liveSearchData}
+          originKey={activeSearchModal?.originKey ?? null}
           originRect={activeSearchModal?.originRect ?? null}
           onUpdate={(patch) => {
             if (activeSearchModal) {

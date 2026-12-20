@@ -225,7 +225,11 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
             className="relative overflow-hidden rounded-[22px] p-5 text-white shadow-[0_14px_34px_rgba(15,23,42,0.18)]"
             style={{ background: theme.gradient }}
           >
-            <WeatherBackdropEffects glowColor={theme.glowColor} isNight={theme.isNight} />
+            <WeatherBackdropEffects
+              glowColor={theme.glowColor}
+              isNight={theme.isNight}
+              kind={theme.kind}
+            />
 
             {snapshot ? (
               <div className="relative z-10 space-y-4">

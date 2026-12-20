@@ -1,5 +1,11 @@
 import type { TodoItem, TodoList } from '../../types';
-import { DEFAULT_TODO_LIST_ID } from '../../engine/todo';
+import {
+  advanceTodoDueDate,
+  DEFAULT_TODO_LIST_ID,
+  getLocalDateKey,
+  resolveItemListId,
+  resolveRepeatAnchorDay,
+} from '../../engine/todo';
 import { uid } from './persistence';
 import type { CommitFn, WidgetsSlice } from './types';
 
@@ -11,17 +17,49 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
       const id = uid('todo');
       commit((s) => {
         const fallbackListId = s.todoLists[0]?.id ?? DEFAULT_TODO_LIST_ID;
+        const parentItem = options?.parentId
+          ? s.todos.find((t) => t.id === options.parentId && !t.parentId)
+          : undefined;
+        const resolvedListId = parentItem
+          ? resolveItemListId(parentItem, s.todoLists)
+          : options?.listId || fallbackListId;
+        const repeat =
+          options?.repeat && options.repeat !== 'none' ? options.repeat : 'none';
+        const dueDate =
+          options?.dueDate || (repeat !== 'none' ? getLocalDateKey() : undefined);
+        const repeatAnchorDay = resolveRepeatAnchorDay(
+          dueDate,
+          repeat,
+          options?.repeatAnchorDay
+        );
+
         const item: TodoItem = {
           id,
           title: trimmed,
           text: text.trim(),
-          listId: options?.listId || fallbackListId,
-          dueDate: options?.dueDate || undefined,
-          dueTime: options?.dueTime || undefined,
+          listId: resolvedListId,
+          parentId: parentItem?.id,
+          dueDate,
+          dueTime: dueDate ? options?.dueTime || undefined : undefined,
           flagged: options?.flagged ?? false,
           priority: options?.priority ?? 'none',
+          repeat,
+          repeatAnchorDay,
           dateAdded: Date.now(),
         };
+
+        if (parentItem) {
+          let insertAfterIdx = s.todos.findIndex((t) => t.id === parentItem.id);
+          for (let i = 0; i < s.todos.length; i++) {
+            if (s.todos[i].parentId === parentItem.id) {
+              insertAfterIdx = i;
+            }
+          }
+          const next = [...s.todos];
+          next.splice(insertAfterIdx + 1, 0, item);
+          return { todos: next };
+        }
+
         return { todos: [item, ...s.todos] };
       });
       return id;
@@ -35,26 +73,143 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
       })),
 
     updateTodo: (id, patch) =>
-      commit((s) => ({
-        todos: s.todos.map((t) => {
-          if (t.id !== id) return t;
-          const nextTitle =
-            patch.title !== undefined ? patch.title.trim() || t.title : t.title;
-          return {
-            ...t,
-            ...patch,
-            title: nextTitle,
-          };
-        }),
-      })),
+      commit((s) => {
+        const target = s.todos.find((t) => t.id === id);
+        if (!target) return {};
+
+        let resolvedParentId =
+          'parentId' in patch ? patch.parentId : target.parentId;
+        if (resolvedParentId) {
+          const hasChildren = s.todos.some((c) => c.parentId === id);
+          const candidateParent = s.todos.find((p) => p.id === resolvedParentId);
+          if (
+            resolvedParentId === id ||
+            hasChildren ||
+            !candidateParent ||
+            Boolean(candidateParent.parentId)
+          ) {
+            resolvedParentId = target.parentId;
+          }
+        }
+
+        const parentObj = resolvedParentId
+          ? s.todos.find((p) => p.id === resolvedParentId)
+          : undefined;
+
+        const nextListId = parentObj
+          ? resolveItemListId(parentObj, s.todoLists)
+          : patch.listId !== undefined
+          ? patch.listId
+          : target.listId;
+
+        const dueDateCleared = 'dueDate' in patch && !patch.dueDate;
+        let nextRepeat =
+          patch.repeat !== undefined ? patch.repeat : target.repeat ?? 'none';
+        let nextDueDate =
+          'dueDate' in patch ? patch.dueDate : target.dueDate;
+
+        if (dueDateCleared && patch.repeat === undefined) {
+          nextRepeat = 'none';
+        } else if (nextRepeat !== 'none' && !nextDueDate) {
+          nextDueDate = getLocalDateKey();
+        }
+
+        const dueDateManuallyChanged =
+          'dueDate' in patch && patch.dueDate !== target.dueDate;
+        const nextAnchorDay = resolveRepeatAnchorDay(
+          nextDueDate,
+          nextRepeat,
+          dueDateManuallyChanged
+            ? patch.repeatAnchorDay
+            : patch.repeatAnchorDay ?? target.repeatAnchorDay
+        );
+
+        const nextTitle =
+          patch.title !== undefined
+            ? patch.title.trim() || target.title
+            : target.title;
+
+        const listChangedOnParent =
+          !resolvedParentId &&
+          nextListId !== undefined &&
+          nextListId !== target.listId;
+
+        return {
+          todos: s.todos.map((t) => {
+            if (t.id === id) {
+              return {
+                ...t,
+                ...patch,
+                title: nextTitle,
+                parentId: resolvedParentId,
+                listId: nextListId,
+                dueDate: nextDueDate,
+                dueTime: nextDueDate
+                  ? 'dueTime' in patch
+                    ? patch.dueTime
+                    : t.dueTime
+                  : undefined,
+                repeat: nextRepeat,
+                repeatAnchorDay: nextAnchorDay,
+              };
+            }
+            if (listChangedOnParent && t.parentId === id) {
+              return { ...t, listId: nextListId };
+            }
+            return t;
+          }),
+        };
+      }),
 
     completeTodo: (id) =>
       commit((s) => {
         const found = s.todos.find((t) => t.id === id);
         if (!found) return {};
+        const now = new Date();
+        const nowMs = now.getTime();
+
+        if (found.repeat && found.repeat !== 'none' && found.dueDate) {
+          const advanced = advanceTodoDueDate(
+            found.dueDate,
+            found.repeat,
+            found.repeatAnchorDay,
+            now,
+            found.dueTime
+          );
+          const historySnapshot: TodoItem = {
+            ...found,
+            id: uid('todohist'),
+            parentId: undefined,
+            repeat: 'none',
+            repeatAnchorDay: undefined,
+            dateCompleted: nowMs,
+          };
+          return {
+            todos: s.todos.map((t) =>
+              t.id === id
+                ? {
+                    ...t,
+                    dueDate: advanced.dueDate,
+                    repeatAnchorDay: advanced.repeatAnchorDay,
+                  }
+                : t
+            ),
+            todosHistory: [historySnapshot, ...s.todosHistory],
+          };
+        }
+
+        const childTodos = !found.parentId
+          ? s.todos.filter((t) => t.parentId === id)
+          : [];
+        const removeIds = new Set([id, ...childTodos.map((c) => c.id)]);
+        const archivedItems: TodoItem[] = [
+          { ...found, dateCompleted: nowMs },
+          ...childTodos.map((c) => ({ ...c, dateCompleted: nowMs })),
+        ];
+
         return {
-          todos: s.todos.filter((t) => t.id !== id),
-          todosHistory: [{ ...found, dateCompleted: Date.now() }, ...s.todosHistory],
+          todos: s.todos.filter((t) => !removeIds.has(t.id)),
+          todosHistory: [...archivedItems, ...s.todosHistory],
         };
       }),
 
@@ -71,7 +226,7 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
 
     removeTodo: (id) =>
       commit((s) => ({
-        todos: s.todos.filter((t) => t.id !== id),
+        todos: s.todos.filter((t) => t.id !== id && t.parentId !== id),
       })),
 
     removeTodoHistory: (id) =>
@@ -79,9 +234,11 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         todosHistory: s.todosHistory.filter((t) => t.id !== id),
       })),
 
-    clearTodoHistory: () =>
-      commit(() => ({
-        todosHistory: [],
+    clearTodoHistory: (listId) =>
+      commit((s) => ({
+        todosHistory: listId
+          ? s.todosHistory.filter((t) => resolveItemListId(t, s.todoLists) !== listId)
+          : [],
       })),
 
     reorderTodos: (fromId, toId) =>

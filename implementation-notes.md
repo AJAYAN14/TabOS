@@ -87,3 +87,39 @@
   - **Clock**：收敛为统一磨砂圆角表盘与城市标签，移除拟物贴图底纹与无底板透明数字钟，新增 [ClockWidgetModal.tsx](file:///e:/Web/TabOS/src/components/modals/ClockWidgetModal.tsx) 并改为懒加载，支持切换样式、城市标签与外观。
   - **Calendar / Weather / Todo / Countdown**：日历 `2x1` 补充节日胶囊与更清晰网格，弹窗按钮色统一为 `#ff3b30`；天气回退默认城市时不显示定位箭头；待办优化 `1x1` 勾选热区与 `2x2` 无冗余保存按钮的回车直建；倒计时新增 `auto/light/dark/tinted` 外观与 `2x2` 布局并补齐 `1x1` 标题与重置按钮。
   - **Habits / Notepad / Search / Image**：习惯组件移除死黑背景、自动轮播与分页点，支持桌面直接点击打卡（`toggleHabitCheckIn`）；便签移除高饱和黄顶栏与空横线，支持单条置顶（`pinnedNoteId`）与 `2x1` 布局；搜索组件改为 Spotlight 磨砂玻璃与下拉弹出式引擎选择菜单；图片组件点击改为大图预览灯箱，编辑入口收敛至悬停按钮与右键菜单；同步更新 [WidgetCatalogPane.tsx](file:///e:/Web/TabOS/src/components/modals/add-widget/WidgetCatalogPane.tsx) 图标画风与全尺寸预设。
+
+
+## Folder Open/Close Fluid Morphing Animation
+
+- **动画分层解耦与连续形变（`useMacFolderMotion`）**：
+  - 在 [useMacWindowMotion.ts](file:///e:/Web/TabOS/src/hooks/useMacWindowMotion.ts) 新增文件夹专用实时可打断物理弹簧引擎 `useMacFolderMotion`（保持既有 `useMacWindowMotion` 对普通窗口与 Spotlight 搜索弹窗行为不变）：展开采用 `response: 0.32, dampingRatio: 0.96` 配合发射初速度消除起步迟滞与果冻过冲，收起采用临界阻尼 `response: 0.22, dampingRatio: 1.0` 软着陆，展开中途打断关闭时直接继承实时位移与速度平滑反向收回。
+  - 在 [FolderModal.tsx](file:///e:/Web/TabOS/src/components/modals/FolderModal.tsx) 将毛玻璃材质壳（`glassShellRef`）抽离为运行在 `1:1` 屏幕像素坐标系的独立无子级 `fixed` 图层，彻底与上层带缩放及 `clip-path: inset(... round ...)` 裁剪的内容容器（`contentClipRef`）解耦，消除 Chromium 下嵌套 `will-change` + 动态 `clip-path` + 父级 `scale` 导致的 `backdrop-filter` 采样溢出、模糊半径缩水及静止态通道切换闪烁；顶部大标题独立在面板上方原地浮现与淡出。
+- **双层内容交叉叠化与坐标/重影修复**：
+  - 在 [FolderWidget.tsx](file:///e:/Web/TabOS/src/components/widgets/FolderWidget.tsx) 抽离同源 `FolderMiniGridPreview` 供桌面/程序坞源图标与弹窗微缩过渡层复用，分离源图标本体与下方标题的显隐节奏，配合 [index.css](file:///e:/Web/TabOS/src/index.css) 保持关闭飞行全程源图标隐藏、落地同帧交接，消除半途双文件夹重影并兼容 `prefers-reduced-motion`。
+  - 在 [originRect.ts](file:///e:/Web/TabOS/src/utils/originRect.ts) 新增 `getUnscaledElementOriginRect`，抵消 `.folder-depth-layer` 瞬时景深缩放引起的向心偏移，确保屏幕边缘文件夹收起时精确落回 `scale(1)` 静止槽位；补充文件夹仅剩 2 项时移出或删除触发自动解散的状态同步清理保护。
+
+## Search Widget Fluid Morphing & Spotlight Alignment
+
+- **搜索小组件 1:1 连续形变引擎（`useMacSearchMotion`）**：
+  - 在 [useMacWindowMotion.ts](file:///e:/Web/TabOS/src/hooks/useMacWindowMotion.ts) 新增搜索小组件专用实时可打断弹簧钩子 `useMacSearchMotion`（120Hz 子步积分）：展开采用近临界阻尼 `response: 0.30, dampingRatio: 0.98` 配合发射初速度（`1.45`）消除起步迟滞与廉价果冻回弹，收起采用临界阻尼 `response: 0.22, dampingRatio: 1.0` 原路软着陆；展开中途触发关闭时直接继承实时位移与速度无缝反向收回。同时修复 `useMacWindowMotion` 忽略传入 `response` / `dampingRatio` 参数的问题。
+  - 几何形变以高度比 `s0 = oh / th` 作为等比缩放基准并结合流体横向布局宽度连续伸缩，杜绝非等比挤压与 `clip-path` 硬裁切左右两侧按钮；内部采用等功率正余弦（`sin` / `cos`）互补叠化（全程光学合成总不透明度 `>= 91%`，消除回收半途熄灭死区）；独立 `1:1` 屏幕像素毛玻璃壳（`glassShellRef`）随进度连续插值 `light` / `dark` / `glass` 三态背景不透明度、模糊半径与阴影使其在 `p = 0` 与桌面源卡片完全一致，移除静止/退场态动态 `useSquircle` 解绑冲突，并在收敛终点通过 `flushSync` 同帧原子级完成弹窗卸载与桌面源卡片显现。
+- **整卡无残影显隐交接与 Spotlight 视觉细节**：
+  - 在 [originRect.ts](file:///e:/Web/TabOS/src/utils/originRect.ts)、[SearchWidget.tsx](file:///e:/Web/TabOS/src/components/widgets/SearchWidget.tsx)、[ScreenGrid.tsx](file:///e:/Web/TabOS/src/components/desktop/ScreenGrid.tsx)、[MobileScreenFlow.tsx](file:///e:/Web/TabOS/src/components/desktop/MobileScreenFlow.tsx) 与 [App.tsx](file:///e:/Web/TabOS/src/App.tsx) 建立 `data-search-origin-key` 追踪（兼容独立网格、`WidgetStack` 叠放容器、窄屏流式布局与右键「编辑小组件」入口，拖拽浮层副本自动跳过 `originKey`），并将 `ScreenGrid.tsx` 包裹层 `transition-all duration-150` 收敛为 `transition-transform duration-150`（杜绝弹窗卸载恢复时 CSS `transition` 拦截 `opacity: 0 → 1` 导致的 36ms~50ms 双端不可见露壁纸空窗），配合内外双层壳体（无裁剪外投影层精确收敛至 `0 12px 26px rgba(15,23,42,0.16)` + 全程 `applyLiveSquircle` 实时 G3 超椭圆裁剪毛玻璃内层）与 `0.0008` 亚像素收敛精度，实现零空窗、零阴影曲率跳变的无缝交接。
+  - 在 [SearchWidgetModal.tsx](file:///e:/Web/TabOS/src/components/modals/SearchWidgetModal.tsx) 修复 `glass` 毛玻璃外观点开跳浅白底的问题，统一 `light` / `dark` / `glass` 三态材质与动态景深投影；主搜索面板锚定至屏幕偏上方黄金视觉区（`15vh~18vh`）确保弹出结果时搜索栏不上下跳动；本地直达与联网联想下拉面板接入 G3 连续超椭圆圆角与顶部锚定的临界阻尼平滑展开/收起过渡，并在弹窗整体关闭时随退场进度同步向上收拢淡出。
+
+
+## macOS Reminders Parity Enhancement (Subtasks, Repeat, Delayed Complete & In-List Completed)
+
+- **数据模型与持久化兼容**：
+  - 保持 `tabos_state_v6`（`version: 6`）不变，在 `TodoItem` 上增量扩展可选字段 `parentId?: string`、`repeat?: TodoRepeat`、`repeatAnchorDay?: number`，旧数据与备份 JSON 无需迁移即可直接读写。
+- **核心功能对齐**：
+  - **1.6 秒延迟隐藏与二次点击撤销**：[TodoModal.tsx](file:///e:/Web/TabOS/src/components/modals/TodoModal.tsx) 与 [TodoWidget.tsx](file:///e:/Web/TabOS/src/components/widgets/TodoWidget.tsx) 勾选圆圈统一改为苹果同心圆点样式，勾选后保留 1.6 秒反悔窗口（期间再次点击立即取消勾选）；关闭弹窗、组件卸载或 `beforeunload` 时自动立即提交待归档队列，防止丢失勾选操作。
+  - **侧边栏 5 卡智能列表与清单内显示已完成**：将“已完成”并入侧边栏顶部双列智能列表宫格卡片（今天、计划、全部、旗标、已完成）；在自定义列表头部下方新增 `N 项已完成 • 清除` 与 `显示 / 隐藏` 统计栏，支持在当前列表底部内联展示、一键恢复或仅清除当前列表的已完成项。
+  - **一级子任务与快捷键**：支持内联添加子任务、折叠/展开子任务以及在标题输入框按 `Tab` 缩进为上一条顶层任务的子任务、按 `Shift+Tab` 取消缩进；父任务切换列表时子任务同步跟随，完成或删除父任务时级联处理子任务；桌面小组件默认仅展示顶层未完成任务。
+  - **重复周期推进与快捷时间**：[todo.ts](file:///e:/Web/TabOS/src/engine/todo.ts) 新增 `advanceTodoDueDate` 与 `addMonthsAnchored`（支持每天、工作日、每周、每月、每年），记录 `repeatAnchorDay` 以保证月末（如 1 月 31 日 -> 2 月 28 日 -> 3 月 31 日）与闰年 2 月 29 日不退化；完成重复任务时自动将原任务推进至下一周期并向 `todosHistory` 记入独立 ID 的历史完成快照；详情面板补充“今晚”与“下周”快捷时间预设。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - **孤儿子任务保护**：当父任务已完成或不在当前筛选视图（如仅给子任务打旗标）时，`groupTodosWithSubtasks` 自动将孤儿子任务作为普通顶层行渲染，绝不静默吞没数据。
+  - **重复任务历史快照 ID 隔离**：完成重复事项写入 `todosHistory` 时生成独立历史 ID 并剥离 `repeat`，避免多次完成后在历史列表中出现重复 React `key` 或恢复快照时与仍在进行的周期任务冲突。
+  - **晚间点击“今晚”防即刻逾期**：若当前时间早于 `18:00` 设为今日 `18:00`；若已过 `18:00` 则自动顺延至下一整点（最晚 `23:59`），避免刚设完即变红逾期。
+- **Deviations**：无偏离计划的改动。
+- **Questions for Review**：无阻塞性待决问题；后续如需为到期提醒事项接入 Chrome 扩展系统通知（类似习惯提醒 `chrome.alarms`），可作为独立功能扩展。

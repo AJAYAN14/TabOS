@@ -79,7 +79,17 @@ export interface DesktopSlice {
 }
 
 export type TodoCreateOptions = Partial<
-  Pick<TodoItem, 'listId' | 'dueDate' | 'dueTime' | 'flagged' | 'priority'>
+  Pick<
+    TodoItem,
+    | 'listId'
+    | 'parentId'
+    | 'dueDate'
+    | 'dueTime'
+    | 'flagged'
+    | 'priority'
+    | 'repeat'
+    | 'repeatAnchorDay'
+  >
 >;
 
 export interface WidgetsSlice {
@@ -90,7 +100,7 @@ export interface WidgetsSlice {
   uncompleteTodo: (id: string) => void;
   removeTodo: (id: string) => void;
   removeTodoHistory: (id: string) => void;
-  clearTodoHistory: () => void;
+  clearTodoHistory: (listId?: string) => void;
   reorderTodos: (fromId: string, toId: string) => void;
 
   addTodoList: (name: string, color?: string, icon?: TodoListIcon) => string;
