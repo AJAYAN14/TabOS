@@ -102,6 +102,12 @@ function getCompactCityTextClass(name: string): string {
   return 'text-[1.95vmin]';
 }
 
+function getWeatherCardPaddingClass(widthCells: number, heightCells: number): string {
+  if (widthCells >= 2 && heightCells >= 2) return 'px-[2.8vmin] py-[2.3vmin]';
+  if (widthCells >= 2 && heightCells === 1) return 'px-[2.4vmin] py-[1.6vmin]';
+  return 'px-[2.0vmin] py-[1.55vmin]';
+}
+
 const AppleHighLowLabel: React.FC<{
   high: string;
   low: string;
@@ -151,13 +157,13 @@ const AppleHighLowLabel: React.FC<{
       ].map((item) => (
         <div key={item.label} className="flex items-center gap-[0.22vmin]">
           <div
-            className={`flex flex-col items-center justify-center font-medium text-white/80 ${stackClass}`}
+            className={`flex flex-col items-center justify-center gap-[0.04vmin] translate-y-[0.03vmin] font-medium text-white/80 ${stackClass}`}
           >
             {Array.from(item.label).map((ch, idx) => (
               <span key={`${ch}-${idx}`}>{ch}</span>
             ))}
           </div>
-          <span className={`${numClass} font-normal leading-none tracking-tight`}>
+          <span className={`${numClass} font-normal leading-[0.95] tracking-tight`}>
             {item.val}°
           </span>
         </div>
@@ -268,11 +274,9 @@ const SunsetWeatherView: React.FC<{
   const nightClipId = `sun-night-clip-${uid}`;
   const fadeGradId = `sun-night-fade-${uid}`;
 
-  const padClass = is2x2
-    ? 'px-[2.8vmin] py-[2.3vmin]'
-    : is2x1
-    ? 'px-[2.4vmin] py-[1.6vmin]'
-    : 'px-[2.1vmin] py-[1.6vmin]';
+  const padClass = getWeatherCardPaddingClass(widthCells, heightCells);
+  const horizonTopClass = is2x2 ? 'top-[66%]' : 'top-[68%]';
+  const curveBoxClass = is2x2 ? 'top-[44%] h-[44%]' : 'top-[50%] h-[36%]';
 
   const titleClass = is2x2
     ? 'text-[2.1vmin]'
@@ -310,14 +314,14 @@ const SunsetWeatherView: React.FC<{
 
       {/* 地平线下方中性轻暗分区与细白地平线 */}
       <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 top-[66%] border-t border-white/45"
+        className={`pointer-events-none absolute inset-x-0 bottom-0 ${horizonTopClass} border-t border-white/45`}
         style={{
           background: isDaytime ? 'rgba(0, 0, 0, 0.14)' : 'rgba(0, 0, 0, 0.22)',
         }}
       />
 
-      {/* 太阳运行正弦弧线与当前位置圆点（容器 50% 严格对齐卡片 66% 地平线） */}
-      <div className="pointer-events-none absolute inset-x-0 top-[44%] h-[44%]">
+      {/* 太阳运行正弦弧线与当前位置圆点（容器 50% 严格对齐地平线） */}
+      <div className={`pointer-events-none absolute inset-x-0 ${curveBoxClass}`}>
         <svg
           viewBox={`0 0 ${SUN_CURVE_VIEW_W} ${SUN_CURVE_VIEW_H}`}
           preserveAspectRatio="none"
@@ -478,13 +482,9 @@ const PrecipWeatherView: React.FC<{
   const endTime =
     formatMinutelyClock(rawItems[rawItems.length - 1]?.fxTime) || t.weatherPrecipLater;
 
-  const padClass = is2x2
-    ? 'px-[2.8vmin] py-[2.3vmin]'
-    : is2x1
-    ? 'px-[2.4vmin] py-[1.6vmin]'
-    : 'px-[1.85vmin] py-[1.45vmin]';
+  const padClass = getWeatherCardPaddingClass(widthCells, heightCells);
 
-  const barAreaClass = is2x2 ? 'h-[14vmin]' : is2x1 ? 'h-[5.4vmin]' : 'h-[6.0vmin]';
+  const barAreaClass = is2x2 ? 'h-[14vmin]' : is2x1 ? 'h-[4.8vmin]' : 'h-[5.6vmin]';
 
   return (
     <div
@@ -506,19 +506,25 @@ const PrecipWeatherView: React.FC<{
                 is2x2
                   ? 'text-[2.1vmin]'
                   : is2x1
-                  ? 'text-[1.75vmin]'
+                  ? 'text-[2.05vmin]'
                   : getCompactCityTextClass(snapshot.location)
               } font-semibold tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.16)]`}
             >
               {snapshot.location}
             </span>
             {isAutoLocation && (
-              <AppleLocationArrow className="h-[1.2vmin] w-[1.2vmin] shrink-0" />
+              <AppleLocationArrow
+                className={
+                  is2x2 || is2x1
+                    ? 'h-[1.4vmin] w-[1.4vmin] shrink-0'
+                    : 'h-[1.28vmin] w-[1.28vmin] shrink-0'
+                }
+              />
             )}
           </div>
           <div
-            className={`${
-              is2x2 ? 'text-[6.2vmin]' : is2x1 ? 'text-[5.0vmin]' : 'text-[5.4vmin]'
+            className={`-ml-[0.04em] ${
+              is2x2 ? 'text-[6.2vmin]' : is2x1 ? 'text-[5.4vmin]' : 'text-[5.45vmin]'
             } font-normal leading-[0.94] tracking-[-0.03em] tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.14)]`}
           >
             {snapshot.temp}°
@@ -528,7 +534,11 @@ const PrecipWeatherView: React.FC<{
         <div className="flex shrink-0 flex-col items-end text-right">
           <WeatherIcon
             kind={theme.kind}
-            className={is2x2 ? 'h-[3.6vmin] w-[3.6vmin]' : 'h-[2.95vmin] w-[2.95vmin]'}
+            className={
+              is2x2
+                ? '-mr-[0.34vmin] h-[3.6vmin] w-[3.6vmin]'
+                : '-mr-[0.28vmin] h-[2.95vmin] w-[2.95vmin]'
+            }
           />
           <span
             className={`mt-[0.1vmin] ${
@@ -662,7 +672,6 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     return () => window.clearInterval(id);
   }, [preview, loadWeather]);
 
-  const hourlyList = useMemo(() => (snapshot?.hourly ?? []).slice(0, 6), [snapshot?.hourly]);
   const hourlyTimeline: HourlyTimelineEntry[] = useMemo(
     () =>
       buildHourlyTimeline(
@@ -704,11 +713,13 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     return { min, max };
   }, [dailyList]);
 
+  const cardPadClass = getWeatherCardPaddingClass(widthCells, heightCells);
+
   if (!snapshot) {
     return (
       <div
         onClick={onOpenModal}
-        className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} px-[2.2vmin] py-[1.9vmin] text-white cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.22),inset_0_0_0_1px_rgba(255,255,255,0.18)] overflow-hidden`}
+        className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} ${cardPadClass} text-white cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.22),inset_0_0_0_1px_rgba(255,255,255,0.18)] overflow-hidden`}
         style={{ background: theme.gradient, fontFamily: MAC_SYSTEM_FONT }}
       >
         <WeatherBackdropEffects glowColor={theme.glowColor} isNight={theme.isNight} kind={theme.kind} />
@@ -770,10 +781,17 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
 
   if (is2x2) {
     const currentNum = Number(snapshot.temp);
+    const hasHourlyPop = hourlyTimeline.some(
+      (entry) => entry.kind === 'hour' && Number(entry.item.pop ?? 0) >= 30
+    );
+    const dailyGridColsClass =
+      lang === 'zh-CN'
+        ? 'grid-cols-[2.6em_3vmin_2.8em_1fr_2.8em]'
+        : 'grid-cols-[3.4em_3vmin_2.8em_1fr_2.8em]';
     return (
       <div
         onClick={onOpenModal}
-        className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} px-[2.8vmin] py-[2.3vmin] text-white cursor-pointer select-none shadow-[0_16px_38px_rgba(0,0,0,0.24),inset_0_0_0_1px_rgba(255,255,255,0.22)] overflow-hidden`}
+        className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} ${cardPadClass} text-white cursor-pointer select-none shadow-[0_16px_38px_rgba(0,0,0,0.24),inset_0_0_0_1px_rgba(255,255,255,0.22)] overflow-hidden`}
         style={{ background: theme.gradient, fontFamily: MAC_SYSTEM_FONT }}
       >
         <WeatherBackdropEffects glowColor={theme.glowColor} isNight={theme.isNight} kind={theme.kind} />
@@ -787,13 +805,13 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               </span>
               {isAutoLocation && <AppleLocationArrow className="h-[1.45vmin] w-[1.45vmin] shrink-0" />}
             </div>
-            <div className="mt-[0.15vmin] text-[6.4vmin] font-normal leading-[0.94] tracking-[-0.03em] tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.14)]">
+            <div className="mt-[0.15vmin] -ml-[0.04em] text-[6.4vmin] font-normal leading-[0.94] tracking-[-0.03em] tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.14)]">
               {snapshot.temp}°
             </div>
           </div>
 
           <div className="flex shrink-0 flex-col items-end text-right">
-            <WeatherIcon kind={theme.kind} className="h-[3.8vmin] w-[3.8vmin]" />
+            <WeatherIcon kind={theme.kind} className="-mr-[0.34vmin] h-[3.8vmin] w-[3.8vmin]" />
             <span className="mt-[0.2vmin] text-[1.68vmin] font-semibold leading-tight">
               {snapshot.text}
             </span>
@@ -820,15 +838,19 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                   return (
                     <div
                       key={`sun-2x2-${entry.event}-${entry.timeLabel}-${idx}`}
-                      className="flex flex-col items-center justify-between gap-[0.45vmin]"
+                      className="flex flex-col items-center justify-between gap-[0.42vmin]"
                     >
-                      <span className="text-[1.36vmin] font-semibold text-white/85 leading-none tabular-nums">
+                      <span className="text-[1.42vmin] font-semibold text-white/85 leading-none tabular-nums">
                         {entry.timeLabel}
                       </span>
-                      <div className="flex flex-col items-center">
+                      <div
+                        className={`flex flex-col items-center ${
+                          hasHourlyPop ? 'min-h-[4.35vmin] justify-start' : 'h-[3.1vmin] justify-center'
+                        }`}
+                      >
                         <SunEventIcon event={entry.event} className="h-[3.1vmin] w-[3.1vmin]" />
                       </div>
-                      <span className="text-[1.52vmin] font-semibold leading-none text-white/95">
+                      <span className="flex h-[1.8vmin] items-center justify-center text-[1.52vmin] font-semibold leading-none text-white/95">
                         {entry.event === 'sunrise' ? t.weatherSunrise : t.weatherSunset}
                       </span>
                     </div>
@@ -843,20 +865,24 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                 return (
                   <div
                     key={hour.fxTime}
-                    className="flex flex-col items-center justify-between gap-[0.45vmin]"
+                    className="flex flex-col items-center justify-between gap-[0.42vmin]"
                   >
                     <span className="text-[1.42vmin] font-semibold text-white/80 leading-none tabular-nums">
                       {isNow ? t.weatherNow : formatHourlyLabel(hour.fxTime, lang)}
                     </span>
-                    <div className="flex flex-col items-center">
+                    <div
+                      className={`flex flex-col items-center ${
+                        hasHourlyPop ? 'min-h-[4.35vmin] justify-start' : 'h-[3.1vmin] justify-center'
+                      }`}
+                    >
                       <WeatherIcon kind={hourKind} className="h-[3.1vmin] w-[3.1vmin]" />
                       {popVal >= 30 && (
-                        <span className="text-[1.08vmin] font-semibold leading-none text-[#8AD4FF] tabular-nums">
+                        <span className="mt-[0.15vmin] text-[1.08vmin] font-semibold leading-none text-[#8AD4FF] tabular-nums">
                           {popVal}%
                         </span>
                       )}
                     </div>
-                    <span className="pl-[0.22em] text-[1.72vmin] font-semibold leading-none tabular-nums">
+                    <span className="flex h-[1.8vmin] items-center justify-center pl-[0.22em] text-[1.72vmin] font-semibold leading-none tabular-nums">
                       {hourTemp}°
                     </span>
                   </div>
@@ -886,7 +912,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                 return (
                   <div
                     key={day.fxDate || idx}
-                    className="grid grid-cols-[3em_3vmin_2.5em_1fr_2.5em] items-center gap-[1vmin] text-[1.62vmin]"
+                    className={`grid ${dailyGridColsClass} items-center gap-[1vmin] text-[1.62vmin]`}
                   >
                     <span className="truncate font-semibold text-white/95">
                       {formatDailyLabel(day.fxDate, idx, lang, t.weatherToday)}
@@ -894,7 +920,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                     <div className="flex items-center justify-center">
                       <WeatherIcon kind={dayKind} className="h-[2.8vmin] w-[2.8vmin]" />
                     </div>
-                    <span className="text-right font-medium text-white/70 tabular-nums">
+                    <span className="whitespace-nowrap text-right font-medium text-white/70 tabular-nums">
                       {day.tempMin}°
                     </span>
                     <div className="relative h-[0.62vmin] w-full rounded-full bg-black/22 overflow-visible">
@@ -913,7 +939,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                         />
                       )}
                     </div>
-                    <span className="text-right font-semibold text-white tabular-nums">
+                    <span className="whitespace-nowrap text-right font-semibold text-white tabular-nums">
                       {day.tempMax}°
                     </span>
                   </div>
@@ -927,11 +953,13 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   }
 
   if (is2x1) {
-    const hasHourlyPop = hourlyList.some((hour) => Number(hour.pop ?? 0) >= 30);
+    const hasHourlyPop = hourlyTimeline.some(
+      (entry) => entry.kind === 'hour' && Number(entry.item.pop ?? 0) >= 30
+    );
     return (
       <div
         onClick={onOpenModal}
-        className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} px-[2.4vmin] py-[1.6vmin] text-white cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.22),inset_0_0_0_1px_rgba(255,255,255,0.22)] overflow-hidden`}
+        className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} ${cardPadClass} text-white cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.22),inset_0_0_0_1px_rgba(255,255,255,0.22)] overflow-hidden`}
         style={{ background: theme.gradient, fontFamily: MAC_SYSTEM_FONT }}
       >
         <WeatherBackdropEffects glowColor={theme.glowColor} isNight={theme.isNight} kind={theme.kind} />
@@ -945,13 +973,13 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               </span>
               {isAutoLocation && <AppleLocationArrow className="h-[1.45vmin] w-[1.45vmin] shrink-0" />}
             </div>
-            <div className="text-[6.2vmin] font-normal leading-[0.92] tracking-[-0.03em] tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.14)]">
+            <div className="-ml-[0.04em] text-[6.2vmin] font-normal leading-[0.92] tracking-[-0.03em] tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.14)]">
               {snapshot.temp}°
             </div>
           </div>
 
           <div className="flex shrink-0 flex-col items-end text-right">
-            <WeatherIcon kind={theme.kind} className="h-[3.4vmin] w-[3.4vmin]" />
+            <WeatherIcon kind={theme.kind} className="-mr-[0.3vmin] h-[3.4vmin] w-[3.4vmin]" />
             <span className="mt-[0.1vmin] text-[1.75vmin] font-semibold leading-tight">
               {snapshot.text}
             </span>
@@ -978,17 +1006,17 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                     key={`sun-2x1-${entry.event}-${entry.timeLabel}-${idx}`}
                     className="flex flex-col items-center justify-end gap-[0.3vmin]"
                   >
-                    <span className="text-[1.5vmin] font-semibold text-white/85 leading-none tabular-nums">
+                    <span className="text-[1.52vmin] font-semibold text-white/85 leading-none tabular-nums">
                       {entry.timeLabel}
                     </span>
                     <div
-                      className={`flex flex-col items-center justify-start ${
-                        hasHourlyPop ? 'min-h-[4.35vmin]' : ''
+                      className={`flex flex-col items-center ${
+                        hasHourlyPop ? 'min-h-[4.35vmin] justify-start' : 'h-[3.0vmin] justify-center'
                       }`}
                     >
                       <SunEventIcon event={entry.event} className="h-[3.0vmin] w-[3.0vmin]" />
                     </div>
-                    <span className="text-[1.65vmin] font-semibold leading-none text-white/95">
+                    <span className="flex h-[1.9vmin] items-center justify-center text-[1.6vmin] font-semibold leading-none text-white/95">
                       {entry.event === 'sunrise' ? t.weatherSunrise : t.weatherSunset}
                     </span>
                   </div>
@@ -1005,12 +1033,12 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                   key={hour.fxTime}
                   className="flex flex-col items-center justify-end gap-[0.3vmin]"
                 >
-                  <span className="text-[1.55vmin] font-semibold text-white/80 leading-none tabular-nums">
+                  <span className="text-[1.52vmin] font-semibold text-white/80 leading-none tabular-nums">
                     {isNow ? t.weatherNow : formatHourlyLabel(hour.fxTime, lang)}
                   </span>
                   <div
-                    className={`flex flex-col items-center justify-start ${
-                      hasHourlyPop ? 'min-h-[4.35vmin]' : ''
+                    className={`flex flex-col items-center ${
+                      hasHourlyPop ? 'min-h-[4.35vmin] justify-start' : 'h-[3.0vmin] justify-center'
                     }`}
                   >
                     <WeatherIcon kind={hourKind} className="h-[3.0vmin] w-[3.0vmin]" />
@@ -1020,7 +1048,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                       </span>
                     )}
                   </div>
-                  <span className="pl-[0.22em] text-[1.85vmin] font-semibold leading-none tabular-nums">
+                  <span className="flex h-[1.9vmin] items-center justify-center pl-[0.22em] text-[1.82vmin] font-semibold leading-none tabular-nums">
                     {hourTemp}°
                   </span>
                 </div>
@@ -1057,7 +1085,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     return (
       <div
         onClick={onOpenModal}
-        className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} px-[1.8vmin] py-[1.45vmin] text-white cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.22),inset_0_0_0_1px_rgba(255,255,255,0.22)] overflow-hidden`}
+        className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} ${cardPadClass} text-white cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.22),inset_0_0_0_1px_rgba(255,255,255,0.22)] overflow-hidden`}
         style={{ background: theme.gradient, fontFamily: MAC_SYSTEM_FONT }}
       >
         <WeatherBackdropEffects
@@ -1075,16 +1103,16 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                 {snapshot.location}
               </span>
               {isAutoLocation && (
-                <AppleLocationArrow className="h-[1.25vmin] w-[1.25vmin] shrink-0" />
+                <AppleLocationArrow className="h-[1.28vmin] w-[1.28vmin] shrink-0" />
               )}
             </div>
-            <div className="mt-[0.06vmin] text-[5.8vmin] font-normal leading-[0.94] tracking-[-0.03em] tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.14)]">
+            <div className="mt-[0.06vmin] -ml-[0.04em] text-[5.6vmin] font-normal leading-[0.94] tracking-[-0.03em] tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.14)]">
               {snapshot.temp}°
             </div>
           </div>
 
           <div className="flex shrink-0 flex-col items-end text-right">
-            <WeatherIcon kind={theme.kind} className="h-[3.0vmin] w-[3.0vmin]" />
+            <WeatherIcon kind={theme.kind} className="-mr-[0.28vmin] h-[3.0vmin] w-[3.0vmin]" />
             <span className="mt-[0.1vmin] text-[1.45vmin] font-semibold leading-tight text-white/95">
               {snapshot.text}
             </span>
@@ -1094,7 +1122,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           </div>
         </div>
 
-        <div className="relative z-10 rounded-[1.6vmin] border border-white/14 bg-black/14 px-[1.25vmin] py-[1.05vmin]">
+        <div className="relative z-10 rounded-[1.6vmin] border border-white/14 bg-black/14 px-[1.2vmin] py-[1.0vmin]">
           {detailSlot === 'metrics' && (
             <div className="grid grid-cols-3 gap-[0.4vmin] text-center tabular-nums">
               <div className="flex flex-col items-center">
@@ -1131,13 +1159,13 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                   return (
                     <div
                       key={`sun-1x1-${entry.event}-${idx}`}
-                      className="flex flex-col items-center gap-[0.25vmin]"
+                      className="flex flex-col items-center justify-between gap-[0.25vmin]"
                     >
                       <span className="text-[1.12vmin] font-medium text-white/78 leading-none">
                         {entry.timeLabel}
                       </span>
                       <SunEventIcon event={entry.event} className="h-[2.5vmin] w-[2.5vmin]" />
-                      <span className="text-[1.28vmin] font-semibold leading-none">
+                      <span className="flex h-[1.55vmin] items-center justify-center text-[1.28vmin] font-semibold leading-none">
                         {entry.event === 'sunrise' ? t.weatherSunrise : t.weatherSunset}
                       </span>
                     </div>
@@ -1147,7 +1175,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                 return (
                   <div
                     key={hour.fxTime}
-                    className="flex flex-col items-center gap-[0.25vmin]"
+                    className="flex flex-col items-center justify-between gap-[0.25vmin]"
                   >
                     <span className="text-[1.12vmin] font-medium text-white/78 leading-none">
                       {entry.isNow ? t.weatherNow : formatHourlyLabel(hour.fxTime, lang)}
@@ -1156,7 +1184,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                       kind={entry.isNow ? theme.kind : getWeatherIconKind(hour.icon)}
                       className="h-[2.5vmin] w-[2.5vmin]"
                     />
-                    <span className="pl-[0.15em] text-[1.48vmin] font-semibold leading-none">
+                    <span className="flex h-[1.55vmin] items-center justify-center pl-[0.15em] text-[1.48vmin] font-semibold leading-none">
                       {entry.isNow ? snapshot.temp : hour.temp}°
                     </span>
                   </div>
@@ -1170,16 +1198,18 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
               {nextTwoDays.map((day, idx) => (
                 <div
                   key={day.fxDate || idx}
-                  className="flex items-center justify-between gap-[0.4vmin] text-[1.42vmin] font-medium"
+                  className="grid grid-cols-[1fr_auto_1fr] items-center gap-[0.4vmin] text-[1.42vmin] font-medium"
                 >
-                  <span className="text-white/88">
+                  <span className="truncate text-left text-white/88">
                     {idx === 0 ? t.weatherTomorrow : t.weatherDayAfter}
                   </span>
-                  <WeatherIcon
-                    kind={getWeatherIconKind(day.iconDay, false)}
-                    className="h-[2.45vmin] w-[2.45vmin]"
-                  />
-                  <span className="font-semibold text-white">
+                  <div className="flex items-center justify-center">
+                    <WeatherIcon
+                      kind={getWeatherIconKind(day.iconDay, false)}
+                      className="h-[2.45vmin] w-[2.45vmin]"
+                    />
+                  </div>
+                  <span className="whitespace-nowrap text-right font-semibold text-white">
                     {day.tempMax}°/{day.tempMin}°
                   </span>
                 </div>
@@ -1213,7 +1243,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   return (
     <div
       onClick={onOpenModal}
-      className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} px-[2.1vmin] py-[1.6vmin] text-white cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.22),inset_0_0_0_1px_rgba(255,255,255,0.22)] overflow-hidden`}
+      className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} ${cardPadClass} text-white cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.22),inset_0_0_0_1px_rgba(255,255,255,0.22)] overflow-hidden`}
       style={{ background: theme.gradient, fontFamily: MAC_SYSTEM_FONT }}
     >
       <WeatherBackdropEffects glowColor={theme.glowColor} isNight={theme.isNight} kind={theme.kind} />
@@ -1228,13 +1258,13 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           {isAutoLocation && <AppleLocationArrow className="h-[1.28vmin] w-[1.28vmin] shrink-0" />}
         </div>
 
-        <div className="mt-[0.08vmin] text-[5.75vmin] font-normal leading-[0.94] tracking-[-0.03em] tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.14)]">
+        <div className="mt-[0.08vmin] -ml-[0.04em] text-[5.75vmin] font-normal leading-[0.94] tracking-[-0.03em] tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.14)]">
           {snapshot.temp}°
         </div>
       </div>
 
       <div className="relative z-10 flex flex-col items-start">
-        <WeatherIcon kind={theme.kind} className="h-[2.75vmin] w-[2.75vmin]" />
+        <WeatherIcon kind={theme.kind} className="-ml-[0.26vmin] h-[2.75vmin] w-[2.75vmin]" />
         <span className="mt-[0.15vmin] truncate max-w-full text-[1.58vmin] font-semibold leading-tight">
           {snapshot.text}
         </span>
