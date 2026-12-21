@@ -46,7 +46,7 @@ export const ManualBookmarkPane: React.FC<ManualBookmarkPaneProps> = ({
           value={bmTitle}
           onChange={(e) => onChangeTitle(e.target.value)}
           placeholder={t.title}
-          className="h-[6vmin] min-h-[42px] w-full rounded-[1.2vmin] border border-[#e3e7f3] bg-white px-4 text-sm text-[#363636] outline-none focus:border-[#6946ff]"
+          className="h-[6vmin] min-h-[42px] w-full rounded-[1.2vmin] border border-[#e3e7f3] bg-white px-4 text-sm text-[#363636] outline-none focus:border-[#007aff]"
         />
 
         <div>
@@ -55,7 +55,7 @@ export const ManualBookmarkPane: React.FC<ManualBookmarkPaneProps> = ({
             value={bmUrl}
             onChange={(e) => onChangeUrl(e.target.value)}
             placeholder="https://example.com"
-            className={`h-[6vmin] min-h-[42px] w-full rounded-[1.2vmin] border bg-white px-4 text-sm text-[#363636] outline-none focus:border-[#6946ff] ${
+            className={`h-[6vmin] min-h-[42px] w-full rounded-[1.2vmin] border bg-white px-4 text-sm text-[#363636] outline-none focus:border-[#007aff] ${
               bmUrlError ? 'border-rose-500' : 'border-[#e3e7f3]'
             }`}
           />
@@ -83,7 +83,7 @@ export const ManualBookmarkPane: React.FC<ManualBookmarkPaneProps> = ({
           </button>
           <button
             type="submit"
-            className="flex items-center gap-2 rounded-[1.2vmin] bg-[#6946ff] hover:bg-[#5835ec] px-7 py-2.5 text-sm font-medium text-white transition cursor-pointer"
+            className="flex items-center gap-2 rounded-[1.2vmin] bg-[#007aff] hover:bg-[#0066d6] px-7 py-2.5 text-sm font-medium text-white transition cursor-pointer"
           >
             <img
               src="./static/svg/save-icon.svg"

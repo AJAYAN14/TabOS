@@ -21,8 +21,10 @@ import {
   type DropAnimationFunction,
   type Modifier,
 } from '@dnd-kit/core';
+import { Plus } from 'lucide-react';
 import { DOCK_MAX_LENGTH, useAppStore } from './store/useAppStore';
 import { useT } from './i18n';
+import { useSystemDark } from './hooks/useSystemDark';
 import { BackgroundLayer } from './components/desktop/BackgroundLayer';
 import { ScreenSwitcher } from './components/desktop/ScreenSwitcher';
 import { ScreenGrid } from './components/desktop/ScreenGrid';
@@ -31,7 +33,7 @@ import { Dock } from './components/desktop/Dock';
 import { DesktopContextMenu } from './components/desktop/DesktopContextMenu';
 import { WidgetContextMenu } from './components/desktop/WidgetContextMenu';
 import { ScreenSaverOverlay } from './components/desktop/ScreenSaverOverlay';
-import { MAC_WIDGET_RADIUS_CLASS } from './components/widgets/widgetTheme';
+import { MAC_SYSTEM_FONT, MAC_WIDGET_RADIUS_CLASS } from './components/widgets/widgetTheme';
 import { getMacWidgetRadiusPx, useSquircle } from './hooks/useSquircle';
 import { BookmarkWidget } from './components/widgets/BookmarkWidget';
 import { FolderWidget } from './components/widgets/FolderWidget';
@@ -88,12 +90,14 @@ import type {
   ShortcutsWidgetData,
   StackChildWidgetData,
   TodoWidgetData,
+  TranslateWidgetData,
   WeatherWidgetData,
   WidgetData,
   WidgetStackData,
 } from './types';
 
 import { AddWidgetModal } from './components/modals/AddWidgetModal';
+import { WidgetGalleryPanel } from './components/modals/WidgetGalleryPanel';
 import { BookmarkEditModal } from './components/modals/BookmarkEditModal';
 import { SettingsModal, type SettingsTab } from './components/modals/SettingsModal';
 import { TodoModal } from './components/modals/TodoModal';
@@ -106,6 +110,7 @@ import { CalendarModal } from './components/modals/CalendarModal';
 import { ClockWidgetModal } from './components/modals/ClockWidgetModal';
 import { ShortcutsModal } from './components/modals/ShortcutsModal';
 import { RssModal } from './components/modals/RssModal';
+import { TranslateModal } from './components/modals/TranslateModal';
 import { BookmarkFolderModal } from './components/modals/BookmarkFolderModal';
 import { WidgetStackModal } from './components/modals/WidgetStackModal';
 import { WidgetAppearanceModal } from './components/modals/WidgetAppearanceModal';
@@ -137,6 +142,9 @@ const ScreenTimeWidget = lazy(() =>
 );
 const DownloadsWidget = lazy(() =>
   import('./components/widgets/DownloadsWidget').then((m) => ({ default: m.DownloadsWidget }))
+);
+const TranslateWidget = lazy(() =>
+  import('./components/widgets/TranslateWidget').then((m) => ({ default: m.TranslateWidget }))
 );
 const WidgetStack = lazy(() =>
   import('./components/widgets/WidgetStack').then((m) => ({ default: m.WidgetStack }))
@@ -319,6 +327,7 @@ export const App: React.FC = () => {
   const settings = useAppStore((s) => s.settings);
   const editMode = useAppStore((s) => s.editMode);
   const setEditMode = useAppStore((s) => s.setEditMode);
+  const systemDark = useSystemDark();
   const openModalCount = useAppStore((s) => s.openModalCount);
   const screensaverActive = useAppStore((s) => s.screensaverActive);
   const setScreensaverActive = useAppStore((s) => s.setScreensaverActive);
@@ -380,6 +389,13 @@ export const App: React.FC = () => {
 
   const dwellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dwellCandidateRef = useRef<string | null>(null);
+  const gridMoveDwellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gridMoveCandidateRef = useRef<{
+    screenId: string;
+    itemId: string;
+    targetX: number;
+    targetY: number;
+  } | null>(null);
   const edgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const edgeDirRef = useRef<'left' | 'right' | null>(null);
   const crossScreenMovedRef = useRef(false);
@@ -394,6 +410,7 @@ export const App: React.FC = () => {
   const activeDropCleanupRef = useRef<(() => void) | null>(null);
 
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [widgetGalleryOpen, setWidgetGalleryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general');
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
@@ -436,6 +453,7 @@ export const App: React.FC = () => {
   const [activeCalendarModal, setActiveCalendarModal] = useState<WidgetTargetRef | null>(null);
   const [activeShortcutsModal, setActiveShortcutsModal] = useState<WidgetTargetRef | null>(null);
   const [activeRssModal, setActiveRssModal] = useState<WidgetTargetRef | null>(null);
+  const [activeTranslateModal, setActiveTranslateModal] = useState<WidgetTargetRef | null>(null);
   const [activeBookmarkFolderModal, setActiveBookmarkFolderModal] =
     useState<WidgetTargetRef | null>(null);
   const [activeStackModal, setActiveStackModal] = useState<{
@@ -629,6 +647,14 @@ export const App: React.FC = () => {
     dwellCandidateRef.current = null;
   };
 
+  const clearGridMoveDwellTimer = () => {
+    if (gridMoveDwellTimerRef.current) {
+      clearTimeout(gridMoveDwellTimerRef.current);
+      gridMoveDwellTimerRef.current = null;
+    }
+    gridMoveCandidateRef.current = null;
+  };
+
   const clearEdgeTimer = () => {
     if (edgeTimerRef.current) {
       clearTimeout(edgeTimerRef.current);
@@ -814,8 +840,12 @@ export const App: React.FC = () => {
   );
 
   const handleDragStart = (e: DragStartEvent) => {
+    if (editMode) {
+      setWidgetGalleryOpen(false);
+    }
     cancelActiveDropAnimation();
     clearDwellTimer();
+    clearGridMoveDwellTimer();
     clearEdgeTimer();
     pointerHistoryRef.current = [];
     lastDropMetaRef.current = null;
@@ -1079,17 +1109,49 @@ export const App: React.FC = () => {
     if (gridPreviewKeyRef.current === nextGridKey) {
       return;
     }
-    gridPreviewKeyRef.current = nextGridKey;
-
-    const next = resolveGridMove(activeScreen.layout, item.id, targetX, targetY);
-    if (next) {
-      latestPreviewRef.current = next;
-      setPreviewLayout(next);
+    const prevCandidate = gridMoveCandidateRef.current;
+    if (
+      prevCandidate &&
+      prevCandidate.screenId === activeScreen.id &&
+      prevCandidate.itemId === item.id &&
+      prevCandidate.targetX === targetX &&
+      prevCandidate.targetY === targetY
+    ) {
+      return;
+    }
+    clearGridMoveDwellTimer();
+    gridMoveCandidateRef.current = {
+      screenId: activeScreen.id,
+      itemId: item.id,
+      targetX,
+      targetY,
+    };
+    const isInitialCell = gridPreviewKeyRef.current === null;
+    const isImmediateMove =
+      targetX === item.position.x && targetY === item.position.y;
+    const dwellMs = isInitialCell || isImmediateMove ? 0 : 120;
+    const applyMovePreview = () => {
+      gridMoveDwellTimerRef.current = null;
+      gridMoveCandidateRef.current = null;
+      if (gridPreviewKeyRef.current === nextGridKey) return;
+      gridPreviewKeyRef.current = nextGridKey;
+      const next = resolveGridMove(activeScreen.layout, item.id, targetX, targetY);
+      if (next) {
+        latestPreviewRef.current = next;
+        setPreviewLayout(next);
+      }
+    };
+    if (dwellMs === 0) {
+      applyMovePreview();
+    } else {
+      gridMoveDwellTimerRef.current = setTimeout(applyMovePreview, dwellMs);
     }
   };
 
   const handleDragEnd = (e: DragEndEvent) => {
+    const pendingGridMove = gridMoveCandidateRef.current;
     clearDwellTimer();
+    clearGridMoveDwellTimer();
     clearEdgeTimer();
     const activeData = e.active.data.current as
       | { kind: 'grid-item'; screenId: string; item: ScreenItem }
@@ -1177,8 +1239,21 @@ export const App: React.FC = () => {
       return;
     }
 
-    if (finalPreview) {
-      const targetItem = finalPreview.find((it) => it.id === activeData.item.id);
+    const resolvedFinalPreview =
+      pendingGridMove &&
+      activeData?.kind === 'grid-item' &&
+      pendingGridMove.screenId === activeData.screenId &&
+      pendingGridMove.itemId === activeData.item.id
+        ? resolveGridMove(
+            screens.find((sc) => sc.id === activeData.screenId)?.layout ?? activeScreen.layout,
+            activeData.item.id,
+            pendingGridMove.targetX,
+            pendingGridMove.targetY
+          ) ?? finalPreview
+        : finalPreview;
+
+    if (resolvedFinalPreview) {
+      const targetItem = resolvedFinalPreview.find((it) => it.id === activeData.item.id);
       if (targetItem) {
         const isSmallIcon =
           activeData.item.data.type === 'bookmark' || activeData.item.data.type === 'folder';
@@ -1193,12 +1268,13 @@ export const App: React.FC = () => {
           velocityY: releaseVelocity.vy,
         };
       }
-      commitGridLayout(activeData.screenId, finalPreview);
+      commitGridLayout(activeData.screenId, resolvedFinalPreview);
     }
   };
 
   const handleDragCancel = () => {
     clearDwellTimer();
+    clearGridMoveDwellTimer();
     clearEdgeTimer();
     const releaseVelocity = computeReleaseVelocity();
     pointerHistoryRef.current = [];
@@ -1257,7 +1333,7 @@ export const App: React.FC = () => {
       }
 
       const SHARED_WIDGET_FIELDS: Partial<Record<WidgetData['type'], readonly string[]>> = {
-        search: ['searchEngine', 'searchCategory'],
+        search: ['searchEngine', 'searchCategory', 'searchCategories'],
         calendar: ['weekStartsOn'],
         audio: ['volume', 'soundId'],
       };
@@ -1568,6 +1644,24 @@ export const App: React.FC = () => {
               heightCells={heightCells}
             />
           );
+        case 'translate':
+          return (
+            <TranslateWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onUpdate={patchSelf}
+              onOpenModal={() => {
+                if (!editMode) setActiveTranslateModal(targetRef);
+              }}
+              onOpenAiSettings={() => {
+                if (!editMode) {
+                  setSettingsInitialTab('ai');
+                  setSettingsOpen(true);
+                }
+              }}
+            />
+          );
         case 'stack': {
           return (
             <WidgetStack
@@ -1677,6 +1771,10 @@ export const App: React.FC = () => {
     'shortcuts'
   );
   const liveRssData = resolveTargetWidgetData<RssWidgetData>(activeRssModal, 'rss');
+  const liveTranslateData = resolveTargetWidgetData<TranslateWidgetData>(
+    activeTranslateModal,
+    'translate'
+  );
   const liveBookmarkFolderData = resolveTargetWidgetData<BookmarkFolderWidgetData>(
     activeBookmarkFolderModal,
     'bookmarks-folder'
@@ -1706,6 +1804,7 @@ export const App: React.FC = () => {
         'bookmarks-folder': t.bookmarksFolderWidget,
         'screen-time': t.screenTimeWidget,
         downloads: t.downloadsWidget,
+        translate: t.translateWidget,
       };
       return map[target.data.type] ?? target.data.type;
     },
@@ -1789,6 +1888,9 @@ export const App: React.FC = () => {
         break;
       case 'rss':
         setActiveRssModal({ screenId, itemId: item.id });
+        break;
+      case 'translate':
+        setActiveTranslateModal({ screenId, itemId: item.id });
         break;
       case 'bookmarks-folder':
         setActiveBookmarkFolderModal({ screenId, itemId: item.id });
@@ -2064,6 +2166,60 @@ export const App: React.FC = () => {
       <BackgroundLayer />
       <ScreenSwitcher />
 
+      {editMode && openModalCount === 0 && !screensaverActive && (
+        <div
+          data-edit-mode-bar="true"
+          style={{ fontFamily: MAC_SYSTEM_FONT }}
+          className="pointer-events-none fixed inset-x-0 top-3.5 z-[10350] flex justify-center px-4"
+        >
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            className="pointer-events-auto relative flex items-center gap-2 rounded-full p-1"
+          >
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-0 rounded-full border ${
+                systemDark
+                  ? 'border-white/[0.14] bg-[#1e1e22]/88 shadow-[0_12px_28px_rgba(0,0,0,0.42)]'
+                  : 'border-black/[0.08] bg-[#f4f4f7]/90 shadow-[0_10px_24px_rgba(15,23,42,0.16)]'
+              }`}
+              style={{
+                backdropFilter: 'blur(36px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(36px) saturate(180%)',
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => setWidgetGalleryOpen((prev) => !prev)}
+              className={`relative z-10 inline-flex items-center gap-1 rounded-full px-3.5 h-[28px] text-[12.5px] font-medium active:scale-[0.96] transition-colors cursor-pointer ${
+                widgetGalleryOpen
+                  ? systemDark
+                    ? 'bg-white/[0.14] text-white'
+                    : 'bg-black/[0.08] text-[#1d1d1f]'
+                  : systemDark
+                  ? 'text-white/88 hover:bg-white/[0.09]'
+                  : 'text-[#1d1d1f] hover:bg-black/[0.055]'
+              }`}
+            >
+              <Plus className="h-3.5 w-3.5 stroke-[2.2]" />
+              <span>{t.addWidget}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setWidgetGalleryOpen(false);
+                setEditMode(false);
+              }}
+              className={`relative z-10 rounded-full px-4 h-[28px] text-[12.5px] font-medium text-white active:scale-[0.96] transition-colors cursor-pointer ${
+                systemDark ? 'bg-[#0a84ff] hover:bg-[#1e90ff]' : 'bg-[#007aff] hover:bg-[#0066d6]'
+              }`}
+            >
+              {t.done}
+            </button>
+          </div>
+        </div>
+      )}
+
       <DndContext
         sensors={sensors}
         modifiers={DND_MODIFIERS}
@@ -2141,6 +2297,7 @@ export const App: React.FC = () => {
 
         <Dock
           editMode={editMode}
+          forceHidden={widgetGalleryOpen}
           insertIndex={dockInsertIndex}
           hiddenFolderId={openFolderState?.location === 'dock' ? openFolderState.id : null}
           folderClosing={folderClosing}
@@ -2275,8 +2432,20 @@ export const App: React.FC = () => {
       )}
 
         {addModalOpen && (
-          <AddWidgetModal open={addModalOpen} onClose={() => setAddModalOpen(false)} />
+          <AddWidgetModal
+            open={addModalOpen}
+            onClose={() => setAddModalOpen(false)}
+            onOpenWidgetGallery={() => {
+              setAddModalOpen(false);
+              setWidgetGalleryOpen(true);
+            }}
+          />
         )}
+        <WidgetGalleryPanel
+          open={widgetGalleryOpen && openModalCount === 0 && !screensaverActive}
+          onClose={() => setWidgetGalleryOpen(false)}
+          onOpenBookmarksModal={() => setAddModalOpen(true)}
+        />
         {settingsOpen && (
           <SettingsModal
             open={settingsOpen}
@@ -2415,6 +2584,18 @@ export const App: React.FC = () => {
             onClose={() => setActiveRssModal(null)}
           />
         )}
+        {liveTranslateData && activeTranslateModal && (
+          <TranslateModal
+            open
+            data={liveTranslateData}
+            onUpdate={(patch) => updateWidgetTarget(activeTranslateModal, patch)}
+            onOpenAiSettings={() => {
+              setSettingsInitialTab('ai');
+              setSettingsOpen(true);
+            }}
+            onClose={() => setActiveTranslateModal(null)}
+          />
+        )}
         {liveBookmarkFolderData && activeBookmarkFolderModal && (
           <BookmarkFolderModal
             open
@@ -2453,11 +2634,21 @@ export const App: React.FC = () => {
           <WidgetAppearanceModal
             open
             item={liveAppearanceItem}
+            anchorItemId={activeAppearanceModal.itemId}
             title={getWidgetDisplayLabel(liveAppearanceItem)}
             onUpdateAppearance={(appearance) =>
               updateScreenItem(activeAppearanceModal.screenId, activeAppearanceModal.itemId, {
                 appearance,
               })
+            }
+            onUpdateData={(patch) =>
+              updateWidgetTarget(
+                {
+                  screenId: activeAppearanceModal.screenId,
+                  itemId: activeAppearanceModal.itemId,
+                },
+                patch
+              )
             }
             onResize={(w, h) =>
               resizeScreenItem(activeAppearanceModal.screenId, activeAppearanceModal.itemId, w, h)
@@ -2522,12 +2713,18 @@ export const App: React.FC = () => {
         position={contextMenuPos}
         editMode={editMode}
         onClose={() => setContextMenuPos(null)}
-        onAddWidget={() => setAddModalOpen(true)}
+        onAddWidget={() => setWidgetGalleryOpen(true)}
+        onOpenBookmarks={() => setAddModalOpen(true)}
         onOpenWallpaper={() => {
           setSettingsInitialTab('background');
           setSettingsOpen(true);
         }}
-        onToggleEditMode={() => setEditMode(!editMode)}
+        onToggleEditMode={() => {
+          if (editMode) {
+            setWidgetGalleryOpen(false);
+          }
+          setEditMode(!editMode);
+        }}
         onAddScreen={() => addScreen()}
         onStartScreensaver={() => setScreensaverActive(true)}
         onOpenSettings={() => {

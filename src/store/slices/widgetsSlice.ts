@@ -6,7 +6,7 @@ import {
   resolveItemListId,
   resolveRepeatAnchorDay,
 } from '../../engine/todo';
-import { uid } from './persistence';
+import { MAX_SEARCH_HISTORY, uid } from './persistence';
 import type { CommitFn, WidgetsSlice } from './types';
 
 export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
@@ -333,15 +333,18 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
 
     addNote: (text = '') => {
       const id = uid('note');
+      const now = Date.now();
       commit((s) => ({
-        notes: [{ id, text, dateAdded: Date.now() }, ...s.notes],
+        notes: [{ id, text, dateAdded: now, dateModified: now }, ...s.notes],
       }));
       return id;
     },
 
     editNote: (id, text) =>
       commit((s) => ({
-        notes: s.notes.map((n) => (n.id === id ? { ...n, text } : n)),
+        notes: s.notes.map((n) =>
+          n.id === id ? { ...n, text, dateModified: Date.now() } : n
+        ),
       })),
 
     removeNote: (id) =>
@@ -410,6 +413,27 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
     removeLoadedImage: (id) =>
       commit((s) => ({
         loadedImages: s.loadedImages.filter((img) => img.id !== id),
+      })),
+
+    addSearchHistory: (query) => {
+      const trimmed = query.trim();
+      if (!trimmed) return;
+      commit((s) => ({
+        searchHistory: [
+          trimmed,
+          ...s.searchHistory.filter((item) => item !== trimmed),
+        ].slice(0, MAX_SEARCH_HISTORY),
+      }));
+    },
+
+    removeSearchHistory: (query) =>
+      commit((s) => ({
+        searchHistory: s.searchHistory.filter((item) => item !== query),
+      })),
+
+    clearSearchHistory: () =>
+      commit(() => ({
+        searchHistory: [],
       })),
   };
 }

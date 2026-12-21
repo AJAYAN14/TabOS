@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Bookmark, Check, ChevronDown, Globe, History, Search } from 'lucide-react';
+import { ArrowUpRight, Bookmark, Check, ChevronDown, Globe, History, Search, X } from 'lucide-react';
 import type { SearchCategory, SearchData } from '../../types';
 import {
   activateBrowserTab,
+  buildSearchUrl,
   collectExistingBookmarks,
   fetchSearchSuggestions,
   flattenBookmarkTree,
@@ -13,7 +14,6 @@ import {
   hasOptionalPermissions,
   normalizeUrlForCompare,
   openLink,
-  performSearch,
   queryBrowserHistory,
   queryBrowserTabs,
   warmUpOrigin,
@@ -21,6 +21,7 @@ import {
   type BrowserTabEntry,
   type FlattenedBookmarkEntry,
 } from '../../platform/browser';
+import { flushPendingPersistAsync } from '../../store/slices/persistence';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
@@ -37,10 +38,11 @@ import {
 } from '../../utils/spring';
 import {
   EngineSvg,
-  SEARCH_CATEGORIES,
   SEARCH_ENGINE_LABELS,
   SEARCH_ENGINES,
   SearchWidgetCompactPreview,
+  resolveActiveSearchCategory,
+  resolveSearchCategories,
   resolveSearchEngine,
   type SearchOriginRect,
 } from '../widgets/SearchWidget';
@@ -184,6 +186,10 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
   const screens = useAppStore((s) => s.screens);
   const dock = useAppStore((s) => s.dock);
   const openCase = useAppStore((s) => s.settings.openCase);
+  const searchHistory = useAppStore((s) => s.searchHistory);
+  const addSearchHistory = useAppStore((s) => s.addSearchHistory);
+  const removeSearchHistory = useAppStore((s) => s.removeSearchHistory);
+  const clearSearchHistory = useAppStore((s) => s.clearSearchHistory);
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
 
@@ -196,6 +202,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
   const [hasFaviconPerm, setHasFaviconPerm] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
   const [enginesOpen, setEnginesOpen] = useState(false);
+  const [hasSettledForOpen, setHasSettledForOpen] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const enginePickerRef = useRef<HTMLDivElement | null>(null);
@@ -272,6 +279,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
     setHasFaviconPerm(false);
     setActiveIdx(-1);
     setEnginesOpen(false);
+    setHasSettledForOpen(false);
     const rafId = requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
 
     (async () => {
@@ -444,17 +452,39 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
     return candidates.slice(0, MAX_LOCAL_RESULTS).map(({ rank: _r, score: _s, ...item }) => item);
   }, [effectiveSearchQuery, desktopBookmarks, openTabs, browserBookmarks, historyHits]);
 
-  const totalResults = localResults.length + suggestions.length;
-  const hasLiveDropdown = totalResults > 0;
+  useEffect(() => {
+    if (!open) {
+      setHasSettledForOpen(false);
+      return;
+    }
+    if (isSettledOpen) {
+      setHasSettledForOpen(true);
+    }
+  }, [open, isSettledOpen]);
+
+  const isHistoryMode = !effectiveSearchQuery.trim() && searchHistory.length > 0;
+  const totalResults = isHistoryMode
+    ? searchHistory.length
+    : localResults.length + suggestions.length;
+  const hasLiveDropdown = isHistoryMode
+    ? hasSettledForOpen && searchHistory.length > 0
+    : totalResults > 0;
 
   const dropdownSnapshotRef = useRef<{
+    mode: 'history' | 'results';
     localResults: LocalSearchResult[];
     suggestions: string[];
-  }>({ localResults: [], suggestions: [] });
+    historyItems: string[];
+  }>({ mode: 'results', localResults: [], suggestions: [], historyItems: [] });
   const [isDropdownExiting, setIsDropdownExiting] = useState(false);
 
   if (hasLiveDropdown) {
-    dropdownSnapshotRef.current = { localResults, suggestions };
+    dropdownSnapshotRef.current = {
+      mode: isHistoryMode ? 'history' : 'results',
+      localResults,
+      suggestions,
+      historyItems: searchHistory,
+    };
   }
 
   useEffect(() => {
@@ -463,7 +493,12 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
       dropdownAnimRef.current = null;
       prevDropdownOpenRef.current = false;
       setIsDropdownExiting(false);
-      dropdownSnapshotRef.current = { localResults: [], suggestions: [] };
+      dropdownSnapshotRef.current = {
+        mode: 'results',
+        localResults: [],
+        suggestions: [],
+        historyItems: [],
+      };
     }
   }, [open]);
 
@@ -521,9 +556,11 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
     if (prevDropdownOpenRef.current) {
       prevDropdownOpenRef.current = false;
       if (isClosing) return;
+      const snap = dropdownSnapshotRef.current;
       const snapshotCount =
-        dropdownSnapshotRef.current.localResults.length +
-        dropdownSnapshotRef.current.suggestions.length;
+        snap.mode === 'history'
+          ? snap.historyItems.length
+          : snap.localResults.length + snap.suggestions.length;
       if (snapshotCount > 0) {
         setIsDropdownExiting(true);
       }
@@ -570,13 +607,24 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
     }
   }, [open, hasLiveDropdown, isDropdownExiting, isClosing]);
 
+  const renderedMode = hasLiveDropdown
+    ? isHistoryMode
+      ? 'history'
+      : 'results'
+    : dropdownSnapshotRef.current.mode;
   const renderedLocalResults = hasLiveDropdown
     ? localResults
     : dropdownSnapshotRef.current.localResults;
   const renderedSuggestions = hasLiveDropdown
     ? suggestions
     : dropdownSnapshotRef.current.suggestions;
-  const renderedCount = renderedLocalResults.length + renderedSuggestions.length;
+  const renderedHistoryItems = hasLiveDropdown
+    ? searchHistory
+    : dropdownSnapshotRef.current.historyItems;
+  const renderedCount =
+    renderedMode === 'history'
+      ? renderedHistoryItems.length
+      : renderedLocalResults.length + renderedSuggestions.length;
   const showDropdown = (hasLiveDropdown || isDropdownExiting) && renderedCount > 0;
 
   useSquircle(dropdownCardRef, {
@@ -635,10 +683,14 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
   if (!isVisible || !data) return null;
 
   const accentBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
-  const activeCatIdx = Math.max(0, SEARCH_CATEGORIES.indexOf(data.searchCategory));
+  const categories = resolveSearchCategories(data.searchCategories);
+  const activeCategory = resolveActiveSearchCategory(data.searchCategory, categories);
+  const activeCatIdx = Math.max(0, categories.indexOf(activeCategory));
+  const segmentedMaxWidth = Math.min(420, Math.max(180, categories.length * 90));
 
   const catLabels: Record<SearchCategory, string> = {
     web: t.web,
+    ai: t.aiSearch,
     images: t.images,
     news: t.news,
     videos: t.videos,
@@ -654,7 +706,19 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
   const handleSubmit = (q: string) => {
     const trimmed = q.trim();
     if (!trimmed) return;
-    performSearch(trimmed, activeEngine, data.searchCategory);
+    addSearchHistory(trimmed);
+    const targetUrl = buildSearchUrl(trimmed, activeEngine, activeCategory);
+    let navigated = false;
+    const go = () => {
+      if (navigated) return;
+      navigated = true;
+      openLink(targetUrl, 'current');
+    };
+    const timer = window.setTimeout(go, 150);
+    void flushPendingPersistAsync().finally(() => {
+      window.clearTimeout(timer);
+      go();
+    });
   };
 
   const handleOpenLocalResult = async (item: LocalSearchResult) => {
@@ -675,6 +739,16 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
     if (next < -1) next = totalResults - 1;
     if (next >= totalResults) next = -1;
     setActiveIdx(next);
+
+    if (isHistoryMode) {
+      const nextText = next >= 0 ? searchHistory[next] : originalQuery;
+      setQuery(nextText);
+      requestAnimationFrame(() => {
+        const el = inputRef.current;
+        if (el) el.setSelectionRange(nextText.length, nextText.length);
+      });
+      return;
+    }
 
     if (next >= localResults.length) {
       const suggestionText = suggestions[next - localResults.length];
@@ -706,6 +780,14 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
       }
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      if (isHistoryMode) {
+        if (activeIdx >= 0 && activeIdx < searchHistory.length) {
+          handleSubmit(searchHistory[activeIdx]);
+        } else {
+          handleSubmit(query);
+        }
+        return;
+      }
       if (activeIdx >= 0 && activeIdx < localResults.length) {
         void handleOpenLocalResult(localResults[activeIdx]);
       } else if (activeIdx >= localResults.length && activeIdx < totalResults) {
@@ -741,12 +823,12 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
       </div>
 
       <div
-        className={`relative z-10 w-[92vw] max-w-[680px] ${
+        className={`relative z-10 w-[92vw] max-w-[800px] ${
           isClosing ? 'pointer-events-none' : ''
         }`}
         style={{ fontFamily: MAC_SYSTEM_FONT }}
       >
-        <div ref={panelAnchorRef} className="relative mx-auto w-full will-change-transform">
+        <div ref={panelAnchorRef} className="relative z-30 mx-auto w-full will-change-transform">
           <div
             ref={contentClipRef}
             className={`relative w-full ${
@@ -764,19 +846,26 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
 
             <div ref={expandedContentRef} className="relative z-10 p-[16px] sm:p-[20px]">
               <div
-                className={`mb-[13px] relative rounded-full p-[3.5px] select-none ${
+                style={{ maxWidth: `${segmentedMaxWidth}px` }}
+                className={`mb-[13px] relative w-full rounded-full p-[3.5px] select-none ${
                   isDark ? 'bg-white/[0.09]' : 'bg-black/[0.06]'
                 }`}
               >
-                <div className="relative grid grid-cols-4 items-center">
+                <div
+                  className="relative grid items-center"
+                  style={{ gridTemplateColumns: `repeat(${categories.length}, minmax(0, 1fr))` }}
+                >
                   <div
-                    className={`pointer-events-none absolute inset-y-0 left-0 w-1/4 rounded-full shadow-xs transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    className={`pointer-events-none absolute inset-y-0 left-0 rounded-full shadow-xs transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                       isDark ? 'bg-white/22' : 'bg-white'
                     }`}
-                    style={{ transform: `translateX(${activeCatIdx * 100}%)` }}
+                    style={{
+                      width: `${100 / categories.length}%`,
+                      transform: `translateX(${activeCatIdx * 100}%)`,
+                    }}
                   />
-                  {SEARCH_CATEGORIES.map((cat) => {
-                    const active = data.searchCategory === cat;
+                  {categories.map((cat) => {
+                    const active = activeCategory === cat;
                     return (
                       <button
                         key={cat}
@@ -815,10 +904,14 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                     onClick={() => setEnginesOpen((v) => !v)}
                     aria-label={t.searchEngine}
                     aria-expanded={enginesOpen}
-                    className={`flex h-[38px] items-center gap-[5px] rounded-[11px] px-[10px] transition duration-150 active:scale-[0.97] cursor-pointer ${
-                      isDark
-                        ? 'bg-white/12 hover:bg-white/20'
-                        : 'bg-white shadow-xs hover:bg-white/90'
+                    className={`flex h-[38px] items-center gap-[5px] rounded-[11px] px-[8px] transition duration-150 active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/50 ${
+                      enginesOpen
+                        ? isDark
+                          ? 'bg-white/12'
+                          : 'bg-black/[0.07]'
+                        : isDark
+                        ? 'hover:bg-white/10'
+                        : 'hover:bg-black/[0.06]'
                     }`}
                   >
                     <EngineSvg engine={activeEngine} className="h-[21px] w-[21px]" />
@@ -828,6 +921,12 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                       } ${isDark ? 'text-white/75' : 'text-[#6e6e73]'}`}
                     />
                   </button>
+                  <span
+                    aria-hidden="true"
+                    className={`ml-1.5 h-[20px] w-px shrink-0 ${
+                      isDark ? 'bg-white/14' : 'bg-black/[0.1]'
+                    }`}
+                  />
 
                   {enginesOpen && (
                     <div
@@ -916,6 +1015,106 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
               }`}
               style={dropdownSurfaceStyle}
             >
+              {renderedMode === 'history' ? (
+                <div>
+                  <div className="flex items-center justify-between px-3 pb-1">
+                    <span
+                      className={`text-[11.5px] font-semibold tracking-wide ${
+                        isDark ? 'text-white/50' : 'text-[#8e8e93]'
+                      }`}
+                    >
+                      {t.recentSearches}
+                    </span>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                      onClick={() => {
+                        clearSearchHistory();
+                        setActiveIdx(-1);
+                        queryRef.current = '';
+                        setQuery('');
+                        setOriginalQuery('');
+                        inputRef.current?.focus();
+                      }}
+                      className={`rounded-md px-1.5 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
+                        isDark
+                          ? 'text-white/55 hover:bg-white/10 hover:text-white/90'
+                          : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                      }`}
+                    >
+                      {t.clearSearchHistory}
+                    </button>
+                  </div>
+                  {renderedHistoryItems.map((item, idx) => {
+                    const isActive = hasLiveDropdown && idx === activeIdx;
+                    return (
+                      <div
+                        key={item}
+                        onMouseEnter={() => setActiveIdx(idx)}
+                        className={`group flex min-h-[40px] w-full items-center gap-1 rounded-[11px] pr-1.5 transition-colors duration-100 ${
+                          isActive
+                            ? 'text-white'
+                            : isDark
+                            ? 'hover:bg-white/10'
+                            : 'hover:bg-black/[0.05]'
+                        }`}
+                        style={isActive ? { backgroundColor: accentBlue } : undefined}
+                      >
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            handleSubmit(item);
+                          }}
+                          className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2.5 px-3 py-1.5 text-left text-[14.5px] tracking-[-0.01em] cursor-pointer focus:outline-none"
+                        >
+                          <History
+                            className={`h-4 w-4 shrink-0 ${
+                              isActive ? 'text-white/90' : isDark ? 'text-white/55' : 'text-[#8e8e93]'
+                            }`}
+                          />
+                          <span className="truncate">{item}</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={t.removeSearchHistoryItem}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const remainingCount = searchHistory.length - 1;
+                            if (activeIdx === idx || activeIdx >= remainingCount) {
+                              setActiveIdx(-1);
+                              queryRef.current = '';
+                              setQuery('');
+                              setOriginalQuery('');
+                            } else if (activeIdx > idx) {
+                              setActiveIdx(activeIdx - 1);
+                            }
+                            removeSearchHistory(item);
+                            inputRef.current?.focus();
+                          }}
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all duration-100 cursor-pointer ${
+                            isActive
+                              ? 'text-white/85 opacity-100 hover:bg-white/20 hover:text-white'
+                              : isDark
+                              ? 'text-white/50 opacity-0 max-sm:opacity-70 group-hover:opacity-100 focus:opacity-100 hover:bg-white/14 hover:text-white'
+                              : 'text-[#8e8e93] opacity-0 max-sm:opacity-70 group-hover:opacity-100 focus:opacity-100 hover:bg-black/[0.08] hover:text-[#1d1d1f]'
+                          }`}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <>
               {renderedLocalResults.length > 0 && (
                 <div className={renderedSuggestions.length > 0 ? 'mb-2' : ''}>
                   <div
@@ -1034,6 +1233,8 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                     );
                   })}
                 </div>
+              )}
+                </>
               )}
             </div>
           </div>

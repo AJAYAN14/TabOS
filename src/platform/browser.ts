@@ -827,17 +827,20 @@ export function buildSearchUrl(
   const q = encodeURIComponent(query.trim());
   switch (engine) {
     case 'bing':
+      if (category === 'ai') return `https://www.bing.com/copilotsearch?q=${q}`;
       if (category === 'images') return `https://www.bing.com/images/search?q=${q}`;
       if (category === 'news') return `https://www.bing.com/news/search?q=${q}`;
       if (category === 'videos') return `https://www.bing.com/videos/search?q=${q}`;
       return `https://www.bing.com/search?q=${q}`;
     case 'baidu':
+      if (category === 'ai') return `https://chat.baidu.com/search?word=${q}`;
       if (category === 'images') return `https://image.baidu.com/search/index?tn=baiduimage&word=${q}`;
       if (category === 'news') return `https://www.baidu.com/s?rtt=1&bsst=1&cl=2&tn=news&word=${q}`;
       if (category === 'videos') return `https://www.baidu.com/sf/vsearch?pd=video&tn=vsearch&wd=${q}`;
       return `https://www.baidu.com/s?wd=${q}`;
     case 'google':
     default:
+      if (category === 'ai') return `https://www.google.com/search?udm=50&q=${q}`;
       if (category === 'images') return `https://www.google.com/search?tbm=isch&q=${q}`;
       if (category === 'news') return `https://www.google.com/search?tbm=nws&q=${q}`;
       if (category === 'videos') return `https://www.google.com/search?tbm=vid&q=${q}`;

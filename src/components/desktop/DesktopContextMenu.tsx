@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Image, Monitor, Moon, Pencil, Plus, Settings, Check } from 'lucide-react';
+import { BookmarkPlus, Check, Image, LayoutGrid, Monitor, Moon, Pencil, Settings } from 'lucide-react';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useSquircle } from '../../hooks/useSquircle';
@@ -12,6 +12,7 @@ interface DesktopContextMenuProps {
   editMode: boolean;
   onClose: () => void;
   onAddWidget: () => void;
+  onOpenBookmarks?: () => void;
   onOpenWallpaper: () => void;
   onToggleEditMode: () => void;
   onAddScreen: () => void;
@@ -27,6 +28,7 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
   editMode,
   onClose,
   onAddWidget,
+  onOpenBookmarks,
   onOpenWallpaper,
   onToggleEditMode,
   onAddScreen,
@@ -107,10 +109,20 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
   }> = [
     {
       key: 'add-widget',
-      label: t.addWidget,
-      icon: <Plus className={`h-4 w-4 ${systemDark ? 'text-[#0a84ff]' : 'text-[#007aff]'} group-hover/item:text-white`} />,
+      label: t.editWidgetsEllipsis,
+      icon: <LayoutGrid className={`h-4 w-4 ${systemDark ? 'text-[#0a84ff]' : 'text-[#007aff]'} group-hover/item:text-white`} />,
       onClick: onAddWidget,
     },
+    ...(onOpenBookmarks
+      ? [
+          {
+            key: 'add-bookmark',
+            label: t.addShortcutEllipsis,
+            icon: <BookmarkPlus className={`h-4 w-4 ${iconColorClass}`} />,
+            onClick: onOpenBookmarks,
+          },
+        ]
+      : []),
     {
       key: 'wallpaper',
       label: t.wallpaperSettings,

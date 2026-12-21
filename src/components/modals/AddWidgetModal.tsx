@@ -65,9 +65,14 @@ import { ManualBookmarkPane, PresetSitesPane } from './add-widget/ManualAndPrese
 interface AddWidgetModalProps {
   open: boolean;
   onClose: () => void;
+  onOpenWidgetGallery?: () => void;
 }
 
-export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose }) => {
+export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
+  open,
+  onClose,
+  onOpenWidgetGallery,
+}) => {
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
   const screens = useAppStore((s) => s.screens);
@@ -638,7 +643,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
         }}
         className={`group flex items-center gap-3 rounded-xl border px-3.5 py-2.5 transition cursor-pointer ${
           isChecked
-            ? 'border-[#6946ff]/50 bg-[#f2f4ff]/70'
+            ? 'border-[#007aff]/50 bg-[#007aff]/8'
             : 'border-slate-200/70 bg-white hover:border-slate-300/90 hover:bg-slate-50/70'
         } ${pushingKey === rowKey ? 'push-animation' : ''}`}
       >
@@ -676,7 +681,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
             <button
               type="button"
               onClick={() => handleAddSingleBrowserItem({ title, url }, rowKey)}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#f2f4ff] hover:bg-[#6946ff] px-2.5 py-1 text-[11px] font-medium text-[#6946ff] hover:text-white transition cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#007aff]/10 hover:bg-[#007aff] px-2.5 py-1 text-[11px] font-medium text-[#007aff] hover:text-white transition cursor-pointer"
             >
               {t.addToDesktop}
             </button>
@@ -698,10 +703,10 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
     >
       <div
         ref={dialogRef}
-        className={`relative flex bg-[#f9faff] text-[#363636] shadow-[0_24px_64px_rgba(0,0,0,0.3)] overflow-hidden will-change-transform ${
+        className={`relative flex bg-[#f5f5f7]/92 backdrop-blur-2xl text-[#1d1d1f] shadow-[0_24px_64px_rgba(0,0,0,0.3)] border border-white/65 overflow-hidden will-change-transform ${
           fullscreen
-            ? 'h-screen w-screen rounded-none'
-            : 'w-[min(90vmin,94vw)] min-w-[min(700px,94vw)] h-[min(66vmin,86vh)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[3vmin]'
+            ? 'h-screen w-screen rounded-none border-none'
+            : 'w-[min(90vmin,94vw)] min-w-[min(700px,94vw)] h-[min(66vmin,86vh)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[24px]'
         }`}
       >
         {addedToast && (
@@ -734,7 +739,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
               onClick={() => switchSidebarPage('new')}
               className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition cursor-pointer ${
                 activePage === 'new'
-                  ? 'bg-[#f2f4ff] text-[#6946ff]'
+                  ? 'bg-[#007aff]/10 text-[#007aff]'
                   : 'text-[#555b70] hover:bg-slate-50'
               }`}
             >
@@ -744,11 +749,17 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
 
             <button
               type="button"
-              onClick={() => switchSidebarPage('widgets')}
+              onClick={() => {
+                if (onOpenWidgetGallery) {
+                  onOpenWidgetGallery();
+                } else {
+                  switchSidebarPage('widgets');
+                }
+              }}
               className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition cursor-pointer ${
                 activePage === 'widgets'
-                  ? 'bg-[#f2f4ff] text-[#6946ff]'
-                  : 'text-[#555b70] hover:bg-slate-50'
+                  ? 'bg-[#007aff]/12 text-[#007aff]'
+                  : 'text-[#555b70] hover:bg-black/[0.04]'
               }`}
             >
               <img src="./static/svg/widget.svg" alt="" className="h-4 w-4 opacity-70" />
@@ -762,7 +773,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
               onClick={() => switchSidebarPage('tabs')}
               className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition cursor-pointer ${
                 activePage === 'tabs'
-                  ? 'bg-[#f2f4ff] text-[#6946ff]'
+                  ? 'bg-[#007aff]/10 text-[#007aff]'
                   : 'text-[#555b70] hover:bg-slate-50'
               }`}
             >
@@ -775,7 +786,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
               onClick={() => switchSidebarPage('history')}
               className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition cursor-pointer ${
                 activePage === 'history'
-                  ? 'bg-[#f2f4ff] text-[#6946ff]'
+                  ? 'bg-[#007aff]/10 text-[#007aff]'
                   : 'text-[#555b70] hover:bg-slate-50'
               }`}
             >
@@ -788,7 +799,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
               onClick={() => switchSidebarPage('bookmarks')}
               className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition cursor-pointer ${
                 activePage === 'bookmarks'
-                  ? 'bg-[#f2f4ff] text-[#6946ff]'
+                  ? 'bg-[#007aff]/10 text-[#007aff]'
                   : 'text-[#555b70] hover:bg-slate-50'
               }`}
             >
@@ -797,7 +808,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
             </button>
 
             {activePage === 'search' && (
-              <div className="flex w-full items-center gap-2.5 rounded-xl bg-[#f2f4ff] px-3 py-2 text-[13px] font-medium text-[#6946ff]">
+              <div className="flex w-full items-center gap-2.5 rounded-xl bg-[#007aff]/10 px-3 py-2 text-[13px] font-medium text-[#007aff]">
                 <img src="./static/svg/search.svg" alt="" className="h-4 w-4" />
                 <span>{lang === 'zh-CN' ? '搜索' : 'Search'}</span>
               </div>
@@ -814,7 +825,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                   onClick={() => switchSidebarPage(cat.id)}
                   className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition cursor-pointer ${
                     active
-                      ? 'bg-[#f2f4ff] text-[#6946ff]'
+                      ? 'bg-[#007aff]/10 text-[#007aff]'
                       : 'text-[#555b70] hover:bg-slate-50'
                   }`}
                 >
@@ -837,7 +848,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                   value={searchQuery}
                   onChange={(e) => handleSearchChange(e.target.value)}
                   placeholder={searchPlaceholder}
-                  className="w-full rounded-xl border border-slate-200/80 bg-white pl-4 pr-10 py-2.5 text-sm text-[#363636] outline-none focus:border-[#6946ff]"
+                  className="w-full rounded-xl border border-slate-200/80 bg-white pl-4 pr-10 py-2.5 text-sm text-[#363636] outline-none focus:border-[#007aff]"
                 />
                 {searchQuery ? (
                   <button
@@ -903,7 +914,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
               {!isExt ? (
                 <div className="flex flex-1 items-center justify-center">
                   <div className="max-w-sm rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-sm">
-                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#f2f4ff] text-[#6946ff]">
+                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/10 text-[#007aff]">
                       <AppWindow className="h-5 w-5" />
                     </div>
                     <h4 className="text-sm font-semibold text-[#363636]">
@@ -923,7 +934,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                           onClick={() => setTabScope(scope)}
                           className={`rounded-[10px] px-3 py-1 text-xs font-medium transition cursor-pointer ${
                             tabScope === scope
-                              ? 'bg-white text-[#6946ff] shadow-sm'
+                              ? 'bg-white text-[#007aff] shadow-sm'
                               : 'text-[#555b70] hover:text-[#363636]'
                           }`}
                         >
@@ -943,7 +954,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                       }}
                       className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
                         tabsBatchPayload
-                          ? 'bg-[#6946ff] hover:bg-[#5835ec] text-white cursor-pointer'
+                          ? 'bg-[#007aff] hover:bg-[#0066d6] text-white cursor-pointer'
                           : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                       } ${pushingKey === 'tabs-batch' ? 'push-animation' : ''}`}
                     >
@@ -1002,7 +1013,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
               {!isExt ? (
                 <div className="flex flex-1 items-center justify-center">
                   <div className="max-w-sm rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-sm">
-                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#f2f4ff] text-[#6946ff]">
+                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/10 text-[#007aff]">
                       <History className="h-5 w-5" />
                     </div>
                     <h4 className="text-sm font-semibold text-[#363636]">
@@ -1020,7 +1031,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
               ) : historyPerm === false ? (
                 <div className="flex flex-1 items-center justify-center">
                   <div className="max-w-sm rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-sm">
-                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#f2f4ff] text-[#6946ff]">
+                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/10 text-[#007aff]">
                       <ShieldCheck className="h-5 w-5" />
                     </div>
                     <h4 className="text-sm font-semibold text-[#363636]">{t.historyAuthTitle}</h4>
@@ -1030,7 +1041,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                     <button
                       type="button"
                       onClick={() => void handleRequestHistoryPerm()}
-                      className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#6946ff] hover:bg-[#5835ec] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
+                      className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
                     >
                       {t.grantHistoryPermission}
                     </button>
@@ -1054,7 +1065,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                           onClick={() => setHistoryRange(item.id)}
                           className={`rounded-[10px] px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
                             historyRange === item.id
-                              ? 'bg-white text-[#6946ff] shadow-sm'
+                              ? 'bg-white text-[#007aff] shadow-sm'
                               : 'text-[#555b70] hover:text-[#363636]'
                           }`}
                         >
@@ -1076,7 +1087,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                           onClick={() => setHistorySort(item.id)}
                           className={`rounded-[10px] px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
                             historySort === item.id
-                              ? 'bg-white text-[#6946ff] shadow-sm'
+                              ? 'bg-white text-[#007aff] shadow-sm'
                               : 'text-[#555b70] hover:text-[#363636]'
                           }`}
                         >
@@ -1145,7 +1156,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
               ) : isExt && bookmarksPerm === false ? (
                 <div className="flex flex-1 items-center justify-center">
                   <div className="max-w-sm rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-sm">
-                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#f2f4ff] text-[#6946ff]">
+                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/10 text-[#007aff]">
                       <ShieldCheck className="h-5 w-5" />
                     </div>
                     <h4 className="text-sm font-semibold text-[#363636]">
@@ -1157,7 +1168,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                     <button
                       type="button"
                       onClick={() => void handleRequestBookmarksPerm()}
-                      className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#6946ff] hover:bg-[#5835ec] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
+                      className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
                     >
                       {t.grantBookmarksPermission}
                     </button>
@@ -1166,7 +1177,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
               ) : !isExt && bookmarkTree.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center">
                   <div className="max-w-sm rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-sm">
-                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#f2f4ff] text-[#6946ff]">
+                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/10 text-[#007aff]">
                       <Upload className="h-5 w-5" />
                     </div>
                     <h4 className="text-sm font-semibold text-[#363636]">
@@ -1181,7 +1192,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                     <button
                       type="button"
                       onClick={() => htmlFileInputRef.current?.click()}
-                      className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#6946ff] hover:bg-[#5835ec] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
+                      className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
                     >
                       <Upload className="h-3.5 w-3.5" />
                       <span>{t.importBookmarksHtml}</span>
@@ -1200,7 +1211,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                         }}
                         className={`shrink-0 rounded-lg px-2 py-1 font-medium transition cursor-pointer ${
                           bookmarkPath.length === 0
-                            ? 'bg-[#f2f4ff] text-[#6946ff]'
+                            ? 'bg-[#007aff]/10 text-[#007aff]'
                             : 'text-[#555b70] hover:bg-slate-100'
                         }`}
                       >
@@ -1217,7 +1228,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                             }}
                             className={`max-w-[140px] truncate rounded-lg px-2 py-1 font-medium transition cursor-pointer ${
                               idx === bookmarkPath.length - 1
-                                ? 'bg-[#f2f4ff] text-[#6946ff]'
+                                ? 'bg-[#007aff]/10 text-[#007aff]'
                                 : 'text-[#555b70] hover:bg-slate-100'
                             }`}
                           >
@@ -1250,7 +1261,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                           }}
                           className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
                             currentFolderPayload
-                              ? 'bg-[#6946ff] hover:bg-[#5835ec] text-white cursor-pointer'
+                              ? 'bg-[#007aff] hover:bg-[#0066d6] text-white cursor-pointer'
                               : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                           } ${pushingKey === 'bm-folder-batch' ? 'push-animation' : ''}`}
                         >
@@ -1304,7 +1315,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                               onClick={() => setBookmarkPath((prev) => [...prev, folder])}
                               className="flex w-full items-center gap-3 rounded-xl border border-slate-200/70 bg-white hover:border-slate-300/90 hover:bg-slate-50/70 px-3.5 py-2.5 text-left transition cursor-pointer"
                             >
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#f2f4ff] text-[#6946ff]">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#007aff]/10 text-[#007aff]">
                                 <Folder className="h-4 w-4" />
                               </span>
                               <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[#363636]">
@@ -1360,7 +1371,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                 <button
                   type="button"
                   onClick={handleBatchAddIndividually}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#f2f4ff] hover:bg-[#e4e8ff] px-3 py-1.5 text-xs font-medium text-[#6946ff] transition cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#007aff]/10 hover:bg-[#007aff]/16 px-3 py-1.5 text-xs font-medium text-[#007aff] transition cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>{t.addSelectedIndividually}</span>
@@ -1368,7 +1379,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({ open, onClose })
                 <button
                   type="button"
                   onClick={handleBatchMergeFolder}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#6946ff] hover:bg-[#5835ec] px-3 py-1.5 text-xs font-medium text-white transition cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-3 py-1.5 text-xs font-medium text-white transition cursor-pointer"
                 >
                   <FolderPlus className="h-3.5 w-3.5" />
                   <span>{t.mergeIntoFolder}</span>

@@ -123,3 +123,34 @@
   - **晚间点击“今晚”防即刻逾期**：若当前时间早于 `18:00` 设为今日 `18:00`；若已过 `18:00` 则自动顺延至下一整点（最晚 `23:59`），避免刚设完即变红逾期。
 - **Deviations**：无偏离计划的改动。
 - **Questions for Review**：无阻塞性待决问题；后续如需为到期提醒事项接入 Chrome 扩展系统通知（类似习惯提醒 `chrome.alarms`），可作为独立功能扩展。
+
+
+## macOS Widget Gallery, In-Place Edit Popover & Drag Dwell Alignment
+
+- **底部停靠 macOS 磨砂小组件画廊（[WidgetGalleryPanel.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetGalleryPanel.tsx)）**：
+  - 结合 `WacOS` 控制中心画廊（`central.rs`）的分层玻璃侧栏与真实 macOS Sequoia/Tahoe 底部停靠画廊形态，新建无全屏压暗遮罩的底部浮层画廊：G3 超椭圆连续圆角（`radius: 26`）、内嵌半透圆角侧栏（胶囊搜索框、分类筛选、19 个组件快捷定位与底部「书签与网页…」入口）、底部提示与蓝色胶囊「完成」按钮，采用临界阻尼物理弹簧从底部滑入/收回并兼容 `prefers-reduced-motion`。
+  - 复用从 [WidgetCatalogPane.tsx](file:///e:/Web/TabOS/src/components/modals/add-widget/WidgetCatalogPane.tsx) 导出的 `renderWidgetLivePreview`，同屏平铺 `1×1`、`2×1`、`2×2` 实时预览卡（聚焦单一组件时展开全部变体）；支持**点击直接添加**，也支持 **Pointer 阈值 `> 6px` 跨容器拖放到桌面指定网格格**（显示吸附幽灵框并调用扩展后的 `addItemToActiveScreen(data, w, h, targetPos)` → `resolveGridInsert` 冲突推开让位）。
+- **就地毛玻璃 Popover 编辑体验（[WidgetAppearanceModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetAppearanceModal.tsx)）**：
+  - 移除居中全屏压暗遮罩，改为通过 `[data-item-id="..."]` 精确锚定目标小组件旁（自动优先右 → 左 → 下 → 上并夹紧视口边缘），实时预览 `自动 / 浅色 / 深色 / 玻璃` 外观与尺寸切换，点击外部或按 `Esc` 收起。
+- **编辑模式胶囊条与拖拽让位防抖（[App.tsx](file:///e:/Web/TabOS/src/App.tsx)、[DesktopContextMenu.tsx](file:///e:/Web/TabOS/src/components/desktop/DesktopContextMenu.tsx)）**：
+  - 进入 `editMode` 时顶部居中浮现磨砂胶囊条（`+ 添加小组件` 与蓝色 `完成` 按钮），并与底部画廊联动收起。
+  - 吸收 `WacOS` `widgets.rs` 的驻留防抖思路：桌面小组件拖拽经过其他网格格时加入 `120ms` 驻留防抖（`gridMoveDwellTimerRef`），快速划过不触发乱跳，松手时若存在未触发的最新目标格则立即结算 `resolveGridMove`。
+  - 右键桌面菜单升级为 `编辑小组件…`（打开底部画廊）与 `添加书签与快捷方式…`（打开 [AddWidgetModal.tsx](file:///e:/Web/TabOS/src/components/modals/AddWidgetModal.tsx)），同时将 `AddWidgetModal.tsx` 与 `ManualAndPresetPane.tsx` 旧版白紫配色全部统一为 macOS 磨砂系统蓝。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - 底部画廊关闭退场动画播放期间将容器切换为 `pointer-events-none`，避免阻挡退场瞬间的桌面点击。
+  - 拖出画廊释放位置若位于画廊面板自身区域内则安全取消添加，避免误落到画廊背后的网格格。
+- **Deviations**：未修改 `tabos_state_v6` 持久化结构与 `public/manifest.json` 权限；未增加桌面小组件四角拖拉调尺寸（保持真 macOS 桌面小组件规范）。
+- **Questions for Review**：可实际在浏览器/扩展中体验一下底部画廊高度（当前 `min(372px, 46vh)`）以及 `120ms` 拖拽让位驻留手感是否符合预期。
+
+### 第二轮精修（去 AI 味 + 修复毛玻璃失效 + Dock 让位 + 实机复验）
+
+- **毛玻璃失效根因修复**：将 [WidgetGalleryPanel.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetGalleryPanel.tsx) 与 [WidgetAppearanceModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetAppearanceModal.tsx) 的 `backdrop-filter` 抽离到无子级兄弟底壳节点，动画取消 `fill: 'forwards'` 并在 `onfinish` 中立即 `cancel()` 清空 `transform`/`opacity`，同时抬升不透明度至 `0.90~0.92`，彻底修复 Chromium 下背后桌面文字/粉色照片穿透模糊层的问题。
+- **去 AI 味视觉重构**：
+  - 画廊侧栏移除全部 19 个彩虹糖果色小方块图标、移除多余药丸与底栏废话教学文案，收敛为单列纯文字列表 + 极简搜索框 + 底部低存在感「书签与网页…」入口；右侧主舞台仅保留清晰标题、`N 种样式` 次要文字、底对齐预览卡（`小 / 中 / 大`）与右下角「完成」按钮。
+  - 外观编辑 Popover 宽度收紧为 `288px`，移除两层圆角灰卡片套娃与右上角蓝药丸，改为原生平铺表单。
+  - [Dock.tsx](file:///e:/Web/TabOS/src/components/desktop/Dock.tsx) 新增 `forceHidden` 属性并在 [App.tsx](file:///e:/Web/TabOS/src/App.tsx) 中与 `widgetGalleryOpen` 联动，打开底部画廊时 Dock 平滑向下滑出让位。
+  - 精修顶部 `editMode` 浮条为独立毛玻璃底壳 + 清晰间距。
+- **实机功能缺陷修复**：
+  - 预览卡外层由 `<button>` 改为 `role="button"` 的 `<div>`，彻底消除 `<button>` 嵌套 `<button>` 的 React 控制台报错。
+  - `WidgetAppearanceModal` 接收 `onResize` 的 `boolean` 返回值，当前屏网格已满无法切换尺寸时即时提示「当前屏空间不足，无法调整至此尺寸」。
+- **验证**：`npm test`（12 文件 / 98 通过）、`npm run build`（Web + MV3 后台双端通过），浏览器子代理复验 4 张截图（画廊全部、计算器变体、就地 Popover、编辑态联动）全部通过且控制台 0 报错。

@@ -75,6 +75,7 @@ function findLinkedDefaults<K extends StackChildWidgetData['type']>(
       return {
         searchEngine: tpl.searchEngine,
         searchCategory: tpl.searchCategory,
+        ...(tpl.searchCategories ? { searchCategories: tpl.searchCategories } : {}),
       } as Partial<Extract<StackChildWidgetData, { type: K }>>;
     }
     case 'calendar': {
@@ -189,10 +190,26 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
     removeEmptyScreens: () =>
       commit((s) => cleanupEmptyScreens(s.screens, s.activeScreenId)),
 
-    addItemToActiveScreen: (data, w = 1, h = 1) => {
+    addItemToActiveScreen: (data, w = 1, h = 1, targetPos) => {
       const s = get();
       const linkedData = applyLinkedDefaultsToData(data, s.screens);
       const active = s.screens.find((sc) => sc.id === s.activeScreenId) ?? s.screens[0];
+      if (targetPos) {
+        const candidateItem: ScreenItem = {
+          id: uid('item'),
+          position: { x: targetPos.x, y: targetPos.y, w, h },
+          data: linkedData,
+        };
+        const insertedLayout = resolveGridInsert(active.layout, candidateItem);
+        if (insertedLayout) {
+          commit((state) => ({
+            screens: state.screens.map((sc) =>
+              sc.id === active.id ? { ...sc, layout: insertedLayout } : sc
+            ),
+          }));
+          return true;
+        }
+      }
       const slot = findFirstFreeSlot(active.layout, w, h);
       if (slot) {
         const newItem: ScreenItem = { id: uid('item'), position: slot, data: linkedData };

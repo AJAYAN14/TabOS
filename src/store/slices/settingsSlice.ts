@@ -57,9 +57,34 @@ export function createSettingsSlice(
         },
       })),
 
+    updateAiSettings: (patch) =>
+      commit((s) => ({
+        settings: {
+          ...s.settings,
+          ai: {
+            baseUrl: s.settings.ai?.baseUrl ?? 'https://api.openai.com/v1',
+            apiKey: s.settings.ai?.apiKey ?? '',
+            model: s.settings.ai?.model ?? 'gpt-4o-mini',
+            ...patch,
+          },
+        },
+      })),
+
     exportBackupJSON: async (includeImages = true) => {
       const s = get();
       const images = includeImages ? await getAllImagesFromDB() : {};
+      const sanitizedSettings = {
+        ...s.settings,
+        ...(s.settings.ai
+          ? {
+              ai: {
+                ...s.settings.ai,
+                // 默认剔除明文密钥，防止配置导出文件泄露凭据
+                apiKey: '',
+              },
+            }
+          : {}),
+      };
       const payload = {
         exportedAt: new Date().toISOString(),
         state: {
@@ -73,7 +98,8 @@ export function createSettingsSlice(
           notes: s.notes,
           habits: s.habits,
           loadedImages: s.loadedImages,
-          settings: s.settings,
+          searchHistory: s.searchHistory,
+          settings: sanitizedSettings,
         },
         images,
       };
@@ -97,6 +123,10 @@ export function createSettingsSlice(
         const normalized = migrateAndNormalizePersistedState(state);
         if (!normalized) {
           return false;
+        }
+        const existingApiKey = get().settings.ai?.apiKey ?? '';
+        if (normalized.settings.ai && !normalized.settings.ai.apiKey && existingApiKey) {
+          normalized.settings.ai.apiKey = existingApiKey;
         }
         commit(() => normalized);
         return true;

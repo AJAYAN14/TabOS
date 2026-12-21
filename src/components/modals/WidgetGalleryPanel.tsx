@@ -1,0 +1,798 @@
+import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ChevronLeft, Search, X } from 'lucide-react';
+import { GRID_COLS, GRID_ROWS } from '../../engine/grid';
+import { useAppStore } from '../../store/useAppStore';
+import { useGridMetrics } from '../../hooks/useGridMetrics';
+import { useSystemDark } from '../../hooks/useSystemDark';
+import { useSquircle } from '../../hooks/useSquircle';
+import { useT } from '../../i18n';
+import { prefersReducedMotion, sampleAnalyticSpring, smoothstep } from '../../utils/spring';
+import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+import { WIDGET_VARIANTS, type WidgetKey, type WidgetSlideVariant } from './add-widget/constants';
+import { renderWidgetLivePreview } from './add-widget/WidgetCatalogPane';
+
+interface GalleryWidgetMeta {
+  key: WidgetKey;
+  keywords: string;
+}
+
+const GALLERY_WIDGET_LIST: GalleryWidgetMeta[] = [
+  { key: 'calendar', keywords: 'calendar date month 日历 日期 农历' },
+  { key: 'clock', keywords: 'clock time analog digital flip 时钟 时间 翻页' },
+  { key: 'weather', keywords: 'weather sky temperature 天气 气温 降水' },
+  { key: 'todo', keywords: 'todo reminder task list 待办 提醒 事项 清单' },
+  { key: 'notepad', keywords: 'note notepad memo 便签 笔记 备忘' },
+  { key: 'countdown', keywords: 'countdown timer stopwatch pomodoro 倒计时 番茄钟 秒表' },
+  { key: 'habits', keywords: 'habit checkin streak 习惯 打卡' },
+  { key: 'search', keywords: 'search spotlight web 搜索 聚光灯' },
+  { key: 'shortcuts', keywords: 'shortcut quick action 快捷 指令' },
+  { key: 'image', keywords: 'image photo picture 图片 照片 相册' },
+  { key: 'calculator', keywords: 'calculator currency 计算器 汇率' },
+  { key: 'audio', keywords: 'audio sound noise rain 白噪音 音频 雨声' },
+  { key: 'rss', keywords: 'rss feed news 订阅 资讯 新闻' },
+  { key: 'translate', keywords: 'translate language dict 翻译 译文 英语 中文' },
+  { key: 'tabs', keywords: 'tabs browser window 标签页 浏览器' },
+  { key: 'history', keywords: 'history visit 历史 记录' },
+  { key: 'bookmarks-folder', keywords: 'bookmark folder 书签 文件夹' },
+  { key: 'screen-time', keywords: 'screen time activity 屏幕使用 统计' },
+  { key: 'downloads', keywords: 'download file 下载 文件' },
+  { key: 'stack', keywords: 'stack smart group 叠放 智能' },
+];
+
+interface DragState {
+  variant: WidgetSlideVariant;
+  title: string;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+  active: boolean;
+  targetCell: { x: number; y: number } | null;
+  gridRect: DOMRect | null;
+}
+
+interface WidgetGalleryPanelProps {
+  open: boolean;
+  onClose: () => void;
+  onOpenBookmarksModal: () => void;
+}
+
+function sanitizeVariantData(variant: WidgetSlideVariant) {
+  const cleanData = { ...variant.data };
+  if (cleanData.type === 'notepad' && 'previewData' in cleanData) {
+    delete cleanData.previewData;
+  }
+  return cleanData;
+}
+
+function getPreviewDimensions(w: number, h: number) {
+  if (w >= 2 && h >= 2) {
+    return { boxW: 164, boxH: 164 };
+  }
+  if (w >= 2) {
+    return { boxW: 214, boxH: 100 };
+  }
+  return { boxW: 100, boxH: 100 };
+}
+
+function pickDistinctSizeVariants(variants: WidgetSlideVariant[]): WidgetSlideVariant[] {
+  const seen = new Set<string>();
+  const out: WidgetSlideVariant[] = [];
+  for (const v of variants) {
+    const key = `${v.w}x${v.h}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(v);
+  }
+  return out;
+}
+
+export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
+  open,
+  onClose,
+  onOpenBookmarksModal,
+}) => {
+  const t = useT();
+  const systemDark = useSystemDark();
+  const lang = useAppStore((s) => s.settings.lang);
+  const activeScreenId = useAppStore((s) => s.activeScreenId);
+  const addItemToActiveScreen = useAppStore((s) => s.addItemToActiveScreen);
+  const { cellSize, gap } = useGridMetrics();
+
+  const [rendered, setRendered] = useState(open);
+  const [focusedWidget, setFocusedWidget] = useState<WidgetKey | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [addedHint, setAddedHint] = useState('');
+  const [dragState, setDragState] = useState<DragState | null>(null);
+
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const animRef = useRef<Animation | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const suppressClickRef = useRef(false);
+  const scrollAreaRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const glassShellRef = useSquircle<HTMLDivElement>(null, {
+    radius: 26,
+    enabled: rendered,
+  });
+  const borderShellRef = useSquircle<HTMLDivElement>(null, {
+    radius: 26,
+    enabled: rendered,
+    border: {
+      width: 1,
+      color: systemDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.10)',
+    },
+  });
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      setSearchQuery('');
+      setFocusedWidget(null);
+      setAddedHint('');
+      if (scrollAreaRef.current) {
+        scrollAreaRef.current.scrollTop = 0;
+      }
+    }
+  }, [open]);
+
+  useLayoutEffect(() => {
+    const el = panelRef.current;
+    if (!rendered || !el) return;
+
+    animRef.current?.cancel();
+    animRef.current = null;
+    el.style.transform = '';
+    el.style.opacity = '';
+
+    if (prefersReducedMotion()) {
+      if (!open) {
+        setRendered(false);
+      }
+      return;
+    }
+
+    if (open) {
+      const sample = sampleAnalyticSpring(0, 1, 0.4, {
+        response: 0.30,
+        dampingRatio: 1.0,
+        precision: 0.001,
+        velocityThreshold: 0.01,
+      });
+      const keyframes: Keyframe[] = sample.values.map((p) => ({
+        opacity: smoothstep(0, 0.42, p),
+        transform: `translate3d(0, ${((1 - p) * 44).toFixed(2)}px, 0)`,
+      }));
+      const anim = el.animate(keyframes, {
+        duration: sample.durationMs,
+        easing: 'linear',
+      });
+      animRef.current = anim;
+      anim.onfinish = () => {
+        if (animRef.current === anim) {
+          anim.cancel();
+          animRef.current = null;
+          el.style.transform = '';
+          el.style.opacity = '';
+        }
+      };
+    } else {
+      const sample = sampleAnalyticSpring(1, 0, 0, {
+        response: 0.22,
+        dampingRatio: 1.0,
+        precision: 0.002,
+        velocityThreshold: 0.02,
+      });
+      const keyframes: Keyframe[] = sample.values.map((p) => ({
+        opacity: smoothstep(0, 0.55, p),
+        transform: `translate3d(0, ${((1 - p) * 40).toFixed(2)}px, 0)`,
+      }));
+      const anim = el.animate(keyframes, {
+        duration: sample.durationMs,
+        easing: 'linear',
+      });
+      animRef.current = anim;
+      anim.onfinish = () => {
+        if (animRef.current === anim) {
+          anim.cancel();
+          animRef.current = null;
+          setRendered(false);
+        }
+      };
+    }
+
+    return () => {
+      animRef.current?.cancel();
+      animRef.current = null;
+    };
+  }, [open, rendered]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key !== 'Escape') return;
+      if (dragRef.current) return;
+      e.stopPropagation();
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showAddedHint = useCallback(
+    (label: string) => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      setAddedHint(`${t.widgetGalleryAddedPrefix}「${label}」`);
+      toastTimerRef.current = window.setTimeout(() => setAddedHint(''), 1800);
+    },
+    [t.widgetGalleryAddedPrefix]
+  );
+
+  const widgetTitleMap = useMemo<Record<WidgetKey, string>>(
+    () => ({
+      calendar: t.calendarWidget,
+      clock: t.clockWidget,
+      search: t.searchWidget,
+      notepad: t.notepadWidget,
+      image: t.imageWidget,
+      todo: t.todoWidget,
+      habits: t.habitsWidget,
+      countdown: t.countdownWidget,
+      weather: t.weatherWidget,
+      shortcuts: t.shortcutsWidget,
+      audio: t.audioWidget,
+      calculator: t.calculatorWidget,
+      rss: t.rssWidget,
+      translate: t.translateWidget,
+      tabs: t.tabsWidget,
+      history: t.historyWidget,
+      'bookmarks-folder': t.bookmarksFolderWidget,
+      'screen-time': t.screenTimeWidget,
+      downloads: t.downloadsWidget,
+      stack: t.stackWidget,
+    }),
+    [t]
+  );
+
+  const filteredWidgets = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return GALLERY_WIDGET_LIST.filter((meta) => {
+      if (focusedWidget && !q) {
+        return meta.key === focusedWidget;
+      }
+      if (!q) return true;
+      const title = widgetTitleMap[meta.key].toLowerCase();
+      return title.includes(q) || meta.keywords.toLowerCase().includes(q) || meta.key.includes(q);
+    });
+  }, [focusedWidget, searchQuery, widgetTitleMap]);
+
+  const computeDropCell = useCallback(
+    (clientX: number, clientY: number, w: number, h: number) => {
+      const panelEl = panelRef.current;
+      if (panelEl) {
+        const pRect = panelEl.getBoundingClientRect();
+        if (
+          clientY >= pRect.top - 6 &&
+          clientY <= pRect.bottom + 8 &&
+          clientX >= pRect.left &&
+          clientX <= pRect.right
+        ) {
+          return { targetCell: null, gridRect: null };
+        }
+      }
+      const gridEl = document.getElementById(`screen-grid-${activeScreenId}`);
+      const step = cellSize + gap;
+      if (!gridEl || step <= 0) {
+        return { targetCell: null, gridRect: null };
+      }
+      const gRect = gridEl.getBoundingClientRect();
+      if (
+        clientX < gRect.left - 36 ||
+        clientX > gRect.right + 36 ||
+        clientY < gRect.top - 36 ||
+        clientY > gRect.bottom + 36
+      ) {
+        return { targetCell: null, gridRect: null };
+      }
+      const relX = clientX - gRect.left;
+      const relY = clientY - gRect.top;
+      const rawX = Math.floor(relX / step - (w - 1) * 0.5 + 0.5);
+      const rawY = Math.floor(relY / step - (h - 1) * 0.5 + 0.5);
+      const x = Math.max(0, Math.min(rawX, GRID_COLS - w));
+      const y = Math.max(0, Math.min(rawY, GRID_ROWS - h));
+      return { targetCell: { x, y }, gridRect: gRect };
+    },
+    [activeScreenId, cellSize, gap]
+  );
+
+  const handleCardPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>, variant: WidgetSlideVariant, title: string) => {
+      if (e.button !== 0) return;
+      const initial: DragState = {
+        variant,
+        title,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        x: e.clientX,
+        y: e.clientY,
+        active: false,
+        targetCell: null,
+        gridRect: null,
+      };
+      dragRef.current = initial;
+
+      const handleMove = (ev: PointerEvent) => {
+        const current = dragRef.current;
+        if (!current || ev.pointerId !== current.pointerId) return;
+        const dist = Math.hypot(ev.clientX - current.startX, ev.clientY - current.startY);
+        const nowActive = current.active || dist > 6;
+        if (!nowActive) return;
+
+        const { targetCell, gridRect } = computeDropCell(
+          ev.clientX,
+          ev.clientY,
+          current.variant.w,
+          current.variant.h
+        );
+        const next: DragState = {
+          ...current,
+          x: ev.clientX,
+          y: ev.clientY,
+          active: true,
+          targetCell,
+          gridRect,
+        };
+        dragRef.current = next;
+        setDragState(next);
+      };
+
+      const handleUp = (ev: PointerEvent) => {
+        const current = dragRef.current;
+        if (!current || ev.pointerId !== current.pointerId) return;
+        window.removeEventListener('pointermove', handleMove);
+        window.removeEventListener('pointerup', handleUp);
+        window.removeEventListener('pointercancel', handleUp);
+        dragRef.current = null;
+        setDragState(null);
+
+        if (current.active) {
+          suppressClickRef.current = true;
+          window.setTimeout(() => {
+            suppressClickRef.current = false;
+          }, 80);
+          if (current.targetCell) {
+            addItemToActiveScreen(
+              sanitizeVariantData(current.variant),
+              current.variant.w,
+              current.variant.h,
+              current.targetCell
+            );
+            showAddedHint(current.title);
+          }
+        }
+      };
+
+      window.addEventListener('pointermove', handleMove, { passive: true });
+      window.addEventListener('pointerup', handleUp);
+      window.addEventListener('pointercancel', handleUp);
+    },
+    [addItemToActiveScreen, computeDropCell, showAddedHint]
+  );
+
+  const handleCardAdd = useCallback(
+    (variant: WidgetSlideVariant, title: string) => {
+      if (suppressClickRef.current) return;
+      addItemToActiveScreen(sanitizeVariantData(variant), variant.w, variant.h);
+      showAddedHint(title);
+    },
+    [addItemToActiveScreen, showAddedHint]
+  );
+
+  if (!rendered) return null;
+
+  const sizeLabel = (w: number, h: number) => {
+    if (w >= 2 && h >= 2) return lang === 'zh-CN' ? '大' : 'Large';
+    if (w >= 2) return lang === 'zh-CN' ? '中' : 'Medium';
+    return lang === 'zh-CN' ? '小' : 'Small';
+  };
+
+  const step = cellSize + gap;
+  const ghostStyle: React.CSSProperties | null =
+    dragState?.active && dragState.targetCell && dragState.gridRect
+      ? {
+          position: 'fixed',
+          left: `${dragState.gridRect.left + dragState.targetCell.x * step}px`,
+          top: `${dragState.gridRect.top + dragState.targetCell.y * step}px`,
+          width: `${dragState.variant.w * cellSize + (dragState.variant.w - 1) * gap}px`,
+          height: `${dragState.variant.h * cellSize + (dragState.variant.h - 1) * gap}px`,
+          zIndex: 10900,
+        }
+      : null;
+
+  const glassStyle: React.CSSProperties = {
+    backgroundColor: systemDark ? 'rgba(30, 30, 34, 0.90)' : 'rgba(244, 244, 247, 0.92)',
+    backdropFilter: 'blur(48px) saturate(180%)',
+    WebkitBackdropFilter: 'blur(48px) saturate(180%)',
+    boxShadow: systemDark
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.14)'
+      : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
+  };
+
+  const dividerColor = systemDark ? 'border-white/[0.08]' : 'border-black/[0.07]';
+  const headingTitle =
+    focusedWidget && !searchQuery.trim()
+      ? widgetTitleMap[focusedWidget]
+      : t.widgetGalleryAll;
+
+  return createPortal(
+    <>
+      {ghostStyle && dragState && (
+        <div
+          style={ghostStyle}
+          className="pointer-events-none rounded-[22px] border border-[#007aff]/70 bg-[#007aff]/14 backdrop-blur-md transition-[left,top,width,height] duration-150"
+        />
+      )}
+
+      {dragState?.active && (
+        <div
+          style={{
+            position: 'fixed',
+            left: `${dragState.x}px`,
+            top: `${dragState.y}px`,
+            transform: 'translate(-50%, -50%) scale(0.86)',
+            width: `${dragState.variant.w * cellSize + (dragState.variant.w - 1) * gap}px`,
+            height: `${dragState.variant.h * cellSize + (dragState.variant.h - 1) * gap}px`,
+            zIndex: 11200,
+          }}
+          className="pointer-events-none opacity-92 drop-shadow-[0_18px_36px_rgba(0,0,0,0.32)]"
+        >
+          <Suspense fallback={null}>{renderWidgetLivePreview(dragState.variant)}</Suspense>
+        </div>
+      )}
+
+      <div
+        className="fixed inset-x-0 bottom-3.5 sm:bottom-4 z-[10400] flex justify-center px-3 pointer-events-none"
+        style={{ fontFamily: MAC_SYSTEM_FONT }}
+      >
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-label={t.editWidgetsEllipsis}
+          data-widget-gallery-panel="true"
+          className={`relative w-[min(1000px,95vw)] h-[min(352px,44vh)] min-h-[296px] ${
+            open ? 'pointer-events-auto' : 'pointer-events-none'
+          } ${systemDark ? 'text-white/92' : 'text-[#1d1d1f]'}`}
+        >
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 rounded-[26px] ${
+              systemDark
+                ? 'shadow-[0_24px_64px_rgba(0,0,0,0.56)]'
+                : 'shadow-[0_20px_54px_rgba(15,23,42,0.20)]'
+            }`}
+          />
+
+          <div
+            ref={glassShellRef}
+            aria-hidden="true"
+            style={glassStyle}
+            className="pointer-events-none absolute inset-0 rounded-[26px]"
+          />
+
+          <div
+            ref={borderShellRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-30 rounded-[26px]"
+          />
+
+          <div className="relative z-10 flex h-full w-full overflow-hidden rounded-[26px]">
+            <aside
+              className={`hidden sm:flex w-[196px] shrink-0 flex-col border-r p-3 ${dividerColor} ${
+                systemDark ? 'bg-black/[0.16]' : 'bg-black/[0.025]'
+              }`}
+            >
+              <div className="relative mb-2.5 shrink-0">
+                <Search
+                  className={`pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 ${
+                    systemDark ? 'text-white/40' : 'text-black/38'
+                  }`}
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    if (e.target.value.trim()) setFocusedWidget(null);
+                  }}
+                  placeholder={t.widgetGallerySearchPlaceholder}
+                  className={`w-full rounded-[8px] pl-8 pr-6 py-1.5 text-[12.5px] outline-none transition-colors ${
+                    systemDark
+                      ? 'bg-white/[0.08] text-white placeholder:text-white/38 focus:bg-white/[0.12]'
+                      : 'bg-black/[0.055] text-[#1d1d1f] placeholder:text-black/38 focus:bg-black/[0.075]'
+                  }`}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label={t.clearFilter}
+                    className={`absolute right-1.5 top-1/2 -translate-y-1/2 flex h-4 w-4 items-center justify-center rounded-full cursor-pointer ${
+                      systemDark ? 'text-white/50 hover:bg-white/14' : 'text-black/42 hover:bg-black/10'
+                    }`}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+
+              <nav className="flex-1 overflow-y-auto space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusedWidget(null);
+                    setSearchQuery('');
+                    if (scrollAreaRef.current) scrollAreaRef.current.scrollTop = 0;
+                  }}
+                  className={`flex w-full items-center rounded-[7px] px-2.5 h-[28px] text-left text-[12.5px] font-medium transition-colors cursor-pointer ${
+                    !focusedWidget && !searchQuery.trim()
+                      ? systemDark
+                        ? 'bg-white/[0.14] text-white'
+                        : 'bg-black/[0.08] text-[#1d1d1f]'
+                      : systemDark
+                      ? 'text-white/70 hover:bg-white/[0.07]'
+                      : 'text-[#3a3a3c] hover:bg-black/[0.045]'
+                  }`}
+                >
+                  <span className="truncate">{t.widgetGalleryAll}</span>
+                </button>
+
+                <div className={`my-2 border-t ${dividerColor}`} />
+
+                {GALLERY_WIDGET_LIST.map((meta) => {
+                  const active = focusedWidget === meta.key && !searchQuery.trim();
+                  return (
+                    <button
+                      key={meta.key}
+                      type="button"
+                      onClick={() => {
+                        setFocusedWidget(meta.key);
+                        setSearchQuery('');
+                        if (scrollAreaRef.current) scrollAreaRef.current.scrollTop = 0;
+                      }}
+                      className={`flex w-full items-center rounded-[7px] px-2.5 h-[27px] text-left text-[12.5px] transition-colors cursor-pointer ${
+                        active
+                          ? systemDark
+                            ? 'bg-white/[0.14] text-white font-medium'
+                            : 'bg-black/[0.08] text-[#1d1d1f] font-medium'
+                          : systemDark
+                          ? 'text-white/64 hover:bg-white/[0.06] hover:text-white/88'
+                          : 'text-[#48484a] hover:bg-black/[0.04] hover:text-[#1d1d1f]'
+                      }`}
+                    >
+                      <span className="truncate">{widgetTitleMap[meta.key]}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenBookmarksModal();
+                }}
+                className={`mt-2 pt-2 shrink-0 border-t text-left text-[12px] transition-colors cursor-pointer ${dividerColor} ${
+                  systemDark
+                    ? 'text-white/48 hover:text-white/82'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                }`}
+              >
+                {t.widgetGalleryOpenBookmarks}
+              </button>
+            </aside>
+
+            <section className="flex flex-1 min-w-0 flex-col overflow-hidden">
+              <header className="flex items-center justify-between gap-3 px-6 pt-4 pb-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  {focusedWidget && !searchQuery.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setFocusedWidget(null)}
+                      aria-label={t.widgetGalleryAll}
+                      className={`-ml-1.5 flex h-6 w-6 items-center justify-center rounded-md transition-colors cursor-pointer ${
+                        systemDark
+                          ? 'text-white/60 hover:bg-white/[0.10] hover:text-white'
+                          : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                      }`}
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                  )}
+                  <h2 className="text-[15px] font-semibold tracking-[-0.015em] truncate">
+                    {headingTitle}
+                  </h2>
+                </div>
+
+                <div className="sm:hidden relative w-[48%] max-w-[180px]">
+                  <Search
+                    className={`pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 ${
+                      systemDark ? 'text-white/40' : 'text-black/38'
+                    }`}
+                  />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t.widgetGallerySearchPlaceholder}
+                    className={`w-full rounded-[8px] pl-7 pr-3 py-1 text-[12px] outline-none ${
+                      systemDark
+                        ? 'bg-white/[0.09] text-white placeholder:text-white/40'
+                        : 'bg-black/[0.055] text-[#1d1d1f] placeholder:text-black/40'
+                    }`}
+                  />
+                </div>
+              </header>
+
+              <div
+                ref={scrollAreaRef}
+                className="flex-1 overflow-y-auto px-6 pb-4 space-y-6"
+              >
+                {filteredWidgets.length === 0 ? (
+                  <div
+                    className={`flex h-full items-center justify-center text-[13px] ${
+                      systemDark ? 'text-white/48' : 'text-[#6e6e73]'
+                    }`}
+                  >
+                    {t.widgetGalleryEmpty}
+                  </div>
+                ) : (
+                  filteredWidgets.map((meta) => {
+                    const allVariants = WIDGET_VARIANTS[meta.key];
+                    const showAllVariants = Boolean(focusedWidget && !searchQuery.trim());
+                    const variants = showAllVariants
+                      ? allVariants
+                      : pickDistinctSizeVariants(allVariants);
+                    const title = widgetTitleMap[meta.key];
+
+                    return (
+                      <div key={meta.key} className="space-y-3">
+                        {!showAllVariants && (
+                          <div className="flex items-baseline justify-between">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFocusedWidget(meta.key);
+                                setSearchQuery('');
+                              }}
+                              className={`text-[13px] font-medium cursor-pointer transition-colors ${
+                                systemDark
+                                  ? 'text-white/86 hover:text-white'
+                                  : 'text-[#1d1d1f]/86 hover:text-[#1d1d1f]'
+                              }`}
+                            >
+                              {title}
+                            </button>
+                            {allVariants.length > variants.length && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFocusedWidget(meta.key);
+                                  setSearchQuery('');
+                                }}
+                                className={`text-[11.5px] tabular-nums cursor-pointer transition-colors ${
+                                  systemDark
+                                    ? 'text-white/45 hover:text-white/75'
+                                    : 'text-[#8e8e93] hover:text-[#3a3a3c]'
+                                }`}
+                              >
+                                {lang === 'zh-CN'
+                                  ? `${allVariants.length} 种样式`
+                                  : `${allVariants.length} styles`}
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-end gap-5">
+                          {variants.map((variant, idx) => {
+                            const { boxW, boxH } = getPreviewDimensions(variant.w, variant.h);
+                            const naturalW =
+                              variant.w * cellSize + (variant.w - 1) * gap;
+                            const naturalH =
+                              variant.h * cellSize + (variant.h - 1) * gap;
+                            const scale = Math.min(boxW / naturalW, boxH / naturalH);
+
+                            return (
+                              <div
+                                key={`${meta.key}-${variant.w}x${variant.h}-${idx}`}
+                                role="button"
+                                tabIndex={0}
+                                aria-label={`${title} · ${sizeLabel(variant.w, variant.h)}`}
+                                onPointerDown={(e) => handleCardPointerDown(e, variant, title)}
+                                onClick={() => handleCardAdd(variant, title)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    handleCardAdd(variant, title);
+                                  }
+                                }}
+                                className="group flex flex-col items-center gap-2 focus:outline-none active:scale-[0.98] transition-transform cursor-grab active:cursor-grabbing select-none"
+                              >
+                                <div
+                                  style={{ width: `${boxW}px`, height: `${boxH}px` }}
+                                  className="relative flex items-center justify-center rounded-[18px] transition-transform duration-150 group-hover:-translate-y-0.5"
+                                >
+                                  <div
+                                    style={{
+                                      width: `${naturalW}px`,
+                                      height: `${naturalH}px`,
+                                      transform: `scale(${scale})`,
+                                      transformOrigin: 'center center',
+                                    }}
+                                    className="pointer-events-none shrink-0"
+                                  >
+                                    <Suspense fallback={null}>
+                                      {renderWidgetLivePreview(variant)}
+                                    </Suspense>
+                                  </div>
+                                </div>
+                                <span
+                                  className={`text-[11.5px] font-normal leading-none ${
+                                    systemDark ? 'text-white/52' : 'text-[#6e6e73]'
+                                  }`}
+                                >
+                                  {sizeLabel(variant.w, variant.h)}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <footer
+                className={`flex h-[46px] shrink-0 items-center justify-between border-t px-6 ${dividerColor}`}
+              >
+                <span
+                  className={`truncate text-[12px] ${
+                    systemDark ? 'text-white/55' : 'text-[#6e6e73]'
+                  }`}
+                >
+                  {addedHint}
+                </span>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className={`shrink-0 rounded-full px-4 h-[28px] text-[12.5px] font-medium text-white active:scale-[0.96] transition-colors cursor-pointer ${
+                    systemDark
+                      ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
+                      : 'bg-[#007aff] hover:bg-[#0066d6]'
+                  }`}
+                >
+                  {t.done}
+                </button>
+              </footer>
+            </section>
+          </div>
+        </div>
+      </div>
+    </>,
+    document.body
+  );
+};

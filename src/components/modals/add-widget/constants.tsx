@@ -30,6 +30,7 @@ export type WidgetKey =
   | 'bookmarks-folder'
   | 'screen-time'
   | 'downloads'
+  | 'translate'
   | 'stack';
 
 export type SidebarPage =
@@ -374,6 +375,11 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
   downloads: [
     { w: 2, h: 1, data: { type: 'downloads', appearance: 'auto' } },
     { w: 2, h: 2, data: { type: 'downloads', appearance: 'auto' } },
+  ],
+  translate: [
+    { w: 1, h: 1, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en', appearance: 'auto' } },
+    { w: 2, h: 1, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en', appearance: 'auto' } },
+    { w: 2, h: 2, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en', appearance: 'auto' } },
   ],
   stack: [
     {

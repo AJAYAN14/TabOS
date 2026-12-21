@@ -151,6 +151,11 @@ const WIDGET_SIZE_MAP: Partial<Record<WidgetType, WidgetSizeOption[]>> = {
     { w: 2, h: 1, key: 'medium' },
     { w: 2, h: 2, key: 'large' },
   ],
+  translate: [
+    { w: 1, h: 1, key: 'small' },
+    { w: 2, h: 1, key: 'medium' },
+    { w: 2, h: 2, key: 'large' },
+  ],
   stack: [
     { w: 1, h: 1, key: 'small' },
     { w: 2, h: 1, key: 'medium' },

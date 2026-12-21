@@ -4,6 +4,10 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Eye,
+  EyeOff,
+  Languages,
+  Loader2,
   Minus,
   Plus,
   RefreshCw,
@@ -11,6 +15,12 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { IconStyle, UnsplashChangeMode, UnsplashPhotoMeta } from '../../types';
+import {
+  AI_PROVIDER_PRESETS,
+  buildChatCompletionsUrl,
+  isLocalAiEndpoint,
+  testAiConnection,
+} from '../../platform/translate';
 import { useAppStore, uid } from '../../store/useAppStore';
 import { FONT_COLOR_SWATCHES, WALLPAPER_PRESETS } from '../../data/presets';
 import { compressImageFile, saveImageToDB } from '../../platform/storage';
@@ -34,7 +44,7 @@ import { MacTrafficLights } from '../ui/Modal';
 import { LiquidSlider, LiquidSwitch } from '../ui/LiquidControls';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 
-export type SettingsTab = 'general' | 'background' | 'screensaver';
+export type SettingsTab = 'general' | 'background' | 'screensaver' | 'ai';
 
 interface SettingsModalProps {
   open: boolean;
@@ -61,6 +71,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const updateScreenSaverSettings = useAppStore((s) => s.updateScreenSaverSettings);
+  const updateAiSettings = useAppStore((s) => s.updateAiSettings);
   const exportBackupJSON = useAppStore((s) => s.exportBackupJSON);
   const importBackupJSON = useAppStore((s) => s.importBackupJSON);
   const registerModal = useAppStore((s) => s.registerModal);
@@ -76,6 +87,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [unsplashQueryDraft, setUnsplashQueryDraft] = useState('');
   const [showUnsplashKeyConfig, setShowUnsplashKeyConfig] = useState(false);
   const [unsplashKeyDraft, setUnsplashKeyDraft] = useState('');
+  const [aiBaseUrlDraft, setAiBaseUrlDraft] = useState('');
+  const [aiApiKeyDraft, setAiApiKeyDraft] = useState('');
+  const [aiModelDraft, setAiModelDraft] = useState('');
+  const [showAiKey, setShowAiKey] = useState(false);
+  const [aiTesting, setAiTesting] = useState(false);
 
   const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
     open,
@@ -159,6 +175,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setStatusMsg(null);
     setUnsplashQueryDraft(settings.background.unsplashQuery ?? '');
     setUnsplashKeyDraft(settings.background.unsplashAccessKey ?? '');
+    setAiBaseUrlDraft(settings.ai?.baseUrl ?? 'https://api.openai.com/v1');
+    setAiApiKeyDraft(settings.ai?.apiKey ?? '');
+    setAiModelDraft(settings.ai?.model ?? 'gpt-4o-mini');
+    setShowAiKey(false);
+    setAiTesting(false);
     registerModal();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') requestClose();
@@ -360,10 +381,59 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const live12h = `${String(raw12).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')} ${now.getHours() >= 12 ? 'PM' : 'AM'}`;
   const liveDigitalPreview = settings.timeFormat === 12 ? live12h : live24h;
 
-  const navItems: { id: SettingsTab; label: string; icon: string }[] = [
+  const handleSaveAiConfig = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    updateAiSettings({
+      baseUrl: aiBaseUrlDraft.trim() || 'https://api.openai.com/v1',
+      apiKey: aiApiKeyDraft.trim(),
+      model: aiModelDraft.trim() || 'gpt-4o-mini',
+    });
+    setStatusMsg({ type: 'ok', text: t.aiConfigSaved });
+  };
+
+  const handleTestAiConfig = async () => {
+    const nextAi = {
+      baseUrl: aiBaseUrlDraft.trim() || 'https://api.openai.com/v1',
+      apiKey: aiApiKeyDraft.trim(),
+      model: aiModelDraft.trim() || 'gpt-4o-mini',
+    };
+    updateAiSettings(nextAi);
+    setAiTesting(true);
+    setStatusMsg(null);
+    const res = await testAiConnection(nextAi);
+    setAiTesting(false);
+    if (res.ok) {
+      setStatusMsg({ type: 'ok', text: t.aiTestSuccess });
+      return;
+    }
+    const errText =
+      res.error === 'missing_config'
+        ? t.translateMissingKeyTip
+        : res.error === 'invalid_url'
+        ? t.translateErrorInvalidUrl
+        : res.error === 'permission_denied'
+        ? t.translateErrorPermissionDenied
+        : res.error === 'unauthorized'
+        ? t.translateErrorUnauthorized
+        : res.error === 'rate_limited'
+        ? t.translateErrorRateLimited
+        : res.error === 'empty_response'
+        ? t.translateErrorEmpty
+        : res.error === 'api_error'
+        ? res.detail
+          ? `${t.translateErrorApi}: ${res.detail}`
+          : t.translateErrorApi
+        : t.translateErrorNetwork;
+    setStatusMsg({ type: 'err', text: errText });
+  };
+
+  const aiEndpointIsLocal = isLocalAiEndpoint(buildChatCompletionsUrl(aiBaseUrlDraft));
+
+  const navItems: { id: SettingsTab; label: string; icon?: string; lucideIcon?: React.ReactNode }[] = [
     { id: 'general', label: t.general, icon: './static/svg/general.svg' },
     { id: 'background', label: t.background, icon: './static/svg/bg.svg' },
     { id: 'screensaver', label: t.screenSaver, icon: './static/svg/screen-saver.svg' },
+    { id: 'ai', label: t.aiSettingsTab, lucideIcon: <Languages className="h-4 w-4 shrink-0" /> },
   ];
 
   return (
@@ -408,12 +478,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       : 'text-[#555b70] hover:bg-slate-50'
                   }`}
                 >
-                  <img
-                    src={item.icon}
-                    alt=""
-                    className="h-4 w-4 shrink-0"
-                    style={active ? { filter: 'invert(27%) sepia(93%) saturate(4200%) hue-rotate(246deg) brightness(98%) contrast(103%)' } : { opacity: 0.65 }}
-                  />
+                  {item.lucideIcon ? (
+                    <span className={active ? 'text-[#6946ff]' : 'opacity-65'}>
+                      {item.lucideIcon}
+                    </span>
+                  ) : (
+                    <img
+                      src={item.icon}
+                      alt=""
+                      className="h-4 w-4 shrink-0"
+                      style={active ? { filter: 'invert(27%) sepia(93%) saturate(4200%) hue-rotate(246deg) brightness(98%) contrast(103%)' } : { opacity: 0.65 }}
+                    />
+                  )}
                   <span className="truncate">{item.label}</span>
                 </button>
               );
@@ -1105,6 +1181,130 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
             </div>
+          )}
+
+          {tab === 'ai' && (
+            <form onSubmit={handleSaveAiConfig} className="space-y-6">
+              <div className="space-y-1 border-b border-slate-200/70 pb-4">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#363636]">
+                  <Languages className="h-4 w-4 text-[#6946ff]" />
+                  <span>{t.aiSettingsTitle}</span>
+                </div>
+                <p className="text-xs leading-relaxed text-[#6e748a]">{t.aiSettingsDesc}</p>
+              </div>
+
+              <div className="space-y-2.5 border-b border-slate-200/70 pb-5">
+                <div className="text-xs font-medium text-[#555b70]">{t.aiProviderPresets}</div>
+                <div className="flex flex-wrap gap-2">
+                  {AI_PROVIDER_PRESETS.map((preset) => {
+                    const active =
+                      aiBaseUrlDraft.trim().replace(/\/+$/, '') ===
+                      preset.baseUrl.replace(/\/+$/, '');
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setAiBaseUrlDraft(preset.baseUrl);
+                          setAiModelDraft(preset.model);
+                          updateAiSettings({
+                            baseUrl: preset.baseUrl,
+                            model: preset.model,
+                            apiKey: aiApiKeyDraft.trim(),
+                          });
+                          setStatusMsg(null);
+                        }}
+                        className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+                          active
+                            ? 'bg-[#6946ff] text-white'
+                            : 'bg-white border border-slate-200 text-[#555b70] hover:bg-slate-50'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#555b70]">
+                    {t.aiBaseUrlLabel}
+                  </label>
+                  <input
+                    type="url"
+                    value={aiBaseUrlDraft}
+                    onChange={(e) => setAiBaseUrlDraft(e.target.value)}
+                    placeholder={t.aiBaseUrlPlaceholder}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-[#363636] outline-none focus:border-[#6946ff]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-medium text-[#555b70]">
+                      {t.aiApiKeyLabel}
+                    </label>
+                    {aiEndpointIsLocal && (
+                      <span className="text-[11px] text-[#6e748a]">{t.aiApiKeyLocalOptional}</span>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showAiKey ? 'text' : 'password'}
+                      value={aiApiKeyDraft}
+                      onChange={(e) => setAiApiKeyDraft(e.target.value)}
+                      placeholder={t.aiApiKeyPlaceholder}
+                      autoComplete="off"
+                      className="w-full rounded-xl border border-slate-200 bg-white pl-3.5 pr-10 py-2 text-sm text-[#363636] outline-none focus:border-[#6946ff]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAiKey((v) => !v)}
+                      aria-label={showAiKey ? t.aiHideKey : t.aiShowKey}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-lg text-[#6e748a] hover:bg-slate-100 hover:text-[#363636] transition cursor-pointer"
+                    >
+                      {showAiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[#6e748a]">
+                    {t.aiApiKeySecurityNote}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#555b70]">
+                    {t.aiModelLabel}
+                  </label>
+                  <input
+                    type="text"
+                    value={aiModelDraft}
+                    onChange={(e) => setAiModelDraft(e.target.value)}
+                    placeholder={t.aiModelPlaceholder}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-[#363636] outline-none focus:border-[#6946ff]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-200/70 pt-5">
+                <button
+                  type="button"
+                  disabled={aiTesting}
+                  onClick={() => void handleTestAiConfig()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-[#f2f4ff] disabled:opacity-55 px-4 py-2 text-xs font-medium text-[#555b70] transition cursor-pointer"
+                >
+                  {aiTesting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>{aiTesting ? t.aiTesting : t.aiTestConnection}</span>
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#6946ff] hover:bg-[#5835ec] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
+                >
+                  {t.save}
+                </button>
+              </div>
+            </form>
           )}
         </main>
       </div>

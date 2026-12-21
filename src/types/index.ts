@@ -19,6 +19,7 @@ export type WidgetType =
   | 'bookmarks-folder'
   | 'screen-time'
   | 'downloads'
+  | 'translate'
   | 'stack';
 
 export interface GridPosition {
@@ -66,12 +67,13 @@ export interface ClockData {
 }
 
 export type SearchEngine = 'google' | 'bing' | 'baidu';
-export type SearchCategory = 'web' | 'images' | 'news' | 'videos';
+export type SearchCategory = 'web' | 'ai' | 'images' | 'videos' | 'news';
 
 export interface SearchData {
   type: 'search';
   searchEngine: SearchEngine;
   searchCategory: SearchCategory;
+  searchCategories?: SearchCategory[];
   appearance?: WidgetAppearance;
 }
 
@@ -350,6 +352,33 @@ export interface DownloadsWidgetData {
   appearance?: WidgetAppearance;
 }
 
+export type TranslateLangCode =
+  | 'auto'
+  | 'zh-CN'
+  | 'zh-TW'
+  | 'en'
+  | 'ja'
+  | 'ko'
+  | 'fr'
+  | 'de'
+  | 'es'
+  | 'ru';
+
+export type TranslateTargetLang = Exclude<TranslateLangCode, 'auto'>;
+
+export interface TranslateWidgetData {
+  type: 'translate';
+  sourceLang?: TranslateLangCode;
+  targetLang?: TranslateTargetLang;
+  appearance?: WidgetAppearance;
+}
+
+export interface AiSettings {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
+
 export type StackChildWidgetData =
   | ClockData
   | SearchData
@@ -368,7 +397,8 @@ export type StackChildWidgetData =
   | HistoryWidgetData
   | BookmarkFolderWidgetData
   | ScreenTimeWidgetData
-  | DownloadsWidgetData;
+  | DownloadsWidgetData
+  | TranslateWidgetData;
 
 export interface WidgetStackData {
   type: 'stack';
@@ -419,6 +449,7 @@ export interface NoteItem {
   id: string;
   text: string;
   dateAdded: number | null;
+  dateModified?: number | null;
 }
 
 export type HabitTimeframe = 'day' | 'week' | 'month';
@@ -493,6 +524,7 @@ export interface AppSettings {
     style: ScreenSaverStyle;
     fontColor: string;
   };
+  ai?: AiSettings;
 }
 
 export interface PersistedState {
@@ -506,5 +538,6 @@ export interface PersistedState {
   notes: NoteItem[];
   habits: HabitItem[];
   loadedImages: LoadedCustomImage[];
+  searchHistory?: string[];
   settings: AppSettings;
 }

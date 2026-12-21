@@ -14,7 +14,23 @@ import { evictStoredImageCache } from '../../hooks/useStoredImage';
 import type { AppStore } from './types';
 
 export const DOCK_MAX_LENGTH = 14;
+export const MAX_SEARCH_HISTORY = 8;
 export const CURRENT_SCHEMA_VERSION = 6;
+
+export function normalizeSearchHistory(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    result.push(trimmed);
+    if (result.length >= MAX_SEARCH_HISTORY) break;
+  }
+  return result;
+}
 
 const BUILTIN_ICON_BG_UPDATES: Record<string, string> = {
   './static/images/bookmarks/iqiyi.svg': '#42bc56',
@@ -65,7 +81,10 @@ export function uid(prefix = 'id'): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
 }
 
-export function createDefaultState(): PersistedState & { todoLists: TodoList[] } {
+export function createDefaultState(): PersistedState & {
+  todoLists: TodoList[];
+  searchHistory: string[];
+} {
   return {
     version: CURRENT_SCHEMA_VERSION,
     activeScreenId: DEFAULT_SCREENS[0].id,
@@ -77,6 +96,7 @@ export function createDefaultState(): PersistedState & { todoLists: TodoList[] }
     notes: structuredClone(DEFAULT_NOTES),
     habits: [],
     loadedImages: [],
+    searchHistory: [],
     settings: {
       background: {
         type: 'preset',
@@ -101,6 +121,11 @@ export function createDefaultState(): PersistedState & { todoLists: TodoList[] }
         style: 'digital',
         fontColor: '#FFFFFF',
       },
+      ai: {
+        baseUrl: 'https://api.openai.com/v1',
+        apiKey: '',
+        model: 'gpt-4o-mini',
+      },
     },
   };
 }
@@ -120,11 +145,12 @@ function buildPersistPayload(state: AppStore): PersistedState {
     notes: state.notes,
     habits: state.habits,
     loadedImages: state.loadedImages,
+    searchHistory: state.searchHistory,
     settings: state.settings,
   };
 }
 
-export function flushPendingPersist(): void {
+export async function flushPendingPersistAsync(): Promise<void> {
   if (persistTimer) {
     clearTimeout(persistTimer);
     persistTimer = null;
@@ -132,8 +158,12 @@ export function flushPendingPersist(): void {
   if (pendingPayload) {
     const payload = pendingPayload;
     pendingPayload = null;
-    void savePersistedState(payload);
+    await savePersistedState(payload);
   }
+}
+
+export function flushPendingPersist(): void {
+  void flushPendingPersistAsync();
 }
 
 export function schedulePersist(state: AppStore): void {
@@ -231,7 +261,7 @@ function runStateMigrations(raw: Record<string, unknown>): Record<string, unknow
 
 export function migrateAndNormalizePersistedState(
   raw: unknown
-): (PersistedState & { todoLists: TodoList[] }) | null {
+): (PersistedState & { todoLists: TodoList[]; searchHistory: string[] }) | null {
   if (!raw || typeof raw !== 'object') return null;
   const migrated = runStateMigrations(raw as Record<string, unknown>) as Partial<PersistedState>;
   if (!Array.isArray(migrated.screens) || migrated.screens.length === 0) {
@@ -278,6 +308,7 @@ export function migrateAndNormalizePersistedState(
     notes: sanitizedNotes,
     habits: Array.isArray(migrated.habits) ? migrated.habits : [],
     loadedImages: Array.isArray(migrated.loadedImages) ? migrated.loadedImages : [],
+    searchHistory: normalizeSearchHistory(migrated.searchHistory),
     settings: {
       ...defaultStateSnapshot.settings,
       ...(migrated.settings || {}),
@@ -321,13 +352,29 @@ export function migrateAndNormalizePersistedState(
         ...defaultStateSnapshot.settings.screenSaver,
         ...(migrated.settings?.screenSaver || {}),
       },
+      ai: {
+        baseUrl:
+          typeof migrated.settings?.ai?.baseUrl === 'string' &&
+          migrated.settings.ai.baseUrl.trim()
+            ? migrated.settings.ai.baseUrl.trim()
+            : 'https://api.openai.com/v1',
+        apiKey:
+          typeof migrated.settings?.ai?.apiKey === 'string'
+            ? migrated.settings.ai.apiKey
+            : '',
+        model:
+          typeof migrated.settings?.ai?.model === 'string' &&
+          migrated.settings.ai.model.trim()
+            ? migrated.settings.ai.model.trim()
+            : 'gpt-4o-mini',
+      },
     },
   };
 }
 
 export function normalizePersistedState(
   saved: PersistedState | null
-): PersistedState & { todoLists: TodoList[] } {
+): PersistedState & { todoLists: TodoList[]; searchHistory: string[] } {
   return migrateAndNormalizePersistedState(saved) ?? createDefaultState();
 }
 

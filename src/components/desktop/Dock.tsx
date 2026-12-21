@@ -57,6 +57,7 @@ interface MagnifyTarget {
 
 interface DockProps {
   editMode: boolean;
+  forceHidden?: boolean;
   insertIndex?: number | null;
   hiddenFolderId?: string | null;
   folderClosing?: boolean;
@@ -209,6 +210,7 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
 
 export const Dock: React.FC<DockProps> = ({
   editMode,
+  forceHidden = false,
   insertIndex = null,
   hiddenFolderId = null,
   folderClosing = false,
@@ -494,7 +496,7 @@ export const Dock: React.FC<DockProps> = ({
   };
 
   const shouldHideDock =
-    dockAutoHide && !isMobile && !editMode && !active && !autoHideRevealed;
+    forceHidden || (dockAutoHide && !isMobile && !editMode && !active && !autoHideRevealed);
 
   return (
     <>

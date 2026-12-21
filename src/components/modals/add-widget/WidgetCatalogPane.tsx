@@ -11,6 +11,7 @@ import {
   CloudRain,
   Download,
   History,
+  Languages,
   Layers,
   Rss,
   Search,
@@ -57,6 +58,9 @@ const ScreenTimeWidget = lazy(() =>
 const DownloadsWidget = lazy(() =>
   import('../../widgets/DownloadsWidget').then((m) => ({ default: m.DownloadsWidget }))
 );
+const TranslateWidget = lazy(() =>
+  import('../../widgets/TranslateWidget').then((m) => ({ default: m.TranslateWidget }))
+);
 const WidgetStack = lazy(() =>
   import('../../widgets/WidgetStack').then((m) => ({ default: m.WidgetStack }))
 );
@@ -79,6 +83,207 @@ interface WidgetCatalogPaneProps {
   onChangeSlide: (updater: number | ((prev: number) => number)) => void;
   onAddWidget: (variant: WidgetSlideVariant, title: string) => void;
 }
+
+export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.ReactNode => {
+  const noop = () => {};
+  switch (variant.data.type) {
+    case 'clock':
+      return (
+        <ClockWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onOpenModal={noop}
+        />
+      );
+    case 'search':
+      return <SearchWidget data={variant.data} onUpdate={noop} onOpenModal={noop} />;
+    case 'notepad':
+      return (
+        <NotepadWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onOpenModal={noop}
+        />
+      );
+    case 'image':
+      return (
+        <ImageWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onUpdate={noop}
+          onOpenConfig={noop}
+        />
+      );
+    case 'todo':
+      return (
+        <TodoWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onOpenModal={noop}
+        />
+      );
+    case 'habits':
+      return (
+        <HabitsWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onOpenModal={noop}
+        />
+      );
+    case 'countdown':
+      return (
+        <CountdownWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onUpdate={noop}
+          onOpenModal={noop}
+        />
+      );
+    case 'weather':
+      return (
+        <WeatherWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onUpdate={noop}
+          onOpenModal={noop}
+        />
+      );
+    case 'calendar':
+      return (
+        <CalendarWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onOpenModal={noop}
+        />
+      );
+    case 'shortcuts':
+      return (
+        <ShortcutsWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onOpenModal={noop}
+        />
+      );
+    case 'audio':
+      return (
+        <AudioWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onOpenModal={noop}
+        />
+      );
+    case 'calculator':
+      return (
+        <CalculatorWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onOpenModal={noop}
+        />
+      );
+    case 'rss':
+      return (
+        <RssWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onOpenModal={noop}
+        />
+      );
+    case 'tabs':
+      return (
+        <TabsWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+        />
+      );
+    case 'history':
+      return (
+        <HistoryWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+        />
+      );
+    case 'bookmarks-folder':
+      return (
+        <BookmarkFolderWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onOpenModal={noop}
+        />
+      );
+    case 'screen-time':
+      return (
+        <ScreenTimeWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+        />
+      );
+    case 'downloads':
+      return (
+        <DownloadsWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+        />
+      );
+    case 'translate':
+      return (
+        <TranslateWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+        />
+      );
+    case 'stack':
+      return (
+        <WidgetStack
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+          onChangeIndex={noop}
+          renderChild={(child) =>
+            renderWidgetLivePreview({ w: variant.w, h: variant.h, data: child })
+          }
+        />
+      );
+    default:
+      return null;
+  }
+};
 
 export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
   lang,
@@ -361,6 +566,18 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
       ),
     },
     {
+      key: 'translate',
+      title: t.translateWidget,
+      renderIcon: () => (
+        <div
+          className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
+          style={{ background: 'linear-gradient(145deg, #5e5ce6 0%, #007aff 100%)' }}
+        >
+          <Languages className="h-[46%] w-[46%] stroke-[2.2]" />
+        </div>
+      ),
+    },
+    {
       key: 'stack',
       title: t.stackWidget,
       renderIcon: () => (
@@ -374,197 +591,7 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
     },
   ];
 
-  const renderLivePreview = (variant: WidgetSlideVariant) => {
-    const noop = () => {};
-    switch (variant.data.type) {
-      case 'clock':
-        return (
-          <ClockWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onOpenModal={noop}
-          />
-        );
-      case 'search':
-        return <SearchWidget data={variant.data} onUpdate={noop} onOpenModal={noop} />;
-      case 'notepad':
-        return (
-          <NotepadWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onOpenModal={noop}
-          />
-        );
-      case 'image':
-        return (
-          <ImageWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onUpdate={noop}
-            onOpenConfig={noop}
-          />
-        );
-      case 'todo':
-        return (
-          <TodoWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onOpenModal={noop}
-          />
-        );
-      case 'habits':
-        return (
-          <HabitsWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onOpenModal={noop}
-          />
-        );
-      case 'countdown':
-        return (
-          <CountdownWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onUpdate={noop}
-            onOpenModal={noop}
-          />
-        );
-      case 'weather':
-        return (
-          <WeatherWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onUpdate={noop}
-            onOpenModal={noop}
-          />
-        );
-      case 'calendar':
-        return (
-          <CalendarWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onOpenModal={noop}
-          />
-        );
-      case 'shortcuts':
-        return (
-          <ShortcutsWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onOpenModal={noop}
-          />
-        );
-      case 'audio':
-        return (
-          <AudioWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onOpenModal={noop}
-          />
-        );
-      case 'calculator':
-        return (
-          <CalculatorWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onOpenModal={noop}
-          />
-        );
-      case 'rss':
-        return (
-          <RssWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onOpenModal={noop}
-          />
-        );
-      case 'tabs':
-        return (
-          <TabsWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-          />
-        );
-      case 'history':
-        return (
-          <HistoryWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-          />
-        );
-      case 'bookmarks-folder':
-        return (
-          <BookmarkFolderWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onOpenModal={noop}
-          />
-        );
-      case 'screen-time':
-        return (
-          <ScreenTimeWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-          />
-        );
-      case 'downloads':
-        return (
-          <DownloadsWidget
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-          />
-        );
-      case 'stack':
-        return (
-          <WidgetStack
-            data={variant.data}
-            widthCells={variant.w}
-            heightCells={variant.h}
-            preview
-            onChangeIndex={noop}
-            renderChild={(child) =>
-              renderLivePreview({ w: variant.w, h: variant.h, data: child })
-            }
-          />
-        );
-      default:
-        return null;
-    }
-  };
+  const renderLivePreview = renderWidgetLivePreview;
 
   if (!openWidget) {
     return (

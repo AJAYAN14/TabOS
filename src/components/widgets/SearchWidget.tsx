@@ -31,7 +31,30 @@ interface SearchWidgetProps {
 }
 
 export const SEARCH_ENGINES: SearchEngine[] = ['google', 'bing', 'baidu'];
-export const SEARCH_CATEGORIES: SearchCategory[] = ['web', 'images', 'news', 'videos'];
+export const ALL_SEARCH_CATEGORIES: SearchCategory[] = ['web', 'ai', 'images', 'videos', 'news'];
+export const DEFAULT_SEARCH_CATEGORIES: SearchCategory[] = ['web', 'ai', 'images', 'videos'];
+export const SEARCH_CATEGORIES: SearchCategory[] = DEFAULT_SEARCH_CATEGORIES;
+
+export function resolveSearchCategories(raw?: SearchCategory[]): SearchCategory[] {
+  if (!Array.isArray(raw)) return DEFAULT_SEARCH_CATEGORIES;
+  const validSet = new Set<SearchCategory>(ALL_SEARCH_CATEGORIES);
+  const seen = new Set<SearchCategory>();
+  const result: SearchCategory[] = [];
+  for (const cat of raw) {
+    if (validSet.has(cat) && !seen.has(cat)) {
+      seen.add(cat);
+      result.push(cat);
+    }
+  }
+  return result.length >= 2 ? result : DEFAULT_SEARCH_CATEGORIES;
+}
+
+export function resolveActiveSearchCategory(
+  current: SearchCategory,
+  categories: SearchCategory[]
+): SearchCategory {
+  return categories.includes(current) ? current : categories[0];
+}
 
 export const SEARCH_ENGINE_LABELS: Record<SearchEngine, string> = {
   google: 'Google',
@@ -61,9 +84,12 @@ export const SearchWidgetCompactPreview: React.FC<{
 }> = ({ data, isDark }) => {
   const t = useT();
   const activeEngine = resolveSearchEngine(data.searchEngine);
-  const activeCatIdx = Math.max(0, SEARCH_CATEGORIES.indexOf(data.searchCategory));
+  const categories = resolveSearchCategories(data.searchCategories);
+  const activeCategory = resolveActiveSearchCategory(data.searchCategory, categories);
+  const activeCatIdx = Math.max(0, categories.indexOf(activeCategory));
   const catLabels: Record<SearchCategory, string> = {
     web: t.web,
+    ai: t.aiSearch,
     images: t.images,
     news: t.news,
     videos: t.videos,
@@ -79,15 +105,21 @@ export const SearchWidgetCompactPreview: React.FC<{
           isDark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
         }`}
       >
-        <div className="relative grid grid-cols-4 items-center">
+        <div
+          className="relative grid items-center"
+          style={{ gridTemplateColumns: `repeat(${categories.length}, minmax(0, 1fr))` }}
+        >
           <div
-            className={`pointer-events-none absolute inset-y-0 left-0 w-1/4 rounded-full shadow-xs ${
+            className={`pointer-events-none absolute inset-y-0 left-0 rounded-full shadow-xs ${
               isDark ? 'bg-white/20' : 'bg-white'
             }`}
-            style={{ transform: `translateX(${activeCatIdx * 100}%)` }}
+            style={{
+              width: `${100 / categories.length}%`,
+              transform: `translateX(${activeCatIdx * 100}%)`,
+            }}
           />
-          {SEARCH_CATEGORIES.map((cat) => {
-            const active = data.searchCategory === cat;
+          {categories.map((cat) => {
+            const active = activeCategory === cat;
             return (
               <span
                 key={cat}
@@ -115,14 +147,18 @@ export const SearchWidgetCompactPreview: React.FC<{
             : 'bg-black/[0.05] ring-1 ring-black/[0.05]'
         }`}
       >
-        <div
-          className={`flex h-[3.8vmin] shrink-0 items-center gap-[0.4vmin] rounded-[1.1vmin] px-[0.75vmin] ${
-            isDark ? 'bg-white/12' : 'bg-white/80 shadow-xs'
-          }`}
-        >
-          <EngineSvg engine={activeEngine} className="h-[2.2vmin] w-[2.2vmin]" />
-          <ChevronDown
-            className={`h-[1.3vmin] w-[1.3vmin] ${isDark ? 'text-white/70' : 'text-[#6e6e73]'}`}
+        <div className="flex shrink-0 items-center">
+          <div className="flex h-[3.8vmin] shrink-0 items-center gap-[0.4vmin] rounded-[1.1vmin] px-[0.65vmin]">
+            <EngineSvg engine={activeEngine} className="h-[2.2vmin] w-[2.2vmin]" />
+            <ChevronDown
+              className={`h-[1.3vmin] w-[1.3vmin] ${isDark ? 'text-white/70' : 'text-[#6e6e73]'}`}
+            />
+          </div>
+          <span
+            aria-hidden="true"
+            className={`ml-[0.55vmin] h-[2.1vmin] w-px shrink-0 ${
+              isDark ? 'bg-white/14' : 'bg-black/[0.1]'
+            }`}
           />
         </div>
         <span
@@ -160,7 +196,9 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
   const isDark = isDarkMacSurface(surface);
   const accentBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
   const activeEngine = resolveSearchEngine(data.searchEngine);
-  const activeCatIdx = Math.max(0, SEARCH_CATEGORIES.indexOf(data.searchCategory));
+  const categories = resolveSearchCategories(data.searchCategories);
+  const activeCategory = resolveActiveSearchCategory(data.searchCategory, categories);
+  const activeCatIdx = Math.max(0, categories.indexOf(activeCategory));
 
   useEffect(() => {
     if (!enginesOpen) return;
@@ -175,6 +213,7 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
 
   const catLabels: Record<SearchCategory, string> = {
     web: t.web,
+    ai: t.aiSearch,
     images: t.images,
     news: t.news,
     videos: t.videos,
@@ -200,15 +239,21 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
           isDark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
         }`}
       >
-        <div className="relative grid grid-cols-4 items-center">
+        <div
+          className="relative grid items-center"
+          style={{ gridTemplateColumns: `repeat(${categories.length}, minmax(0, 1fr))` }}
+        >
           <div
-            className={`pointer-events-none absolute inset-y-0 left-0 w-1/4 rounded-full shadow-xs transition-transform duration-200 ease-out ${
+            className={`pointer-events-none absolute inset-y-0 left-0 rounded-full shadow-xs transition-transform duration-200 ease-out ${
               isDark ? 'bg-white/20' : 'bg-white'
             }`}
-            style={{ transform: `translateX(${activeCatIdx * 100}%)` }}
+            style={{
+              width: `${100 / categories.length}%`,
+              transform: `translateX(${activeCatIdx * 100}%)`,
+            }}
           />
-          {SEARCH_CATEGORIES.map((cat) => {
-            const active = data.searchCategory === cat;
+          {categories.map((cat) => {
+            const active = activeCategory === cat;
             return (
               <button
                 key={cat}
@@ -257,8 +302,14 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
             }}
             aria-label={t.searchEngine}
             aria-expanded={enginesOpen}
-            className={`flex h-[3.8vmin] items-center gap-[0.4vmin] rounded-[1.1vmin] px-[0.75vmin] transition duration-150 cursor-pointer ${
-              isDark ? 'bg-white/12 hover:bg-white/20' : 'bg-white/80 hover:bg-white shadow-xs'
+            className={`flex h-[3.8vmin] items-center gap-[0.4vmin] rounded-[1.1vmin] px-[0.65vmin] transition duration-150 cursor-pointer ${
+              enginesOpen
+                ? isDark
+                  ? 'bg-white/12'
+                  : 'bg-black/[0.07]'
+                : isDark
+                ? 'hover:bg-white/10'
+                : 'hover:bg-black/[0.06]'
             }`}
           >
             <EngineSvg engine={activeEngine} className="h-[2.2vmin] w-[2.2vmin]" />
@@ -268,6 +319,12 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
               } ${isDark ? 'text-white/70' : 'text-[#6e6e73]'}`}
             />
           </button>
+          <span
+            aria-hidden="true"
+            className={`ml-[0.55vmin] h-[2.1vmin] w-px shrink-0 ${
+              isDark ? 'bg-white/14' : 'bg-black/[0.1]'
+            }`}
+          />
 
           {enginesOpen && (
             <div

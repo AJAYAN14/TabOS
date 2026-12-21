@@ -1,4 +1,5 @@
 import type {
+  AiSettings,
   AppSettings,
   BookmarkData,
   HabitItem,
@@ -19,7 +20,12 @@ export interface DesktopSlice {
   removeScreen: (screenId: string) => void;
   removeEmptyScreens: () => void;
 
-  addItemToActiveScreen: (data: WidgetData, w?: number, h?: number) => boolean;
+  addItemToActiveScreen: (
+    data: WidgetData,
+    w?: number,
+    h?: number,
+    targetPos?: { x: number; y: number }
+  ) => boolean;
   updateScreenItem: (screenId: string, itemId: string, patch: Partial<WidgetData>) => void;
   syncWeatherWidgets: (
     patch: Partial<WeatherWidgetData>,
@@ -120,6 +126,10 @@ export interface WidgetsSlice {
   addLoadedImage: (img: LoadedCustomImage) => void;
   editLoadedImage: (id: string, patch: Partial<LoadedCustomImage>) => void;
   removeLoadedImage: (id: string) => void;
+
+  addSearchHistory: (query: string) => void;
+  removeSearchHistory: (query: string) => void;
+  clearSearchHistory: () => void;
 }
 
 export interface SettingsSlice {
@@ -136,12 +146,14 @@ export interface SettingsSlice {
 
   updateSettings: (patch: Partial<AppSettings>) => void;
   updateScreenSaverSettings: (patch: Partial<AppSettings['screenSaver']>) => void;
+  updateAiSettings: (patch: Partial<AiSettings>) => void;
   exportBackupJSON: (includeImages?: boolean) => Promise<string>;
   importBackupJSON: (raw: string) => Promise<boolean>;
 }
 
-export type AppStore = Omit<PersistedState, 'todoLists'> & {
+export type AppStore = Omit<PersistedState, 'todoLists' | 'searchHistory'> & {
   todoLists: TodoList[];
+  searchHistory: string[];
 } & DesktopSlice &
   WidgetsSlice &
   SettingsSlice;
