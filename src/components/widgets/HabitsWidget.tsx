@@ -188,7 +188,7 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
             return (
               <div
                 key={h.id}
-                className={`flex items-center justify-between gap-[0.75vmin] rounded-[1.3vmin] px-[0.8vmin] py-[0.45vmin] overflow-hidden ${subCardBg}`}
+                className={`flex items-center justify-between gap-[0.75vmin] rounded-[clamp(10px,1.45vmin,16px)] px-[0.8vmin] py-[0.45vmin] overflow-hidden ${subCardBg}`}
               >
                 <div className="flex min-w-0 items-center gap-[0.7vmin]">
                   <div
@@ -257,7 +257,7 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
             return (
               <div
                 key={h.id}
-                className={`flex flex-col justify-between rounded-[1.8vmin] p-[1.3vmin] overflow-hidden ${subCardBg}`}
+                className={`flex flex-col justify-between rounded-[clamp(13px,1.9vmin,20px)] p-[1.3vmin] overflow-hidden ${subCardBg}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div

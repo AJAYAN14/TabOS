@@ -28,6 +28,7 @@ import { CountdownWidget } from '../../widgets/CountdownWidget';
 import { WeatherIcon, WeatherWidget } from '../../widgets/WeatherWidget';
 import { CalendarWidget } from '../../widgets/CalendarWidget';
 import { AppleTranslateIcon, TranslateWidget } from '../../widgets/TranslateWidget';
+import { AiAssistantWidget, AppleAiAssistantIcon } from '../../widgets/AiAssistantWidget';
 import { ShortcutsWidget } from '../../widgets/ShortcutsWidget';
 import { AudioWidget } from '../../widgets/AudioWidget';
 import { CalculatorWidget } from '../../widgets/CalculatorWidget';
@@ -235,6 +236,15 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
     case 'translate':
       return (
         <TranslateWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+        />
+      );
+    case 'ai':
+      return (
+        <AiAssistantWidget
           data={variant.data}
           widthCells={variant.w}
           heightCells={variant.h}
@@ -543,6 +553,11 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
       key: 'translate',
       title: t.translateWidget,
       renderIcon: () => <AppleTranslateIcon className="h-full w-full" />,
+    },
+    {
+      key: 'ai',
+      title: t.aiWidget,
+      renderIcon: () => <AppleAiAssistantIcon className="h-full w-full" />,
     },
     {
       key: 'stack',

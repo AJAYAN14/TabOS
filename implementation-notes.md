@@ -246,3 +246,46 @@
   - 重构 Bento 网格：顶排「空气质量 + 每小时天气预报」、中排左「N日天气预报」（动态适配返回天数）、中排右「宽版风卡（左三行列表 + 右 72 刻度方位罗盘）+ 能见度/紫外线 + 智能单卡日出/日落 & 体感温度」、底排「月相 + 湿度（露点）+ 降水 + 气压弧形表盘（百帕）」，省略无意义的地图占位灰框。
 - **Deviations**：未改动桌面小组件 `WeatherWidget.tsx`、`App.tsx` 与持久化结构 `tabos_state_v6`；和风天气 `/v7/air/now` 返回失败或无权限时自动隐藏空气质量卡，不填假数据。
 - **Questions for Review**：如后续需要真实风向阵风（`windGust`）等付费版指标，可在接口层按字段存在性增量补充。
+
+
+## AI 助手与自动记录功能（日历 / 待办 / 便签 / 习惯）
+
+- **底层 AI 客户端抽离（`src/platform/ai.ts`）**：
+  - 从 `src/platform/translate.ts` 抽离 OpenAI 兼容配置、预设、`requestChatCompletion` 与连通性测试，并新增支持 SSE 流式输出与增量 `tool_calls` 组装的 `streamChatCompletion` 及 `isLikelyToolUnsupportedError`。
+  - `src/platform/translate.ts` 保留全部既有导出签名，翻译模块零破坏兼容。
+- **AI 工具引擎与安全边界（`src/engine/aiTools.ts`）**：
+  - 接入四大模块（日历、待办、便签、习惯），权限严格限定在「新增 + 查询 + 状态变更（完成待办、习惯打卡）」，不包含任何删除工具。
+  - 注入本地精确时间、近 8 天日期/星期对照表、现有日历分组与待办清单摘要，提高相对时间（如“明天下午 3 点”）与分类匹配准确度。
+  - 只读查询工具（`query_schedule` / `query_todos` / `query_notes` / `query_habits`）自动执行并回传模型总结；写入与状态变更工具解析为待确认操作卡片（`AiProposedAction`），经用户确认后再落盘 Store。
+  - 遇到不支持原生 `tools` 的模型接口时自动降级为 ```tabos-actions``` 结构化 JSON 协议重试。
+- **独立会话暂存（`src/platform/aiSessions.ts`）**：
+  - 使用独立辅助存储键 `tabos_ai_sessions_v1`（经由 `loadAuxData` / `saveAuxData` 统一适配 Web 与 Chrome MV3 扩展），不改动 `tabos_state_v6` 主结构、不膨胀备份 JSON。
+  - 弹窗每次打开默认呈现干净新对话，后台自动保留最近 10 次会话（单会话上限 40 条消息），可随时在左侧历史抽屉中回看、继续或删除。
+- **入口与交互（`AiAssistantModal.tsx` / `AiActionCard.tsx` / `AiAssistantWidget.tsx`）**：
+  - 全局入口：右下角液态玻璃悬浮触发按钮 + `Ctrl/Cmd + K` 全局快捷键；桌面小组件同步注册至小组件画廊（支持 `1x1` / `2x1` / `2x2` 三尺寸，遵循双层容器查询防塌缩规范）。
+  - 待确认卡片支持行内微调标题、日期/时间、全天开关、所属日历/待办清单、优先级、星标与备注，并支持单条确认/取消与多条「全部确认」。
+- **已处理的边界情况**：
+  - 习惯打卡确认时自动检查 `completedDates`，避免对当日已打卡习惯误触发反选取消。
+  - 兼容部分不支持 `text/event-stream` 而直接返回 JSON 的中转代理接口。
+
+
+## AI 桌宠全面审查与修复（光晕渲染、开关持久化、交互边界与数据口径对齐）
+
+- **GrokBot 动画引擎光晕保持与后台休眠（`src/engine/grokBotEngine.js`）**：
+  - 修复 `playful`（`Bodymoves_A`）与 `celebrate`（`Rotation_A`）等非 `sphere` 标记片段因未携带外部多形状几何表而误入 `mode: "morph"` 折线分支的问题：无 `morph` 变形覆盖层时统一走球面解析圆弧路径渲染，消除控制台回退警告，全程保持 49 阶 3D 径向渐变与外圈呼吸光晕不闪烁、不退化为纯色圆饼。
+  - 新增 `visibilitychange` 页面可见性监听，隐藏标签页（`document.hidden`）下立即取消 `requestAnimationFrame` 循环并在回到前台时重置帧时间戳平滑唤醒；清理源码中的移植溯源与教学调试元注释。
+- **桌宠开关、漫游偏好与持久化归一化（`src/types/index.ts`、`src/store/slices/persistence.ts`、`src/components/modals/SettingsModal.tsx`、`src/i18n/index.ts`）**：
+  - 保持 `tabos_state_v6`（`version: 6`）向后兼容，在 `AppSettings` 中增量扩展 `aiPetEnabled`（默认 `true`）、`aiPetRoamPaused`（默认 `false`）与 `aiPetPosition`（持久化拖拽安放坐标），并在 `migrateAndNormalizePersistedState` 入口补齐严格类型校验与尺寸范围夹紧（`56 ~ 140 px`）及单元测试。
+  - 在设置页「AI 服务 -> AI 桌宠」分组补齐「显示桌面宠物」总开关、「桌面自主漫游」开关与尺寸调节滑块；在桌宠快捷胶囊栏提供一键「隐藏桌宠」按钮并支持 Toast / `Ctrl+Z` 撤销恢复。
+  - 将桌宠组件内散落的约 20 处中英文硬编码弹幕、时段问候与互动反馈统一收拢至 `src/i18n/index.ts`。
+- **交互边界、安全区避让与业务数据口径修正（`src/components/desktop/AiPetCompanion.tsx`、`src/components/modals/AiAssistantModal.tsx`、`src/App.tsx`）**：
+  - **浮层与指针防冲突**：右键桌面呼出底部「小组件画廊」（`widgetGalleryOpen`）时桌宠同步隐藏休眠；桌面拖拽图标或打开上下文菜单期间暂停桌宠靠近感应；分离 `onPointerCancel` 杜绝系统手势中断时误打开 AI 助手弹窗；移除永远无法触发的无效 `onDoubleClick`；右键点击桌宠不再穿透触发桌面背景菜单，改为恒定唤起并保持桌宠快捷操作栏展开；快捷栏尺寸滑块统一复用 `LiquidSlider`。
+  - **安全区与零空转物理循环**：上下安全边距设为顶部 `20px`、底部 `118px`（完整避让底部 `Dock` 及其上方的 `ScreenSwitcher` 分屏切换圆点，矮视口自适应回退至 `12px`），首次默认停靠右下角安全区而非全屏随机遮挡中心组件；暂停漫游或开启减动效且阻尼收敛完毕后自动停止外层 `requestAnimationFrame`，消除静止态空转。
+  - **动态弹幕统计口径对齐**：待办统计过滤 `!item.parentId` 排除子任务；日程统计接入 `getOccurrencesForDate` 支持每日/每周/每月/每年重复日程并遵循日历分类显隐；习惯统计接入 `isHabitScheduledToday` 仅统计当日排期未打卡项。
+  - **草稿预填与会话隔离**：「快速记待办」改为 `draftOnly: true` 预填引导前缀至输入框末尾聚焦而不直接自动发送半截文本；未配置 AI 密钥时点击弹幕保留弹窗内的密钥引导横幅与草稿文本而不闪关丢失。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - **`AiAssistantModal` 新旧会话闭包竞态修复**：修复此前弹窗关闭再通过 `initialPrompt` 重新打开的同一渲染帧内，发送逻辑读取到上一次旧 `sessionId` 与旧 `messages` 闭包的隐患，改为等待 `openSessionReady` 完成新会话重置后再消费 `initialPrompt`。
+  - **矮窗口安全边界防反转**：当浏览器分屏窗口高度不足以同时容纳顶部 `20px` 与底部 `118px` 避让区时，`getSafeBounds` 自动平滑降级至 `12px` 紧凑边距，防止坐标上下界反转。
+- **Deviations**：严格在不新增、不删除任何工程文件、不改动 `manifest.json` 权限与 `tabos_state_v6` 存储键名的约束下完成全部修复；非球体片段统一收敛为带 3D 径向光泽与呼吸光晕的球面形态渲染。
+- **Questions for Review**：
+  - 当前隐藏/关闭桌宠后，用户仍可通过 `Ctrl/Cmd + K` 全局快捷键或添加桌面 `AI 助手` 小组件唤起对话（未额外叠加第二个右下角静态悬浮按钮，保持极简桌面纯净）；如需在关闭桌宠时回退显示静态角标按钮可随时开启。

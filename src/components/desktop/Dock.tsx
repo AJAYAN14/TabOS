@@ -7,7 +7,7 @@ import { useT } from '../../i18n';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useViewportMode } from '../../hooks/useViewportMode';
-import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
+import { getAppleIconRadiusPx, getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { BookmarkWidget } from '../widgets/BookmarkWidget';
 import { FolderWidget } from '../widgets/FolderWidget';
 import { getIconTileAppearance, getWidgetSurfaceStyle } from '../widgets/widgetTheme';
@@ -17,18 +17,17 @@ import { removeDockItemWithUndo } from '../../utils/undoableDesktop';
 
 const DOCK_BOTTOM_OFFSET_VMIN = 1;
 
-const getQuarterSquircleRadius = (w: number, h: number) => Math.min(w, h) * 0.25;
 const getDesktopDockRadius = () => getViewportVminPx(3.2);
 
 const DockInsertSlot: React.FC<{ style: React.CSSProperties }> = ({ style }) => {
   const slotRef = useSquircle<HTMLDivElement>(null, {
-    radius: getQuarterSquircleRadius,
+    radius: getAppleIconRadiusPx,
   });
   return (
     <div
       ref={slotRef}
       style={style}
-      className="shrink-0 rounded-[25%] bg-white/30"
+      className="shrink-0 rounded-[25.6%] bg-white/30"
     />
   );
 };
@@ -253,10 +252,10 @@ export const Dock: React.FC<DockProps> = ({
     },
   });
   const addButtonSquircleRef = useSquircle<HTMLButtonElement>(null, {
-    radius: getQuarterSquircleRadius,
+    radius: getAppleIconRadiusPx,
   });
   const settingsButtonSquircleRef = useSquircle<HTMLButtonElement>(null, {
-    radius: getQuarterSquircleRadius,
+    radius: getAppleIconRadiusPx,
   });
 
   const itemTargetsRef = useRef<Map<string, MagnifyTarget>>(new Map());
@@ -651,13 +650,13 @@ export const Dock: React.FC<DockProps> = ({
                     ...systemButtonAppearance.style,
                     color: systemButtonAppearance.iconColor,
                   }}
-                  className="mac-pressable relative flex h-full w-full items-center justify-center overflow-hidden rounded-[25%] cursor-pointer"
+                  className="mac-pressable relative flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] cursor-pointer"
                 >
                   <Plus className="w-[40%] h-[40%] stroke-[2.2]" />
                   {systemButtonAppearance.overlayRingShadow && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-[25%]"
+                      className="pointer-events-none absolute inset-0 rounded-[25.6%]"
                       style={{ boxShadow: systemButtonAppearance.overlayRingShadow }}
                     />
                   )}
@@ -683,7 +682,7 @@ export const Dock: React.FC<DockProps> = ({
                     ...systemButtonAppearance.style,
                     color: systemButtonAppearance.iconColor,
                   }}
-                  className="mac-pressable relative flex h-full w-full items-center justify-center overflow-hidden rounded-[25%] cursor-pointer"
+                  className="mac-pressable relative flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] cursor-pointer"
                 >
                   <svg viewBox="0 0 24 24" fill="currentColor" className="w-[42%] h-[42%]">
                     <circle cx="5" cy="5" r="2.1" />
@@ -699,7 +698,7 @@ export const Dock: React.FC<DockProps> = ({
                   {systemButtonAppearance.overlayRingShadow && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-[25%]"
+                      className="pointer-events-none absolute inset-0 rounded-[25.6%]"
                       style={{ boxShadow: systemButtonAppearance.overlayRingShadow }}
                     />
                   )}

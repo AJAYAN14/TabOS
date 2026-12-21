@@ -20,6 +20,7 @@ export type WidgetType =
   | 'screen-time'
   | 'downloads'
   | 'translate'
+  | 'ai'
   | 'stack';
 
 export interface GridPosition {
@@ -453,6 +454,10 @@ export interface TranslateWidgetData {
   history?: TranslateHistoryItem[];
 }
 
+export interface AiWidgetData {
+  type: 'ai';
+}
+
 export interface AiSettings {
   baseUrl: string;
   apiKey: string;
@@ -478,7 +483,8 @@ export type StackChildWidgetData =
   | BookmarkFolderWidgetData
   | ScreenTimeWidgetData
   | DownloadsWidgetData
-  | TranslateWidgetData;
+  | TranslateWidgetData
+  | AiWidgetData;
 
 export interface WidgetStackData {
   type: 'stack';
@@ -615,6 +621,11 @@ export interface AppSettings {
     fontColor: string;
   };
   ai?: AiSettings;
+  aiPetEnabled?: boolean;
+  aiPetSize?: number;
+  aiPetColor?: string;
+  aiPetRoamPaused?: boolean;
+  aiPetPosition?: { x: number; y: number } | null;
 }
 
 export interface PersistedState {

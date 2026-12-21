@@ -48,6 +48,7 @@ import { Dock } from './components/desktop/Dock';
 import { DesktopContextMenu } from './components/desktop/DesktopContextMenu';
 import { WidgetContextMenu } from './components/desktop/WidgetContextMenu';
 import { ScreenSaverOverlay } from './components/desktop/ScreenSaverOverlay';
+import { AiPetCompanion } from './components/desktop/AiPetCompanion';
 import { ToastContainer } from './components/ui/ToastContainer';
 import {
   removeScreenItemWithUndo,
@@ -134,6 +135,7 @@ import { ClockWidgetModal } from './components/modals/ClockWidgetModal';
 import { ShortcutsModal } from './components/modals/ShortcutsModal';
 import { RssModal } from './components/modals/RssModal';
 import { TranslateModal } from './components/modals/TranslateModal';
+import { AiAssistantModal } from './components/modals/AiAssistantModal';
 import { CalculatorModal } from './components/modals/CalculatorModal';
 import { BookmarkFolderModal } from './components/modals/BookmarkFolderModal';
 import { WidgetStackModal } from './components/modals/WidgetStackModal';
@@ -148,6 +150,7 @@ import { TabsWidget } from './components/widgets/TabsWidget';
 import { BookmarkFolderWidget } from './components/widgets/BookmarkFolderWidget';
 import { DownloadsWidget } from './components/widgets/DownloadsWidget';
 import { TranslateWidget } from './components/widgets/TranslateWidget';
+import { AiAssistantWidget } from './components/widgets/AiAssistantWidget';
 import { WidgetStack } from './components/widgets/WidgetStack';
 
 interface WidgetTargetRef {
@@ -463,6 +466,39 @@ export const App: React.FC = () => {
   const [activeShortcutsModal, setActiveShortcutsModal] = useState<WidgetTargetRef | null>(null);
   const [activeRssModal, setActiveRssModal] = useState<WidgetTargetRef | null>(null);
   const [activeTranslateModal, setActiveTranslateModal] = useState<WidgetTargetRef | null>(null);
+  const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
+  const [aiInitialPrompt, setAiInitialPrompt] = useState<string>('');
+  const [aiInitialDraftOnly, setAiInitialDraftOnly] = useState(false);
+
+  const openAiAssistant = useCallback(
+    (prompt?: string, options?: { draftOnly?: boolean }) => {
+      if (prompt) {
+        setAiInitialPrompt(prompt);
+        setAiInitialDraftOnly(Boolean(options?.draftOnly));
+      } else {
+        setAiInitialPrompt('');
+        setAiInitialDraftOnly(false);
+      }
+      setAiAssistantOpen(true);
+    },
+    []
+  );
+
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        if (screensaverActive) return;
+        e.preventDefault();
+        if (aiAssistantOpen) {
+          setAiAssistantOpen(false);
+        } else if (openModalCount === 0) {
+          setAiAssistantOpen(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, [aiAssistantOpen, openModalCount, screensaverActive]);
   const [activeCalculatorModal, setActiveCalculatorModal] = useState<WidgetTargetRef | null>(null);
   const [activeBookmarkFolderModal, setActiveBookmarkFolderModal] =
     useState<WidgetTargetRef | null>(null);
@@ -1706,6 +1742,25 @@ export const App: React.FC = () => {
               }}
             />
           );
+        case 'ai':
+          return (
+            <AiAssistantWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onOpenAssistant={(prompt) => {
+                if (!editMode) {
+                  openAiAssistant(prompt);
+                }
+              }}
+              onOpenAiSettings={() => {
+                if (!editMode) {
+                  setSettingsInitialTab('ai');
+                  setSettingsOpen(true);
+                }
+              }}
+            />
+          );
         case 'stack': {
           return (
             <WidgetStack
@@ -1847,6 +1902,7 @@ export const App: React.FC = () => {
         'screen-time': t.screenTimeWidget,
         downloads: t.downloadsWidget,
         translate: t.translateWidget,
+        ai: t.aiWidget,
       };
       return map[target.data.type] ?? target.data.type;
     },
@@ -1934,6 +1990,9 @@ export const App: React.FC = () => {
         break;
       case 'translate':
         setActiveTranslateModal({ screenId, itemId: item.id });
+        break;
+      case 'ai':
+        setAiAssistantOpen(true);
         break;
       case 'bookmarks-folder':
         setActiveBookmarkFolderModal({ screenId, itemId: item.id });
@@ -2297,7 +2356,10 @@ export const App: React.FC = () => {
         setWidgetContextMenu(null);
         return;
       }
-      if (target?.closest('[data-dock-container="true"]')) {
+      if (
+        target?.closest('[data-dock-container="true"]') ||
+        target?.closest('[data-ai-pet-layer="true"]')
+      ) {
         setContextMenuPos(null);
         setWidgetContextMenu(null);
         return;
@@ -2760,6 +2822,21 @@ export const App: React.FC = () => {
             onClose={() => setActiveTranslateModal(null)}
           />
         )}
+        <AiAssistantModal
+          open={aiAssistantOpen}
+          initialPrompt={aiInitialPrompt}
+          initialDraftOnly={aiInitialDraftOnly}
+          onConsumeInitialPrompt={() => {
+            setAiInitialPrompt('');
+            setAiInitialDraftOnly(false);
+          }}
+          onOpenAiSettings={() => {
+            setAiAssistantOpen(false);
+            setSettingsInitialTab('ai');
+            setSettingsOpen(true);
+          }}
+          onClose={() => setAiAssistantOpen(false)}
+        />
         {liveCalculatorData && activeCalculatorModal && (
           <CalculatorModal
             open
@@ -2929,6 +3006,18 @@ export const App: React.FC = () => {
           setSettingsOpen(true);
         }}
       />
+
+      {settings.aiPetEnabled !== false && (
+        <AiPetCompanion
+          visible={!editMode && !screensaverActive && openModalCount === 0 && !widgetGalleryOpen}
+          isDark={systemDark}
+          interactionSuppressed={Boolean(activeDrag || contextMenuPos || widgetContextMenu)}
+          onOpenAssistant={openAiAssistant}
+          onNextWallpaper={() => {
+            void handleNextWallpaper();
+          }}
+        />
+      )}
 
       <ToastContainer />
       <ScreenSaverOverlay />

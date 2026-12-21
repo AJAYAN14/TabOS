@@ -4,7 +4,7 @@ import type { Screen, ScreenItem } from '../../types';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { WidgetErrorBoundary } from '../ui/WidgetErrorBoundary';
-import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+import { MAC_SYSTEM_FONT, MAC_WIDGET_RADIUS_CLASS } from '../widgets/widgetTheme';
 import { removeScreenItemWithUndo } from '../../utils/undoableDesktop';
 
 interface MobileScreenFlowProps {
@@ -148,7 +148,7 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
                     onSetEditMode(true);
                   }
                 }}
-                className={`relative rounded-[20px] ${spanClass} ${heightClass} ${
+                className={`relative ${MAC_WIDGET_RADIUS_CLASS} ${spanClass} ${heightClass} ${
                   hiddenItemId === item.id ? 'opacity-0 pointer-events-none' : ''
                 }`}
               >

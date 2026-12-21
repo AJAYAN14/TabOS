@@ -286,7 +286,7 @@ export const NotepadWidget: React.FC<NotepadWidgetProps> = ({
             return (
               <div
                 key={note.id}
-                className={`flex flex-col justify-start overflow-hidden rounded-[1.2vmin] p-[0.95vmin] ${
+                className={`flex flex-col justify-start overflow-hidden rounded-[clamp(11px,1.45vmin,16px)] p-[0.95vmin] ${
                   isDark ? 'bg-white/[0.065]' : 'bg-black/[0.035]'
                 }`}
               >

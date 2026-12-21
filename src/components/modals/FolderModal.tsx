@@ -314,7 +314,7 @@ export const FolderModal: React.FC<FolderModalProps> = ({
                                 e.stopPropagation();
                                 setEditMode(true);
                               }}
-                              className={`relative [&_span]:[text-shadow:var(--glass-text-shadow,0_1px_5px_rgba(0,0,0,0.45))] ${
+                              className={`relative ${
                                 draggingId === child.id ? 'opacity-40' : ''
                               } ${editMode ? 'edit-jiggle-bookmark' : ''}`}
                             >

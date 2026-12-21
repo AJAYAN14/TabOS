@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AI_PET_DEFAULT_COLOR,
+  AI_PET_DEFAULT_SIZE,
+  AI_PET_MAX_SIZE,
+  AI_PET_MIN_SIZE,
   CURRENT_SCHEMA_VERSION,
   migrateAndNormalizePersistedState,
   normalizePersistedState,
@@ -59,5 +63,62 @@ describe('persistence migration pipeline', () => {
     expect(result!.settings.backgroundBlur).toBe(12);
     expect(result!.settings.screenSaver.delaySec).toBe(20);
     expect(result!.settings.background.type).toBe('preset');
+    expect(result!.settings.aiPetEnabled).toBe(true);
+    expect(result!.settings.aiPetSize).toBe(AI_PET_DEFAULT_SIZE);
+    expect(result!.settings.aiPetColor).toBe(AI_PET_DEFAULT_COLOR);
+    expect(result!.settings.aiPetRoamPaused).toBe(false);
+    expect(result!.settings.aiPetPosition).toBeNull();
+  });
+
+  it('normalizes and clamps aiPet settings from untrusted payloads', () => {
+    const baseScreens = [
+      {
+        id: 's1',
+        name: 'Screen 1',
+        layout: [
+          {
+            id: 'clock-1',
+            position: { x: 0, y: 0, w: 1, h: 1 },
+            data: { type: 'clock', viewType: 'analog' },
+          },
+        ],
+      },
+    ];
+
+    const oversized = migrateAndNormalizePersistedState({
+      version: CURRENT_SCHEMA_VERSION,
+      activeScreenId: 's1',
+      screens: baseScreens,
+      settings: {
+        aiPetEnabled: false,
+        aiPetSize: 999,
+        aiPetColor: '#0AF',
+        aiPetRoamPaused: true,
+        aiPetPosition: { x: 320.6, y: 480.2 },
+      },
+    });
+    expect(oversized!.settings.aiPetEnabled).toBe(false);
+    expect(oversized!.settings.aiPetSize).toBe(AI_PET_MAX_SIZE);
+    expect(oversized!.settings.aiPetColor).toBe('#00aaff');
+    expect(oversized!.settings.aiPetRoamPaused).toBe(true);
+    expect(oversized!.settings.aiPetPosition).toEqual({ x: 321, y: 480 });
+
+    const malformed = migrateAndNormalizePersistedState({
+      version: CURRENT_SCHEMA_VERSION,
+      activeScreenId: 's1',
+      screens: baseScreens,
+      settings: {
+        aiPetEnabled: 'no',
+        aiPetSize: -20,
+        aiPetColor: 'not-a-color',
+        aiPetRoamPaused: 1,
+        aiPetPosition: { x: Number.NaN, y: 100 },
+      },
+    });
+    expect(malformed!.settings.aiPetEnabled).toBe(true);
+    expect(malformed!.settings.aiPetSize).toBe(AI_PET_MIN_SIZE);
+    expect(malformed!.settings.aiPetColor).toBe(AI_PET_DEFAULT_COLOR);
+    expect(malformed!.settings.aiPetRoamPaused).toBe(false);
+    expect(malformed!.settings.aiPetPosition).toBeNull();
   });
 });

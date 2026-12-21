@@ -141,7 +141,7 @@ export const PresetSitesPane: React.FC<PresetSitesPaneProps> = ({
               }`}
             >
               <div
-                className="flex h-[7.5vmin] w-[7.5vmin] min-h-[54px] min-w-[54px] items-center justify-center rounded-[25%] overflow-hidden shadow-sm"
+                className="flex h-[7.5vmin] w-[7.5vmin] min-h-[54px] min-w-[54px] items-center justify-center rounded-[25.6%] overflow-hidden shadow-sm"
                 style={{
                   backgroundColor: isFullBleedSvgIcon(site.icon) ? 'transparent' : fallbackBg,
                 }}

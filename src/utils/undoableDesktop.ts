@@ -47,6 +47,7 @@ function getScreenItemLabel(item: ScreenItem): string | null {
     countdown: t.countdownWidget,
     calculator: t.calculatorWidget,
     translate: t.translateWidget,
+    ai: t.aiWidget,
     audio: t.audioWidget,
     rss: t.rssWidget,
     shortcuts: t.shortcutsWidget,

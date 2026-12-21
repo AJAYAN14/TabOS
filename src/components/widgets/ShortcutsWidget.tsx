@@ -168,7 +168,7 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => runAction(e, item)}
             style={{ backgroundColor: item.color }}
-            className="flex flex-col justify-between rounded-[1.4vmin] p-[1.2vmin] text-left text-white shadow-sm hover:brightness-105 active:scale-[0.98] transition cursor-pointer overflow-hidden"
+            className="flex flex-col justify-between rounded-[clamp(12px,1.65vmin,18px)] p-[1.2vmin] text-left text-white shadow-sm hover:brightness-105 active:scale-[0.98] transition cursor-pointer overflow-hidden"
           >
             <div className="flex items-center justify-between">
               <span className="flex h-[2.8vmin] w-[2.8vmin] items-center justify-center rounded-full bg-white/22">

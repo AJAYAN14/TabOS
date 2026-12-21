@@ -32,6 +32,7 @@ export type WidgetKey =
   | 'screen-time'
   | 'downloads'
   | 'translate'
+  | 'ai'
   | 'stack';
 
 export type SidebarPage =
@@ -338,6 +339,11 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
     { w: 1, h: 1, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
     { w: 2, h: 1, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
     { w: 2, h: 2, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
+  ],
+  ai: [
+    { w: 1, h: 1, data: { type: 'ai' } },
+    { w: 2, h: 1, data: { type: 'ai' } },
+    { w: 2, h: 2, data: { type: 'ai' } },
   ],
   stack: [
     {

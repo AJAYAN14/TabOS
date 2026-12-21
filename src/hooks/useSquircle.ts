@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import CornerKit, { type BorderConfig } from '@cornerkit/core';
 
 export const APPLE_SQUIRCLE_SMOOTHING = 0.6;
+export const APPLE_ICON_RADIUS_RATIO = 0.256;
 
 let sharedCornerKit: CornerKit | null = null;
 
@@ -21,7 +22,11 @@ export function getViewportVminPx(value: number): number {
 }
 
 export function getMacWidgetRadiusPx(): number {
-  return Math.max(18, Math.min(24, getViewportVminPx(2.4)));
+  return Math.max(20, Math.min(28, getViewportVminPx(2.75)));
+}
+
+export function getAppleIconRadiusPx(width: number, height: number): number {
+  return Math.min(width, height) * APPLE_ICON_RADIUS_RATIO;
 }
 
 export function applyLiveSquircle(

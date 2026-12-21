@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { applyLiveSquircle, removeLiveSquircle } from './useSquircle';
+import { APPLE_ICON_RADIUS_RATIO, applyLiveSquircle, removeLiveSquircle } from './useSquircle';
 import {
   alignSeriesLength,
   prefersReducedMotion,
@@ -581,7 +581,7 @@ function computeFolderMorphGeometry(
   const localH0 = Math.min(th, oh / s0);
   const insetX0 = Math.max(0, (tw - localW0) / 2);
   const insetY0 = Math.max(0, (th - localH0) / 2);
-  const r0 = (Math.min(ow, oh) * 0.22) / s0;
+  const r0 = (Math.min(ow, oh) * APPLE_ICON_RADIUS_RATIO) / s0;
 
   return {
     hasOrigin: true,

@@ -75,6 +75,15 @@ import { MAC_SYSTEM_FONT, normalizeHexColor } from '../widgets/widgetTheme';
 import { MacSegmentedControl, MacTrafficLights, macFieldClass } from '../ui/Modal';
 import { LiquidSlider, LiquidSwitch } from '../ui/LiquidControls';
 import { MacSelect } from '../ui/MacPickers';
+import {
+  AI_PET_DEFAULT_COLOR,
+  AI_PET_DEFAULT_SIZE,
+  AI_PET_MAX_SIZE,
+  AI_PET_MIN_SIZE,
+  AI_PET_PRESET_COLORS,
+  clampAiPetSize,
+  normalizeAiPetColor,
+} from '../desktop/AiPetCompanion';
 
 export type SettingsTab = 'appearance' | 'background' | 'screensaver' | 'general' | 'ai';
 
@@ -734,6 +743,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         tab: 'ai',
         title: t.aiSettingsTitle,
         keywords: `${t.settingsNavAi} ${t.aiBaseUrlLabel} ${t.aiApiKeyLabel} ${t.aiModelLabel} openai deepseek ollama`,
+      },
+      {
+        id: 'ai-pet-size',
+        tab: 'ai',
+        title: t.aiPetSectionTitle,
+        keywords: `${t.settingsNavAi} ${t.aiPetSectionTitle} ${t.aiPetEnableLabel} ${t.aiPetRoamLabel} ${t.aiPetSizeLabel} ${t.aiPetColorLabel} pet companion roam hide size color 桌宠 开关 隐藏 漫游 大小 尺寸 颜色`,
       },
     ],
     [t]
@@ -2393,6 +2408,129 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 {tab === 'ai' && (
                   <form onSubmit={handleSaveAiConfig} className="space-y-5">
+                    <SettingsGroup
+                      title={t.aiPetSectionTitle}
+                      dark={isDark}
+                      trailing={
+                        settings.aiPetEnabled !== false &&
+                        (clampAiPetSize(settings.aiPetSize) !== AI_PET_DEFAULT_SIZE ||
+                          normalizeAiPetColor(settings.aiPetColor) !==
+                            AI_PET_DEFAULT_COLOR) ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSettings({
+                                aiPetSize: AI_PET_DEFAULT_SIZE,
+                                aiPetColor: AI_PET_DEFAULT_COLOR,
+                              })
+                            }
+                            className={`text-[11.5px] font-medium transition cursor-pointer ${
+                              isDark
+                                ? 'text-[#0a84ff] hover:text-[#409cff]'
+                                : 'text-[#007aff] hover:text-[#0062cc]'
+                            }`}
+                          >
+                            {t.aiPetSizeReset}
+                          </button>
+                        ) : null
+                      }
+                    >
+                      <SettingsRow
+                        label={t.aiPetEnableLabel}
+                        description={t.aiPetEnableDesc}
+                        dark={isDark}
+                      >
+                        <LiquidSwitch
+                          checked={settings.aiPetEnabled !== false}
+                          onChange={(enabled) => updateSettings({ aiPetEnabled: enabled })}
+                          ariaLabel={t.aiPetEnableLabel}
+                          dark={isDark}
+                        />
+                      </SettingsRow>
+
+                      {settings.aiPetEnabled !== false && (
+                        <>
+                          <SettingsRow
+                            label={t.aiPetRoamLabel}
+                            description={t.aiPetRoamDesc}
+                            dark={isDark}
+                            divided
+                          >
+                            <LiquidSwitch
+                              checked={settings.aiPetRoamPaused !== true}
+                              onChange={(roaming) =>
+                                updateSettings({ aiPetRoamPaused: !roaming })
+                              }
+                              ariaLabel={t.aiPetRoamLabel}
+                              dark={isDark}
+                            />
+                          </SettingsRow>
+
+                          <SettingsRow
+                            label={t.aiPetColorLabel}
+                            description={t.aiPetColorDesc}
+                            dark={isDark}
+                            divided
+                          >
+                            <ColorSwatches
+                              colors={AI_PET_PRESET_COLORS}
+                              value={normalizeAiPetColor(settings.aiPetColor)}
+                              onChange={(aiPetColor) =>
+                                updateSettings({
+                                  aiPetColor: normalizeAiPetColor(aiPetColor),
+                                })
+                              }
+                              dark={isDark}
+                            />
+                          </SettingsRow>
+
+                          <div
+                            className={`space-y-2.5 border-t p-4 ${
+                              isDark ? 'border-white/[0.07]' : 'border-black/[0.06]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <div
+                                  className={`text-[13px] font-normal leading-snug ${
+                                    isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                                  }`}
+                                >
+                                  {t.aiPetSizeLabel}
+                                </div>
+                                <div
+                                  className={`mt-0.5 text-[11px] leading-snug ${
+                                    isDark ? 'text-white/46' : 'text-[#86868b]'
+                                  }`}
+                                >
+                                  {t.aiPetSizeDesc}
+                                </div>
+                              </div>
+                              <span
+                                className={`shrink-0 text-[12.5px] font-semibold tabular-nums ${
+                                  isDark ? 'text-white/75' : 'text-[#3a3a3c]'
+                                }`}
+                              >
+                                {clampAiPetSize(settings.aiPetSize)} px
+                              </span>
+                            </div>
+                            <LiquidSlider
+                              min={AI_PET_MIN_SIZE}
+                              max={AI_PET_MAX_SIZE}
+                              step={2}
+                              value={clampAiPetSize(settings.aiPetSize)}
+                              onChange={(aiPetSize) =>
+                                updateSettings({ aiPetSize: clampAiPetSize(aiPetSize) })
+                              }
+                              ariaLabel={t.aiPetSizeLabel}
+                              className="w-full"
+                              dark={isDark}
+                            />
+                          </div>
+                        </>
+                      )}
+                    </SettingsGroup>
+
                     <p
                       className={`px-1.5 text-[12px] leading-relaxed ${
                         isDark ? 'text-white/55' : 'text-[#6e6e73]'

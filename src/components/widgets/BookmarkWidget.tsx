@@ -3,7 +3,9 @@ import type { BookmarkData } from '../../types';
 import { getFaviconUrl, isFullBleedSvgIcon, normalizeUrl, openLink, warmUpOrigin } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
 import { useStoredImage } from '../../hooks/useStoredImage';
-import { getIconTileAppearance, MAC_ROUNDED_FONT } from './widgetTheme';
+import { getAppleIconRadiusPx, useSquircle } from '../../hooks/useSquircle';
+import { getAdaptiveLabelTextShadow } from '../../utils/wallpaperLuminance';
+import { getIconTileAppearance, MAC_ICON_RADIUS_CLASS, MAC_ROUNDED_FONT } from './widgetTheme';
 
 const WEBP_BOOKMARK_ICONS = new Set([
   'gemini',
@@ -47,6 +49,13 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
   const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
   const setEditMode = useAppStore((s) => s.setEditMode);
   const [imgFailed, setImgFailed] = useState(false);
+  const tileSquircleRef = useSquircle<HTMLAnchorElement>(null, {
+    radius: getAppleIconRadiusPx,
+  });
+  const editOverlaySquircleRef = useSquircle<HTMLButtonElement>(null, {
+    radius: getAppleIconRadiusPx,
+    enabled: Boolean(editMode && onEdit),
+  });
 
   useEffect(() => {
     setImgFailed(false);
@@ -107,12 +116,12 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
       data-bookmark-widget="true"
       className="flex h-full w-full flex-col items-center justify-center select-none"
     >
-      {/* Exact Tabrr .folder-item > .icon-container: 40% x 40%, border-radius 25%, no shadow */}
       <div
         data-icon-hitbox="true"
         className={`relative shrink-0 ${compact ? 'h-full w-full' : 'w-[40%] aspect-square'}`}
       >
         <a
+          ref={tileSquircleRef}
           href={targetHref}
           onClick={handleClick}
           onAuxClick={handleAuxClick}
@@ -123,7 +132,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
             if (!editMode) warmUpOrigin(data.url);
           }}
           draggable={false}
-          className="mac-pressable relative flex h-full w-full cursor-pointer items-center justify-center rounded-[25%] overflow-hidden focus:outline-none"
+          className={`mac-pressable relative flex h-full w-full cursor-pointer items-center justify-center ${MAC_ICON_RADIUS_CLASS} overflow-hidden focus:outline-none`}
           style={tileStyle}
         >
           {showFullImage ? (
@@ -162,15 +171,15 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
           {appearance.overlayRingShadow && (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-[25%]"
+              className={`pointer-events-none absolute inset-0 ${MAC_ICON_RADIUS_CLASS}`}
               style={{ boxShadow: appearance.overlayRingShadow }}
             />
           )}
         </a>
 
-        {/* Exact Tabrr edit-mode hover pencil overlay (.edit-button) */}
         {editMode && onEdit && (
           <button
+            ref={editOverlaySquircleRef}
             type="button"
             data-widget-editmode-button="true"
             onPointerDown={(e) => e.stopPropagation()}
@@ -179,7 +188,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
               e.stopPropagation();
               onEdit();
             }}
-            className="absolute inset-0 z-20 flex items-center justify-center rounded-[25%] bg-white/85 backdrop-blur-sm opacity-0 hover:opacity-100 transition-opacity duration-150 cursor-pointer"
+            className={`absolute inset-0 z-20 flex items-center justify-center ${MAC_ICON_RADIUS_CLASS} bg-white/85 backdrop-blur-sm opacity-0 hover:opacity-100 transition-opacity duration-150 cursor-pointer`}
             aria-label="Edit bookmark"
           >
             <svg className="h-[44%] w-[44%] text-[#007aff]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -192,8 +201,11 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
 
       {!compact && (
         <span
-          className="pointer-events-none mt-[1.3vmin] w-full px-[12px] min-h-[2.333vmin] truncate text-center text-[1.6vmin] font-normal leading-tight"
-          style={{ color: titleColor ?? fontColor }}
+          className="pointer-events-none mt-[1.3vmin] w-full px-[12px] min-h-[2.333vmin] truncate text-center text-[1.6vmin] font-medium leading-tight"
+          style={{
+            color: titleColor ?? fontColor,
+            textShadow: getAdaptiveLabelTextShadow(titleColor ?? fontColor),
+          }}
         >
           {data.title}
         </span>

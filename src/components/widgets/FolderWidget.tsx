@@ -3,13 +3,13 @@ import type { FolderData } from '../../types';
 import { getFaviconUrl, isFullBleedSvgIcon } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
 import { getElementOriginRect, type OriginRect } from '../../utils/originRect';
-import { useSquircle } from '../../hooks/useSquircle';
+import { getAdaptiveLabelTextShadow } from '../../utils/wallpaperLuminance';
+import { getAppleIconRadiusPx, useSquircle } from '../../hooks/useSquircle';
 import {
   getIconTileAppearance,
   type IconTileAppearance,
 } from './widgetTheme';
 
-const getFolderOuterRadius = (w: number, h: number) => Math.min(w, h) * 0.22;
 const getFolderMiniIconRadius = (w: number, h: number) => Math.min(w, h) * 0.26;
 const FOLDER_OUTER_BORDER = {
   width: 1,
@@ -159,10 +159,10 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
   const appearance = getIconTileAppearance(iconStyle);
   const iconBoxRef = useRef<HTMLDivElement | null>(null);
   const folderSurfaceRef = useSquircle<HTMLDivElement>(null, {
-    radius: getFolderOuterRadius,
+    radius: getAppleIconRadiusPx,
   });
   const folderBorderRef = useSquircle<HTMLDivElement>(null, {
-    radius: getFolderOuterRadius,
+    radius: getAppleIconRadiusPx,
     border: FOLDER_OUTER_BORDER,
   });
 
@@ -202,7 +202,7 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
-            borderRadius: '22%',
+            borderRadius: '25.6%',
             boxShadow: '0 6px 14px rgba(0, 0, 0, 0.2)',
           }}
         />
@@ -210,7 +210,7 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
           ref={folderSurfaceRef}
           className="relative h-full w-full overflow-hidden"
           style={{
-            borderRadius: '22%',
+            borderRadius: '25.6%',
             background:
               'var(--glass-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.22) 100%))',
             backdropFilter: 'blur(20px) saturate(180%)',
@@ -231,8 +231,11 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
 
       {!compact && (
         <span
-          className={`pointer-events-none mt-[1.3vmin] w-full px-[12px] min-h-[2.333vmin] truncate text-center text-[1.6vmin] font-normal leading-tight ${labelVisibilityClass}`}
-          style={{ color: fontColor }}
+          className={`pointer-events-none mt-[1.3vmin] w-full px-[12px] min-h-[2.333vmin] truncate text-center text-[1.6vmin] font-medium leading-tight ${labelVisibilityClass}`}
+          style={{
+            color: fontColor,
+            textShadow: getAdaptiveLabelTextShadow(fontColor),
+          }}
         >
           {data.title}
         </span>

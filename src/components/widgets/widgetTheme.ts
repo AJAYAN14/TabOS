@@ -91,7 +91,8 @@ export const MAC_SYSTEM_FONT =
 export const MAC_ROUNDED_FONT =
   'ui-rounded, "SF Pro Rounded", "San Francisco Display", "San Francisco Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
 
-export const MAC_WIDGET_RADIUS_CLASS = 'rounded-[clamp(18px,2.4vmin,24px)]';
+export const MAC_WIDGET_RADIUS_CLASS = 'rounded-[clamp(20px,2.75vmin,28px)]';
+export const MAC_ICON_RADIUS_CLASS = 'rounded-[25.6%]';
 
 export const MAC_BLUE = '#007aff';
 export const MAC_BLUE_DARK = '#0a84ff';

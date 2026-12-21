@@ -33,6 +33,57 @@ import type { AppStore } from './types';
 export const DOCK_MAX_LENGTH = 14;
 export const MAX_SEARCH_HISTORY = 8;
 export const CURRENT_SCHEMA_VERSION = 6;
+export const AI_PET_MIN_SIZE = 56;
+export const AI_PET_MAX_SIZE = 140;
+export const AI_PET_DEFAULT_SIZE = 88;
+export const AI_PET_DEFAULT_COLOR = '#ff3b30';
+export const AI_PET_PRESET_COLORS = [
+  '#ff3b30',
+  '#ff9500',
+  '#ffcc00',
+  '#34c759',
+  '#007aff',
+  '#af52de',
+] as const;
+
+export function normalizeAiPetColor(raw?: unknown): string {
+  if (typeof raw !== 'string') return AI_PET_DEFAULT_COLOR;
+  const trimmed = raw.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+    return trimmed.toLowerCase();
+  }
+  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+    const [, r, g, b] = trimmed;
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+  }
+  return AI_PET_DEFAULT_COLOR;
+}
+
+export function clampAiPetSize(value?: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return AI_PET_DEFAULT_SIZE;
+  }
+  return Math.round(Math.max(AI_PET_MIN_SIZE, Math.min(AI_PET_MAX_SIZE, value)));
+}
+
+export function normalizeAiPetPosition(
+  raw: unknown
+): { x: number; y: number } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as { x?: unknown; y?: unknown };
+  if (
+    typeof candidate.x !== 'number' ||
+    !Number.isFinite(candidate.x) ||
+    typeof candidate.y !== 'number' ||
+    !Number.isFinite(candidate.y)
+  ) {
+    return null;
+  }
+  return {
+    x: Math.round(candidate.x),
+    y: Math.round(candidate.y),
+  };
+}
 
 export function normalizeSearchHistory(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -165,6 +216,11 @@ export function createDefaultState(): PersistedState & {
         apiKey: '',
         model: 'gpt-4o-mini',
       },
+      aiPetEnabled: true,
+      aiPetSize: AI_PET_DEFAULT_SIZE,
+      aiPetColor: AI_PET_DEFAULT_COLOR,
+      aiPetRoamPaused: false,
+      aiPetPosition: null,
     },
   };
 }
@@ -421,6 +477,17 @@ export function migrateAndNormalizePersistedState(
             ? migrated.settings.ai.model.trim()
             : 'gpt-4o-mini',
       },
+      aiPetEnabled:
+        typeof migrated.settings?.aiPetEnabled === 'boolean'
+          ? migrated.settings.aiPetEnabled
+          : true,
+      aiPetSize: clampAiPetSize(migrated.settings?.aiPetSize),
+      aiPetColor: normalizeAiPetColor(migrated.settings?.aiPetColor),
+      aiPetRoamPaused:
+        typeof migrated.settings?.aiPetRoamPaused === 'boolean'
+          ? migrated.settings.aiPetRoamPaused
+          : false,
+      aiPetPosition: normalizeAiPetPosition(migrated.settings?.aiPetPosition),
     },
   };
 }

@@ -139,7 +139,7 @@ export const SearchWidgetCompactPreview: React.FC<{
       </div>
 
       <div
-        className={`relative flex h-[5.6vmin] min-h-[36px] shrink-0 w-full items-center rounded-[1.5vmin] px-[1.1vmin] ${
+        className={`relative flex h-[5.6vmin] min-h-[36px] shrink-0 w-full items-center rounded-[clamp(12px,1.65vmin,18px)] px-[1.1vmin] ${
           isDark
             ? 'bg-white/[0.1] ring-1 ring-white/[0.08]'
             : 'bg-black/[0.05] ring-1 ring-black/[0.05]'
@@ -283,7 +283,7 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
           const rect = getUnscaledElementOriginRect(cardRef.current);
           onOpenModal?.(rect ?? undefined);
         }}
-        className={`group relative flex h-[5.6vmin] min-h-[36px] shrink-0 w-full items-center rounded-[1.5vmin] px-[1.1vmin] cursor-text transition duration-150 active:scale-[0.985] ${
+        className={`group relative flex h-[5.6vmin] min-h-[36px] shrink-0 w-full items-center rounded-[clamp(12px,1.65vmin,18px)] px-[1.1vmin] cursor-text transition duration-150 active:scale-[0.985] ${
           isDark
             ? 'bg-white/[0.1] hover:bg-white/[0.14] ring-1 ring-white/[0.08]'
             : 'bg-black/[0.05] hover:bg-black/[0.08] ring-1 ring-black/[0.05]'

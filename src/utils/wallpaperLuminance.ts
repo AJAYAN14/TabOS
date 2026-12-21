@@ -8,6 +8,7 @@ export interface AdaptiveGlassTokens {
   glassBorder: string;
   glassHighlight: string;
   glassTextShadow: string;
+  glassLightTextShadow: string;
   dockBg: string;
   dockBorder: string;
   dockHighlight: string;
@@ -15,6 +16,13 @@ export interface AdaptiveGlassTokens {
   widgetGlassBg: string;
   widgetGlassBorder: string;
 }
+
+export const DEFAULT_DARK_LABEL_SHADOW =
+  '0 1px 2px rgba(0, 0, 0, 0.58), 0 2px 8px rgba(0, 0, 0, 0.38)';
+export const DEFAULT_LIGHT_LABEL_SHADOW =
+  '0 1px 2px rgba(255, 255, 255, 0.65), 0 0 8px rgba(255, 255, 255, 0.40)';
+
+const DARK_TEXT_LUMINANCE_THRESHOLD = 0.45;
 
 const SAMPLE_WIDTH = 32;
 const SAMPLE_HEIGHT = 18;
@@ -48,6 +56,14 @@ export function luminanceFromHexColor(hex?: string | null): number | null {
   return null;
 }
 
+export function getAdaptiveLabelTextShadow(textColor?: string | null): string {
+  const lum = luminanceFromHexColor(textColor);
+  if (lum !== null && lum < DARK_TEXT_LUMINANCE_THRESHOLD) {
+    return `var(--glass-light-text-shadow, ${DEFAULT_LIGHT_LABEL_SHADOW})`;
+  }
+  return `var(--glass-text-shadow, ${DEFAULT_DARK_LABEL_SHADOW})`;
+}
+
 export function computeAdaptiveGlassTokens(
   luminance: WallpaperLuminanceResult
 ): AdaptiveGlassTokens {
@@ -55,6 +71,7 @@ export function computeAdaptiveGlassTokens(
   const dock = clamp01(luminance.dock);
 
   const brightMain = Math.max(0, (overall - 0.52) / 0.48);
+  const darkMain = Math.max(0, (0.48 - overall) / 0.48);
   const brightDock = Math.max(0, (dock - 0.52) / 0.48);
 
   const folderTopAlpha = (0.3 - brightMain * 0.1).toFixed(3);
@@ -69,9 +86,18 @@ export function computeAdaptiveGlassTokens(
 
   const glassBorder = `rgba(255, 255, 255, ${(0.36 - brightMain * 0.08).toFixed(3)})`;
   const glassHighlight = `rgba(255, 255, 255, ${(0.44 - brightMain * 0.1).toFixed(3)})`;
-  const glassTextShadow = `0 1px ${Math.round(5 + brightMain * 4)}px rgba(0, 0, 0, ${(
-    0.42 +
-    brightMain * 0.24
+  const glassTextShadow = `0 1px 2px rgba(0, 0, 0, ${(0.55 + brightMain * 0.25).toFixed(
+    2
+  )}), 0 2px ${Math.round(6 + brightMain * 6)}px rgba(0, 0, 0, ${(
+    0.36 +
+    brightMain * 0.26
+  ).toFixed(2)})`;
+  const glassLightTextShadow = `0 1px 2px rgba(255, 255, 255, ${(
+    0.55 +
+    darkMain * 0.3
+  ).toFixed(2)}), 0 0 ${Math.round(6 + darkMain * 6)}px rgba(255, 255, 255, ${(
+    0.3 +
+    darkMain * 0.3
   ).toFixed(2)})`;
 
   const dockLightTop = (0.38 - brightDock * 0.12).toFixed(3);
@@ -101,6 +127,7 @@ export function computeAdaptiveGlassTokens(
     glassBorder,
     glassHighlight,
     glassTextShadow,
+    glassLightTextShadow,
     dockBg,
     dockBorder,
     dockHighlight,
@@ -118,6 +145,7 @@ export function applyAdaptiveGlassTokens(luminance: WallpaperLuminanceResult): v
   root.style.setProperty('--glass-border', tokens.glassBorder);
   root.style.setProperty('--glass-highlight', tokens.glassHighlight);
   root.style.setProperty('--glass-text-shadow', tokens.glassTextShadow);
+  root.style.setProperty('--glass-light-text-shadow', tokens.glassLightTextShadow);
   root.style.setProperty('--dock-glass-bg', tokens.dockBg);
   root.style.setProperty('--dock-glass-border', tokens.dockBorder);
   root.style.setProperty('--dock-glass-highlight', tokens.dockHighlight);
