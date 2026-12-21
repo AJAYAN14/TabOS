@@ -733,7 +733,11 @@ body.tabos-dragging * {
 @keyframes aiPetDanmakuIn {
   0% {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.92);
+    transform: translate3d(0, 10px, 0) scale(0.86);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.03);
   }
   100% {
     opacity: 1;
@@ -752,12 +756,42 @@ body.tabos-dragging * {
   }
 }
 
+@keyframes aiPetConfettiBurst {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.35) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(
+        calc(-50% + var(--cx) * 0.48),
+        calc(-50% + var(--cy) * 0.48 - 9px),
+        0
+      )
+      scale(1.06) rotate(calc(var(--cr) * 0.42));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(
+        calc(-50% + var(--cx)),
+        calc(-50% + var(--cy) + 22px),
+        0
+      )
+      scale(0.68) rotate(var(--cr));
+  }
+}
+
 .ai-pet-danmaku {
   animation: aiPetDanmakuIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .ai-pet-quickbar {
   animation: aiPetQuickbarIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ai-pet-confetti-piece {
+  animation: aiPetConfettiBurst 840ms cubic-bezier(0.16, 0.84, 0.32, 1) forwards;
+  will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -806,6 +840,9 @@ body.tabos-dragging * {
   .ai-pet-danmaku,
   .ai-pet-quickbar {
     animation: none;
+  }
+  .ai-pet-confetti-piece {
+    display: none;
   }
 }
 

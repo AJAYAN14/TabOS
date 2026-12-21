@@ -19,6 +19,8 @@ import {
 } from '../../engine/grokBotEngine';
 import { getOccurrencesForDate, toDateKey } from '../../engine/calendar';
 import { isHabitScheduledToday } from '../../engine/habits';
+import { getWeatherIconKind } from '../../platform/weather';
+import type { Screen, WeatherSnapshot } from '../../types';
 import {
   AI_PET_DEFAULT_COLOR,
   AI_PET_DEFAULT_SIZE,
@@ -64,12 +66,64 @@ interface PetMessageEntry {
   state?: GrokBotState;
 }
 
+interface PetConfettiPiece {
+  id: number;
+  dx: number;
+  dy: number;
+  rot: number;
+  width: number;
+  height: number;
+  color: string;
+  round: boolean;
+  delayMs: number;
+}
+
+interface PetConfettiBurst {
+  id: number;
+  pieces: PetConfettiPiece[];
+}
+
+const CONFETTI_COLORS = [
+  '#ff453a',
+  '#ff9f0a',
+  '#ffd60a',
+  '#30d158',
+  '#64d2ff',
+  '#0a84ff',
+  '#bf5af2',
+  '#ff375f',
+] as const;
+
+type PetBehaviorMode =
+  | 'rest'
+  | 'arc-glide'
+  | 'hop-walk'
+  | 'orbit-play'
+  | 'edge-peek'
+  | 'peek-cursor';
+
+type RestMoodStage = 'active' | 'bored' | 'drowsy' | 'sleeping';
+
+interface RestGlanceStep {
+  at: number;
+  gaze: [number, number] | null;
+  action?: 'blink' | 'nod' | 'bounce';
+  done: boolean;
+}
+
 const BOT_VIEWBOX_SIZE = 128;
 const SAFE_MARGIN_X = 14;
 const SAFE_MARGIN_TOP = 20;
 const SAFE_MARGIN_BOTTOM = 118;
 const FALLBACK_SAFE_MARGIN_Y = 12;
 const DRAG_THRESHOLD_PX = 6;
+const NOTICE_MIN_RADIUS = 320;
+const STARTLE_SPEED_PX_S = 1350;
+const STARTLE_COOLDOWN_MS = 7000;
+const APPROACH_COOLDOWN_MS = 22000;
+const IDLE_BORED_MS = 45000;
+const IDLE_DROWSY_MS = 90000;
+const IDLE_SLEEP_MS = 140000;
 
 function hexToRgbTuple(hex: string): [number, number, number] {
   const normalized = normalizeAiPetColor(hex).slice(1);
@@ -186,6 +240,179 @@ function pickRandomWaypoint(
   };
 }
 
+function pickEdgePeekTarget(petSize: number): {
+  x: number;
+  y: number;
+  side: 'left' | 'right';
+} {
+  const bounds = getSafeBounds(petSize);
+  const side: 'left' | 'right' = Math.random() < 0.5 ? 'left' : 'right';
+  const insetX = 8 + Math.random() * 18;
+  const x =
+    side === 'left'
+      ? clamp(bounds.minX + insetX, bounds.minX, bounds.maxX)
+      : clamp(bounds.maxX - insetX, bounds.minX, bounds.maxX);
+  const height = Math.max(1, bounds.maxY - bounds.minY);
+  const y = clamp(bounds.minY + height * (0.16 + Math.random() * 0.64), bounds.minY, bounds.maxY);
+  return { x, y, side };
+}
+
+function easeInOutSine(u: number): number {
+  const t = clamp(u, 0, 1);
+  return 0.5 - 0.5 * Math.cos(Math.PI * t);
+}
+
+function pickOne<T>(items: readonly T[]): T {
+  return items[Math.floor(Math.random() * items.length)];
+}
+
+function buildRestGlanceScript(now: number, durationMs: number): RestGlanceStep[] {
+  if (durationMs < 2400 || Math.random() < 0.25) return [];
+  const firstDir = Math.random() < 0.5 ? -1 : 1;
+  const steps: RestGlanceStep[] = [
+    {
+      at: now + 850 + Math.random() * 450,
+      gaze: [firstDir * (0.55 + Math.random() * 0.28), (Math.random() - 0.35) * 0.35],
+      action: 'blink',
+      done: false,
+    },
+    {
+      at: now + 1950 + Math.random() * 650,
+      gaze: [-firstDir * (0.5 + Math.random() * 0.3), (Math.random() - 0.3) * 0.35],
+      done: false,
+    },
+    {
+      at: now + Math.min(durationMs - 450, 3150 + Math.random() * 650),
+      gaze: null,
+      action: Math.random() < 0.38 ? 'nod' : Math.random() < 0.22 ? 'bounce' : 'blink',
+      done: false,
+    },
+  ];
+  return steps;
+}
+
+function extractLatestWeatherSnapshot(screens: readonly Screen[]): WeatherSnapshot | null {
+  let latest: WeatherSnapshot | null = null;
+  const consider = (snap?: WeatherSnapshot | null) => {
+    if (!snap || !snap.temp) return;
+    if (!latest || (snap.updatedAt ?? 0) > (latest.updatedAt ?? 0)) {
+      latest = snap;
+    }
+  };
+  for (const screen of screens) {
+    for (const item of screen.layout) {
+      if (item.data.type === 'weather') {
+        consider(item.data.cached);
+      } else if (item.data.type === 'stack') {
+        for (const child of item.data.items) {
+          if (child.type === 'weather') {
+            consider(child.cached);
+          }
+        }
+      }
+    }
+  }
+  return latest;
+}
+
+interface WeatherInsights {
+  humidity?: number;
+  rainSoon: boolean;
+  rainInHours?: { hours: number; pop: number };
+  rainZero: boolean;
+  rainLowChance?: number;
+  uvIndex?: number;
+  aqi?: number;
+}
+
+function analyzeWeatherInsights(
+  weather: WeatherSnapshot,
+  nowMs: number,
+  isNight: boolean
+): WeatherInsights {
+  const currentKind = getWeatherIconKind(weather.icon, isNight);
+  const currentlyWet =
+    currentKind === 'rain' || currentKind === 'storm' || currentKind === 'snow';
+  const humidityRaw = Number(weather.humidity);
+  const humidity = Number.isFinite(humidityRaw) ? Math.round(humidityRaw) : undefined;
+  const uvRaw = Number(weather.uvIndex);
+  const uvIndex = Number.isFinite(uvRaw) ? Math.round(uvRaw) : undefined;
+  const aqiRaw = Number(weather.aqi);
+  const aqi = Number.isFinite(aqiRaw) ? Math.round(aqiRaw) : undefined;
+
+  let rainSoon = false;
+  let rainInHours: { hours: number; pop: number } | undefined;
+  let rainZero = false;
+  let rainLowChance: number | undefined;
+
+  if (!currentlyWet) {
+    const minutelyItems = weather.minutely?.items ?? [];
+    for (const item of minutelyItems) {
+      const fxMs = Date.parse(item.fxTime);
+      const precipVal = Number(item.precip);
+      if (
+        Number.isFinite(fxMs) &&
+        fxMs >= nowMs - 5 * 60_000 &&
+        fxMs <= nowMs + 120 * 60_000 &&
+        Number.isFinite(precipVal) &&
+        precipVal >= 0.05
+      ) {
+        rainSoon = true;
+        break;
+      }
+    }
+
+    const hourly = weather.hourly ?? [];
+    const futureHorizonMs = nowMs + 12 * 3600_000;
+    let hasFutureHourly = false;
+    let hasPopData = false;
+    let maxPop = 0;
+    let anyWetIcon = false;
+
+    for (const slot of hourly) {
+      const fxMs = Date.parse(slot.fxTime);
+      if (!Number.isFinite(fxMs) || fxMs <= nowMs || fxMs > futureHorizonMs) {
+        continue;
+      }
+      hasFutureHourly = true;
+      const slotKind = getWeatherIconKind(slot.icon, isNight);
+      const isWetSlot =
+        slotKind === 'rain' || slotKind === 'storm' || slotKind === 'snow';
+      if (isWetSlot) anyWetIcon = true;
+
+      const popVal = slot.pop !== undefined ? Number(slot.pop) : NaN;
+      if (Number.isFinite(popVal)) {
+        hasPopData = true;
+        if (popVal > maxPop) maxPop = popVal;
+      }
+
+      if (!rainInHours && ((Number.isFinite(popVal) && popVal >= 40) || isWetSlot)) {
+        const hours = Math.max(1, Math.round((fxMs - nowMs) / 3600_000));
+        const pop = Number.isFinite(popVal) ? Math.round(popVal) : 60;
+        rainInHours = { hours, pop };
+      }
+    }
+
+    if (!rainSoon && !rainInHours && hasFutureHourly) {
+      if (hasPopData && maxPop === 0 && !anyWetIcon) {
+        rainZero = true;
+      } else if (hasPopData && maxPop > 0 && maxPop < 40) {
+        rainLowChance = Math.round(maxPop);
+      }
+    }
+  }
+
+  return {
+    humidity,
+    rainSoon,
+    rainInHours,
+    rainZero,
+    rainLowChance,
+    uvIndex,
+    aqi,
+  };
+}
+
 export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   visible,
   isDark,
@@ -203,7 +430,21 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   const habits = useAppStore((s) => s.habits);
   const calendars = useAppStore((s) => s.calendars);
   const calendarEvents = useAppStore((s) => s.calendarEvents);
+  const screens = useAppStore((s) => s.screens);
   const showToast = useToastStore((s) => s.showToast);
+
+  const [timeBucketTick, setTimeBucketTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setTimeBucketTick((prev) => prev + 1);
+    }, 10 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const latestWeather = useMemo(
+    () => extractLatestWeatherSnapshot(screens),
+    [screens]
+  );
 
   const petSize = clampAiPetSize(rawPetSize);
   const petColor = normalizeAiPetColor(rawPetColor);
@@ -228,6 +469,8 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   const [danmakuSide, setDanmakuSide] = useState<'above' | 'below'>('above');
   const [horizontalAlign, setHorizontalAlign] = useState<'center' | 'left' | 'right'>('center');
   const [danmakuList, setDanmakuList] = useState<PetDanmakuItem[]>([]);
+  const [confettiBursts, setConfettiBursts] = useState<PetConfettiBurst[]>([]);
+  const confettiSeqRef = useRef(0);
 
   const engagedRef = useRef(false);
   const menuHoverRef = useRef(false);
@@ -241,31 +484,159 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     y: number;
     vx: number;
     vy: number;
+    startX: number;
+    startY: number;
     targetX: number;
     targetY: number;
-    mode: 'roam' | 'rest';
+    mode: PetBehaviorMode;
+    modeStart: number;
     modeUntil: number;
+    moveDuration: number;
+    arcAmp: number;
+    hopCount: number;
+    hopHeight: number;
+    lastHopIndex: number;
+    orbitCenterX: number;
+    orbitCenterY: number;
+    orbitRx: number;
+    orbitRy: number;
+    orbitDir: number;
+    orbitTurns: number;
+    peekSide: 'left' | 'right' | null;
+    restMood: RestMoodStage;
+    restGlances: RestGlanceStep[];
+    sleepAnnounced: boolean;
+    pendingPersistAfterSlide: boolean;
     bobPhase: number;
     tiltDeg: number;
+    scaleX: number;
+    scaleY: number;
+    vScaleX: number;
+    vScaleY: number;
     lastAlignCheck: number;
   }>({
     ...(() => {
       const start = resolveInitialPos(petSize, savedPetPosition);
+      const now = performance.now();
       return {
         x: start.x,
         y: start.y,
         vx: 0,
         vy: 0,
+        startX: start.x,
+        startY: start.y,
         targetX: start.x,
         targetY: start.y,
+        modeStart: now,
+        modeUntil: now + 3200,
+        orbitCenterX: start.x,
+        orbitCenterY: start.y,
       };
     })(),
     mode: 'rest',
-    modeUntil: performance.now() + 3600,
+    moveDuration: 2200,
+    arcAmp: 0,
+    hopCount: 4,
+    hopHeight: 18,
+    lastHopIndex: -1,
+    orbitRx: 34,
+    orbitRy: 22,
+    orbitDir: 1,
+    orbitTurns: 1,
+    peekSide: null,
+    restMood: 'active',
+    restGlances: [],
+    sleepAnnounced: false,
+    pendingPersistAfterSlide: false,
     bobPhase: 0,
     tiltDeg: 0,
+    scaleX: 1,
+    scaleY: 1,
+    vScaleX: 0,
+    vScaleY: 0,
     lastAlignCheck: 0,
   });
+
+  const pointerRef = useRef<{
+    x: number;
+    y: number;
+    lastMoveAt: number;
+    lastStartleAt: number;
+    lastApproachAt: number;
+    active: boolean;
+  }>({
+    x: -9999,
+    y: -9999,
+    lastMoveAt: 0,
+    lastStartleAt: 0,
+    lastApproachAt: 0,
+    active: false,
+  });
+
+  const lastUserActivityRef = useRef<number>(performance.now());
+  const pokeStreakRef = useRef<{ count: number; lastAt: number }>({
+    count: 0,
+    lastAt: 0,
+  });
+  const transientTimersRef = useRef<Set<number>>(new Set());
+
+  const scheduleTransient = useCallback((fn: () => void, delayMs: number) => {
+    const id = window.setTimeout(() => {
+      transientTimersRef.current.delete(id);
+      fn();
+    }, delayMs);
+    transientTimersRef.current.add(id);
+    return id;
+  }, []);
+
+  const clearTransientTimers = useCallback(() => {
+    for (const id of transientTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    transientTimersRef.current.clear();
+  }, []);
+
+  const impulseSquash = useCallback((targetSx: number, targetSy: number) => {
+    const m = motionRef.current;
+    m.scaleX = targetSx;
+    m.scaleY = targetSy;
+    m.vScaleX = 0;
+    m.vScaleY = 0;
+    wakePhysicsRef.current?.();
+  }, []);
+
+  const spawnConfetti = useCallback(
+    (count = 15) => {
+      if (reducedMotion || !visibleRef.current) return;
+      const burstId = ++confettiSeqRef.current;
+      const baseRadius = Math.max(46, petSizeRef.current * 0.72);
+      const pieces: PetConfettiPiece[] = Array.from({ length: count }, (_, idx) => {
+        const angle =
+          (Math.PI * 2 * idx) / count + (Math.random() - 0.5) * 0.34;
+        const dist = baseRadius * (0.68 + Math.random() * 0.62);
+        const shapeRoll = Math.random();
+        const round = shapeRoll < 0.36;
+        const width = round ? 5 + Math.round(Math.random() * 2) : 4 + Math.round(Math.random() * 2);
+        const height = round ? width : 7 + Math.round(Math.random() * 4);
+        return {
+          id: idx,
+          dx: Math.round(Math.cos(angle) * dist),
+          dy: Math.round(Math.sin(angle) * dist - 14),
+          rot: Math.round((Math.random() < 0.5 ? -1 : 1) * (150 + Math.random() * 210)),
+          width,
+          height,
+          color: CONFETTI_COLORS[idx % CONFETTI_COLORS.length],
+          round,
+          delayMs: Math.round(Math.random() * 70),
+        };
+      });
+      setConfettiBursts((prev) => [...prev.slice(-1), { id: burstId, pieces }]);
+      scheduleTransient(() => {
+        setConfettiBursts((prev) => prev.filter((b) => b.id !== burstId));
+      }, 940);
+    },
+    [reducedMotion, scheduleTransient]
+  );
 
   useEffect(() => {
     const prevSize = petSizeRef.current;
@@ -323,7 +694,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       setMenuHover(false);
       setSizeEditorOpen(false);
       setColorEditorOpen(false);
-      botRef.current?.setFollow(false);
+      botRef.current?.setEmphasis(false);
       botRef.current?.setGaze(null);
     }
   }, [interactionSuppressed]);
@@ -334,12 +705,74 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     startClientY: number;
     originX: number;
     originY: number;
+    lastClientX: number;
+    lastClientY: number;
+    lastTime: number;
+    vx: number;
+    vy: number;
     moved: boolean;
+    longPressed: boolean;
+    chargeTimer: number | null;
+    longPressTimer: number | null;
   } | null>(null);
+
+  const clearDragPressTimers = useCallback(
+    (session: NonNullable<typeof dragSessionRef.current> | null) => {
+      if (!session) return;
+      if (session.chargeTimer !== null) {
+        window.clearTimeout(session.chargeTimer);
+        session.chargeTimer = null;
+      }
+      if (session.longPressTimer !== null) {
+        window.clearTimeout(session.longPressTimer);
+        session.longPressTimer = null;
+      }
+    },
+    []
+  );
 
   const danmakuSeqRef = useRef(0);
   const danmakuTimersRef = useRef<Map<number, number>>(new Map());
-  const lastSpokenIndexRef = useRef(-1);
+  const recentTextsRef = useRef<string[]>([]);
+
+  const recordSpokenText = useCallback((text: string) => {
+    const recent = recentTextsRef.current;
+    const next = recent.filter((item) => item !== text);
+    next.push(text);
+    if (next.length > 14) {
+      next.splice(0, next.length - 14);
+    }
+    recentTextsRef.current = next;
+  }, []);
+
+  const pickFreshLine = useCallback(
+    (lines: readonly string[], vars?: Record<string, string | number>): string => {
+      if (lines.length === 0) return '';
+      const rendered = vars
+        ? lines.map((tpl) => formatTemplate(tpl, vars))
+        : [...lines];
+      const recent = recentTextsRef.current;
+      const fresh = rendered.filter((item) => !recent.includes(item));
+      const pool = fresh.length > 0 ? fresh : rendered;
+      const chosen = pickOne(pool);
+      recordSpokenText(chosen);
+      return chosen;
+    },
+    [recordSpokenText]
+  );
+
+  const pickFreshEntry = useCallback(
+    (entries: readonly PetMessageEntry[]): PetMessageEntry | null => {
+      if (entries.length === 0) return null;
+      const recent = recentTextsRef.current;
+      const fresh = entries.filter((entry) => !recent.includes(entry.text));
+      const pool = fresh.length > 0 ? fresh : entries;
+      const chosen = pickOne(pool);
+      recordSpokenText(chosen.text);
+      return chosen;
+    },
+    [recordSpokenText]
+  );
 
   const pushDanmaku = useCallback((text: string, prompt?: string, durationMs = 5600) => {
     if (!text.trim()) return;
@@ -358,16 +791,23 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         window.clearTimeout(timer);
       }
       danmakuTimersRef.current.clear();
+      clearTransientTimers();
+      clearDragPressTimers(dragSessionRef.current);
     };
-  }, []);
+  }, [clearDragPressTimers, clearTransientTimers]);
 
-  const dynamicMessages = useMemo<PetMessageEntry[]>(() => {
+  const dynamicMessages = useMemo<{
+    priority: PetMessageEntry[];
+    all: PetMessageEntry[];
+  }>(() => {
+    void timeBucketTick;
     const now = new Date();
     const todayKey = toDateKey(now);
-    const pendingTopLevelTodos = todos.filter((item) => !item.dateCompleted && !item.parentId);
-    const pendingScheduledHabits = habits.filter(
-      (h) =>
-        isHabitScheduledToday(h, now) && !(h.completedDates ?? []).includes(todayKey)
+    const topLevelTodos = todos.filter((item) => !item.parentId);
+    const pendingTopLevelTodos = topLevelTodos.filter((item) => !item.dateCompleted);
+    const scheduledTodayHabits = habits.filter((h) => isHabitScheduledToday(h, now));
+    const pendingScheduledHabits = scheduledTodayHabits.filter(
+      (h) => !(h.completedDates ?? []).includes(todayKey)
     );
     const todayOccurrences = getOccurrencesForDate(
       todayKey,
@@ -376,8 +816,148 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     );
 
     const hour = now.getHours();
+    const dayOfWeek = now.getDay();
+    const isNight = hour >= 19 || hour < 6;
+    const lines = t.aiPetLines;
+    const priorityItems: PetMessageEntry[] = [];
     const items: PetMessageEntry[] = [];
 
+    const pushBatch = (
+      target: PetMessageEntry[],
+      list: readonly string[],
+      state: GrokBotState,
+      opts?: { prompt?: string; vars?: Record<string, string | number> }
+    ) => {
+      for (const tpl of list) {
+        target.push({
+          text: opts?.vars ? formatTemplate(tpl, opts.vars) : tpl,
+          prompt: opts?.prompt,
+          state,
+        });
+      }
+    };
+
+    // 1. 日程/待办过载共情安慰 vs 清空夸夸
+    const totalLoad = pendingTopLevelTodos.length + todayOccurrences.length;
+    if (
+      todayOccurrences.length >= 4 ||
+      pendingTopLevelTodos.length >= 6 ||
+      totalLoad >= 7
+    ) {
+      pushBatch(priorityItems, lines.busyComfort, 'shy', {
+        prompt: t.aiPetPromptBusy,
+        vars: { count: totalLoad },
+      });
+    } else if (topLevelTodos.length > 0 && pendingTopLevelTodos.length === 0) {
+      pushBatch(priorityItems, lines.allTodosDone, 'celebrate');
+    }
+
+    if (scheduledTodayHabits.length > 0 && pendingScheduledHabits.length === 0) {
+      pushBatch(priorityItems, lines.allHabitsDone, 'proud');
+    }
+
+    // 2. 桌面天气小组件实时天气感知（现象 + 湿度补水 + 降水概率/小时预测 + 紫外线/AQI）
+    if (latestWeather) {
+      const tempNum = Number(latestWeather.temp);
+      const kind = getWeatherIconKind(latestWeather.icon, isNight);
+      const vars = { temp: latestWeather.temp };
+      if (kind === 'storm') {
+        pushBatch(priorityItems, lines.weatherStorm, 'shy', { vars });
+      } else if (kind === 'rain') {
+        pushBatch(priorityItems, lines.weatherRain, 'curious', { vars });
+      } else if (kind === 'snow') {
+        pushBatch(priorityItems, lines.weatherSnow, 'excited', { vars });
+      } else if (Number.isFinite(tempNum) && tempNum >= 31) {
+        pushBatch(priorityItems, lines.weatherHot, 'drowsy', { vars });
+      } else if (Number.isFinite(tempNum) && tempNum <= 7) {
+        pushBatch(priorityItems, lines.weatherCold, 'shy', { vars });
+      } else if (kind === 'sun') {
+        pushBatch(priorityItems, lines.weatherSun, 'happy', { vars });
+      } else if (kind === 'fog' || kind === 'cloud') {
+        pushBatch(priorityItems, lines.weatherCloud, 'humming', { vars });
+      }
+
+      const insights = analyzeWeatherInsights(latestWeather, now.getTime(), isNight);
+
+      if (insights.rainSoon) {
+        pushBatch(priorityItems, lines.rainSoon, 'notifying');
+      } else if (insights.rainInHours) {
+        pushBatch(priorityItems, lines.rainInHours, 'notifying', {
+          vars: {
+            hours: insights.rainInHours.hours,
+            pop: insights.rainInHours.pop,
+          },
+        });
+      } else if (insights.rainZero) {
+        pushBatch(items, lines.rainZero, 'happy');
+      } else if (insights.rainLowChance !== undefined) {
+        pushBatch(items, lines.rainLowChance, 'curious', {
+          vars: { pop: insights.rainLowChance },
+        });
+      }
+
+      if (insights.humidity !== undefined) {
+        if (insights.humidity <= 35) {
+          pushBatch(priorityItems, lines.humidityDry, 'curious', {
+            vars: { humidity: insights.humidity },
+          });
+        } else if (insights.humidity >= 80) {
+          pushBatch(items, lines.humidityHumid, 'humming', {
+            vars: { humidity: insights.humidity },
+          });
+        }
+      }
+
+      if (!isNight && insights.uvIndex !== undefined && insights.uvIndex >= 7) {
+        pushBatch(items, lines.uvHigh, 'notifying', {
+          vars: { uv: insights.uvIndex },
+        });
+      }
+
+      if (insights.aqi !== undefined && insights.aqi > 100) {
+        pushBatch(priorityItems, lines.aqiPoor, 'shy', {
+          vars: { aqi: insights.aqi },
+        });
+      }
+    }
+
+    // 3. 精细时间段问候（7 段全量多句变体池）
+    if (hour >= 5 && hour < 9) {
+      pushBatch(priorityItems, lines.morning, 'happy', {
+        prompt: t.aiPetPromptMorning,
+      });
+    } else if (hour >= 9 && hour < 11) {
+      pushBatch(priorityItems, lines.lateMorning, 'playful', {
+        prompt: t.aiPetPromptMorning,
+      });
+    } else if (hour >= 11 && hour < 14) {
+      pushBatch(priorityItems, lines.noon, 'humming');
+    } else if (hour >= 14 && hour < 17) {
+      pushBatch(priorityItems, lines.afternoon, 'playful', {
+        prompt: t.aiPetPromptAfternoon,
+      });
+    } else if (hour >= 17 && hour < 19) {
+      pushBatch(priorityItems, lines.dusk, 'excited', {
+        prompt: t.aiPetPromptEvening,
+      });
+    } else if (hour >= 19 && hour < 22) {
+      pushBatch(priorityItems, lines.evening, 'curious', {
+        prompt: t.aiPetPromptEvening,
+      });
+    } else {
+      pushBatch(priorityItems, lines.lateNight, 'drowsy');
+    }
+
+    // 4. 星期/周末彩蛋
+    if (dayOfWeek === 1) {
+      pushBatch(items, lines.monday, 'happy');
+    } else if (dayOfWeek === 5) {
+      pushBatch(items, lines.friday, 'celebrate');
+    } else if (dayOfWeek === 0 || dayOfWeek === 6) {
+      pushBatch(items, lines.weekend, 'playful');
+    }
+
+    // 5. 待办/日程/习惯温和提醒
     if (pendingTopLevelTodos.length > 0) {
       const topTitle = pendingTopLevelTodos[0]?.title?.trim();
       items.push({
@@ -416,46 +996,22 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       });
     }
 
-    if (hour >= 5 && hour < 11) {
-      items.push({
-        text: t.aiPetGreetMorning,
-        prompt: t.aiPetPromptMorning,
-        state: 'happy',
-      });
-    } else if (hour >= 11 && hour < 14) {
-      items.push({
-        text: t.aiPetGreetNoon,
-        state: 'humming',
-      });
-    } else if (hour >= 14 && hour < 18) {
-      items.push({
-        text: t.aiPetGreetAfternoon,
-        prompt: t.aiPetPromptAfternoon,
-        state: 'playful',
-      });
-    } else if (hour >= 18 && hour < 23) {
-      items.push({
-        text: t.aiPetGreetEvening,
-        prompt: t.aiPetPromptEvening,
-        state: 'curious',
-      });
-    } else {
-      items.push({
-        text: t.aiPetGreetNight,
-        state: 'drowsy',
-      });
-    }
-
-    const casualPool: PetMessageEntry[] = [
-      { text: t.aiPetCasual1, state: 'curious' },
-      { text: t.aiPetCasual2, state: 'playful' },
-      { text: t.aiPetCasual3, state: 'humming' },
-      { text: t.aiPetCasual4, state: 'happy' },
-      { text: t.aiPetCasual5, state: 'celebrate' },
+    // 6. 主动陪伴与俏皮撒娇池
+    const companionStates: readonly GrokBotState[] = [
+      'happy',
+      'playful',
+      'humming',
+      'curious',
     ];
+    lines.companion.forEach((text, index) => {
+      items.push({
+        text,
+        state: companionStates[index % companionStates.length],
+      });
+    });
 
-    return [...items, ...casualPool];
-  }, [calendarEvents, calendars, habits, t, todos]);
+    return { priority: priorityItems, all: [...priorityItems, ...items] };
+  }, [calendarEvents, calendars, habits, latestWeather, t, timeBucketTick, todos]);
 
   const dynamicMessagesRef = useRef(dynamicMessages);
   useEffect(() => {
@@ -472,6 +1028,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       state: 'idle',
       seed: 42,
       follow: false,
+      gazeAlways: true,
       reducedMotion,
       theme: buildBotTheme(petColor),
       glow: null,
@@ -502,7 +1059,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     if (bot) {
       bot.setResting(!visible);
       if (!visible) {
-        bot.setFollow(false);
+        bot.setEmphasis(false);
         bot.setGaze(null);
       }
     }
@@ -514,54 +1071,62 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       setSizeEditorOpen(false);
       setColorEditorOpen(false);
       setDanmakuList([]);
+      setConfettiBursts([]);
       for (const timer of danmakuTimersRef.current.values()) {
         window.clearTimeout(timer);
       }
       danmakuTimersRef.current.clear();
+      clearTransientTimers();
     }
-  }, [visible]);
+  }, [clearTransientTimers, visible]);
 
   useEffect(() => {
     if (!visible) return;
     const timer = window.setTimeout(() => {
       if (!visibleRef.current || document.hidden || suppressedRef.current) return;
-      const pool = dynamicMessagesRef.current;
-      if (pool.length > 0) {
-        const first = pool[0];
-        pushDanmaku(first.text, first.prompt, 5200);
+      const { priority, all } = dynamicMessagesRef.current;
+      const chosen = pickFreshEntry(priority.length > 0 ? priority : all);
+      if (chosen) {
+        pushDanmaku(chosen.text, chosen.prompt, 5200);
+        if (chosen.state) {
+          botRef.current?.setState(chosen.state);
+        }
         botRef.current?.poke('nod');
       }
     }, 2400);
     return () => window.clearTimeout(timer);
-  }, [pushDanmaku, visible]);
+  }, [pickFreshEntry, pushDanmaku, visible]);
 
   useEffect(() => {
     if (!visible) return;
     let timerId = 0;
 
     const scheduleNext = () => {
-      const delay = 15000 + Math.random() * 11000;
+      const delay = 12000 + Math.random() * 9000;
       timerId = window.setTimeout(() => {
         if (
           visibleRef.current &&
           !document.hidden &&
           !suppressedRef.current &&
           !draggingRef.current &&
-          !engagedRef.current
+          !engagedRef.current &&
+          motionRef.current.restMood !== 'sleeping'
         ) {
-          const pool = dynamicMessagesRef.current;
-          if (pool.length > 0) {
-            let idx = Math.floor(Math.random() * pool.length);
-            if (pool.length > 1 && idx === lastSpokenIndexRef.current) {
-              idx = (idx + 1) % pool.length;
-            }
-            lastSpokenIndexRef.current = idx;
-            const chosen = pool[idx];
+          const { all } = dynamicMessagesRef.current;
+          const chosen = pickFreshEntry(all);
+          if (chosen) {
             pushDanmaku(chosen.text, chosen.prompt, 5800);
             if (chosen.state) {
               botRef.current?.setState(chosen.state);
+              if (chosen.state === 'celebrate' || chosen.state === 'proud') {
+                spawnConfetti(12);
+              }
             }
-            botRef.current?.blink();
+            if (Math.random() < 0.45) {
+              botRef.current?.poke('nod');
+            } else {
+              botRef.current?.blink();
+            }
           }
         }
         scheduleNext();
@@ -570,49 +1135,161 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
 
     scheduleNext();
     return () => window.clearTimeout(timerId);
-  }, [pushDanmaku, visible]);
+  }, [pickFreshEntry, pushDanmaku, spawnConfetti, visible]);
+
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
 
   useEffect(() => {
     if (!visible) return;
 
+    const wakeFromSleepIfNeeded = (now: number) => {
+      const m = motionRef.current;
+      if (m.restMood === 'sleeping') {
+        m.restMood = 'active';
+        m.sleepAnnounced = false;
+        m.mode = 'rest';
+        m.modeStart = now;
+        m.modeUntil = now + 2600;
+        m.restGlances = [];
+        const bot = botRef.current;
+        if (bot) {
+          bot.setState('waking');
+          bot.poke('bounce');
+          scheduleTransient(() => {
+            if (visibleRef.current && !engagedRef.current) {
+              botRef.current?.setState('happy');
+            }
+          }, 1150);
+        }
+        impulseSquash(0.88, 1.14);
+        pushDanmaku(pickFreshLine(tRef.current.aiPetLines.wakeUp), undefined, 3600);
+        wakePhysicsRef.current?.();
+      } else if (m.restMood === 'bored' || m.restMood === 'drowsy') {
+        m.restMood = 'active';
+      }
+    };
+
+    const handleUserKeyDown = () => {
+      const now = performance.now();
+      lastUserActivityRef.current = now;
+      wakeFromSleepIfNeeded(now);
+    };
+
     const handlePointerMove = (ev: PointerEvent) => {
+      const now = performance.now();
+      lastUserActivityRef.current = now;
       if (draggingRef.current || suppressedRef.current) return;
+
+      const p = pointerRef.current;
+      const dtMs = Math.max(8, now - p.lastMoveAt);
+      const speedPxS = p.active
+        ? (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) / dtMs) * 1000
+        : 0;
+      p.x = ev.clientX;
+      p.y = ev.clientY;
+      p.lastMoveAt = now;
+      p.active = true;
+
+      wakeFromSleepIfNeeded(now);
+
       const m = motionRef.current;
       const curSize = petSizeRef.current;
       const enterRadius = Math.max(126, curSize * 1.48);
       const leaveRadius = Math.max(176, curSize * 2.05);
+      const noticeRadius = Math.max(NOTICE_MIN_RADIUS, curSize * 3.8);
       const cx = m.x + curSize / 2;
       const cy = m.y + curSize / 2;
-      const dist = Math.hypot(ev.clientX - cx, ev.clientY - cy);
+      const dx = ev.clientX - cx;
+      const dy = ev.clientY - cy;
+      const dist = Math.hypot(dx, dy);
+
+      const computeGazeToPointer = (): [number, number] => {
+        const span = Math.max(curSize * 1.9, 120);
+        return [clamp(dx / span, -0.95, 0.95), clamp(-dy / span, -0.8, 0.8)];
+      };
+
+      if (
+        !reducedMotion &&
+        !engagedRef.current &&
+        !menuHoverRef.current &&
+        dist < Math.max(155, curSize * 1.9) &&
+        speedPxS > STARTLE_SPEED_PX_S &&
+        now - p.lastStartleAt > STARTLE_COOLDOWN_MS
+      ) {
+        p.lastStartleAt = now;
+        const invDist = dist > 1 ? 1 / dist : 1;
+        m.vx = clamp((-dx * invDist) * 145, -160, 160);
+        m.vy = clamp((-dy * invDist) * 115 - 35, -150, 120);
+        m.mode = 'rest';
+        m.modeStart = now;
+        m.modeUntil = now + 2200;
+        m.restGlances = [];
+        impulseSquash(1.16, 0.85);
+        const bot = botRef.current;
+        if (bot) {
+          bot.setGaze(computeGazeToPointer());
+          bot.setState('surprised');
+          bot.setExpression('surprised');
+          bot.setEmphasis(true);
+          bot.poke('bounce');
+          scheduleTransient(() => {
+            botRef.current?.setEmphasis(false);
+          }, 850);
+        }
+        pushDanmaku(
+          pickFreshLine(tRef.current.aiPetLines.startled),
+          undefined,
+          3600
+        );
+        wakePhysicsRef.current?.();
+      }
 
       if (!engagedRef.current && dist <= enterRadius) {
         engagedRef.current = true;
         setEngaged(true);
+        if (m.mode !== 'rest') {
+          m.mode = 'rest';
+          m.modeStart = now;
+          m.modeUntil = now + 2600;
+          m.targetX = m.x;
+          m.targetY = m.y;
+          m.peekSide = null;
+          m.restGlances = [];
+        }
+        impulseSquash(0.94, 1.07);
         const bot = botRef.current;
         if (bot) {
-          bot.setFollow(true);
-          bot.setState('curious');
+          bot.setGaze(computeGazeToPointer());
+          bot.setState(Math.random() < 0.45 ? 'happy' : 'curious');
           bot.poke('nod');
         }
-      } else if (
-        engagedRef.current &&
-        !menuHoverRef.current &&
-        dist > leaveRadius
-      ) {
-        engagedRef.current = false;
-        setEngaged(false);
-        const bot = botRef.current;
-        if (bot) {
-          bot.setFollow(false);
-          bot.setGaze(null);
-          bot.setState('idle');
+      } else if (engagedRef.current) {
+        if (!menuHoverRef.current && dist > leaveRadius) {
+          engagedRef.current = false;
+          setEngaged(false);
+          const bot = botRef.current;
+          if (bot) {
+            bot.setGaze(null);
+            bot.setState('idle');
+          }
+        } else {
+          botRef.current?.setGaze(computeGazeToPointer());
         }
+      } else if (dist <= noticeRadius) {
+        botRef.current?.setGaze(computeGazeToPointer());
       }
     };
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    return () => window.removeEventListener('pointermove', handlePointerMove);
-  }, [visible]);
+    window.addEventListener('keydown', handleUserKeyDown, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('keydown', handleUserKeyDown);
+    };
+  }, [impulseSquash, pickFreshLine, pushDanmaku, reducedMotion, scheduleTransient, visible]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -638,19 +1315,199 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     let running = false;
     let lastTime = performance.now();
 
-    const syncAnchorPosition = (x: number, y: number, bobY: number, tilt: number) => {
+    const syncAnchorPosition = (
+      x: number,
+      y: number,
+      bobY: number,
+      tilt: number,
+      scaleX: number,
+      scaleY: number
+    ) => {
       const anchor = anchorRef.current;
       if (anchor) {
         anchor.style.transform = `translate3d(${x.toFixed(2)}px, ${(y + bobY).toFixed(2)}px, 0)`;
       }
       const tiltEl = bodyTiltRef.current;
       if (tiltEl) {
-        tiltEl.style.transform = `rotate(${tilt.toFixed(2)}deg)`;
+        tiltEl.style.transform = `rotate(${tilt.toFixed(2)}deg) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
       }
       const shadowEl = shadowRef.current;
       if (shadowEl) {
-        const scale = 1 - bobY * 0.015;
-        shadowEl.style.transform = `translateX(-50%) scale(${scale.toFixed(3)})`;
+        const lift = Math.max(0, -bobY);
+        const shadowScale = clamp(1 - bobY * 0.014 - lift * 0.011, 0.56, 1.15);
+        shadowEl.style.transform = `translateX(-50%) scale(${shadowScale.toFixed(3)})`;
+      }
+    };
+
+    const stepSquashSpring = (m: typeof motionRef.current, dt: number) => {
+      const stiffness = 185;
+      const damping = 16;
+      const ax = (1 - m.scaleX) * stiffness - m.vScaleX * damping;
+      const ay = (1 - m.scaleY) * stiffness - m.vScaleY * damping;
+      m.vScaleX += ax * dt;
+      m.vScaleY += ay * dt;
+      m.scaleX = clamp(m.scaleX + m.vScaleX * dt, 0.78, 1.24);
+      m.scaleY = clamp(m.scaleY + m.vScaleY * dt, 0.78, 1.24);
+    };
+
+    const enterRest = (
+      m: typeof motionRef.current,
+      now: number,
+      durationMs: number,
+      nextState?: GrokBotState,
+      withLandingBounce = true
+    ) => {
+      m.mode = 'rest';
+      m.modeStart = now;
+      m.modeUntil = now + durationMs;
+      m.vx *= 0.35;
+      m.vy *= 0.35;
+      m.lastHopIndex = -1;
+      m.restGlances = buildRestGlanceScript(now, durationMs);
+      if (withLandingBounce) {
+        m.scaleX = 1.11;
+        m.scaleY = 0.89;
+        m.vScaleX = 0;
+        m.vScaleY = 0;
+      }
+      const hour = new Date().getHours();
+      const isLateNight = hour >= 23 || hour < 6;
+      const chosenState: GrokBotState =
+        nextState ??
+        (isLateNight && Math.random() < 0.32
+          ? 'sleeping'
+          : pickOne(REST_STATES));
+      if (chosenState === 'sleeping') {
+        m.restMood = 'sleeping';
+        m.restGlances = [];
+      }
+      botRef.current?.setState(chosenState);
+      if (chosenState === 'sleeping') {
+        botRef.current?.setGaze(null);
+      }
+    };
+
+    const startNextRoamScript = (
+      m: typeof motionRef.current,
+      now: number,
+      curSize: number
+    ) => {
+      const bounds = getSafeBounds(curSize);
+      const p = pointerRef.current;
+      const cx = m.x + curSize / 2;
+      const cy = m.y + curSize / 2;
+      const pointerDist = p.active ? Math.hypot(p.x - cx, p.y - cy) : Infinity;
+      const pointerRecent = p.active && now - p.lastMoveAt < 12000;
+
+      // 优先考虑中远距离悄悄凑近鼠标（不进入菜单区，不遮挡光标）
+      if (
+        pointerRecent &&
+        pointerDist > 195 &&
+        pointerDist < 460 &&
+        now - p.lastApproachAt > APPROACH_COOLDOWN_MS &&
+        Math.random() < 0.48
+      ) {
+        const stopDist = Math.max(156, curSize * 1.85);
+        const stepRatio = clamp((pointerDist - stopDist) / pointerDist, 0.25, 0.72);
+        const tx = clamp(m.x + (p.x - cx) * stepRatio, bounds.minX, bounds.maxX);
+        const ty = clamp(m.y + (p.y - cy) * stepRatio, bounds.minY, bounds.maxY);
+        if (Math.hypot(tx - m.x, ty - m.y) > 48) {
+          p.lastApproachAt = now;
+          m.mode = 'peek-cursor';
+          m.modeStart = now;
+          m.startX = m.x;
+          m.startY = m.y;
+          m.targetX = tx;
+          m.targetY = ty;
+          const dist = Math.hypot(tx - m.x, ty - m.y);
+          m.moveDuration = clamp(dist * 10.5, 1150, 2200);
+          m.arcAmp = (Math.random() < 0.5 ? -1 : 1) * (16 + Math.random() * 22);
+          m.peekSide = null;
+          m.scaleX = 0.93;
+          m.scaleY = 1.08;
+          botRef.current?.setState('curious');
+          botRef.current?.poke('nod');
+          return;
+        }
+      }
+
+      const roll = Math.random();
+      if (roll < 0.34) {
+        // 轻快小跳步
+        const wp = pickRandomWaypoint(m.x, m.y, curSize);
+        const dist = Math.hypot(wp.x - m.x, wp.y - m.y);
+        m.mode = 'hop-walk';
+        m.modeStart = now;
+        m.startX = m.x;
+        m.startY = m.y;
+        m.targetX = wp.x;
+        m.targetY = wp.y;
+        m.hopCount = clamp(Math.round(dist / 92), 3, 6);
+        m.hopHeight = 14 + Math.random() * 10;
+        m.moveDuration = m.hopCount * (440 + Math.random() * 90);
+        m.lastHopIndex = -1;
+        m.peekSide = null;
+        m.scaleX = 0.91;
+        m.scaleY = 1.1;
+        botRef.current?.setState(Math.random() < 0.5 ? 'playful' : 'happy');
+        botRef.current?.poke('bounce');
+        if (Math.random() < 0.24) {
+          pushDanmaku(pickFreshLine(tRef.current.aiPetLines.roamPlay), undefined, 3600);
+        }
+      } else if (roll < 0.64) {
+        // 弧线滑翔巡游
+        const wp = pickRandomWaypoint(m.x, m.y, curSize);
+        const dist = Math.hypot(wp.x - m.x, wp.y - m.y);
+        m.mode = 'arc-glide';
+        m.modeStart = now;
+        m.startX = m.x;
+        m.startY = m.y;
+        m.targetX = wp.x;
+        m.targetY = wp.y;
+        m.moveDuration = clamp(dist * 9.8, 1500, 3200);
+        m.arcAmp = (Math.random() < 0.5 ? -1 : 1) * (24 + Math.random() * 34);
+        m.peekSide = null;
+        m.scaleX = 0.94;
+        m.scaleY = 1.07;
+        botRef.current?.setState(Math.random() < 0.45 ? 'humming' : 'playful');
+        botRef.current?.blink();
+      } else if (roll < 0.82) {
+        // 靠边探头张望
+        const edge = pickEdgePeekTarget(curSize);
+        const dist = Math.hypot(edge.x - m.x, edge.y - m.y);
+        m.mode = 'edge-peek';
+        m.modeStart = now;
+        m.startX = m.x;
+        m.startY = m.y;
+        m.targetX = edge.x;
+        m.targetY = edge.y;
+        m.moveDuration = clamp(dist * 9.5, 1300, 2900);
+        m.arcAmp = (Math.random() < 0.5 ? -1 : 1) * (18 + Math.random() * 24);
+        m.peekSide = edge.side;
+        m.scaleX = 0.94;
+        m.scaleY = 1.06;
+        botRef.current?.setState('curious');
+      } else {
+        // 原地撒欢绕小圈
+        const rx = 24 + Math.random() * 18;
+        const ry = 16 + Math.random() * 12;
+        m.orbitCenterX = clamp(m.x, bounds.minX + rx, bounds.maxX - rx);
+        m.orbitCenterY = clamp(m.y, bounds.minY + ry, bounds.maxY - ry);
+        m.orbitRx = rx;
+        m.orbitRy = ry;
+        m.orbitDir = Math.random() < 0.5 ? 1 : -1;
+        m.orbitTurns = Math.random() < 0.55 ? 1 : 1.5;
+        m.mode = 'orbit-play';
+        m.modeStart = now;
+        m.moveDuration = 1900 + Math.random() * 750;
+        m.peekSide = null;
+        m.scaleX = 0.9;
+        m.scaleY = 1.12;
+        botRef.current?.setState(Math.random() < 0.5 ? 'excited' : 'laughing');
+        botRef.current?.poke('spin', 1);
+        if (Math.random() < 0.35) {
+          pushDanmaku(pickFreshLine(tRef.current.aiPetLines.roamPlay), undefined, 3600);
+        }
       }
     };
 
@@ -689,6 +1546,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       const isEngaged = engagedRef.current || menuHoverRef.current;
       const isDragging = draggingRef.current;
       const isPaused = roamPausedRef.current;
+      const bounds = getSafeBounds(curSize);
 
       if (isDragging) {
         running = false;
@@ -699,101 +1557,324 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         m.vx = 0;
         m.vy = 0;
         m.tiltDeg = 0;
-        syncAnchorPosition(m.x, m.y, 0, 0);
+        m.scaleX = 1;
+        m.scaleY = 1;
+        m.vScaleX = 0;
+        m.vScaleY = 0;
+        syncAnchorPosition(m.x, m.y, 0, 0, 1, 1);
         updatePopupPlacement(m.x, m.y);
         running = false;
         return;
       }
 
+      stepSquashSpring(m, dt);
+      let extraBobY = 0;
+
       if (isEngaged || isPaused) {
-        const damp = Math.exp(-9 * dt);
+        const damp = Math.exp(-8.5 * dt);
         m.vx *= damp;
         m.vy *= damp;
-        const bounds = getSafeBounds(curSize);
-        m.x = clamp(m.x + m.vx * dt, bounds.minX, bounds.maxX);
-        m.y = clamp(m.y + m.vy * dt, bounds.minY, bounds.maxY);
+        let nextX = m.x + m.vx * dt;
+        let nextY = m.y + m.vy * dt;
+        if (nextX < bounds.minX || nextX > bounds.maxX) {
+          nextX = clamp(nextX, bounds.minX, bounds.maxX);
+          m.vx *= -0.45;
+          m.scaleX = 0.89;
+          m.scaleY = 1.1;
+        }
+        if (nextY < bounds.minY || nextY > bounds.maxY) {
+          nextY = clamp(nextY, bounds.minY, bounds.maxY);
+          m.vy *= -0.45;
+          m.scaleX = 1.1;
+          m.scaleY = 0.89;
+        }
+        m.x = nextX;
+        m.y = nextY;
         m.tiltDeg *= Math.exp(-10 * dt);
+
+        if (m.pendingPersistAfterSlide && Math.hypot(m.vx, m.vy) < 4) {
+          m.pendingPersistAfterSlide = false;
+          updateSettings({
+            aiPetPosition: { x: Math.round(m.x), y: Math.round(m.y) },
+          });
+        }
 
         if (isPaused && !isEngaged) {
           const bobDecay = Math.sin(m.bobPhase) * Math.exp(-8 * dt);
+          const scaleSettled =
+            Math.abs(m.scaleX - 1) < 0.004 &&
+            Math.abs(m.scaleY - 1) < 0.004 &&
+            Math.hypot(m.vScaleX, m.vScaleY) < 0.02;
           if (
             Math.hypot(m.vx, m.vy) < 0.4 &&
             Math.abs(m.tiltDeg) < 0.08 &&
-            Math.abs(bobDecay) < 0.06
+            Math.abs(bobDecay) < 0.06 &&
+            scaleSettled
           ) {
             m.vx = 0;
             m.vy = 0;
             m.tiltDeg = 0;
             m.bobPhase = 0;
-            syncAnchorPosition(m.x, m.y, 0, 0);
+            m.scaleX = 1;
+            m.scaleY = 1;
+            m.vScaleX = 0;
+            m.vScaleY = 0;
+            syncAnchorPosition(m.x, m.y, 0, 0, 1, 1);
             updatePopupPlacement(m.x, m.y);
             running = false;
             return;
           }
           m.bobPhase *= Math.exp(-6 * dt);
-          syncAnchorPosition(m.x, m.y, Math.sin(m.bobPhase) * 3.2, m.tiltDeg);
+          syncAnchorPosition(
+            m.x,
+            m.y,
+            Math.sin(m.bobPhase) * 3.2,
+            m.tiltDeg,
+            m.scaleX,
+            m.scaleY
+          );
           rafId = window.requestAnimationFrame(tick);
           return;
         }
-      } else if (m.mode === 'roam') {
-        const dx = m.targetX - m.x;
-        const dy = m.targetY - m.y;
-        const dist = Math.hypot(dx, dy);
+      } else if (
+        m.mode === 'arc-glide' ||
+        m.mode === 'edge-peek' ||
+        m.mode === 'peek-cursor'
+      ) {
+        const u = clamp((now - m.modeStart) / Math.max(400, m.moveDuration), 0, 1);
+        const eased = easeInOutSine(u);
+        const dx = m.targetX - m.startX;
+        const dy = m.targetY - m.startY;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const perpX = -dy / len;
+        const perpY = dx / len;
+        const arcOffset = Math.sin(Math.PI * u) * m.arcAmp;
+        const nextX = clamp(m.startX + dx * eased + perpX * arcOffset, bounds.minX, bounds.maxX);
+        const nextY = clamp(m.startY + dy * eased + perpY * arcOffset, bounds.minY, bounds.maxY);
 
-        if (dist < 10) {
-          m.mode = 'rest';
-          m.modeUntil = now + 4500 + Math.random() * 5500;
-          m.vx *= 0.4;
-          m.vy *= 0.4;
-          const hour = new Date().getHours();
-          const isLateNight = hour >= 23 || hour < 6;
-          const nextState: GrokBotState =
-            isLateNight && Math.random() < 0.35
-              ? 'sleeping'
-              : REST_STATES[Math.floor(Math.random() * REST_STATES.length)];
-          botRef.current?.setGaze(null);
-          botRef.current?.setState(nextState);
-        } else {
-          const desiredSpeed = clamp(dist * 0.65, 36, 84);
-          const desiredVx = (dx / dist) * desiredSpeed;
-          const desiredVy = (dy / dist) * desiredSpeed;
-          const steer = 1 - Math.exp(-3.4 * dt);
-          m.vx += (desiredVx - m.vx) * steer;
-          m.vy += (desiredVy - m.vy) * steer;
+        m.vx = (nextX - m.x) / dt;
+        m.vy = (nextY - m.y) / dt;
+        m.x = nextX;
+        m.y = nextY;
 
-          const bounds = getSafeBounds(curSize);
-          m.x = clamp(m.x + m.vx * dt, bounds.minX, bounds.maxX);
-          m.y = clamp(m.y + m.vy * dt, bounds.minY, bounds.maxY);
+        const targetTilt = clamp(m.vx * 0.065, -9.5, 9.5);
+        m.tiltDeg += (targetTilt - m.tiltDeg) * (1 - Math.exp(-9 * dt));
 
-          const targetTilt = clamp(m.vx * 0.095, -7.5, 7.5);
-          m.tiltDeg += (targetTilt - m.tiltDeg) * (1 - Math.exp(-7 * dt));
+        const speed = Math.hypot(m.vx, m.vy);
+        if (speed > 10) {
+          botRef.current?.setGaze([
+            clamp(m.vx / 110, -0.82, 0.82),
+            clamp(-m.vy / 110, -0.58, 0.58),
+          ]);
+        }
 
-          const speed = Math.hypot(m.vx, m.vy);
-          if (speed > 8) {
+        if (u >= 1) {
+          if (m.mode === 'edge-peek') {
+            const lookInward: [number, number] = [m.peekSide === 'left' ? 0.78 : -0.78, 0.08];
+            enterRest(m, now, 3400 + Math.random() * 2200, 'curious', true);
+            botRef.current?.setGaze(lookInward);
+            botRef.current?.poke('nod');
+            if (Math.random() < 0.42) {
+              pushDanmaku(
+                pickFreshLine(tRef.current.aiPetLines.roamPeek),
+                undefined,
+                4000
+              );
+            }
+          } else if (m.mode === 'peek-cursor') {
+            enterRest(m, now, 3200 + Math.random() * 1800, 'happy', true);
+            const p = pointerRef.current;
+            const span = Math.max(curSize * 1.9, 120);
             botRef.current?.setGaze([
-              clamp(m.vx / 85, -0.75, 0.75),
-              clamp(-m.vy / 85, -0.55, 0.55),
+              clamp((p.x - (m.x + curSize / 2)) / span, -0.88, 0.88),
+              clamp(-(p.y - (m.y + curSize / 2)) / span, -0.72, 0.72),
             ]);
+            botRef.current?.poke('nod');
+            botRef.current?.blink();
+            if (Math.random() < 0.58) {
+              pushDanmaku(
+                pickFreshLine(tRef.current.aiPetLines.approach),
+                undefined,
+                4000
+              );
+            }
+          } else {
+            enterRest(m, now, 3200 + Math.random() * 3400, undefined, true);
           }
         }
+      } else if (m.mode === 'hop-walk') {
+        const u = clamp((now - m.modeStart) / Math.max(600, m.moveDuration), 0, 1);
+        const hopProgress = u * m.hopCount;
+        const hopIdx = Math.min(m.hopCount - 1, Math.floor(hopProgress));
+        const h = hopProgress - hopIdx;
+
+        if (hopIdx !== m.lastHopIndex) {
+          m.lastHopIndex = hopIdx;
+          if (hopIdx > 0) {
+            m.scaleX = 1.13;
+            m.scaleY = 0.87;
+            m.vScaleX = 0;
+            m.vScaleY = 0;
+          } else {
+            m.scaleX = 0.91;
+            m.scaleY = 1.1;
+            m.vScaleX = 0;
+            m.vScaleY = 0;
+          }
+        }
+
+        const stepU = (hopIdx + easeInOutSine(h)) / m.hopCount;
+        const nextX = clamp(
+          m.startX + (m.targetX - m.startX) * stepU,
+          bounds.minX,
+          bounds.maxX
+        );
+        const nextY = clamp(
+          m.startY + (m.targetY - m.startY) * stepU,
+          bounds.minY,
+          bounds.maxY
+        );
+        m.vx = (nextX - m.x) / dt;
+        m.vy = (nextY - m.y) / dt;
+        m.x = nextX;
+        m.y = nextY;
+
+        extraBobY = -Math.sin(Math.PI * h) * m.hopHeight;
+        const targetTilt = clamp(m.vx * 0.08 + Math.cos(Math.PI * h) * 3.5, -11, 11);
+        m.tiltDeg += (targetTilt - m.tiltDeg) * (1 - Math.exp(-10 * dt));
+
+        botRef.current?.setGaze([
+          clamp((m.targetX - m.x) / 140, -0.82, 0.82),
+          clamp(-(m.targetY - m.y) / 140 + Math.sin(Math.PI * h) * 0.25, -0.6, 0.65),
+        ]);
+
+        if (u >= 1) {
+          enterRest(m, now, 3000 + Math.random() * 2800, 'happy', true);
+          botRef.current?.poke('nod');
+        }
+      } else if (m.mode === 'orbit-play') {
+        const u = clamp((now - m.modeStart) / Math.max(800, m.moveDuration), 0, 1);
+        const eased = easeInOutSine(u);
+        const angle = eased * Math.PI * 2 * m.orbitTurns * m.orbitDir;
+        const env = Math.sin(Math.PI * u);
+        const nextX = clamp(
+          m.orbitCenterX + Math.sin(angle) * m.orbitRx * env,
+          bounds.minX,
+          bounds.maxX
+        );
+        const nextY = clamp(
+          m.orbitCenterY + (1 - Math.cos(angle)) * m.orbitRy * 0.65 * env,
+          bounds.minY,
+          bounds.maxY
+        );
+        m.vx = (nextX - m.x) / dt;
+        m.vy = (nextY - m.y) / dt;
+        m.x = nextX;
+        m.y = nextY;
+        const targetTilt = clamp(m.vx * 0.09, -12, 12);
+        m.tiltDeg += (targetTilt - m.tiltDeg) * (1 - Math.exp(-10 * dt));
+
+        botRef.current?.setGaze([
+          clamp(m.vx / 95, -0.85, 0.85),
+          clamp(-m.vy / 95, -0.6, 0.6),
+        ]);
+
+        if (u >= 1) {
+          enterRest(m, now, 2800 + Math.random() * 2400, 'proud', true);
+          botRef.current?.poke('bounce');
+        }
       } else {
-        const damp = Math.exp(-7 * dt);
+        // rest 阶段：处理惯性滑行、张望微剧本与空闲犯困演变
+        const damp = Math.exp(-7.2 * dt);
         m.vx *= damp;
         m.vy *= damp;
-        m.tiltDeg *= Math.exp(-8 * dt);
+        if (Math.hypot(m.vx, m.vy) > 0.5) {
+          let nextX = m.x + m.vx * dt;
+          let nextY = m.y + m.vy * dt;
+          if (nextX < bounds.minX || nextX > bounds.maxX) {
+            nextX = clamp(nextX, bounds.minX, bounds.maxX);
+            m.vx *= -0.45;
+            m.scaleX = 0.89;
+            m.scaleY = 1.1;
+          }
+          if (nextY < bounds.minY || nextY > bounds.maxY) {
+            nextY = clamp(nextY, bounds.minY, bounds.maxY);
+            m.vy *= -0.45;
+            m.scaleX = 1.1;
+            m.scaleY = 0.89;
+          }
+          m.x = nextX;
+          m.y = nextY;
+        } else if (m.pendingPersistAfterSlide) {
+          m.pendingPersistAfterSlide = false;
+          updateSettings({
+            aiPetPosition: { x: Math.round(m.x), y: Math.round(m.y) },
+          });
+        }
 
-        if (now >= m.modeUntil) {
-          const wp = pickRandomWaypoint(m.x, m.y, curSize);
-          m.targetX = wp.x;
-          m.targetY = wp.y;
-          m.mode = 'roam';
-          botRef.current?.setState(Math.random() < 0.3 ? 'playful' : 'idle');
+        const restTiltTarget =
+          m.peekSide === 'left' ? 5.5 : m.peekSide === 'right' ? -5.5 : 0;
+        m.tiltDeg += (restTiltTarget - m.tiltDeg) * (1 - Math.exp(-7 * dt));
+
+        const idleMs = now - lastUserActivityRef.current;
+        if (idleMs > IDLE_SLEEP_MS && m.restMood !== 'sleeping') {
+          m.restMood = 'sleeping';
+          m.restGlances = [];
+          m.peekSide = null;
+          botRef.current?.setGaze(null);
+          botRef.current?.setState('sleeping');
+          if (!m.sleepAnnounced) {
+            m.sleepAnnounced = true;
+            pushDanmaku(pickFreshLine(tRef.current.aiPetLines.sleepy), undefined, 4200);
+          }
+        } else if (idleMs > IDLE_DROWSY_MS && m.restMood !== 'drowsy' && m.restMood !== 'sleeping') {
+          m.restMood = 'drowsy';
+          botRef.current?.setState('drowsy');
+        } else if (idleMs > IDLE_BORED_MS && m.restMood === 'active') {
+          m.restMood = 'bored';
+          botRef.current?.setState('bored');
+        }
+
+        const p = pointerRef.current;
+        const noticeRadius = Math.max(NOTICE_MIN_RADIUS, curSize * 3.8);
+        const pointerNearby =
+          p.active &&
+          now - p.lastMoveAt < 3500 &&
+          Math.hypot(p.x - (m.x + curSize / 2), p.y - (m.y + curSize / 2)) <= noticeRadius;
+
+        if (!pointerNearby && m.restMood !== 'sleeping') {
+          for (const step of m.restGlances) {
+            if (!step.done && now >= step.at) {
+              step.done = true;
+              botRef.current?.setGaze(step.gaze);
+              if (step.action === 'blink') {
+                botRef.current?.blink();
+              } else if (step.action === 'nod') {
+                botRef.current?.poke('nod');
+              } else if (step.action === 'bounce') {
+                botRef.current?.poke('bounce');
+                m.scaleX = 0.92;
+                m.scaleY = 1.09;
+              }
+            }
+          }
+        }
+
+        if (now >= m.modeUntil && m.restMood !== 'sleeping') {
+          startNextRoamScript(m, now, curSize);
         }
       }
 
-      m.bobPhase += dt * (m.mode === 'roam' && !isEngaged && !isPaused ? 3.2 : 1.9);
-      const bobY = Math.sin(m.bobPhase) * 3.2;
-      syncAnchorPosition(m.x, m.y, bobY, m.tiltDeg);
+      const isSleeping = m.mode === 'rest' && m.restMood === 'sleeping';
+      const bobSpeed = isSleeping
+        ? 1.15
+        : m.mode !== 'rest' && !isEngaged && !isPaused
+        ? 3.6
+        : 2.1;
+      const bobAmp = isSleeping ? 2.0 : m.mode === 'hop-walk' ? 1.4 : 3.4;
+      m.bobPhase += dt * bobSpeed;
+      const bobY = Math.sin(m.bobPhase) * bobAmp + extraBobY;
+      syncAnchorPosition(m.x, m.y, bobY, m.tiltDeg, m.scaleX, m.scaleY);
 
       if (now - m.lastAlignCheck > 180) {
         m.lastAlignCheck = now;
@@ -810,7 +1891,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       m.y = clamp(m.y, bounds.minY, bounds.maxY);
       updatePopupPlacement(m.x, m.y);
       if (reducedMotion) {
-        syncAnchorPosition(m.x, m.y, 0, 0);
+        syncAnchorPosition(m.x, m.y, 0, 0, 1, 1);
         return;
       }
       if (running || document.hidden || !visibleRef.current || draggingRef.current) {
@@ -823,13 +1904,27 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
 
     wakePhysicsRef.current = wake;
     const initM = motionRef.current;
-    syncAnchorPosition(initM.x, initM.y, 0, 0);
+    syncAnchorPosition(initM.x, initM.y, 0, 0, 1, 1);
     wake();
 
     const onVisibilityChange = () => {
       if (document.hidden) {
         stopLoop();
       } else {
+        const now = performance.now();
+        const m = motionRef.current;
+        lastUserActivityRef.current = now;
+        if (m.mode !== 'rest') {
+          m.mode = 'rest';
+          m.modeStart = now;
+          m.modeUntil = now + 2200;
+          m.targetX = m.x;
+          m.targetY = m.y;
+          m.vx = 0;
+          m.vy = 0;
+          m.peekSide = null;
+          m.restGlances = [];
+        }
         wake();
       }
     };
@@ -840,38 +1935,99 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       stopLoop();
     };
-  }, [reducedMotion, visible]);
+  }, [pickFreshLine, pushDanmaku, reducedMotion, updateSettings, visible]);
 
   const handlePetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    clearDragPressTimers(dragSessionRef.current);
     const m = motionRef.current;
-    dragSessionRef.current = {
+    const now = performance.now();
+    lastUserActivityRef.current = now;
+    const session: NonNullable<typeof dragSessionRef.current> = {
       pointerId: e.pointerId,
       startClientX: e.clientX,
       startClientY: e.clientY,
       originX: m.x,
       originY: m.y,
+      lastClientX: e.clientX,
+      lastClientY: e.clientY,
+      lastTime: now,
+      vx: 0,
+      vy: 0,
       moved: false,
+      longPressed: false,
+      chargeTimer: null,
+      longPressTimer: null,
     };
+
+    session.chargeTimer = window.setTimeout(() => {
+      session.chargeTimer = null;
+      if (dragSessionRef.current !== session || session.moved) return;
+      if (!reducedMotion) {
+        impulseSquash(1.09, 0.91);
+      }
+      botRef.current?.setState('shy');
+      botRef.current?.setExpression('squinted', { throughBlink: true });
+    }, 180);
+
+    session.longPressTimer = window.setTimeout(() => {
+      session.longPressTimer = null;
+      if (dragSessionRef.current !== session || session.moved) return;
+      session.longPressed = true;
+      lastUserActivityRef.current = performance.now();
+      if (!reducedMotion) {
+        impulseSquash(0.84, 1.18);
+      }
+      spawnConfetti(16);
+      const bot = botRef.current;
+      if (bot) {
+        bot.setState(Math.random() < 0.5 ? 'celebrate' : 'laughing');
+        bot.setExpression('happy', { throughBlink: true });
+        bot.poke('bounce');
+        scheduleTransient(() => {
+          if (visibleRef.current && !draggingRef.current) {
+            botRef.current?.poke('spin', 1);
+          }
+        }, 420);
+      }
+      pushDanmaku(
+        pickFreshLine(tRef.current.aiPetLines.longPress),
+        undefined,
+        4200
+      );
+    }, 560);
+
+    dragSessionRef.current = session;
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
   const handlePetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const session = dragSessionRef.current;
     if (!session || session.pointerId !== e.pointerId) return;
+    const now = performance.now();
     const dx = e.clientX - session.startClientX;
     const dy = e.clientY - session.startClientY;
 
     if (!session.moved && Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX) {
+      clearDragPressTimers(session);
       session.moved = true;
       draggingRef.current = true;
       setDragging(true);
-      botRef.current?.setFollow(false);
+      botRef.current?.setGaze(null);
       botRef.current?.setState('dragging');
     }
 
     if (session.moved) {
+      const dtSec = Math.max(0.008, (now - session.lastTime) / 1000);
+      const instVx = (e.clientX - session.lastClientX) / dtSec;
+      const instVy = (e.clientY - session.lastClientY) / dtSec;
+      session.vx = session.vx * 0.55 + instVx * 0.45;
+      session.vy = session.vy * 0.55 + instVy * 0.45;
+      session.lastClientX = e.clientX;
+      session.lastClientY = e.clientY;
+      session.lastTime = now;
+
       const bounds = getSafeBounds(petSizeRef.current);
       const nextX = clamp(session.originX + dx, bounds.minX, bounds.maxX);
       const nextY = clamp(session.originY + dy, bounds.minY, bounds.maxY);
@@ -880,12 +2036,14 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       m.y = nextY;
       m.vx = 0;
       m.vy = 0;
-      m.tiltDeg = clamp(dx * 0.04, -10, 10);
+      m.restMood = 'active';
+      m.peekSide = null;
+      m.tiltDeg = clamp(session.vx * 0.018, -14, 14);
       if (anchorRef.current) {
         anchorRef.current.style.transform = `translate3d(${nextX.toFixed(2)}px, ${nextY.toFixed(2)}px, 0)`;
       }
       if (bodyTiltRef.current) {
-        bodyTiltRef.current.style.transform = `rotate(${m.tiltDeg.toFixed(2)}deg) scale(1.06)`;
+        bodyTiltRef.current.style.transform = `rotate(${m.tiltDeg.toFixed(2)}deg) scale(0.95, 1.07)`;
       }
     }
   };
@@ -893,6 +2051,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   const handlePetPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const session = dragSessionRef.current;
     if (!session || session.pointerId !== e.pointerId) return;
+    clearDragPressTimers(session);
     dragSessionRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -901,26 +2060,37 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     if (session.moved) {
       draggingRef.current = false;
       setDragging(false);
+      const now = performance.now();
       const m = motionRef.current;
       m.mode = 'rest';
-      m.modeUntil = performance.now() + 5200;
+      m.modeStart = now;
+      m.modeUntil = now + 4600;
+      m.restMood = 'active';
+      m.restGlances = buildRestGlanceScript(now, 4600);
       m.targetX = m.x;
       m.targetY = m.y;
+      m.vx = reducedMotion ? 0 : clamp(session.vx * 0.22, -240, 240);
+      m.vy = reducedMotion ? 0 : clamp(session.vy * 0.22, -240, 240);
+      m.pendingPersistAfterSlide = !reducedMotion && Math.hypot(m.vx, m.vy) > 12;
+      impulseSquash(1.14, 0.87);
       updateSettings({
         aiPetPosition: { x: Math.round(m.x), y: Math.round(m.y) },
       });
       botRef.current?.setState('happy');
       botRef.current?.poke('bounce');
-      const landingLines = [t.aiPetLanding1, t.aiPetLanding2, t.aiPetLanding3];
-      pushDanmaku(
-        landingLines[Math.floor(Math.random() * landingLines.length)],
-        undefined,
-        3600
-      );
+      pushDanmaku(pickFreshLine(t.aiPetLines.landing), undefined, 3600);
       wakePhysicsRef.current?.();
       return;
     }
 
+    if (session.longPressed) {
+      if (!reducedMotion) {
+        impulseSquash(1.08, 0.93);
+      }
+      return;
+    }
+
+    impulseSquash(0.92, 1.09);
     botRef.current?.poke('nod');
     onOpenAssistant();
   };
@@ -928,6 +2098,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   const handlePetPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
     const session = dragSessionRef.current;
     if (!session || session.pointerId !== e.pointerId) return;
+    clearDragPressTimers(session);
     dragSessionRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -935,9 +2106,12 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     if (session.moved) {
       draggingRef.current = false;
       setDragging(false);
-      motionRef.current.tiltDeg = 0;
+      const m = motionRef.current;
+      m.tiltDeg = 0;
+      m.scaleX = 1;
+      m.scaleY = 1;
       if (bodyTiltRef.current) {
-        bodyTiltRef.current.style.transform = 'rotate(0deg)';
+        bodyTiltRef.current.style.transform = 'rotate(0deg) scale(1, 1)';
       }
       botRef.current?.setState('idle');
       wakePhysicsRef.current?.();
@@ -948,30 +2122,50 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     e.preventDefault();
     e.stopPropagation();
     if (draggingRef.current || suppressedRef.current) return;
+    lastUserActivityRef.current = performance.now();
     engagedRef.current = true;
     setEngaged(true);
+    impulseSquash(0.94, 1.07);
     const bot = botRef.current;
     if (bot) {
-      bot.setFollow(true);
       bot.setState('curious');
       bot.poke('nod');
     }
   };
 
   const handlePoke = useCallback(() => {
-    const kind = POKE_KINDS[Math.floor(Math.random() * POKE_KINDS.length)];
+    const now = performance.now();
+    lastUserActivityRef.current = now;
+    const streak = pokeStreakRef.current;
+    const nextCount = now - streak.lastAt < 4000 ? streak.count + 1 : 1;
+    streak.count = nextCount;
+    streak.lastAt = now;
+
+    if (nextCount >= 3) {
+      streak.count = 0;
+      impulseSquash(1.18, 0.84);
+      botRef.current?.setState(Math.random() < 0.5 ? 'shy' : 'laughing');
+      botRef.current?.setExpression('squinted', { throughBlink: true });
+      botRef.current?.poke('spin', 2);
+      pushDanmaku(pickFreshLine(t.aiPetLines.pokeDizzy), undefined, 4000);
+      return;
+    }
+
+    const kind = nextCount === 2 ? 'spin' : pickOne(POKE_KINDS);
+    impulseSquash(kind === 'bounce' ? 0.88 : 1.12, kind === 'bounce' ? 1.14 : 0.89);
     botRef.current?.setState(kind === 'spin' ? 'excited' : 'happy');
     botRef.current?.poke(kind, 1);
-    const lines = [t.aiPetPoke1, t.aiPetPoke2, t.aiPetPoke3];
-    pushDanmaku(lines[Math.floor(Math.random() * lines.length)], undefined, 3800);
-  }, [pushDanmaku, t]);
+    pushDanmaku(pickFreshLine(t.aiPetLines.poke), undefined, 3800);
+  }, [impulseSquash, pickFreshLine, pushDanmaku, t]);
 
   const handleQuickWallpaper = useCallback(() => {
+    impulseSquash(0.88, 1.13);
+    spawnConfetti(12);
     botRef.current?.setState('celebrate');
     botRef.current?.poke('bounce');
     onNextWallpaper();
     pushDanmaku(t.aiPetWallpaperChanged, undefined, 3600);
-  }, [onNextWallpaper, pushDanmaku, t]);
+  }, [impulseSquash, onNextWallpaper, pushDanmaku, spawnConfetti, t]);
 
   const handleQuickTodo = useCallback(() => {
     botRef.current?.poke('nod');
@@ -980,7 +2174,16 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
 
   const handleToggleRoam = useCallback(() => {
     const nextPaused = !roamPausedRef.current;
+    const now = performance.now();
     const m = motionRef.current;
+    lastUserActivityRef.current = now;
+    m.mode = 'rest';
+    m.modeStart = now;
+    m.targetX = m.x;
+    m.targetY = m.y;
+    m.peekSide = null;
+    m.restMood = 'active';
+    m.sleepAnnounced = false;
     updateSettings({
       aiPetRoamPaused: nextPaused,
       aiPetPosition: { x: Math.round(m.x), y: Math.round(m.y) },
@@ -989,13 +2192,13 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       botRef.current?.setState('idle');
       pushDanmaku(t.aiPetRoamPausedMsg, undefined, 3400);
     } else {
-      m.mode = 'rest';
-      m.modeUntil = performance.now() + 900;
+      m.modeUntil = now + 750;
+      impulseSquash(0.89, 1.12);
       botRef.current?.setState('playful');
       botRef.current?.poke('bounce');
       pushDanmaku(t.aiPetRoamResumedMsg, undefined, 3400);
     }
-  }, [pushDanmaku, t, updateSettings]);
+  }, [impulseSquash, pushDanmaku, t, updateSettings]);
 
   const handleHidePet = useCallback(() => {
     const m = motionRef.current;
@@ -1201,6 +2404,34 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
             opacity: dragging ? 0.14 : 0.42,
           }}
         />
+
+        {confettiBursts.length > 0 && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-visible"
+          >
+            {confettiBursts.map((burst) =>
+              burst.pieces.map((piece) => (
+                <span
+                  key={`${burst.id}-${piece.id}`}
+                  className="ai-pet-confetti-piece absolute top-1/2 left-1/2"
+                  style={
+                    {
+                      width: `${piece.width}px`,
+                      height: `${piece.height}px`,
+                      backgroundColor: piece.color,
+                      borderRadius: piece.round ? '9999px' : '2px',
+                      animationDelay: `${piece.delayMs}ms`,
+                      '--cx': `${piece.dx}px`,
+                      '--cy': `${piece.dy}px`,
+                      '--cr': `${piece.rot}deg`,
+                    } as React.CSSProperties
+                  }
+                />
+              ))
+            )}
+          </div>
+        )}
 
         <div
           ref={bodyTiltRef}
