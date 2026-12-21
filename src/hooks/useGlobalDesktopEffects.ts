@@ -80,7 +80,12 @@ export function useGlobalDesktopEffects(): void {
       if (
         target?.closest('[data-widget-editmode-button]') ||
         target?.closest('[data-bookmark-widget]') ||
-        target?.closest('[data-draggable-grid-item]')
+        target?.closest('[data-draggable-grid-item]') ||
+        target?.closest('[data-edit-mode-bar="true"]') ||
+        target?.closest('[data-widget-gallery-panel="true"]') ||
+        target?.closest('[data-widget-appearance-popover="true"]') ||
+        target?.closest('[data-widget-context-menu="true"]') ||
+        target?.closest('[data-desktop-context-menu="true"]')
       ) {
         return;
       }
@@ -118,7 +123,11 @@ export function useGlobalDesktopEffects(): void {
     const onWheel = (e: WheelEvent) => {
       if (openModalCount > 0 || screens.length <= 1) return;
       let el = e.target as HTMLElement | null;
-      if (el?.closest('[data-widget-stack="true"]')) {
+      if (
+        el?.closest('[data-widget-stack="true"]') ||
+        el?.closest('[data-widget-gallery-panel="true"]') ||
+        el?.closest('[data-widget-appearance-popover="true"]')
+      ) {
         return;
       }
       while (el && el !== document.body) {

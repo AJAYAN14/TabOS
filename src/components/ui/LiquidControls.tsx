@@ -6,6 +6,7 @@ interface LiquidSwitchProps {
   onChange: (checked: boolean) => void;
   ariaLabel?: string;
   disabled?: boolean;
+  dark?: boolean;
 }
 
 export const LiquidSwitch: React.FC<LiquidSwitchProps> = ({
@@ -13,6 +14,7 @@ export const LiquidSwitch: React.FC<LiquidSwitchProps> = ({
   onChange,
   ariaLabel,
   disabled = false,
+  dark = false,
 }) => {
   const [dragging, setDragging] = useState(false);
   const [ratio, setRatio] = useState(checked ? 1 : 0);
@@ -131,8 +133,7 @@ export const LiquidSwitch: React.FC<LiquidSwitchProps> = ({
     }
   };
 
-  const travelPx = 20;
-  const knobOffsetX = Math.min(1, Math.max(0, ratio)) * travelPx;
+  const knobOffsetX = Math.min(1, Math.max(0, ratio)) * 18;
   const scaleX = 1 + stretch * 0.24;
   const scaleY = 1 - stretch * 0.08;
   const activeGlass = dragging || stretch > 0.25;
@@ -155,8 +156,10 @@ export const LiquidSwitch: React.FC<LiquidSwitchProps> = ({
           if (!disabled) onChange(!checked);
         }
       }}
-      className={`relative inline-flex h-[26px] w-[46px] shrink-0 items-center rounded-full p-[3px] transition-colors duration-200 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/50 ${
-        checked ? 'bg-[#34c759]' : 'bg-slate-300/85'
+      className={`relative inline-flex h-[24px] w-[42px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-200 cursor-pointer select-none focus:outline-none focus-visible:ring-2 ${
+        dark ? 'focus-visible:ring-[#0a84ff]/50' : 'focus-visible:ring-[#007aff]/50'
+      } ${
+        checked ? 'bg-[#34c759]' : dark ? 'bg-white/[0.18]' : 'bg-black/[0.14]'
       } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
     >
       <span
@@ -183,6 +186,7 @@ interface LiquidSliderProps {
   onChange: (value: number) => void;
   ariaLabel?: string;
   className?: string;
+  dark?: boolean;
 }
 
 export const LiquidSlider: React.FC<LiquidSliderProps> = ({
@@ -193,6 +197,7 @@ export const LiquidSlider: React.FC<LiquidSliderProps> = ({
   onChange,
   ariaLabel,
   className = 'w-32',
+  dark = false,
 }) => {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -271,9 +276,13 @@ export const LiquidSlider: React.FC<LiquidSliderProps> = ({
       }}
       className={`relative flex h-6 items-center cursor-pointer select-none touch-none focus:outline-none group ${className}`}
     >
-      <div className="relative h-[5px] w-full overflow-hidden rounded-full bg-slate-300/75">
+      <div
+        className={`relative h-[4px] w-full overflow-hidden rounded-full ${
+          dark ? 'bg-white/[0.16]' : 'bg-black/[0.12]'
+        }`}
+      >
         <div
-          className="h-full rounded-full bg-[#007aff]"
+          className={`h-full rounded-full ${dark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'}`}
           style={{ width: `${pct}%` }}
         />
       </div>

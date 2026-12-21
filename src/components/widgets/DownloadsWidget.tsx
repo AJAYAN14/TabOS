@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Download, FileText, FolderOpen } from 'lucide-react';
 import type { DownloadsWidgetData } from '../../types';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import {
   hasOptionalPermissions,
   isExtensionEnv,
@@ -13,10 +12,10 @@ import {
 } from '../../platform/browser';
 import { ExtensionPermissionCard } from './BrowserWidgetShared';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 interface DownloadsWidgetProps {
@@ -56,19 +55,17 @@ function formatBytes(bytes: number): string {
 }
 
 export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
-  data,
   widthCells = 2,
   heightCells = 2,
   preview = false,
 }) => {
   const t = useT();
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
   const [hasPerm, setHasPerm] = useState<boolean | null>(preview ? true : null);
   const [items, setItems] = useState<BrowserDownloadEntry[]>(preview ? PREVIEW_DOWNLOADS : []);
 
   const isExt = isExtensionEnv();
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
+  const isDark = surface.isDark;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
   const loadDownloads = useCallback(async () => {
@@ -93,7 +90,7 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
   };
 
   const surfaceStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
   };
 

@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshCw, Rss } from 'lucide-react';
-import type { RssWidgetData, WidgetAppearance } from '../../types';
+import type { RssWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
-import { MacSegmentedControl, Modal, macFieldClass } from '../ui/Modal';
+import { Modal, macFieldClass } from '../ui/Modal';
 import { fetchRssFeed, PRESET_RSS_FEEDS } from '../../platform/rss';
 
 interface RssModalProps {
@@ -145,23 +145,6 @@ export const RssModal: React.FC<RssModalProps> = ({ open, data, onUpdate, onClos
               {statusMsg}
             </p>
           )}
-        </div>
-
-        <div>
-          <label className={`mb-1.5 block text-[11.5px] font-medium ${labelClass}`}>
-            {t.calendarAppearance}
-          </label>
-          <MacSegmentedControl<WidgetAppearance>
-            dark={systemDark}
-            value={data.appearance ?? 'auto'}
-            onChange={(appearance) => onUpdate({ appearance })}
-            options={[
-              { id: 'auto', label: t.widgetAppearanceAuto },
-              { id: 'light', label: t.todoAppearanceLight },
-              { id: 'dark', label: t.todoAppearanceDark },
-              { id: 'glass', label: t.todoAppearanceGlass },
-            ]}
-          />
         </div>
       </div>
     </Modal>

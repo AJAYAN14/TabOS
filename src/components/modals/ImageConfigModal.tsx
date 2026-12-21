@@ -6,6 +6,7 @@ import { useAppStore, uid } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { CroppedImageView } from '../widgets/ImageWidget';
 import { MacTrafficLights, macFieldClass } from '../ui/Modal';
+import { MacSelect } from '../ui/MacPickers';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
@@ -486,20 +487,24 @@ export const ImageConfigModal: React.FC<ImageConfigModalProps> = ({
                 />
                 <span>{lang === 'zh-CN' ? '更换图片' : 'Change picture'}</span>
               </div>
-              <select
+              <MacSelect<ImageChangeMode>
                 value={data.change}
-                onChange={(e) =>
+                onChange={(change) =>
                   onUpdate({
-                    change: e.target.value as ImageChangeMode,
+                    change,
                     dateUpdated: Date.now(),
                   })
                 }
-                className={`px-3 py-1.5 text-[12.5px] cursor-pointer ${macFieldClass(systemDark)}`}
-              >
-                <option value="static">{lang === 'zh-CN' ? '固定不变' : 'Static'}</option>
-                <option value="newtab">{lang === 'zh-CN' ? '每次新建标签页' : 'Every new tab'}</option>
-                <option value="day">{lang === 'zh-CN' ? '每天更换' : 'Every day'}</option>
-              </select>
+                options={[
+                  { value: 'static', label: lang === 'zh-CN' ? '固定不变' : 'Static' },
+                  { value: 'newtab', label: lang === 'zh-CN' ? '每次新建标签页' : 'Every new tab' },
+                  { value: 'day', label: lang === 'zh-CN' ? '每天更换' : 'Every day' },
+                ]}
+                ariaLabel={lang === 'zh-CN' ? '更换图片' : 'Change picture'}
+                dark={systemDark}
+                size="sm"
+                variant="bordered"
+              />
             </div>
 
             <form onSubmit={handleAddUrl} className="flex items-center gap-2.5">

@@ -1,5 +1,89 @@
 import type React from 'react';
-import type { WidgetType } from '../../types';
+import type { IconStyle, WidgetStyle, WidgetType } from '../../types';
+import { useSystemDark } from '../../hooks/useSystemDark';
+import { useAppStore } from '../../store/useAppStore';
+
+export function normalizeHexColor(
+  value: unknown,
+  fallback = '#007aff'
+): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (/^#[0-9a-f]{6}$/i.test(trimmed)) {
+    return trimmed.toLowerCase();
+  }
+  const shortMatch = trimmed.match(/^#([0-9a-f]{3})$/i);
+  if (shortMatch) {
+    const [r, g, b] = shortMatch[1].toLowerCase().split('');
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return fallback;
+}
+
+export interface IconTileAppearance {
+  style: IconStyle;
+  tileBg?: string;
+  tileStyle: React.CSSProperties;
+  getMediaStyle: (fullBleed?: boolean) => React.CSSProperties | undefined;
+  letterFill: string;
+  overlayRingShadow?: string;
+  folderSurfaceStyle?: React.CSSProperties;
+  getSystemButtonAppearance: (isDark: boolean) => {
+    style: React.CSSProperties;
+    iconColor: string;
+    overlayRingShadow?: string;
+  };
+}
+
+export function getIconTileAppearance(
+  iconStyle: IconStyle = 'default'
+): IconTileAppearance {
+  if (iconStyle === 'dark') {
+    const overlayRingShadow =
+      'inset 0 1px 0 rgba(255,255,255,0.16), inset 0 0 0 1px rgba(255,255,255,0.09)';
+    return {
+      style: 'dark',
+      tileBg: '#1c1d22',
+      tileStyle: {
+        backgroundImage: 'linear-gradient(155deg, #2a2c34 0%, #17181d 100%)',
+      },
+      getMediaStyle: (fullBleed) => ({
+        filter: fullBleed
+          ? 'brightness(0.84) contrast(1.08)'
+          : 'brightness(0.92) contrast(1.06)',
+      }),
+      letterFill: '#ffffff',
+      overlayRingShadow,
+      folderSurfaceStyle: {
+        background:
+          'linear-gradient(155deg, rgba(36, 38, 46, 0.78) 0%, rgba(20, 21, 26, 0.72) 100%)',
+        boxShadow:
+          'inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.10)',
+      },
+      getSystemButtonAppearance: () => ({
+        style: {
+          backgroundColor: '#1c1d22',
+          backgroundImage: 'linear-gradient(155deg, #2a2c34 0%, #17181d 100%)',
+        },
+        iconColor: 'rgba(255, 255, 255, 0.90)',
+        overlayRingShadow,
+      }),
+    };
+  }
+
+  return {
+    style: 'default',
+    tileStyle: {},
+    getMediaStyle: () => undefined,
+    letterFill: '#ffffff',
+    getSystemButtonAppearance: (isDark: boolean) => ({
+      style: {
+        backgroundColor: isDark ? '#2c2c2e' : '#ffffff',
+      },
+      iconColor: isDark ? 'rgba(255, 255, 255, 0.90)' : '#1d1d1f',
+    }),
+  };
+}
 
 export const MAC_SYSTEM_FONT =
   '"San Francisco Display", "San Francisco Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif';
@@ -14,52 +98,69 @@ export const MAC_BLUE_DARK = '#0a84ff';
 export const MAC_RED = '#ff3b30';
 export const MAC_RED_DARK = '#ff453a';
 
-export type ResolvedMacSurface = 'light' | 'dark' | 'glass';
+export type ResolvedColorScheme = 'light' | 'dark';
 
-export function resolveMacSurface(
-  appearance: 'auto' | 'light' | 'dark' | 'glass' | 'tinted' | undefined,
-  systemDark: boolean,
-  fallbackAuto = true
-): ResolvedMacSurface {
-  if (appearance === 'glass') return 'glass';
-  if (appearance === 'light') return 'light';
-  if (appearance === 'dark') return 'dark';
-  if (appearance === 'auto' || fallbackAuto) {
-    return systemDark ? 'dark' : 'light';
-  }
-  return 'light';
+export interface ResolvedWidgetSurface {
+  isDark: boolean;
+  isGlass: boolean;
+  colorScheme: ResolvedColorScheme;
+  style: WidgetStyle;
 }
 
-export function isDarkMacSurface(mode: ResolvedMacSurface): boolean {
-  return mode === 'dark' || mode === 'glass';
+export function resolveWidgetSurface(
+  isDark: boolean,
+  style: WidgetStyle = 'glass'
+): ResolvedWidgetSurface {
+  return {
+    isDark,
+    isGlass: style === 'glass',
+    colorScheme: isDark ? 'dark' : 'light',
+    style,
+  };
 }
 
-export function getMacWidgetSurfaceStyle(mode: ResolvedMacSurface): React.CSSProperties {
-  if (mode === 'glass') {
+export function useWidgetSurface(): ResolvedWidgetSurface {
+  const isDark = useSystemDark();
+  const style = useAppStore((s) => s.settings.widgetStyle ?? 'glass');
+  return resolveWidgetSurface(isDark, style);
+}
+
+export function getWidgetSurfaceStyle(
+  surface: Pick<ResolvedWidgetSurface, 'isDark' | 'isGlass'>
+): React.CSSProperties {
+  if (surface.isGlass) {
+    if (surface.isDark) {
+      return {
+        background:
+          'var(--widget-glass-dark-bg, linear-gradient(155deg, rgba(44, 44, 48, 0.56) 0%, rgba(22, 22, 26, 0.48) 100%))',
+        backdropFilter: 'blur(30px) saturate(190%)',
+        WebkitBackdropFilter: 'blur(30px) saturate(190%)',
+        boxShadow:
+          '0 14px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0.5px rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.14)',
+      };
+    }
     return {
       background:
-        'var(--widget-glass-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.06) 46%, rgba(16, 18, 24, 0.14) 100%), rgba(24, 26, 32, 0.28))',
-      backdropFilter: 'blur(28px) saturate(200%)',
-      WebkitBackdropFilter: 'blur(28px) saturate(200%)',
+        'var(--widget-glass-light-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.48) 100%))',
+      backdropFilter: 'blur(30px) saturate(190%)',
+      WebkitBackdropFilter: 'blur(30px) saturate(190%)',
       boxShadow:
-        '0 14px 36px rgba(0, 0, 0, 0.26), inset 0 1px 0.5px var(--glass-highlight, rgba(255, 255, 255, 0.46)), inset 0 -1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px var(--widget-glass-border, rgba(255, 255, 255, 0.28))',
+        '0 12px 32px rgba(15, 23, 42, 0.14), inset 0 1px 0.5px rgba(255, 255, 255, 0.82), inset 0 -1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.5)',
     };
   }
-  if (mode === 'dark') {
+
+  if (surface.isDark) {
     return {
-      backgroundColor: 'rgba(28, 28, 30, 0.68)',
-      backdropFilter: 'blur(26px) saturate(185%)',
-      WebkitBackdropFilter: 'blur(26px) saturate(185%)',
+      backgroundColor: '#1c1c1e',
       boxShadow:
-        '0 14px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.11)',
+        '0 14px 34px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(255, 255, 255, 0.08)',
     };
   }
+
   return {
-    backgroundColor: 'rgba(255, 255, 255, 0.72)',
-    backdropFilter: 'blur(26px) saturate(185%)',
-    WebkitBackdropFilter: 'blur(26px) saturate(185%)',
+    backgroundColor: '#ffffff',
     boxShadow:
-      '0 12px 30px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.56)',
+      '0 10px 28px rgba(15, 23, 42, 0.10), inset 0 0 0 1px rgba(0, 0, 0, 0.06)',
   };
 }
 

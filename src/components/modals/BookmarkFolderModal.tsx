@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Bookmark, Check, Folder } from 'lucide-react';
-import type { BookmarkFolderWidgetData, WidgetAppearance } from '../../types';
+import type { BookmarkFolderWidgetData } from '../../types';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
-import { MacSegmentedControl, Modal } from '../ui/Modal';
+import { Modal } from '../ui/Modal';
 import {
   getBrowserBookmarkTree,
   hasOptionalPermissions,
@@ -157,23 +157,6 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
             })}
           </div>
         )}
-
-        <div>
-          <label className={`mb-1.5 block text-[11.5px] font-medium ${labelClass}`}>
-            {t.calendarAppearance}
-          </label>
-          <MacSegmentedControl<WidgetAppearance>
-            dark={systemDark}
-            value={data.appearance ?? 'auto'}
-            onChange={(appearance) => onUpdate({ appearance })}
-            options={[
-              { id: 'auto', label: t.widgetAppearanceAuto },
-              { id: 'light', label: t.todoAppearanceLight },
-              { id: 'dark', label: t.todoAppearanceDark },
-              { id: 'glass', label: t.todoAppearanceGlass },
-            ]}
-          />
-        </div>
       </div>
     </Modal>
   );

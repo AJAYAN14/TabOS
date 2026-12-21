@@ -30,10 +30,23 @@ interface QWeatherNowResponse {
     icon: string;
     feelsLike: string;
     humidity: string;
+    dew?: string;
+    precip?: string;
     windDir?: string;
     windScale?: string;
+    windSpeed?: string;
+    wind360?: string;
     vis?: string;
     pressure?: string;
+  };
+}
+
+interface QWeatherAirNowResponse {
+  code: string;
+  now?: {
+    aqi?: string;
+    category?: string;
+    primary?: string;
   };
 }
 
@@ -51,6 +64,10 @@ interface QWeatherDailyResponse {
     uvIndex?: string;
     sunrise?: string;
     sunset?: string;
+    moonrise?: string;
+    moonset?: string;
+    moonPhase?: string;
+    windScaleDay?: string;
   }>;
 }
 
@@ -110,6 +127,10 @@ export function isWeatherCacheFresh(cached?: WeatherSnapshot | null): boolean {
   return Date.now() - cached.updatedAt < WEATHER_CACHE_TTL_MS;
 }
 
+const FALLBACK_BEIJING_ID = '101010100';
+const FALLBACK_BEIJING_NAME = '北京';
+const FALLBACK_BEIJING_COORD = '116.41,39.90';
+
 function getBrowserGeolocation(): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -118,13 +139,56 @@ function getBrowserGeolocation(): Promise<GeolocationPosition> {
     }
     try {
       navigator.geolocation.getCurrentPosition(resolve, reject, {
-        timeout: 5000,
-        maximumAge: 300_000,
+        timeout: 10_000,
+        maximumAge: 600_000,
       });
     } catch (err) {
       reject(err instanceof Error ? err : new Error(String(err)));
     }
   });
+}
+
+async function lookupCityByCoord(
+  apiHost: string,
+  apiKey: string,
+  coord: string
+): Promise<{ id: string; name: string; coord: string } | null> {
+  try {
+    const geoUrl = `https://${apiHost}/geo/v2/city/lookup?location=${encodeURIComponent(coord)}&key=${encodeURIComponent(apiKey)}`;
+    const geoRes = await fetch(geoUrl);
+    if (!geoRes.ok) return null;
+    const geoData = (await geoRes.json()) as QWeatherGeoResponse;
+    const first = geoData.code === '200' ? geoData.location?.[0] : undefined;
+    if (!first) return null;
+    return {
+      id: first.id,
+      name: first.name || first.adm2 || first.adm1,
+      coord: formatCoord(first.lon, first.lat) ?? coord,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchAirNow(
+  apiHost: string,
+  apiKey: string,
+  locationId: string
+): Promise<{ aqi: string; category?: string; primary?: string } | undefined> {
+  try {
+    const url = `https://${apiHost}/v7/air/now?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url);
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as QWeatherAirNowResponse;
+    if (data.code !== '200' || !data.now?.aqi) return undefined;
+    return {
+      aqi: data.now.aqi,
+      category: data.now.category,
+      primary: data.now.primary && data.now.primary !== 'NA' ? data.now.primary : undefined,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 export async function searchWeatherCities(
@@ -186,7 +250,7 @@ async function fetchHourlyForecast(
     if (!res.ok) return [];
     const data = (await res.json()) as QWeather24HResponse;
     if (data.code !== '200' || !Array.isArray(data.hourly)) return [];
-    return data.hourly.slice(0, 12).map((h) => ({
+    return data.hourly.slice(0, 24).map((h) => ({
       fxTime: h.fxTime,
       temp: h.temp,
       icon: h.icon,
@@ -274,36 +338,40 @@ export async function fetchWeatherSnapshot(
       const coord = formatCoord(pos.coords.longitude, pos.coords.latitude);
       if (coord) {
         locationCoord = coord;
-        const geoUrl = `https://${apiHost}/geo/v2/city/lookup?location=${encodeURIComponent(coord)}&key=${encodeURIComponent(apiKey)}`;
-        const geoRes = await fetch(geoUrl);
-        if (geoRes.ok) {
-          const geoData = (await geoRes.json()) as QWeatherGeoResponse;
-          const first = geoData.code === '200' ? geoData.location?.[0] : undefined;
-          if (first) {
-            locationId = first.id;
-            locationName = first.name || first.adm2 || first.adm1;
-            locationCoord = formatCoord(first.lon, first.lat) ?? coord;
-          }
+        const resolved = await lookupCityByCoord(apiHost, apiKey, coord);
+        if (resolved) {
+          locationId = resolved.id;
+          locationName = resolved.name;
+          locationCoord = resolved.coord;
         }
       }
     } catch {
-      // Fall back to Beijing when geolocation is denied or times out
+      // Fall back to last real coordinate before defaulting to Beijing
+    }
+    if (!locationId && config.coord && config.coord !== FALLBACK_BEIJING_COORD) {
+      const fallbackReal = await lookupCityByCoord(apiHost, apiKey, config.coord);
+      if (fallbackReal) {
+        locationId = fallbackReal.id;
+        locationName = fallbackReal.name;
+        locationCoord = fallbackReal.coord;
+      }
     }
     if (!locationId) {
-      locationId = '101010100';
-      locationName = '北京';
-      locationCoord = '116.41,39.90';
+      locationId = FALLBACK_BEIJING_ID;
+      locationName = FALLBACK_BEIJING_NAME;
+      locationCoord = FALLBACK_BEIJING_COORD;
       isFallbackLocation = true;
     }
   }
 
   const nowUrl = `https://${apiHost}/v7/weather/now?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
 
-  const [nowRes, dailyData, hourly, minutely] = await Promise.all([
+  const [nowRes, dailyData, hourly, minutely, airNow] = await Promise.all([
     fetch(nowUrl),
     fetchDailyForecast(apiHost, apiKey, locationId),
     fetchHourlyForecast(apiHost, apiKey, locationId),
     fetchMinutelyForecast(apiHost, apiKey, locationCoord),
+    fetchAirNow(apiHost, apiKey, locationId),
   ]);
 
   if (!nowRes.ok) {
@@ -332,6 +400,10 @@ export async function fetchWeatherSnapshot(
       uvIndex: d.uvIndex,
       sunrise: d.sunrise,
       sunset: d.sunset,
+      moonrise: d.moonrise,
+      moonset: d.moonset,
+      moonPhase: d.moonPhase,
+      windScaleDay: d.windScaleDay,
     }));
 
   return {
@@ -344,13 +416,23 @@ export async function fetchWeatherSnapshot(
     icon: nowData.now.icon,
     feelsLike: nowData.now.feelsLike,
     humidity: nowData.now.humidity,
+    dew: nowData.now.dew,
+    precip: today.precip ?? nowData.now.precip,
     windDir: nowData.now.windDir,
     windScale: nowData.now.windScale,
+    windSpeed: nowData.now.windSpeed,
+    wind360: nowData.now.wind360,
     uvIndex: today.uvIndex,
     vis: nowData.now.vis,
     pressure: nowData.now.pressure,
     sunrise: today.sunrise,
     sunset: today.sunset,
+    moonrise: today.moonrise,
+    moonset: today.moonset,
+    moonPhase: today.moonPhase,
+    aqi: airNow?.aqi,
+    aqiCategory: airNow?.category,
+    aqiPrimary: airNow?.primary,
     hourly,
     daily,
     minutely,
@@ -716,4 +798,24 @@ export function getAppleTempBarStyle(
   }
 
   return { leftPct, widthPct, gradient, dotPct };
+}
+
+export function resolveWindDirectionDeg(wind360?: string, windDir?: string): number | null {
+  if (wind360 !== undefined && wind360 !== '') {
+    const deg = Number(wind360);
+    if (Number.isFinite(deg) && deg >= 0 && deg <= 360) {
+      return ((deg % 360) + 360) % 360;
+    }
+  }
+  const dir = (windDir ?? '').trim().toUpperCase();
+  if (!dir) return null;
+  if (dir.includes('东北') || dir === 'NE' || dir === 'NNE' || dir === 'ENE') return 45;
+  if (dir.includes('东南') || dir === 'SE' || dir === 'SSE' || dir === 'ESE') return 135;
+  if (dir.includes('西南') || dir === 'SW' || dir === 'SSW' || dir === 'WSW') return 225;
+  if (dir.includes('西北') || dir === 'NW' || dir === 'NNW' || dir === 'WNW') return 315;
+  if (dir.includes('北') || dir === 'N') return 0;
+  if (dir.includes('东') || dir === 'E') return 90;
+  if (dir.includes('南') || dir === 'S') return 180;
+  if (dir.includes('西') || dir === 'W') return 270;
+  return null;
 }

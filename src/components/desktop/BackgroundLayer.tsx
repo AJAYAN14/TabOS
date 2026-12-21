@@ -14,6 +14,13 @@ import {
   scheduleNextPhotoPreload,
   triggerUnsplashDownload,
 } from '../../platform/unsplash';
+import {
+  buildBingWallpaperUrl,
+  fetchBingPool,
+  getCachedBingPool,
+  pickNextBingPhoto,
+  scheduleNextBingPhotoPreload,
+} from '../../platform/bing';
 
 interface BackgroundLayerProps {
   className?: string;
@@ -57,11 +64,22 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({ className = ''
       }
       return preset.src;
     }
+    if (background.type === 'bing') {
+      if (background.bingMeta?.urlBase) {
+        return buildBingWallpaperUrl(background.bingMeta);
+      }
+      if (background.src.startsWith('http')) {
+        return background.src;
+      }
+      return preset.src;
+    }
     return preset.src;
   }, [
     background.type,
     background.src,
     background.unsplashMeta?.rawUrl,
+    background.bingMeta?.urlBase,
+    background.bingMeta?.host,
     customImageSrc,
     preset.src,
   ]);
@@ -231,6 +249,81 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({ className = ''
     background.unsplashChangeMode,
     background.unsplashQuery,
     background.unsplashMeta?.id,
+    background.src,
+  ]);
+
+  // Auto-rotation & background preloading for Bing daily wallpapers
+  useEffect(() => {
+    if (background.type !== 'bing') return;
+
+    const rotateNextBing = async (preferToday: boolean) => {
+      if (autoRotateInFlight) return;
+      autoRotateInFlight = true;
+      try {
+        const latestBg = useAppStore.getState().settings.background;
+        if (latestBg.type !== 'bing') return;
+
+        const cached = preferToday ? null : await getCachedBingPool();
+        let pool = cached?.photos ?? [];
+
+        if (pool.length === 0) {
+          const fetched = await fetchBingPool({ forceRefresh: preferToday });
+          pool = fetched.photos;
+        }
+
+        const currentId = latestBg.bingMeta?.id ?? latestBg.src;
+        const nextPhoto =
+          preferToday && pool[0] && pool[0].id !== currentId
+            ? pool[0]
+            : pickNextBingPhoto(pool, currentId);
+        if (!nextPhoto) return;
+
+        useAppStore.getState().updateSettings({
+          background: {
+            ...latestBg,
+            type: 'bing',
+            src: nextPhoto.id,
+            bingMeta: nextPhoto,
+            bingLastChangedAt: Date.now(),
+          },
+        });
+        scheduleNextBingPhotoPreload(pool, nextPhoto.id);
+      } catch {
+        // Keep current wallpaper silently when offline
+      } finally {
+        autoRotateInFlight = false;
+      }
+    };
+
+    const mode = background.bingChangeMode ?? 'static';
+    if (mode === 'newtab' && !sessionNewTabRotated) {
+      sessionNewTabRotated = true;
+      void rotateNextBing(false);
+      return;
+    }
+
+    if (mode === 'day') {
+      const checkDay = () => {
+        const currentBg = useAppStore.getState().settings.background;
+        if (currentBg.type !== 'bing' || currentBg.bingChangeMode !== 'day') return;
+        if (!isSameDay(currentBg.bingLastChangedAt, Date.now())) {
+          void rotateNextBing(true);
+        }
+      };
+      checkDay();
+      const timer = setInterval(checkDay, 60_000);
+      return () => clearInterval(timer);
+    }
+
+    void getCachedBingPool().then((cached) => {
+      if (cached?.photos.length) {
+        scheduleNextBingPhotoPreload(cached.photos, background.bingMeta?.id ?? background.src);
+      }
+    });
+  }, [
+    background.type,
+    background.bingChangeMode,
+    background.bingMeta?.id,
     background.src,
   ]);
 

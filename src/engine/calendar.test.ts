@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import type { CalendarEvent } from '../types';
 import {
   buildMonthGrid,
+  buildWeekCells,
+  collectHolidaySpansForCells,
+  createDefaultCalendars,
+  doesEventOccurOnDate,
+  formatCalendarTitleParts,
   getAppleMonthLabel,
   getAppleShortWeekday,
   getDaysOffsetFromToday,
   getLunarDateInfo,
+  getOccurrencesForDate,
   getWeekdayHeaders,
+  layoutTimedOccurrences,
+  layoutWeekAllDaySpans,
+  parseICSContent,
+  serializeEventsToICS,
 } from './calendar';
 
 describe('calendar engine', () => {
@@ -59,9 +70,8 @@ describe('calendar engine', () => {
     expect(nationalDay.isHighlight).toBe(true);
   });
 
-  it('builds a 42-cell month grid respecting weekStartsOn', () => {
+  it('builds month and week grids respecting weekStartsOn', () => {
     const today = new Date(2026, 11, 16);
-    // 2026-12-01 是周二
     const monFirst = buildMonthGrid(2026, 11, today, 1);
     expect(monFirst).toHaveLength(42);
     expect(monFirst[0].dateKey).toBe('2026-11-30');
@@ -73,9 +83,14 @@ describe('calendar engine', () => {
     expect(sunFirst).toHaveLength(42);
     expect(sunFirst[0].dateKey).toBe('2026-11-29');
     expect(sunFirst[2].dateKey).toBe('2026-12-01');
+
+    const weekMon = buildWeekCells(new Date(2026, 11, 21), today, 1);
+    expect(weekMon).toHaveLength(7);
+    expect(weekMon[0].dateKey).toBe('2026-12-21');
+    expect(weekMon[6].dateKey).toBe('2026-12-27');
   });
 
-  it('formats Apple-style headers and day offsets', () => {
+  it('formats Apple-style headers, localized year-month order, and day offsets', () => {
     const wed = new Date(2026, 11, 16);
     expect(getAppleShortWeekday(wed, 'zh-CN')).toBe('周三');
     expect(getAppleShortWeekday(wed, 'en')).toBe('WED');
@@ -84,6 +99,169 @@ describe('calendar engine', () => {
     expect(getWeekdayHeaders('zh-CN', 1, true)[0]).toBe('一');
     expect(getWeekdayHeaders('zh-CN', 0, true)[0]).toBe('日');
     expect(getDaysOffsetFromToday(new Date(2026, 11, 20), wed)).toBe(4);
+
+    expect(formatCalendarTitleParts(2026, 11, 'zh-CN')).toEqual({
+      boldText: '2026年',
+      lightText: '12月',
+    });
+    expect(formatCalendarTitleParts(2026, 11, 'en')).toEqual({
+      boldText: 'December',
+      lightText: '2026',
+    });
+  });
+
+  it('expands recurring events with month-end anchoring and filters hidden calendars', () => {
+    const cals = createDefaultCalendars('zh-CN');
+    cals[1] = { ...cals[1], visible: false };
+
+    const monthEndEvent: CalendarEvent = {
+      id: 'ev-1',
+      calendarId: cals[0].id,
+      title: '月度复盘',
+      startDate: '2026-01-31',
+      endDate: '2026-01-31',
+      allDay: false,
+      startTime: '14:00',
+      endTime: '15:00',
+      repeat: 'monthly',
+      createdAt: 1,
+    };
+
+    const hiddenWorkEvent: CalendarEvent = {
+      id: 'ev-2',
+      calendarId: cals[1].id,
+      title: '隐藏日程',
+      startDate: '2026-02-28',
+      endDate: '2026-02-28',
+      allDay: true,
+      createdAt: 2,
+    };
+
+    expect(doesEventOccurOnDate(monthEndEvent, '2026-02-28')).toBe(true);
+    expect(doesEventOccurOnDate(monthEndEvent, '2026-03-31')).toBe(true);
+    expect(doesEventOccurOnDate(monthEndEvent, '2026-03-28')).toBe(false);
+
+    const febOccurrences = getOccurrencesForDate('2026-02-28', [monthEndEvent, hiddenWorkEvent], cals);
+    expect(febOccurrences).toHaveLength(1);
+    expect(febOccurrences[0].event.id).toBe('ev-1');
+  });
+
+  it('assigns non-overlapping columns for concurrent timed events', () => {
+    const cals = createDefaultCalendars('zh-CN');
+    const events: CalendarEvent[] = [
+      {
+        id: 'a',
+        calendarId: cals[0].id,
+        title: '产品评审',
+        startDate: '2026-12-21',
+        endDate: '2026-12-21',
+        allDay: false,
+        startTime: '09:00',
+        endTime: '10:30',
+        createdAt: 1,
+      },
+      {
+        id: 'b',
+        calendarId: cals[2].id,
+        title: '设计对齐',
+        startDate: '2026-12-21',
+        endDate: '2026-12-21',
+        allDay: false,
+        startTime: '09:30',
+        endTime: '11:00',
+        createdAt: 2,
+      },
+      {
+        id: 'c',
+        calendarId: cals[0].id,
+        title: '午后专注',
+        startDate: '2026-12-21',
+        endDate: '2026-12-21',
+        allDay: false,
+        startTime: '14:00',
+        endTime: '15:00',
+        createdAt: 3,
+      },
+    ];
+
+    const occs = getOccurrencesForDate('2026-12-21', events, cals);
+    const positioned = layoutTimedOccurrences(occs);
+    expect(positioned).toHaveLength(3);
+    expect(positioned[0].column).toBe(0);
+    expect(positioned[0].totalColumns).toBe(2);
+    expect(positioned[1].column).toBe(1);
+    expect(positioned[1].totalColumns).toBe(2);
+    expect(positioned[2].column).toBe(0);
+    expect(positioned[2].totalColumns).toBe(1);
+  });
+
+  it('lays out multi-day official holiday spans continuously across week rows', () => {
+    const today = new Date(2026, 11, 20);
+    const cells = buildMonthGrid(2026, 11, today, 0);
+    const holidays = collectHolidaySpansForCells(cells);
+    const cals = createDefaultCalendars('zh-CN');
+
+    // 第 5 行（2026-12-27 ~ 2027-01-02）：元旦(休) 占据列 5..6 且向右续行，元旦单日自动落入轨道 1
+    const week5 = cells.slice(28, 35);
+    const layout5 = layoutWeekAllDaySpans(week5, holidays, [], cals);
+    const nyRest5 = layout5.segments.find((s) => s.source.title === '元旦 (休)');
+    const nyDay5 = layout5.segments.find((s) => s.source.title === '元旦');
+    expect(nyRest5).toBeDefined();
+    expect(nyRest5?.startCol).toBe(5);
+    expect(nyRest5?.endCol).toBe(6);
+    expect(nyRest5?.lane).toBe(0);
+    expect(nyRest5?.continuesAfter).toBe(true);
+    expect(nyDay5?.lane).toBe(1);
+
+    // 第 6 行（2027-01-03 ~ 2027-01-09）：元旦(休) 在第 0 列从上周延续收尾
+    const week6 = cells.slice(35, 42);
+    const layout6 = layoutWeekAllDaySpans(week6, holidays, [], cals);
+    const nyRest6 = layout6.segments.find((s) => s.source.title === '元旦 (休)');
+    expect(nyRest6?.startCol).toBe(0);
+    expect(nyRest6?.endCol).toBe(0);
+    expect(nyRest6?.continuedFromPrev).toBe(true);
+    expect(nyRest6?.continuesAfter).toBe(false);
+  });
+
+  it('round-trips RFC 5545 .ics all-day and timed events cleanly', () => {
+    const sampleEvents: CalendarEvent[] = [
+      {
+        id: 'ics-1',
+        calendarId: 'cal-personal',
+        title: '年度冲刺周',
+        startDate: '2026-12-21',
+        endDate: '2026-12-22',
+        allDay: true,
+        notes: '第一行\n第二行',
+        createdAt: 1,
+      },
+      {
+        id: 'ics-2',
+        calendarId: 'cal-personal',
+        title: '晨会同步',
+        startDate: '2026-12-21',
+        endDate: '2026-12-21',
+        allDay: false,
+        startTime: '09:30',
+        endTime: '10:15',
+        repeat: 'weekdays',
+        createdAt: 2,
+      },
+    ];
+
+    const icsText = serializeEventsToICS(sampleEvents);
+    expect(icsText).toContain('DTEND;VALUE=DATE:20261223');
+
+    const parsed = parseICSContent(icsText, 'cal-personal');
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0].allDay).toBe(true);
+    expect(parsed[0].startDate).toBe('2026-12-21');
+    expect(parsed[0].endDate).toBe('2026-12-22');
+    expect(parsed[0].notes).toBe('第一行\n第二行');
+    expect(parsed[1].allDay).toBe(false);
+    expect(parsed[1].startTime).toBe('09:30');
+    expect(parsed[1].endTime).toBe('10:15');
+    expect(parsed[1].repeat).toBe('weekdays');
   });
 
   it('matches Chinese lunar calendar across 2024-2026 and handles 2027 Spring Festival boundary', () => {
@@ -92,7 +270,6 @@ describe('calendar engine', () => {
       day: 'numeric',
     });
     const start = new Date(2024, 0, 1);
-    // 2024-01-01 ~ 2027-02-05（共 1132 天）与国际版中文农历逐日一致
     for (let offset = 0; offset < 1132; offset += 1) {
       const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset);
       const parts = fmt.formatToParts(d);
@@ -111,7 +288,6 @@ describe('calendar engine', () => {
       });
     }
 
-    // 2027-02-05 为丙午年腊月廿九（除夕），2027-02-06 为丁未年正月初一（春节）
     const eve2027 = getLunarDateInfo(new Date(2027, 1, 5));
     expect(eve2027.lunarMonth).toBe(12);
     expect(eve2027.lunarDay).toBe(29);

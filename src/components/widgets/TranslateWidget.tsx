@@ -16,7 +16,7 @@ import type {
 } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
+import { MacSelect } from '../ui/MacPickers';
 import {
   getTranslateLanguageOption,
   hasUsableAiConfig,
@@ -25,10 +25,10 @@ import {
   type TranslateErrorCode,
 } from '../../platform/translate';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 interface TranslateWidgetProps {
@@ -58,7 +58,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
   const aiSettings = useAppStore((s) => s.settings.ai);
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
 
   const [sourceText, setSourceText] = useState('');
   const [resultText, setResultText] = useState('');
@@ -72,8 +72,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
   const targetLang: TranslateTargetLang = data.targetLang ?? 'en';
   const aiReady = hasUsableAiConfig(aiSettings);
 
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
+  const isDark = surface.isDark;
   const is1x1 = widthCells === 1 && heightCells === 1;
   const is2x1 = widthCells >= 2 && heightCells === 1;
 
@@ -173,7 +172,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
   };
 
   const surfaceStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
   };
 
@@ -399,18 +398,19 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
         onPointerDown={(e) => e.stopPropagation()}
         className="flex items-center gap-1.5 min-w-0"
       >
-        <select
+        <MacSelect<TranslateLangCode>
           value={sourceLang}
           disabled={preview}
-          onChange={(e) => onUpdate?.({ sourceLang: e.target.value as TranslateLangCode })}
-          className={`min-w-0 flex-1 rounded-lg border px-2 py-1 text-[1.1vmin] outline-none cursor-pointer ${fieldBg}`}
-        >
-          {TRANSLATE_LANGUAGES.map((opt) => (
-            <option key={opt.code} value={opt.code} className="text-[#1d1d1f]">
-              {lang === 'zh-CN' ? opt.labelZh : opt.labelEn}
-            </option>
-          ))}
-        </select>
+          onChange={(next) => onUpdate?.({ sourceLang: next })}
+          options={TRANSLATE_LANGUAGES.map((opt) => ({
+            value: opt.code,
+            label: lang === 'zh-CN' ? opt.labelZh : opt.labelEn,
+          }))}
+          dark={isDark}
+          size="none"
+          variant="plain"
+          className={`min-w-0 flex-1 rounded-lg border px-2 py-1 text-[1.1vmin] disabled:!opacity-100 ${fieldBg}`}
+        />
         <button
           type="button"
           onClick={handleSwapLangs}
@@ -421,18 +421,19 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
         >
           <ArrowLeftRight className="h-3 w-3" />
         </button>
-        <select
+        <MacSelect<TranslateTargetLang>
           value={targetLang}
           disabled={preview}
-          onChange={(e) => onUpdate?.({ targetLang: e.target.value as TranslateTargetLang })}
-          className={`min-w-0 flex-1 rounded-lg border px-2 py-1 text-[1.1vmin] outline-none cursor-pointer ${fieldBg}`}
-        >
-          {TARGET_LANGUAGES.map((opt) => (
-            <option key={opt.code} value={opt.code} className="text-[#1d1d1f]">
-              {lang === 'zh-CN' ? opt.labelZh : opt.labelEn}
-            </option>
-          ))}
-        </select>
+          onChange={(next) => onUpdate?.({ targetLang: next })}
+          options={TARGET_LANGUAGES.map((opt) => ({
+            value: opt.code,
+            label: lang === 'zh-CN' ? opt.labelZh : opt.labelEn,
+          }))}
+          dark={isDark}
+          size="none"
+          variant="plain"
+          className={`min-w-0 flex-1 rounded-lg border px-2 py-1 text-[1.1vmin] disabled:!opacity-100 ${fieldBg}`}
+        />
       </div>
 
       <div

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { useAppStore } from '../store/useAppStore';
 
 function getSystemDarkSnapshot(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -39,8 +40,19 @@ function subscribe(listener: () => void): () => void {
 }
 
 /**
- * 订阅系统级深浅色外观偏好变化。
+ * 订阅系统底层深浅色偏好（不含应用内手动覆写）。
+ */
+export function useOsDark(): boolean {
+  return useSyncExternalStore(subscribe, getSystemDarkSnapshot, () => false);
+}
+
+/**
+ * 解析全站最终深浅色状态：支持全局「自动 / 浅色 / 深色」。
  */
 export function useSystemDark(): boolean {
-  return useSyncExternalStore(subscribe, getSystemDarkSnapshot, () => false);
+  const osDark = useOsDark();
+  const theme = useAppStore((s) => s.settings.theme);
+  if (theme === 'dark') return true;
+  if (theme === 'light') return false;
+  return osDark;
 }

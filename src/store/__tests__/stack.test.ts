@@ -14,7 +14,7 @@ describe('widget stack store actions', () => {
     const itemB: ScreenItem = {
       id: 'w-b',
       position: { x: 2, y: 0, w: 2, h: 1 },
-      data: { type: 'clock', viewType: 'digital-1', appearance: 'auto' },
+      data: { type: 'clock', viewType: 'digital-1' },
     };
 
     useAppStore.setState({
@@ -157,7 +157,7 @@ describe('widget stack store actions', () => {
                 type: 'stack',
                 activeIndex: 0,
                 items: [
-                  { type: 'todo', name: 'glass' },
+                  { type: 'todo', filterMode: 'smart', smartView: 'today' },
                   { type: 'rss', feedUrl: 'https://www.v2ex.com/api/topics/hot.json' },
                 ],
               },
@@ -174,7 +174,7 @@ describe('widget stack store actions', () => {
     if (stk?.type === 'stack') {
       expect(stk.items[0].type).toBe('todo');
       if (stk.items[0].type === 'todo') {
-        expect(stk.items[0].appearance).toBe('glass');
+        expect(stk.items[0].smartView).toBe('today');
       }
     }
   });
@@ -261,12 +261,12 @@ describe('widget stack store actions', () => {
             {
               id: 'search-1',
               position: { x: 0, y: 0, w: 2, h: 1 },
-              data: { type: 'search', searchEngine: 'google', searchCategory: 'images', appearance: 'light' },
+              data: { type: 'search', searchEngine: 'google', searchCategory: 'images' },
             },
             {
               id: 'cal-1',
               position: { x: 2, y: 0, w: 1, h: 1 },
-              data: { type: 'calendar', weekStartsOn: 0, appearance: 'dark' },
+              data: { type: 'calendar', weekStartsOn: 0 },
             },
             {
               id: 'stk-shared',
@@ -275,8 +275,8 @@ describe('widget stack store actions', () => {
                 type: 'stack',
                 activeIndex: 0,
                 items: [
-                  { type: 'calendar', weekStartsOn: 1, appearance: 'light' },
-                  { type: 'audio', soundId: 'forest', volume: 0.75, appearance: 'auto' },
+                  { type: 'calendar', weekStartsOn: 1 },
+                  { type: 'audio', soundId: 'forest', volume: 0.75 },
                 ],
               },
             },
@@ -290,7 +290,7 @@ describe('widget stack store actions', () => {
       .addItemToActiveScreen({ type: 'search', searchEngine: 'bing', searchCategory: 'web' }, 2, 1);
     useAppStore
       .getState()
-      .addItemToActiveScreen({ type: 'calendar', weekStartsOn: 1, appearance: 'light' }, 1, 1);
+      .addItemToActiveScreen({ type: 'calendar', weekStartsOn: 1 }, 1, 1);
     useAppStore
       .getState()
       .addItemToActiveScreen({ type: 'audio', soundId: 'rain', volume: 0.55 }, 1, 1);
@@ -321,9 +321,7 @@ describe('widget stack store actions', () => {
     expect(s1?.data.type === 'search' && s1.data.searchEngine).toBe('baidu');
     expect(s2?.data.type === 'search' && s2.data.searchEngine).toBe('baidu');
     expect(c1?.data.type === 'calendar' && c1.data.weekStartsOn).toBe(1);
-    expect(c1?.data.type === 'calendar' && c1.data.appearance).toBe('dark');
     expect(c2?.data.type === 'calendar' && c2.data.weekStartsOn).toBe(1);
-    expect(c2?.data.type === 'calendar' && c2.data.appearance).toBe('light');
     expect(a1?.data.type === 'audio' && a1.data.volume).toBe(0.35);
     expect(a1?.data.type === 'audio' && a1.data.soundId).toBe('cafe');
     if (stk?.data.type === 'stack') {

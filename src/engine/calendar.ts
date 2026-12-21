@@ -1,3 +1,11 @@
+import type {
+  CalendarColorId,
+  CalendarEvent,
+  CalendarGroup,
+  CalendarPrefs,
+  CalendarRepeat,
+} from '../types';
+
 export interface LunarDateInfo {
   lunarYear: number;
   lunarMonth: number;
@@ -24,6 +32,140 @@ export interface CalendarCell {
   isToday: boolean;
   isWeekend: boolean;
   lunar: LunarDateInfo;
+}
+
+export interface CalendarEventOccurrence {
+  occurrenceKey: string;
+  event: CalendarEvent;
+  dateKey: string;
+  color: CalendarColorId;
+  allDay: boolean;
+  startMinutes: number;
+  endMinutes: number;
+  isMultiDay: boolean;
+  isContinuation: boolean;
+}
+
+export interface PositionedTimedOccurrence extends CalendarEventOccurrence {
+  column: number;
+  totalColumns: number;
+}
+
+export interface AllDaySpanInput {
+  id: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+  kind: 'holiday' | 'event';
+  color?: CalendarColorId;
+  event?: CalendarEvent;
+}
+
+export interface WeekAllDaySpanSegment {
+  key: string;
+  source: AllDaySpanInput;
+  startCol: number;
+  endCol: number;
+  lane: number;
+  continuedFromPrev: boolean;
+  continuesAfter: boolean;
+}
+
+export const DEFAULT_CALENDAR_ID = 'cal-personal';
+
+export const CALENDAR_COLORS: readonly {
+  id: CalendarColorId;
+  lightHex: string;
+  darkHex: string;
+}[] = [
+  { id: 'blue', lightHex: '#007aff', darkHex: '#0a84ff' },
+  { id: 'red', lightHex: '#ff3b30', darkHex: '#ff453a' },
+  { id: 'orange', lightHex: '#ff9500', darkHex: '#ff9f0a' },
+  { id: 'green', lightHex: '#34c759', darkHex: '#30d158' },
+  { id: 'purple', lightHex: '#af52de', darkHex: '#bf5af2' },
+  { id: 'yellow', lightHex: '#d99b00', darkHex: '#ffd60a' },
+  { id: 'brown', lightHex: '#a2845e', darkHex: '#ac8e68' },
+] as const;
+
+const VALID_COLOR_IDS = new Set<CalendarColorId>(CALENDAR_COLORS.map((c) => c.id));
+const VALID_REPEATS = new Set<CalendarRepeat>([
+  'none',
+  'daily',
+  'weekdays',
+  'weekly',
+  'monthly',
+  'yearly',
+]);
+
+export function getCalendarColorHex(color: CalendarColorId, isDark: boolean): string {
+  const found = CALENDAR_COLORS.find((c) => c.id === color) ?? CALENDAR_COLORS[0];
+  return isDark ? found.darkHex : found.lightHex;
+}
+
+export function createDefaultCalendars(lang: 'zh-CN' | 'en' = 'zh-CN'): CalendarGroup[] {
+  const isEn = lang === 'en';
+  return [
+    {
+      id: DEFAULT_CALENDAR_ID,
+      name: isEn ? 'Personal' : '个人',
+      color: 'blue',
+      visible: true,
+      createdAt: 0,
+    },
+    {
+      id: 'cal-work',
+      name: isEn ? 'Work' : '工作',
+      color: 'orange',
+      visible: true,
+      createdAt: 1,
+    },
+    {
+      id: 'cal-family',
+      name: isEn ? 'Family' : '家庭',
+      color: 'green',
+      visible: true,
+      createdAt: 2,
+    },
+  ];
+}
+
+export function normalizeCalendars(
+  raw: unknown,
+  lang: 'zh-CN' | 'en' = 'zh-CN'
+): CalendarGroup[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return createDefaultCalendars(lang);
+  }
+  const seen = new Set<string>();
+  const valid: CalendarGroup[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<CalendarGroup>;
+    if (typeof obj.id !== 'string' || !obj.id.trim() || seen.has(obj.id)) continue;
+    if (typeof obj.name !== 'string') continue;
+    seen.add(obj.id);
+    const color: CalendarColorId =
+      obj.color && VALID_COLOR_IDS.has(obj.color) ? obj.color : 'blue';
+    valid.push({
+      id: obj.id,
+      name: obj.name.trim() || (lang === 'en' ? 'Calendar' : '日历'),
+      color,
+      visible: typeof obj.visible === 'boolean' ? obj.visible : true,
+      createdAt: typeof obj.createdAt === 'number' ? obj.createdAt : 0,
+    });
+  }
+  return valid.length > 0 ? valid : createDefaultCalendars(lang);
+}
+
+export function normalizeCalendarPrefs(raw: unknown): CalendarPrefs {
+  if (!raw || typeof raw !== 'object') {
+    return { showHolidays: true, showReminders: true };
+  }
+  const obj = raw as Partial<CalendarPrefs>;
+  return {
+    showHolidays: typeof obj.showHolidays === 'boolean' ? obj.showHolidays : true,
+    showReminders: typeof obj.showReminders === 'boolean' ? obj.showReminders : true,
+  };
 }
 
 /**
@@ -106,6 +248,28 @@ const LUNAR_FESTIVALS: Record<string, string> = {
   '12-08': '腊八节',
   '12-23': '小年',
 };
+
+const CN_OFFICIAL_HOLIDAY_SPANS: readonly {
+  id: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+}[] = [
+  { id: 'cn-2026-ny', title: '元旦 (休)', startDate: '2026-01-01', endDate: '2026-01-03' },
+  { id: 'cn-2026-sf', title: '春节 (休)', startDate: '2026-02-15', endDate: '2026-02-23' },
+  { id: 'cn-2026-qm', title: '清明节 (休)', startDate: '2026-04-04', endDate: '2026-04-06' },
+  { id: 'cn-2026-ld', title: '劳动节 (休)', startDate: '2026-05-01', endDate: '2026-05-05' },
+  { id: 'cn-2026-dw', title: '端午节 (休)', startDate: '2026-06-19', endDate: '2026-06-21' },
+  { id: 'cn-2026-zq', title: '中秋节 (休)', startDate: '2026-09-25', endDate: '2026-09-27' },
+  { id: 'cn-2026-gq', title: '国庆节 (休)', startDate: '2026-10-01', endDate: '2026-10-07' },
+  { id: 'cn-2027-ny', title: '元旦 (休)', startDate: '2027-01-01', endDate: '2027-01-03' },
+  { id: 'cn-2027-sf', title: '春节 (休)', startDate: '2027-02-05', endDate: '2027-02-11' },
+  { id: 'cn-2027-qm', title: '清明节 (休)', startDate: '2027-04-03', endDate: '2027-04-05' },
+  { id: 'cn-2027-ld', title: '劳动节 (休)', startDate: '2027-05-01', endDate: '2027-05-05' },
+  { id: 'cn-2027-dw', title: '端午节 (休)', startDate: '2027-06-09', endDate: '2027-06-11' },
+  { id: 'cn-2027-zq', title: '中秋节 (休)', startDate: '2027-09-15', endDate: '2027-09-17' },
+  { id: 'cn-2027-gq', title: '国庆节 (休)', startDate: '2027-10-01', endDate: '2027-10-07' },
+];
 
 const LUNAR_BASE_UTC = Date.UTC(1900, 0, 31);
 const SOLAR_TERM_BASE_UTC = Date.UTC(1900, 0, 6, 2, 5);
@@ -285,12 +449,79 @@ export function toDateKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+export function getSolarDaysInMonth(year: number, month1Based: number): number {
+  if (month1Based === 2) {
+    const isLeap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    return isLeap ? 29 : 28;
+  }
+  if (month1Based === 4 || month1Based === 6 || month1Based === 9 || month1Based === 11) {
+    return 30;
+  }
+  return 31;
+}
+
+export function parseCalendarDateKey(dateKey: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (
+    !Number.isInteger(year) ||
+    year < 1900 ||
+    year > 2100 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > getSolarDaysInMonth(year, month)
+  ) {
+    return null;
+  }
+  return new Date(year, month - 1, day);
+}
+
+export function addDaysToDate(date: Date, delta: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + delta);
+}
+
+export function addDaysToDateKey(dateKey: string, delta: number): string {
+  const parsed = parseCalendarDateKey(dateKey);
+  if (!parsed) return dateKey;
+  return toDateKey(addDaysToDate(parsed, delta));
+}
+
+export function getStartOfWeek(date: Date, weekStartsOn: 0 | 1 = 1): Date {
+  const weekday = date.getDay();
+  const offset = (weekday - weekStartsOn + 7) % 7;
+  return addDaysToDate(date, -offset);
+}
+
 export function isSameDay(a: Date, b: Date): boolean {
   return (
     a.getFullYear() === b.getFullYear() &&
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate()
   );
+}
+
+function buildCalendarCell(
+  cellDate: Date,
+  refYear: number,
+  refMonthIndex: number,
+  today: Date
+): CalendarCell {
+  const weekday = cellDate.getDay();
+  return {
+    date: cellDate,
+    dateKey: toDateKey(cellDate),
+    year: cellDate.getFullYear(),
+    month: cellDate.getMonth(),
+    day: cellDate.getDate(),
+    isCurrentMonth: cellDate.getFullYear() === refYear && cellDate.getMonth() === refMonthIndex,
+    isToday: isSameDay(cellDate, today),
+    isWeekend: weekday === 0 || weekday === 6,
+    lunar: getLunarDateInfo(cellDate),
+  };
 }
 
 /**
@@ -314,20 +545,22 @@ export function buildMonthGrid(
       gridStart.getMonth(),
       gridStart.getDate() + i
     );
-    const weekday = cellDate.getDay();
-    cells.push({
-      date: cellDate,
-      dateKey: toDateKey(cellDate),
-      year: cellDate.getFullYear(),
-      month: cellDate.getMonth(),
-      day: cellDate.getDate(),
-      isCurrentMonth: cellDate.getFullYear() === year && cellDate.getMonth() === monthIndex,
-      isToday: isSameDay(cellDate, today),
-      isWeekend: weekday === 0 || weekday === 6,
-      lunar: getLunarDateInfo(cellDate),
-    });
+    cells.push(buildCalendarCell(cellDate, year, monthIndex, today));
   }
   return cells;
+}
+
+export function buildWeekCells(
+  anchorDate: Date,
+  today: Date,
+  weekStartsOn: 0 | 1 = 1
+): CalendarCell[] {
+  const start = getStartOfWeek(anchorDate, weekStartsOn);
+  const refYear = anchorDate.getFullYear();
+  const refMonth = anchorDate.getMonth();
+  return Array.from({ length: 7 }, (_, i) =>
+    buildCalendarCell(addDaysToDate(start, i), refYear, refMonth, today)
+  );
 }
 
 export function getWeekdayHeaders(
@@ -338,7 +571,7 @@ export function getWeekdayHeaders(
   const zhCompact = ['日', '一', '二', '三', '四', '五', '六'];
   const zhFull = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
   const enCompact = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-  const enShort = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+  const enShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   const base = lang === 'zh-CN' ? (compact ? zhCompact : zhFull) : compact ? enCompact : enShort;
   return weekStartsOn === 1 ? [...base.slice(1), base[0]] : base;
@@ -360,8 +593,779 @@ export function getAppleMonthLabel(date: Date, lang: 'zh-CN' | 'en'): string {
   return date.toLocaleDateString('en-US', { month: 'long' }).toUpperCase();
 }
 
+export function formatCalendarTitleParts(
+  year: number,
+  monthIndex: number,
+  lang: 'zh-CN' | 'en',
+  day?: number
+): { boldText: string; lightText: string } {
+  if (typeof day === 'number') {
+    if (lang === 'zh-CN') {
+      return {
+        boldText: `${year}年${monthIndex + 1}月${day}日`,
+        lightText: '',
+      };
+    }
+    const monthName = new Date(year, monthIndex, day).toLocaleDateString('en-US', {
+      month: 'long',
+    });
+    return {
+      boldText: `${monthName} ${day},`,
+      lightText: String(year),
+    };
+  }
+
+  if (lang === 'zh-CN') {
+    return {
+      boldText: `${year}年`,
+      lightText: `${monthIndex + 1}月`,
+    };
+  }
+  const monthName = new Date(year, monthIndex, 1).toLocaleDateString('en-US', {
+    month: 'long',
+  });
+  return {
+    boldText: monthName,
+    lightText: String(year),
+  };
+}
+
 export function getDaysOffsetFromToday(target: Date, today: Date): number {
   const targetUtc = Date.UTC(target.getFullYear(), target.getMonth(), target.getDate());
   const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   return Math.round((targetUtc - todayUtc) / MS_PER_DAY);
+}
+
+export function parseTimeMinutes(hhmm?: string): number | null {
+  if (!hhmm) return null;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return h * 60 + min;
+}
+
+export function formatMinutesToHHMM(totalMinutes: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMinutes)));
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+export function normalizeCalendarEvents(
+  raw: unknown,
+  calendars: CalendarGroup[]
+): CalendarEvent[] {
+  if (!Array.isArray(raw)) return [];
+  const fallbackCalId = calendars[0]?.id ?? DEFAULT_CALENDAR_ID;
+  const calIds = new Set(calendars.map((c) => c.id));
+  const seenIds = new Set<string>();
+  const result: CalendarEvent[] = [];
+
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<CalendarEvent>;
+    if (typeof obj.id !== 'string' || !obj.id.trim() || seenIds.has(obj.id)) continue;
+    if (typeof obj.title !== 'string' || !obj.title.trim()) continue;
+    if (typeof obj.startDate !== 'string' || !parseCalendarDateKey(obj.startDate)) continue;
+    seenIds.add(obj.id);
+
+    const endDate =
+      typeof obj.endDate === 'string' &&
+      parseCalendarDateKey(obj.endDate) &&
+      obj.endDate >= obj.startDate
+        ? obj.endDate
+        : obj.startDate;
+
+    const allDay = Boolean(obj.allDay);
+    const startMin = parseTimeMinutes(obj.startTime);
+    const endMin = parseTimeMinutes(obj.endTime);
+    const resolvedStartMin = startMin ?? 9 * 60;
+    const resolvedEndMin =
+      endMin !== null && (endDate > obj.startDate || endMin > resolvedStartMin)
+        ? endMin
+        : Math.min(23 * 60 + 59, resolvedStartMin + 60);
+
+    const repeat: CalendarRepeat =
+      obj.repeat && VALID_REPEATS.has(obj.repeat) ? obj.repeat : 'none';
+
+    result.push({
+      id: obj.id,
+      calendarId:
+        typeof obj.calendarId === 'string' && calIds.has(obj.calendarId)
+          ? obj.calendarId
+          : fallbackCalId,
+      title: obj.title.trim(),
+      startDate: obj.startDate,
+      endDate,
+      allDay,
+      startTime: allDay ? undefined : formatMinutesToHHMM(resolvedStartMin),
+      endTime: allDay ? undefined : formatMinutesToHHMM(resolvedEndMin),
+      repeat,
+      notes: typeof obj.notes === 'string' ? obj.notes : '',
+      createdAt: typeof obj.createdAt === 'number' ? obj.createdAt : 0,
+    });
+  }
+
+  return result;
+}
+
+/**
+ * 判断单条日程（含跨天及按锚定月末夹紧的重复规则）是否命中目标日期。
+ * 返回命中时距离该实例起始日的偏移天数（未命中返回 -1）。
+ */
+export function getEventOccurrenceSpanOffset(
+  event: CalendarEvent,
+  targetDateKey: string
+): number {
+  if (targetDateKey < event.startDate) return -1;
+  const start = parseCalendarDateKey(event.startDate);
+  const end = parseCalendarDateKey(event.endDate);
+  const target = parseCalendarDateKey(targetDateKey);
+  if (!start || !end || !target) return -1;
+
+  const spanDays = Math.max(0, getDaysOffsetFromToday(end, start));
+  const repeat = event.repeat ?? 'none';
+
+  if (repeat === 'none') {
+    if (targetDateKey >= event.startDate && targetDateKey <= event.endDate) {
+      return getDaysOffsetFromToday(target, start);
+    }
+    return -1;
+  }
+
+  const diffDays = getDaysOffsetFromToday(target, start);
+  if (diffDays < 0) return -1;
+
+  if (repeat === 'daily') {
+    return 0;
+  }
+
+  if (repeat === 'weekdays') {
+    const wd = target.getDay();
+    return wd >= 1 && wd <= 5 ? 0 : -1;
+  }
+
+  if (repeat === 'weekly') {
+    const rem = diffDays % 7;
+    return rem <= spanDays ? rem : -1;
+  }
+
+  if (repeat === 'monthly') {
+    const anchorDay = start.getDate();
+    for (let backMonth = 0; backMonth <= 1; backMonth += 1) {
+      const probe = new Date(target.getFullYear(), target.getMonth() - backMonth, 1);
+      const y = probe.getFullYear();
+      const m1 = probe.getMonth() + 1;
+      const occDay = Math.min(anchorDay, getSolarDaysInMonth(y, m1));
+      const occStart = new Date(y, m1 - 1, occDay);
+      if (occStart < start) continue;
+      const offset = getDaysOffsetFromToday(target, occStart);
+      if (offset >= 0 && offset <= spanDays) {
+        return offset;
+      }
+    }
+    return -1;
+  }
+
+  if (repeat === 'yearly') {
+    const anchorMonth1 = start.getMonth() + 1;
+    const anchorDay = start.getDate();
+    for (let backYear = 0; backYear <= 1; backYear += 1) {
+      const y = target.getFullYear() - backYear;
+      if (y < start.getFullYear()) continue;
+      const occDay = Math.min(anchorDay, getSolarDaysInMonth(y, anchorMonth1));
+      const occStart = new Date(y, anchorMonth1 - 1, occDay);
+      if (occStart < start) continue;
+      const offset = getDaysOffsetFromToday(target, occStart);
+      if (offset >= 0 && offset <= spanDays) {
+        return offset;
+      }
+    }
+    return -1;
+  }
+
+  return -1;
+}
+
+export function doesEventOccurOnDate(event: CalendarEvent, targetDateKey: string): boolean {
+  return getEventOccurrenceSpanOffset(event, targetDateKey) >= 0;
+}
+
+export function getOccurrencesForDate(
+  dateKey: string,
+  events: CalendarEvent[],
+  calendars: CalendarGroup[],
+  options?: { includeHiddenCalendars?: boolean }
+): CalendarEventOccurrence[] {
+  const calMap = new Map<string, CalendarGroup>(calendars.map((c) => [c.id, c]));
+  const fallbackColor: CalendarColorId = calendars[0]?.color ?? 'blue';
+  const list: CalendarEventOccurrence[] = [];
+
+  for (const ev of events) {
+    const cal = calMap.get(ev.calendarId);
+    if (!options?.includeHiddenCalendars && cal && !cal.visible) {
+      continue;
+    }
+    const spanOffset = getEventOccurrenceSpanOffset(ev, dateKey);
+    if (spanOffset < 0) continue;
+
+    const isMultiDay = ev.endDate > ev.startDate;
+    const allDay = ev.allDay || isMultiDay;
+    const rawStart = allDay ? 0 : parseTimeMinutes(ev.startTime) ?? 9 * 60;
+    const rawEnd = allDay
+      ? 24 * 60
+      : Math.max(rawStart + 15, parseTimeMinutes(ev.endTime) ?? rawStart + 60);
+
+    list.push({
+      occurrenceKey: `${ev.id}@${dateKey}`,
+      event: ev,
+      dateKey,
+      color: cal?.color ?? fallbackColor,
+      allDay,
+      startMinutes: rawStart,
+      endMinutes: Math.min(24 * 60, rawEnd),
+      isMultiDay,
+      isContinuation: spanOffset > 0,
+    });
+  }
+
+  list.sort((a, b) => {
+    if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+    if (a.startMinutes !== b.startMinutes) return a.startMinutes - b.startMinutes;
+    const durA = a.endMinutes - a.startMinutes;
+    const durB = b.endMinutes - b.startMinutes;
+    if (durA !== durB) return durB - durA;
+    return a.event.title.localeCompare(b.event.title);
+  });
+
+  return list;
+}
+
+/**
+ * 将单日内的非全天时段日程按重叠连通簇分配并排列槽，避免日/周时间轴重叠遮挡。
+ */
+export function layoutTimedOccurrences(
+  occurrences: CalendarEventOccurrence[]
+): PositionedTimedOccurrence[] {
+  const timed = occurrences
+    .filter((o) => !o.allDay)
+    .slice()
+    .sort((a, b) => {
+      if (a.startMinutes !== b.startMinutes) return a.startMinutes - b.startMinutes;
+      return b.endMinutes - a.endMinutes;
+    });
+
+  if (timed.length === 0) return [];
+
+  const result: PositionedTimedOccurrence[] = [];
+  let cluster: CalendarEventOccurrence[] = [];
+  let clusterMaxEnd = -1;
+
+  const flushCluster = (items: CalendarEventOccurrence[]) => {
+    if (items.length === 0) return;
+    const colEnds: number[] = [];
+    const assignedCols: number[] = [];
+
+    for (const item of items) {
+      const visualEnd = Math.max(item.startMinutes + 20, item.endMinutes);
+      let placedCol = -1;
+      for (let col = 0; col < colEnds.length; col += 1) {
+        if (colEnds[col] <= item.startMinutes) {
+          placedCol = col;
+          colEnds[col] = visualEnd;
+          break;
+        }
+      }
+      if (placedCol === -1) {
+        placedCol = colEnds.length;
+        colEnds.push(visualEnd);
+      }
+      assignedCols.push(placedCol);
+    }
+
+    const totalColumns = Math.max(1, colEnds.length);
+    for (let i = 0; i < items.length; i += 1) {
+      result.push({
+        ...items[i],
+        column: assignedCols[i],
+        totalColumns,
+      });
+    }
+  };
+
+  for (const occ of timed) {
+    const visualEnd = Math.max(occ.startMinutes + 20, occ.endMinutes);
+    if (cluster.length > 0 && occ.startMinutes >= clusterMaxEnd) {
+      flushCluster(cluster);
+      cluster = [];
+      clusterMaxEnd = -1;
+    }
+    cluster.push(occ);
+    clusterMaxEnd = Math.max(clusterMaxEnd, visualEnd);
+  }
+  flushCluster(cluster);
+
+  return result;
+}
+
+/**
+ * 收集一组日期网格内的中国大陆法定节假日跨天区间及二十四节气、传统/公历节日全天事项。
+ */
+export function collectHolidaySpansForCells(cells: readonly CalendarCell[]): AllDaySpanInput[] {
+  if (cells.length === 0) return [];
+  const minKey = cells[0].dateKey;
+  const maxKey = cells[cells.length - 1].dateKey;
+  const spans: AllDaySpanInput[] = [];
+
+  for (const off of CN_OFFICIAL_HOLIDAY_SPANS) {
+    if (off.endDate >= minKey && off.startDate <= maxKey) {
+      spans.push({
+        id: off.id,
+        title: off.title,
+        startDate: off.startDate,
+        endDate: off.endDate,
+        kind: 'holiday',
+      });
+    }
+  }
+
+  for (const cell of cells) {
+    const names = [
+      cell.lunar.lunarFestival,
+      cell.lunar.solarFestival,
+      cell.lunar.solarTerm,
+    ].filter((v): v is string => Boolean(v));
+    const uniqueNames = Array.from(new Set(names));
+    for (const name of uniqueNames) {
+      spans.push({
+        id: `fest-${cell.dateKey}-${name}`,
+        title: name,
+        startDate: cell.dateKey,
+        endDate: cell.dateKey,
+        kind: 'holiday',
+      });
+    }
+  }
+
+  return spans;
+}
+
+/**
+ * 将可见周（1~7 列）内的跨天与单日全天事项切分为连续横条片段，并按贪心轨道分配无冲突行号。
+ */
+export function layoutWeekAllDaySpans(
+  weekCells: readonly CalendarCell[],
+  holidaySpans: readonly AllDaySpanInput[],
+  events: readonly CalendarEvent[],
+  calendars: readonly CalendarGroup[]
+): { segments: WeekAllDaySpanSegment[]; laneCount: number; perColCount: number[] } {
+  const colCount = weekCells.length;
+  if (colCount === 0) {
+    return { segments: [], laneCount: 0, perColCount: [] };
+  }
+
+  const weekStartKey = weekCells[0].dateKey;
+  const weekEndKey = weekCells[colCount - 1].dateKey;
+  const calMap = new Map<string, CalendarGroup>(calendars.map((c) => [c.id, c]));
+  const fallbackColor: CalendarColorId = calendars[0]?.color ?? 'blue';
+
+  const candidates: AllDaySpanInput[] = [...holidaySpans];
+
+  for (const ev of events) {
+    const cal = calMap.get(ev.calendarId);
+    if (cal && !cal.visible) continue;
+    const isMultiDay = ev.endDate > ev.startDate;
+    if (!ev.allDay && !isMultiDay) continue;
+    const repeat = ev.repeat ?? 'none';
+
+    if (repeat === 'none') {
+      if (ev.endDate >= weekStartKey && ev.startDate <= weekEndKey) {
+        candidates.push({
+          id: ev.id,
+          title: ev.title,
+          startDate: ev.startDate,
+          endDate: ev.endDate,
+          kind: 'event',
+          color: cal?.color ?? fallbackColor,
+          event: ev,
+        });
+      }
+    } else {
+      for (const cell of weekCells) {
+        const offset = getEventOccurrenceSpanOffset(ev, cell.dateKey);
+        if (offset === 0) {
+          const startObj = parseCalendarDateKey(ev.startDate);
+          const endObj = parseCalendarDateKey(ev.endDate);
+          const spanDays =
+            startObj && endObj ? Math.max(0, getDaysOffsetFromToday(endObj, startObj)) : 0;
+          candidates.push({
+            id: `${ev.id}@${cell.dateKey}`,
+            title: ev.title,
+            startDate: cell.dateKey,
+            endDate: addDaysToDateKey(cell.dateKey, spanDays),
+            kind: 'event',
+            color: cal?.color ?? fallbackColor,
+            event: ev,
+          });
+        }
+      }
+    }
+  }
+
+  const rawSegments: Omit<WeekAllDaySpanSegment, 'lane'>[] = [];
+  for (const item of candidates) {
+    if (item.endDate < weekStartKey || item.startDate > weekEndKey) continue;
+    let startCol = 0;
+    for (let i = 0; i < colCount; i += 1) {
+      if (weekCells[i].dateKey >= item.startDate) {
+        startCol = i;
+        break;
+      }
+    }
+    let endCol = colCount - 1;
+    for (let i = colCount - 1; i >= 0; i -= 1) {
+      if (weekCells[i].dateKey <= item.endDate) {
+        endCol = i;
+        break;
+      }
+    }
+    if (endCol < startCol) continue;
+
+    rawSegments.push({
+      key: `${item.id}:${weekStartKey}:${startCol}-${endCol}`,
+      source: item,
+      startCol,
+      endCol,
+      continuedFromPrev: item.startDate < weekStartKey,
+      continuesAfter: item.endDate > weekEndKey,
+    });
+  }
+
+  rawSegments.sort((a, b) => {
+    if (a.startCol !== b.startCol) return a.startCol - b.startCol;
+    const spanA = a.endCol - a.startCol;
+    const spanB = b.endCol - b.startCol;
+    if (spanA !== spanB) return spanB - spanA;
+    if (a.source.kind !== b.source.kind) return a.source.kind === 'holiday' ? -1 : 1;
+    return a.source.title.localeCompare(b.source.title);
+  });
+
+  const laneEndCols: number[] = [];
+  const perColCount = Array.from({ length: colCount }, () => 0);
+  const segments: WeekAllDaySpanSegment[] = [];
+
+  for (const seg of rawSegments) {
+    let assignedLane = -1;
+    for (let l = 0; l < laneEndCols.length; l += 1) {
+      if (laneEndCols[l] < seg.startCol) {
+        assignedLane = l;
+        laneEndCols[l] = seg.endCol;
+        break;
+      }
+    }
+    if (assignedLane === -1) {
+      assignedLane = laneEndCols.length;
+      laneEndCols.push(seg.endCol);
+    }
+    for (let c = seg.startCol; c <= seg.endCol; c += 1) {
+      perColCount[c] += 1;
+    }
+    segments.push({ ...seg, lane: assignedLane });
+  }
+
+  return {
+    segments,
+    laneCount: laneEndCols.length,
+    perColCount,
+  };
+}
+
+function unescapeICSText(raw: string): string {
+  let out = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch === '\\' && i + 1 < raw.length) {
+      const next = raw[i + 1];
+      if (next === 'n' || next === 'N') {
+        out += '\n';
+      } else {
+        out += next;
+      }
+      i += 1;
+    } else {
+      out += ch;
+    }
+  }
+  return out.trim();
+}
+
+function escapeICSText(raw: string): string {
+  return raw
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r?\n/g, '\\n');
+}
+
+function parseICSDateTime(
+  propParams: string,
+  rawVal: string
+): { date: Date; allDay: boolean } | null {
+  const val = rawVal.trim();
+  const isDateOnly = propParams.toUpperCase().includes('VALUE=DATE') || /^\d{8}$/.test(val);
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/i.exec(val);
+  if (!m) return null;
+
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+
+  if (isDateOnly || !m[4]) {
+    return { date: new Date(year, month - 1, day), allDay: true };
+  }
+
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = m[6] ? Number(m[6]) : 0;
+  const isUtc = Boolean(m[7]);
+  const date = isUtc
+    ? new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+    : new Date(year, month - 1, day, hour, minute, second);
+
+  return { date, allDay: false };
+}
+
+function parseICSDurationMinutes(rawVal: string): { days: number; minutes: number } | null {
+  const clean = rawVal.trim().replace(/^\+/, '');
+  if (!clean.startsWith('P')) return null;
+  let rest = clean.slice(1);
+  let inTime = false;
+  let days = 0;
+  let seconds = 0;
+
+  while (rest.length > 0) {
+    if (!inTime && rest.startsWith('T')) {
+      inTime = true;
+      rest = rest.slice(1);
+      continue;
+    }
+    const m = /^(\d+)([WDHMS])/i.exec(rest);
+    if (!m) return null;
+    const num = Number(m[1]);
+    const unit = m[2].toUpperCase();
+    if (!inTime && unit === 'W') days += num * 7;
+    else if (!inTime && unit === 'D') days += num;
+    else if (inTime && unit === 'H') seconds += num * 3600;
+    else if (inTime && unit === 'M') seconds += num * 60;
+    else if (inTime && unit === 'S') seconds += num;
+    else return null;
+    rest = rest.slice(m[0].length);
+  }
+
+  return { days, minutes: Math.round(seconds / 60) };
+}
+
+function parseICSRRule(rawVal: string): CalendarRepeat {
+  const upper = rawVal.toUpperCase();
+  if (upper.includes('FREQ=DAILY')) return 'daily';
+  if (upper.includes('FREQ=WEEKLY')) {
+    if (/BYDAY=MO,TU,WE,TH,FR(?![,A-Z])/.test(upper)) {
+      return 'weekdays';
+    }
+    return 'weekly';
+  }
+  if (upper.includes('FREQ=MONTHLY')) return 'monthly';
+  if (upper.includes('FREQ=YEARLY')) return 'yearly';
+  return 'none';
+}
+
+/**
+ * 纯前端离线解析 RFC 5545 (.ics) 文件，处理续行折叠与全天事件排他性 DTEND 减一天换算。
+ */
+export function parseICSContent(
+  raw: string,
+  defaultCalendarId: string = DEFAULT_CALENDAR_ID
+): Omit<CalendarEvent, 'id' | 'createdAt'>[] {
+  const rawLines = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  const unfolded: string[] = [];
+  for (const line of rawLines) {
+    if ((line.startsWith(' ') || line.startsWith('\t')) && unfolded.length > 0) {
+      unfolded[unfolded.length - 1] += line.slice(1);
+    } else {
+      unfolded.push(line);
+    }
+  }
+
+  const events: Omit<CalendarEvent, 'id' | 'createdAt'>[] = [];
+  let inEvent = false;
+  let summary = '';
+  let description = '';
+  let dtStart: { date: Date; allDay: boolean } | null = null;
+  let dtEnd: { date: Date; allDay: boolean } | null = null;
+  let duration: { days: number; minutes: number } | null = null;
+  let repeat: CalendarRepeat = 'none';
+
+  for (const line of unfolded) {
+    const trimmed = line.trim();
+    if (trimmed === 'BEGIN:VEVENT') {
+      inEvent = true;
+      summary = '';
+      description = '';
+      dtStart = null;
+      dtEnd = null;
+      duration = null;
+      repeat = 'none';
+      continue;
+    }
+
+    if (trimmed === 'END:VEVENT') {
+      if (inEvent && dtStart) {
+        const allDay = dtStart.allDay;
+        const startDateKey = toDateKey(dtStart.date);
+        let endDateObj: Date;
+
+        if (dtEnd) {
+          // RFC 5545 全天事件的 DTEND 为排他性次日，需减 1 天转为包含性结束日
+          endDateObj = allDay ? addDaysToDate(dtEnd.date, -1) : dtEnd.date;
+        } else if (duration) {
+          endDateObj = new Date(
+            dtStart.date.getFullYear(),
+            dtStart.date.getMonth(),
+            dtStart.date.getDate() + (allDay ? Math.max(0, duration.days - 1) : duration.days),
+            dtStart.date.getHours(),
+            dtStart.date.getMinutes() + duration.minutes
+          );
+        } else {
+          endDateObj = allDay
+            ? dtStart.date
+            : new Date(dtStart.date.getTime() + 60 * 60_000);
+        }
+
+        let endDateKey = toDateKey(endDateObj);
+        if (endDateKey < startDateKey) {
+          endDateKey = startDateKey;
+        }
+
+        const startHHMM = formatMinutesToHHMM(
+          dtStart.date.getHours() * 60 + dtStart.date.getMinutes()
+        );
+        let endMinutes = endDateObj.getHours() * 60 + endDateObj.getMinutes();
+        const startMinutes = dtStart.date.getHours() * 60 + dtStart.date.getMinutes();
+        if (!allDay && endDateKey === startDateKey && endMinutes <= startMinutes) {
+          endMinutes = Math.min(23 * 60 + 59, startMinutes + 60);
+        }
+
+        events.push({
+          calendarId: defaultCalendarId,
+          title: summary || '未命名日程',
+          startDate: startDateKey,
+          endDate: endDateKey,
+          allDay,
+          startTime: allDay ? undefined : startHHMM,
+          endTime: allDay ? undefined : formatMinutesToHHMM(endMinutes),
+          repeat,
+          notes: description,
+        });
+      }
+      inEvent = false;
+      continue;
+    }
+
+    if (!inEvent) continue;
+    const colonIdx = line.indexOf(':');
+    if (colonIdx === -1) continue;
+
+    const rawKey = line.slice(0, colonIdx);
+    const val = line.slice(colonIdx + 1);
+    const semiIdx = rawKey.indexOf(';');
+    const keyName = (semiIdx === -1 ? rawKey : rawKey.slice(0, semiIdx)).toUpperCase();
+    const params = semiIdx === -1 ? '' : rawKey.slice(semiIdx + 1);
+
+    if (keyName === 'SUMMARY') {
+      summary = unescapeICSText(val);
+    } else if (keyName === 'DESCRIPTION') {
+      description = unescapeICSText(val);
+    } else if (keyName === 'DTSTART') {
+      dtStart = parseICSDateTime(params, val);
+    } else if (keyName === 'DTEND') {
+      dtEnd = parseICSDateTime(params, val);
+    } else if (keyName === 'DURATION') {
+      duration = parseICSDurationMinutes(val);
+    } else if (keyName === 'RRULE') {
+      repeat = parseICSRRule(val);
+    }
+  }
+
+  return events;
+}
+
+function formatDateKeyCompact(dateKey: string): string {
+  return dateKey.replace(/-/g, '');
+}
+
+function formatTimeCompact(hhmm: string | undefined, fallback: string): string {
+  const clean = (hhmm ?? fallback).replace(':', '');
+  return `${clean.padEnd(4, '0').slice(0, 4)}00`;
+}
+
+export function serializeEventsToICS(
+  events: CalendarEvent[],
+  calendars: CalendarGroup[] = []
+): string {
+  const calMap = new Map(calendars.map((c) => [c.id, c.name]));
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const lines: string[] = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//TabOS//macOS Calendar//CN',
+    'CALSCALE:GREGORIAN',
+  ];
+
+  for (const ev of events) {
+    lines.push('BEGIN:VEVENT');
+    lines.push(`UID:${ev.id}@tabos.local`);
+    lines.push(`DTSTAMP:${stamp}`);
+    if (ev.allDay) {
+      const exclusiveEnd = addDaysToDateKey(ev.endDate, 1);
+      lines.push(`DTSTART;VALUE=DATE:${formatDateKeyCompact(ev.startDate)}`);
+      lines.push(`DTEND;VALUE=DATE:${formatDateKeyCompact(exclusiveEnd)}`);
+    } else {
+      lines.push(
+        `DTSTART:${formatDateKeyCompact(ev.startDate)}T${formatTimeCompact(ev.startTime, '0900')}`
+      );
+      lines.push(
+        `DTEND:${formatDateKeyCompact(ev.endDate)}T${formatTimeCompact(ev.endTime, '1000')}`
+      );
+    }
+    if (ev.repeat && ev.repeat !== 'none') {
+      const rrule =
+        ev.repeat === 'daily'
+          ? 'FREQ=DAILY'
+          : ev.repeat === 'weekdays'
+          ? 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'
+          : ev.repeat === 'weekly'
+          ? 'FREQ=WEEKLY'
+          : ev.repeat === 'monthly'
+          ? 'FREQ=MONTHLY'
+          : 'FREQ=YEARLY';
+      lines.push(`RRULE:${rrule}`);
+    }
+    lines.push(`SUMMARY:${escapeICSText(ev.title)}`);
+    if (ev.notes?.trim()) {
+      lines.push(`DESCRIPTION:${escapeICSText(ev.notes)}`);
+    }
+    const calName = calMap.get(ev.calendarId);
+    if (calName) {
+      lines.push(`CATEGORIES:${escapeICSText(calName)}`);
+    }
+    lines.push('END:VEVENT');
+  }
+
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n');
 }

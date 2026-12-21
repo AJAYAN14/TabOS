@@ -99,6 +99,7 @@ export function createSettingsSlice(
           habits: s.habits,
           loadedImages: s.loadedImages,
           searchHistory: s.searchHistory,
+          weatherCities: s.weatherCities,
           settings: sanitizedSettings,
         },
         images,

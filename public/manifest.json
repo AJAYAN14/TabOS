@@ -29,6 +29,9 @@
     "favicon",
     "downloads"
   ],
+  "host_permissions": [
+    "https://*.bing.com/*"
+  ],
   "optional_host_permissions": [
     "http://*/*",
     "https://*/*"

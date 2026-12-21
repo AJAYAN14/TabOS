@@ -6,7 +6,8 @@ export interface WallpaperPreset {
 }
 
 export const WALLPAPER_PRESETS: WallpaperPreset[] = [
-  { id: 'bg-1', name: '壁纸 1', nameEn: 'Wallpaper 1', src: './static/images/backgrounds/1.jpg' },
+  { id: 'bg-1', name: 'Tahoe 浅色', nameEn: 'Tahoe Light', src: './static/images/backgrounds/1.jpg' },
+  { id: 'bg-10', name: 'Tahoe 深色', nameEn: 'Tahoe Dark', src: './static/images/backgrounds/10.jpg' },
   { id: 'bg-2', name: '壁纸 2', nameEn: 'Wallpaper 2', src: './static/images/backgrounds/2.jpg' },
   { id: 'bg-3', name: '壁纸 3', nameEn: 'Wallpaper 3', src: './static/images/backgrounds/3.png' },
   { id: 'bg-4', name: '壁纸 4', nameEn: 'Wallpaper 4', src: './static/images/backgrounds/4.jpg' },

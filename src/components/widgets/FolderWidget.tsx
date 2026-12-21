@@ -4,6 +4,10 @@ import { getFaviconUrl, isFullBleedSvgIcon } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
 import { getElementOriginRect, type OriginRect } from '../../utils/originRect';
 import { useSquircle } from '../../hooks/useSquircle';
+import {
+  getIconTileAppearance,
+  type IconTileAppearance,
+} from './widgetTheme';
 
 const getFolderOuterRadius = (w: number, h: number) => Math.min(w, h) * 0.22;
 const getFolderMiniIconRadius = (w: number, h: number) => Math.min(w, h) * 0.26;
@@ -14,9 +18,10 @@ const FOLDER_OUTER_BORDER = {
 
 const FolderMiniIconTile: React.FC<{
   tileBg: string;
+  tileStyle?: React.CSSProperties;
   useNativeRadius?: boolean;
   children: React.ReactNode;
-}> = ({ tileBg, useNativeRadius = false, children }) => {
+}> = ({ tileBg, tileStyle, useNativeRadius = false, children }) => {
   const tileRef = useSquircle<HTMLDivElement>(null, {
     radius: getFolderMiniIconRadius,
     enabled: !useNativeRadius,
@@ -28,6 +33,7 @@ const FolderMiniIconTile: React.FC<{
       style={{
         borderRadius: useNativeRadius ? '26%' : '30%',
         backgroundColor: tileBg,
+        ...tileStyle,
       }}
     >
       {children}
@@ -35,67 +41,101 @@ const FolderMiniIconTile: React.FC<{
   );
 };
 
+const FolderMiniItemTile: React.FC<{
+  item: FolderData['items'][number];
+  appearance: IconTileAppearance;
+  useNativeRadius?: boolean;
+}> = ({ item, appearance, useNativeRadius = false }) => {
+  const isLetter = item.data.previewType === 'text';
+  const fallbackBg = item.data.iconBg || item.data.background || '#ffffff';
+  const useFullBleedSvg = !isLetter && isFullBleedSvgIcon(item.data.icon);
+  const tileBg =
+    appearance.tileBg ?? (useFullBleedSvg ? 'transparent' : fallbackBg);
+  const iconSrc = item.data.icon || getFaviconUrl(item.data.url);
+  const mediaStyle = appearance.getMediaStyle(Boolean(item.data.icon));
+
+  return (
+    <FolderMiniIconTile
+      tileBg={tileBg}
+      tileStyle={appearance.tileStyle}
+      useNativeRadius={useNativeRadius}
+    >
+      {isLetter ? (
+        <span
+          className="font-semibold leading-none"
+          style={{
+            fontSize: 'var(--mini-font-size, 0.8vmin)',
+            color: appearance.letterFill,
+          }}
+        >
+          {(item.data.title || '?').slice(0, 1).toUpperCase()}
+        </span>
+      ) : (
+        <img
+          src={iconSrc}
+          alt=""
+          draggable={false}
+          style={mediaStyle}
+          className={
+            item.data.icon
+              ? 'h-full w-full object-cover'
+              : 'w-[65%] h-[65%] object-contain'
+          }
+          onError={(e) => {
+            const img = e.currentTarget as HTMLImageElement;
+            if (item.data.icon && img.src !== getFaviconUrl(item.data.url)) {
+              img.src = getFaviconUrl(item.data.url);
+              img.className = 'w-[65%] h-[65%] object-contain';
+              if (img.parentElement && !appearance.tileBg) {
+                img.parentElement.style.backgroundColor = fallbackBg;
+              }
+            } else {
+              img.style.display = 'none';
+            }
+          }}
+        />
+      )}
+      {appearance.overlayRingShadow && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            borderRadius: useNativeRadius ? '26%' : '30%',
+            boxShadow: appearance.overlayRingShadow,
+          }}
+        />
+      )}
+    </FolderMiniIconTile>
+  );
+};
+
 export const FolderMiniGridPreview: React.FC<{
   items: FolderData['items'];
   useNativeRadius?: boolean;
-}> = ({ items, useNativeRadius = false }) => (
-  <div
-    className="grid h-full w-full"
-    style={{
-      gridTemplateColumns: 'repeat(3, 1fr)',
-      gridTemplateRows: 'repeat(3, 1fr)',
-      gap: '8%',
-    }}
-  >
-    {items.slice(0, 9).map((item) => {
-      const fallbackBg = item.data.iconBg || item.data.background || '#ffffff';
-      const useFullBleedSvg =
-        item.data.previewType !== 'text' && isFullBleedSvgIcon(item.data.icon);
-      const tileBg = useFullBleedSvg ? 'transparent' : fallbackBg;
-      const iconSrc = item.data.icon || getFaviconUrl(item.data.url);
+}> = ({ items, useNativeRadius = false }) => {
+  const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
+  const appearance = getIconTileAppearance(iconStyle);
 
-      return (
-        <FolderMiniIconTile
+  return (
+    <div
+      className="grid h-full w-full"
+      style={{
+        gridTemplateColumns: 'repeat(3, 1fr)',
+        gridTemplateRows: 'repeat(3, 1fr)',
+        gap: '8%',
+      }}
+    >
+      {items.slice(0, 9).map((item) => (
+        <FolderMiniItemTile
           key={item.id}
-          tileBg={tileBg}
+          item={item}
+          appearance={appearance}
           useNativeRadius={useNativeRadius}
-        >
-          {item.data.previewType === 'text' ? (
-            <span
-              className="font-semibold leading-none text-white"
-              style={{ fontSize: 'var(--mini-font-size, 0.8vmin)' }}
-            >
-              {(item.data.title || '?').slice(0, 1).toUpperCase()}
-            </span>
-          ) : (
-            <img
-              src={iconSrc}
-              alt=""
-              draggable={false}
-              className={
-                item.data.icon
-                  ? 'h-full w-full object-cover'
-                  : 'w-[65%] h-[65%] object-contain'
-              }
-              onError={(e) => {
-                const img = e.currentTarget as HTMLImageElement;
-                if (item.data.icon && img.src !== getFaviconUrl(item.data.url)) {
-                  img.src = getFaviconUrl(item.data.url);
-                  img.className = 'w-[65%] h-[65%] object-contain';
-                  if (img.parentElement) {
-                    img.parentElement.style.backgroundColor = fallbackBg;
-                  }
-                } else {
-                  img.style.display = 'none';
-                }
-              }}
-            />
-          )}
-        </FolderMiniIconTile>
-      );
-    })}
-  </div>
-);
+        />
+      ))}
+    </div>
+  );
+};
 
 interface FolderWidgetProps {
   data: FolderData;
@@ -115,6 +155,8 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
   revealing = false,
 }) => {
   const fontColor = useAppStore((s) => s.settings.fontColor);
+  const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
+  const appearance = getIconTileAppearance(iconStyle);
   const iconBoxRef = useRef<HTMLDivElement | null>(null);
   const folderSurfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: getFolderOuterRadius,
@@ -174,6 +216,7 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
             backdropFilter: 'blur(20px) saturate(180%)',
             WebkitBackdropFilter: 'blur(20px) saturate(180%)',
             boxShadow: 'inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, 0.45))',
+            ...appearance.folderSurfaceStyle,
             padding: '15%',
           }}
         >

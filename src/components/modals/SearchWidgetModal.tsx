@@ -24,7 +24,6 @@ import {
 import { flushPendingPersistAsync } from '../../store/slices/persistence';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacSearchMotion, type SearchSurfaceTone } from '../../hooks/useMacWindowMotion';
 import { getMacWidgetRadiusPx, getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import {
@@ -47,11 +46,10 @@ import {
   type SearchOriginRect,
 } from '../widgets/SearchWidget';
 import {
-  isDarkMacSurface,
   MAC_BLUE,
   MAC_BLUE_DARK,
   MAC_SYSTEM_FONT,
-  resolveMacSurface,
+  useWidgetSurface,
 } from '../widgets/widgetTheme';
 
 const MAX_LOCAL_RESULTS = 5;
@@ -60,6 +58,26 @@ const getSearchModalRadiusPx = (): number =>
   Math.max(20, Math.min(26, getViewportVminPx(2.6)));
 
 function getSearchDropdownSurfaceStyle(tone: SearchSurfaceTone): React.CSSProperties {
+  if (tone === 'glass-dark') {
+    return {
+      background:
+        'var(--widget-glass-dark-bg, linear-gradient(155deg, rgba(44, 44, 48, 0.56) 0%, rgba(22, 22, 26, 0.48) 100%))',
+      backdropFilter: 'blur(32px) saturate(190%)',
+      WebkitBackdropFilter: 'blur(32px) saturate(190%)',
+      boxShadow:
+        '0 28px 68px rgba(0, 0, 0, 0.46), inset 0 1px 0.5px rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.16)',
+    };
+  }
+  if (tone === 'glass-light') {
+    return {
+      background:
+        'var(--widget-glass-light-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.48) 100%))',
+      backdropFilter: 'blur(32px) saturate(190%)',
+      WebkitBackdropFilter: 'blur(32px) saturate(190%)',
+      boxShadow:
+        '0 26px 64px rgba(15, 23, 42, 0.18), inset 0 1px 0.5px rgba(255, 255, 255, 0.84), inset 0 -1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.52)',
+    };
+  }
   if (tone === 'glass') {
     return {
       background:
@@ -182,7 +200,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
   onClose,
 }) => {
   const t = useT();
-  const systemDark = useSystemDark();
+  const widgetSurface = useWidgetSurface();
   const screens = useAppStore((s) => s.screens);
   const dock = useAppStore((s) => s.dock);
   const openCase = useAppStore((s) => s.settings.openCase);
@@ -214,8 +232,14 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
   const hasHistoryPermRef = useRef(false);
   const queryRef = useRef('');
 
-  const surface = resolveMacSurface(data?.appearance, systemDark, true);
-  const isDark = isDarkMacSurface(surface);
+  const isDark = widgetSurface.isDark;
+  const surface: SearchSurfaceTone = widgetSurface.isGlass
+    ? isDark
+      ? 'glass-dark'
+      : 'glass-light'
+    : isDark
+    ? 'dark'
+    : 'light';
   const isVisible = Boolean(open && data);
 
   const resolveOriginRect = useCallback(

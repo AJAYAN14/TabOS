@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { getMacWidgetSurfaceStyle, MAC_SYSTEM_FONT } from './widgetTheme';
+import { getWidgetSurfaceStyle, MAC_SYSTEM_FONT } from './widgetTheme';
 
 interface FlipPieceProps {
   value: string;
@@ -91,6 +91,7 @@ interface FlipClockDisplayProps {
   showDate?: boolean;
   locale?: string;
   theme?: 'light' | 'dark';
+  isGlass?: boolean;
 }
 
 export const FlipClockDisplay: React.FC<FlipClockDisplayProps> = ({
@@ -101,6 +102,7 @@ export const FlipClockDisplay: React.FC<FlipClockDisplayProps> = ({
   showDate = false,
   locale = 'en-US',
   theme = 'dark',
+  isGlass = false,
 }) => {
   const isLight = theme === 'light';
   const effectiveTextColor = isLight ? '#1c1c1e' : textColor;
@@ -120,7 +122,7 @@ export const FlipClockDisplay: React.FC<FlipClockDisplayProps> = ({
 
   const containerStyle: React.CSSProperties = compact
     ? {
-        ...getMacWidgetSurfaceStyle(isLight ? 'light' : 'dark'),
+        ...getWidgetSurfaceStyle({ isDark: !isLight, isGlass }),
         color: effectiveTextColor,
       }
     : {

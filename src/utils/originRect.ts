@@ -103,13 +103,19 @@ function captureFromEventTarget(target: EventTarget | null): void {
   if (
     target.tagName === 'INPUT' ||
     target.tagName === 'TEXTAREA' ||
-    target.tagName === 'SELECT'
+    target.tagName === 'SELECT' ||
+    target.closest('[data-widget-context-menu="true"]')
   ) {
     return;
   }
   const anchor = target.closest(INTERACTIVE_SELECTOR) ?? target;
   const rect = getElementOriginRect(anchor);
   if (!rect) return;
+  lastCaptured = { rect, timestamp: performance.now() };
+}
+
+export function primeRecentOriginRect(rect: OriginRect | null | undefined): void {
+  if (!isValidRect(rect)) return;
   lastCaptured = { rect, timestamp: performance.now() };
 }
 

@@ -1,4 +1,12 @@
-import type { TodoItem, TodoList } from '../../types';
+import type {
+  CalendarColorId,
+  CalendarEvent,
+  CalendarGroup,
+  SavedWeatherCity,
+  TodoItem,
+  TodoList,
+} from '../../types';
+import { CALENDAR_COLORS, DEFAULT_CALENDAR_ID } from '../../engine/calendar';
 import {
   advanceTodoDueDate,
   DEFAULT_TODO_LIST_ID,
@@ -435,5 +443,214 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
       commit(() => ({
         searchHistory: [],
       })),
+
+    addCalendar: (name, color) => {
+      const trimmed = name.trim();
+      if (!trimmed) return '';
+      const id = uid('cal');
+      commit((s) => {
+        const chosenColor: CalendarColorId =
+          color ?? CALENDAR_COLORS[s.calendars.length % CALENDAR_COLORS.length].id;
+        const nextCal: CalendarGroup = {
+          id,
+          name: trimmed,
+          color: chosenColor,
+          visible: true,
+          createdAt: Date.now(),
+        };
+        return { calendars: [...s.calendars, nextCal] };
+      });
+      return id;
+    },
+
+    updateCalendar: (id, patch) =>
+      commit((s) => ({
+        calendars: s.calendars.map((c) => {
+          if (c.id !== id) return c;
+          return {
+            ...c,
+            ...patch,
+            name: patch.name !== undefined ? patch.name.trim() || c.name : c.name,
+          };
+        }),
+      })),
+
+    removeCalendar: (id) =>
+      commit((s) => {
+        if (s.calendars.length <= 1) return {};
+        const remaining = s.calendars.filter((c) => c.id !== id);
+        if (remaining.length === s.calendars.length) return {};
+        return {
+          calendars: remaining,
+          calendarEvents: s.calendarEvents.filter((ev) => ev.calendarId !== id),
+        };
+      }),
+
+    addCalendarEvent: (input) => {
+      const trimmedTitle = input.title.trim();
+      if (!trimmedTitle) return '';
+      const id = uid('calev');
+      commit((s) => {
+        const validCalId = s.calendars.some((c) => c.id === input.calendarId)
+          ? input.calendarId
+          : s.calendars[0]?.id ?? DEFAULT_CALENDAR_ID;
+        const endDate =
+          input.endDate && input.endDate >= input.startDate ? input.endDate : input.startDate;
+        const nextEvent: CalendarEvent = {
+          id,
+          calendarId: validCalId,
+          title: trimmedTitle,
+          startDate: input.startDate,
+          endDate,
+          allDay: input.allDay,
+          startTime: input.allDay ? undefined : input.startTime || '09:00',
+          endTime: input.allDay ? undefined : input.endTime || '10:00',
+          repeat: input.repeat ?? 'none',
+          notes: input.notes ?? '',
+          createdAt: Date.now(),
+        };
+        return { calendarEvents: [...s.calendarEvents, nextEvent] };
+      });
+      return id;
+    },
+
+    updateCalendarEvent: (id, patch) =>
+      commit((s) => ({
+        calendarEvents: s.calendarEvents.map((ev) => {
+          if (ev.id !== id) return ev;
+          const nextStartDate = patch.startDate ?? ev.startDate;
+          const rawEndDate = patch.endDate ?? ev.endDate;
+          const nextEndDate = rawEndDate >= nextStartDate ? rawEndDate : nextStartDate;
+          const nextAllDay = patch.allDay ?? ev.allDay;
+          return {
+            ...ev,
+            ...patch,
+            title: patch.title !== undefined ? patch.title.trim() || ev.title : ev.title,
+            startDate: nextStartDate,
+            endDate: nextEndDate,
+            allDay: nextAllDay,
+            startTime: nextAllDay ? undefined : patch.startTime ?? ev.startTime ?? '09:00',
+            endTime: nextAllDay ? undefined : patch.endTime ?? ev.endTime ?? '10:00',
+          };
+        }),
+      })),
+
+    removeCalendarEvent: (id) =>
+      commit((s) => ({
+        calendarEvents: s.calendarEvents.filter((ev) => ev.id !== id),
+      })),
+
+    importCalendarEvents: (inputs) => {
+      if (!Array.isArray(inputs) || inputs.length === 0) return 0;
+      let addedCount = 0;
+      commit((s) => {
+        const fallbackCalId = s.calendars[0]?.id ?? DEFAULT_CALENDAR_ID;
+        const calIds = new Set(s.calendars.map((c) => c.id));
+        const now = Date.now();
+        const created: CalendarEvent[] = [];
+
+        for (let i = 0; i < inputs.length; i += 1) {
+          const item = inputs[i];
+          const title = item.title?.trim();
+          if (!title || !item.startDate) continue;
+          const endDate =
+            item.endDate && item.endDate >= item.startDate ? item.endDate : item.startDate;
+          created.push({
+            id: uid('calev'),
+            calendarId: calIds.has(item.calendarId) ? item.calendarId : fallbackCalId,
+            title,
+            startDate: item.startDate,
+            endDate,
+            allDay: item.allDay,
+            startTime: item.allDay ? undefined : item.startTime || '09:00',
+            endTime: item.allDay ? undefined : item.endTime || '10:00',
+            repeat: item.repeat ?? 'none',
+            notes: item.notes ?? '',
+            createdAt: now + i,
+          });
+        }
+        addedCount = created.length;
+        if (created.length === 0) return {};
+        return { calendarEvents: [...s.calendarEvents, ...created] };
+      });
+      return addedCount;
+    },
+
+    updateCalendarPrefs: (patch) =>
+      commit((s) => ({
+        calendarPrefs: { ...s.calendarPrefs, ...patch },
+      })),
+
+    addWeatherCity: (input) => {
+      const locationId = input.locationId.trim();
+      const name = input.name.trim();
+      if (!locationId || !name) return '';
+      let targetId = '';
+      commit((s) => {
+        const existing = s.weatherCities.find((c) => c.locationId === locationId);
+        if (existing) {
+          targetId = existing.id;
+          return {
+            weatherCities: s.weatherCities.map((c) =>
+              c.locationId === locationId
+                ? {
+                    ...c,
+                    name,
+                    adm1: input.adm1 ?? c.adm1,
+                    adm2: input.adm2 ?? c.adm2,
+                    coord: input.coord ?? c.coord,
+                    cached: input.cached !== undefined ? input.cached : c.cached,
+                  }
+                : c
+            ),
+          };
+        }
+        targetId = uid('wcity');
+        const created: SavedWeatherCity = {
+          id: targetId,
+          locationId,
+          name,
+          adm1: input.adm1,
+          adm2: input.adm2,
+          coord: input.coord,
+          cached: input.cached ?? null,
+        };
+        return { weatherCities: [...s.weatherCities, created] };
+      });
+      return targetId;
+    },
+
+    removeWeatherCity: (id) =>
+      commit((s) => ({
+        weatherCities: s.weatherCities.filter((c) => c.id !== id),
+      })),
+
+    updateWeatherCityCache: (locationId, cached, coord) =>
+      commit((s) => {
+        if (!s.weatherCities.some((c) => c.locationId === locationId)) return {};
+        return {
+          weatherCities: s.weatherCities.map((c) =>
+            c.locationId === locationId
+              ? {
+                  ...c,
+                  coord: coord ?? cached.coord ?? c.coord,
+                  cached,
+                }
+              : c
+          ),
+        };
+      }),
+
+    reorderWeatherCities: (fromId, toId) =>
+      commit((s) => {
+        if (fromId === toId) return {};
+        const fromIdx = s.weatherCities.findIndex((c) => c.id === fromId);
+        const toIdx = s.weatherCities.findIndex((c) => c.id === toId);
+        if (fromIdx === -1 || toIdx === -1) return {};
+        const next = [...s.weatherCities];
+        const [moved] = next.splice(fromIdx, 1);
+        next.splice(toIdx, 0, moved);
+        return { weatherCities: next };
+      }),
   };
 }

@@ -3,16 +3,15 @@ import { Check, Plus } from 'lucide-react';
 import type { HabitItem, HabitsWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import { getLocalDateKey } from '../../engine/todo';
 import { isHabitScheduledToday } from '../../engine/habits';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_BLUE,
   MAC_BLUE_DARK,
   MAC_ROUNDED_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 interface HabitsWidgetProps {
@@ -83,7 +82,6 @@ const PREVIEW_HABITS: HabitItem[] = [
 ];
 
 export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
-  data,
   widthCells,
   heightCells,
   preview = false,
@@ -93,10 +91,9 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
   const habits = useAppStore((s) => s.habits);
   const editMode = useAppStore((s) => s.editMode);
   const toggleHabitCheckIn = useAppStore((s) => s.toggleHabitCheckIn);
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
 
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
+  const isDark = surface.isDark;
   const accentBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
   const todayKey = getLocalDateKey();
 
@@ -105,7 +102,7 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
   const surfaceStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_ROUNDED_FONT,
   };
 

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BarChart3 } from 'lucide-react';
 import type { ScreenTimeWidgetData } from '../../types';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import {
   formatDisplayDomain,
   hasOptionalPermissions,
@@ -12,10 +11,10 @@ import {
 } from '../../platform/browser';
 import { ExtensionPermissionCard } from './BrowserWidgetShared';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 interface ScreenTimeWidgetProps {
@@ -48,13 +47,12 @@ const PREVIEW_STATS = {
 };
 
 export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
-  data,
   widthCells = 2,
   heightCells = 1,
   preview = false,
 }) => {
   const t = useT();
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
   const [hasPerm, setHasPerm] = useState<boolean | null>(preview ? true : null);
   const [hoveredBucket, setHoveredBucket] = useState<number | null>(null);
   const [stats, setStats] = useState<{
@@ -76,9 +74,7 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
   );
 
   const isExt = isExtensionEnv();
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
-  const isGlass = surface === 'glass';
+  const isDark = surface.isDark;
   const is1x1 = widthCells === 1 && heightCells === 1;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
@@ -148,7 +144,7 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
   };
 
   const surfaceStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
   };
 
@@ -171,15 +167,13 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
   const deltaPillClass = (() => {
     if (stats.deltaPercent === null) return '';
     if (stats.deltaPercent >= 0) {
-      if (isGlass) return 'bg-[#34c759]/25 text-[#86efac]';
-      return isDark ? 'bg-[#34c759]/18 text-[#4ade80]' : 'bg-[#34c759]/13 text-[#1b8a39]';
+      return isDark ? 'bg-[#34c759]/20 text-[#4ade80]' : 'bg-[#34c759]/14 text-[#1b8a39]';
     }
-    if (isGlass) return 'bg-white/18 text-white/80';
     return isDark ? 'bg-white/12 text-white/70' : 'bg-black/6 text-[#636366]';
   })();
 
-  const subTextClass = isGlass ? 'text-white/72' : isDark ? 'text-white/55' : 'text-[#8e8e93]';
-  const emptyBarClass = isGlass ? 'bg-white/16' : isDark ? 'bg-white/11' : 'bg-black/6';
+  const subTextClass = isDark ? 'text-white/58' : 'text-[#6e6e73]';
+  const emptyBarClass = isDark ? 'bg-white/12' : 'bg-black/7';
 
   return (
     <div
@@ -249,7 +243,7 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
               {avgLineBottomPct > 0 && (
                 <div
                   className={`pointer-events-none absolute right-0 left-0 border-t border-dashed ${
-                    isGlass ? 'border-white/30' : isDark ? 'border-white/18' : 'border-black/15'
+                    isDark ? 'border-white/20' : 'border-black/15'
                   }`}
                   style={{ bottom: `${avgLineBottomPct}%` }}
                 />

@@ -3,7 +3,6 @@ import { History } from 'lucide-react';
 import type { HistoryWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import {
   formatDisplayDomain,
   hasOptionalPermissions,
@@ -15,10 +14,10 @@ import {
 } from '../../platform/browser';
 import { ExtensionPermissionCard, SiteTinyFavicon } from './BrowserWidgetShared';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 interface HistoryWidgetProps {
@@ -45,7 +44,7 @@ export const HistoryWidget: React.FC<HistoryWidgetProps> = ({
 }) => {
   const t = useT();
   const openCase = useAppStore((s) => s.settings.openCase);
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
   const [hasPerm, setHasPerm] = useState<boolean | null>(preview ? true : null);
   const [hasFavicon, setHasFavicon] = useState(false);
   const [items, setItems] = useState<BrowserHistoryEntry[]>(preview ? PREVIEW_HISTORY : []);
@@ -53,8 +52,7 @@ export const HistoryWidget: React.FC<HistoryWidgetProps> = ({
   const isExt = isExtensionEnv();
   const sortBy = data.sortBy ?? 'recent';
   const range = data.range ?? 'week';
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
+  const isDark = surface.isDark;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
   const loadHistory = useCallback(async () => {
@@ -81,7 +79,7 @@ export const HistoryWidget: React.FC<HistoryWidgetProps> = ({
   };
 
   const surfaceStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
   };
 

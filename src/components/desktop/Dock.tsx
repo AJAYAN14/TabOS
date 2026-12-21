@@ -1,16 +1,20 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { useDndContext, useDraggable, useDroppable } from '@dnd-kit/core';
 import { Plus, X } from 'lucide-react';
 import { DOCK_MAX_LENGTH, useAppStore } from '../../store/useAppStore';
 import type { DockItem } from '../../types';
 import { useT } from '../../i18n';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
+import { useSystemDark } from '../../hooks/useSystemDark';
 import { useViewportMode } from '../../hooks/useViewportMode';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { BookmarkWidget } from '../widgets/BookmarkWidget';
 import { FolderWidget } from '../widgets/FolderWidget';
+import { getIconTileAppearance, getWidgetSurfaceStyle } from '../widgets/widgetTheme';
 import type { OriginRect } from '../../utils/originRect';
 import { solveAnalyticSpring } from '../../utils/spring';
+
+const DOCK_BOTTOM_OFFSET_VMIN = 1;
 
 const getQuarterSquircleRadius = (w: number, h: number) => Math.min(w, h) * 0.25;
 const getDesktopDockRadius = () => getViewportVminPx(3.2);
@@ -222,14 +226,14 @@ export const Dock: React.FC<DockProps> = ({
 }) => {
   const dock = useAppStore((s) => s.dock);
   const removeDockItem = useAppStore((s) => s.removeDockItem);
-  const dockAutoHide = useAppStore((s) => Boolean(s.settings.dockAutoHide));
-  const dockOpacity = useAppStore((s) => s.settings.dockOpacity ?? 0.55);
-  const dockBottomOffset = useAppStore((s) => s.settings.dockBottomOffset ?? 3);
+  const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
+  const isDark = useSystemDark();
+  const systemButtonAppearance = getIconTileAppearance(
+    iconStyle
+  ).getSystemButtonAppearance(isDark);
   const t = useT();
   const { dockItemSize } = useGridMetrics();
   const isMobile = useViewportMode() === 'mobile';
-  const [autoHideRevealed, setAutoHideRevealed] = useState(false);
-  const hideTimerRef = useRef<number | null>(null);
 
   const { active, over } = useDndContext();
   const { setNodeRef } = useDroppable({
@@ -243,7 +247,10 @@ export const Dock: React.FC<DockProps> = ({
   });
   const dockBorderRef = useSquircle<HTMLDivElement>(null, {
     radius: dockRadius,
-    border: { width: 1, color: 'rgba(255, 255, 255, 0.28)' },
+    border: {
+      width: 1,
+      color: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.52)',
+    },
   });
   const addButtonSquircleRef = useSquircle<HTMLButtonElement>(null, {
     radius: getQuarterSquircleRadius,
@@ -261,34 +268,6 @@ export const Dock: React.FC<DockProps> = ({
   const canMagnify = !editMode && !active && !isMobile;
   const canMagnifyRef = useRef(canMagnify);
   canMagnifyRef.current = canMagnify;
-
-  const clearHideTimer = useCallback(() => {
-    if (hideTimerRef.current !== null) {
-      window.clearTimeout(hideTimerRef.current);
-      hideTimerRef.current = null;
-    }
-  }, []);
-
-  const revealDock = useCallback(() => {
-    clearHideTimer();
-    setAutoHideRevealed(true);
-  }, [clearHideTimer]);
-
-  const scheduleHideDock = useCallback(() => {
-    clearHideTimer();
-    hideTimerRef.current = window.setTimeout(() => {
-      setAutoHideRevealed(false);
-      hideTimerRef.current = null;
-    }, 260);
-  }, [clearHideTimer]);
-
-  useEffect(() => {
-    if (!dockAutoHide || isMobile) {
-      clearHideTimer();
-      setAutoHideRevealed(false);
-    }
-    return () => clearHideTimer();
-  }, [dockAutoHide, isMobile, clearHideTimer]);
 
   const dockItemSizeRef = useRef(dockItemSize);
   dockItemSizeRef.current = dockItemSize;
@@ -495,46 +474,34 @@ export const Dock: React.FC<DockProps> = ({
     height: `${dockItemSize}px`,
   };
 
-  const shouldHideDock =
-    forceHidden || (dockAutoHide && !isMobile && !editMode && !active && !autoHideRevealed);
+  const shouldHideDock = forceHidden;
+  const dockGlassSurface = getWidgetSurfaceStyle({ isDark, isGlass: true });
 
   return (
-    <>
-      {dockAutoHide && !isMobile && (
-        <div
-          aria-hidden="true"
-          data-dock-hotzone="true"
-          onMouseEnter={revealDock}
-          className="fixed inset-x-0 bottom-0 z-29 h-4"
-        />
-      )}
+    <div
+      style={{
+        bottom: `${DOCK_BOTTOM_OFFSET_VMIN}vmin`,
+      }}
+      className="pointer-events-none fixed inset-x-0 z-30 flex justify-center"
+    >
       <div
-        style={{
-          bottom: isMobile ? '3vmin' : `${dockBottomOffset}vmin`,
-          transition: 'bottom 220ms ease',
-        }}
-        className="pointer-events-none fixed inset-x-0 z-30 flex justify-center"
+        data-dock-container="true"
+        data-dock-hidden={shouldHideDock ? 'true' : 'false'}
+        style={
+          {
+            '--dock-item-size': `${dockItemSize}px`,
+            transform: shouldHideDock
+              ? `translateY(calc(100% + ${DOCK_BOTTOM_OFFSET_VMIN + 2}vmin))`
+              : 'none',
+            opacity: shouldHideDock ? 0 : 1,
+            transition:
+              'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+          } as React.CSSProperties
+        }
+        className={`max-w-[94vw] ${
+          isMobile ? 'w-[94vw]' : ''
+        } ${shouldHideDock ? 'pointer-events-none' : 'pointer-events-auto'}`}
       >
-        <div
-          data-dock-container="true"
-          data-dock-hidden={shouldHideDock ? 'true' : 'false'}
-          onMouseEnter={dockAutoHide && !isMobile ? revealDock : undefined}
-          onMouseLeave={dockAutoHide && !isMobile ? scheduleHideDock : undefined}
-          style={
-            {
-              '--dock-item-size': `${dockItemSize}px`,
-              transform: shouldHideDock
-                ? `translateY(calc(100% + ${dockBottomOffset + 2}vmin))`
-                : 'none',
-              opacity: shouldHideDock ? 0 : 1,
-              transition:
-                'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
-            } as React.CSSProperties
-          }
-          className={`max-w-[94vw] ${
-            isMobile ? 'w-[94vw]' : ''
-          } ${shouldHideDock ? 'pointer-events-none' : 'pointer-events-auto'}`}
-        >
         <div
           className={`${
             isMobile ? 'w-full' : ''
@@ -552,9 +519,11 @@ export const Dock: React.FC<DockProps> = ({
           >
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute inset-0 z-0 shadow-[0_8px_22px_rgba(0,0,0,0.14)] ${
-                isMobile ? 'rounded-2xl' : 'rounded-[3.2vmin]'
-              }`}
+              className={`pointer-events-none absolute inset-0 z-0 ${
+                isDark
+                  ? 'shadow-[0_14px_34px_rgba(0,0,0,0.34)]'
+                  : 'shadow-[0_10px_28px_rgba(15,23,42,0.14)]'
+              } ${isMobile ? 'rounded-2xl' : 'rounded-[3.2vmin]'}`}
             />
             <div
               ref={dockSurfaceRef}
@@ -563,9 +532,11 @@ export const Dock: React.FC<DockProps> = ({
                 isMobile ? 'rounded-2xl' : 'rounded-[3.2vmin]'
               }`}
               style={{
+                ...dockGlassSurface,
                 border: 'none',
-                opacity: dockOpacity,
-                boxShadow: 'inset 0 1px 0 var(--dock-glass-highlight)',
+                boxShadow: isDark
+                  ? 'inset 0 1px 0.5px rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.06)'
+                  : 'inset 0 1px 0.5px rgba(255, 255, 255, 0.82), inset 0 -1px 0 rgba(255, 255, 255, 0.2)',
               }}
             />
           <div
@@ -648,7 +619,9 @@ export const Dock: React.FC<DockProps> = ({
               )}
               {!isMobile && (
                 <span
-                  className="pointer-events-none absolute top-[30%] h-[40%] w-px bg-white/60"
+                  className={`pointer-events-none absolute top-[30%] h-[40%] w-px ${
+                    isDark ? 'bg-white/24' : 'bg-black/14'
+                  }`}
                   style={{ right: '-2.5vmin' }}
                 />
               )}
@@ -656,7 +629,7 @@ export const Dock: React.FC<DockProps> = ({
           )}
 
           {isMobile && (dock.length > 0 || showDockInsertSlot) && (
-            <span className="h-5 w-px shrink-0 bg-white/45" />
+            <span className={`h-5 w-px shrink-0 ${isDark ? 'bg-white/24' : 'bg-black/14'}`} />
           )}
 
           <div className={`relative z-10 flex items-center shrink-0 ${isMobile ? 'gap-2' : 'gap-[1.5vmin]'}`}>
@@ -674,10 +647,20 @@ export const Dock: React.FC<DockProps> = ({
                   type="button"
                   onClick={onOpenAddModal}
                   aria-label={t.addWidget}
-                  style={{ color: 'var(--dock-icon-color)' }}
-                  className="mac-pressable flex h-full w-full items-center justify-center rounded-[25%] bg-white cursor-pointer"
+                  style={{
+                    ...systemButtonAppearance.style,
+                    color: systemButtonAppearance.iconColor,
+                  }}
+                  className="mac-pressable relative flex h-full w-full items-center justify-center overflow-hidden rounded-[25%] cursor-pointer"
                 >
                   <Plus className="w-[40%] h-[40%] stroke-[2.2]" />
+                  {systemButtonAppearance.overlayRingShadow && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-[25%]"
+                      style={{ boxShadow: systemButtonAppearance.overlayRingShadow }}
+                    />
+                  )}
                 </button>
               </div>
             </div>
@@ -696,8 +679,11 @@ export const Dock: React.FC<DockProps> = ({
                   type="button"
                   onClick={onOpenSettings}
                   aria-label={t.settings}
-                  style={{ color: 'var(--dock-icon-color)' }}
-                  className="mac-pressable flex h-full w-full items-center justify-center rounded-[25%] bg-white cursor-pointer"
+                  style={{
+                    ...systemButtonAppearance.style,
+                    color: systemButtonAppearance.iconColor,
+                  }}
+                  className="mac-pressable relative flex h-full w-full items-center justify-center overflow-hidden rounded-[25%] cursor-pointer"
                 >
                   <svg viewBox="0 0 24 24" fill="currentColor" className="w-[42%] h-[42%]">
                     <circle cx="5" cy="5" r="2.1" />
@@ -710,14 +696,20 @@ export const Dock: React.FC<DockProps> = ({
                     <circle cx="12" cy="19" r="2.1" />
                     <circle cx="19" cy="19" r="2.1" />
                   </svg>
+                  {systemButtonAppearance.overlayRingShadow && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-[25%]"
+                      style={{ boxShadow: systemButtonAppearance.overlayRingShadow }}
+                    />
+                  )}
                 </button>
               </div>
             </div>
           </div>
           </div>
         </div>
-        </div>
       </div>
-    </>
+    </div>
   );
 };

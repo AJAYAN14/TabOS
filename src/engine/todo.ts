@@ -1,5 +1,4 @@
 import type {
-  TodoAppearance,
   TodoItem,
   TodoList,
   TodoListIcon,
@@ -81,21 +80,6 @@ export function normalizeTodoLists(
   }));
 }
 
-export function resolveTodoAppearance(data?: TodoWidgetData | null): TodoAppearance {
-  if (
-    data?.appearance === 'auto' ||
-    data?.appearance === 'light' ||
-    data?.appearance === 'dark' ||
-    data?.appearance === 'glass'
-  ) {
-    return data.appearance;
-  }
-  if (data?.name === 'glass') {
-    return 'glass';
-  }
-  return 'light';
-}
-
 export type ResolvedTodoFilter =
   | { mode: 'smart'; smartView: TodoSmartView }
   | { mode: 'list'; list: TodoList };
@@ -104,20 +88,41 @@ export function resolveTodoFilter(
   data: TodoWidgetData | null | undefined,
   lists: TodoList[]
 ): ResolvedTodoFilter {
-  if (data?.filterMode === 'list' && data.listId) {
-    const matched = lists.find((l) => l.id === data.listId);
-    if (matched) {
-      return { mode: 'list', list: matched };
+  const defaultList = lists.find((l) => l.id === DEFAULT_TODO_LIST_ID) ?? lists[0];
+
+  if (data?.filterMode === 'list') {
+    if (data.listId) {
+      const matched = lists.find((l) => l.id === data.listId);
+      if (matched) {
+        return { mode: 'list', list: matched };
+      }
+    }
+    if (defaultList) {
+      return { mode: 'list', list: defaultList };
     }
   }
-  const smartView: TodoSmartView =
+
+  if (
+    data?.filterMode === 'smart' ||
     data?.smartView === 'today' ||
     data?.smartView === 'scheduled' ||
     data?.smartView === 'all' ||
     data?.smartView === 'flagged'
-      ? data.smartView
-      : 'all';
-  return { mode: 'smart', smartView };
+  ) {
+    const smartView: TodoSmartView =
+      data?.smartView === 'today' ||
+      data?.smartView === 'scheduled' ||
+      data?.smartView === 'all' ||
+      data?.smartView === 'flagged'
+        ? data.smartView
+        : 'all';
+    return { mode: 'smart', smartView };
+  }
+
+  if (defaultList) {
+    return { mode: 'list', list: defaultList };
+  }
+  return { mode: 'smart', smartView: 'all' };
 }
 
 export function getLocalDateKey(date: Date = new Date()): string {

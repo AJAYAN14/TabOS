@@ -3,7 +3,6 @@ import { RefreshCw, Rss } from 'lucide-react';
 import type { RssWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import { openLink } from '../../platform/browser';
 import {
   fetchRssFeed,
@@ -11,10 +10,10 @@ import {
   PRESET_RSS_FEEDS,
 } from '../../platform/rss';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 interface RssWidgetProps {
@@ -38,12 +37,11 @@ export const RssWidget: React.FC<RssWidgetProps> = ({
 }) => {
   const t = useT();
   const openCase = useAppStore((s) => s.settings.openCase);
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState(false);
 
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
+  const isDark = surface.isDark;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
   const feedUrl = data.feedUrl || PRESET_RSS_FEEDS[0].url;
 
@@ -85,7 +83,7 @@ export const RssWidget: React.FC<RssWidgetProps> = ({
   const displayItems = items.slice(0, is2x2 ? 5 : 2);
 
   const surfaceStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
   };
 

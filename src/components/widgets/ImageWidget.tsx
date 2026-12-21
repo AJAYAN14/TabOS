@@ -5,8 +5,7 @@ import type { ImageCropData, ImageWidgetData } from '../../types';
 import { IMAGE_WIDGET_PRESETS } from '../../data/presets';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
-import { getMacWidgetSurfaceStyle, MAC_SYSTEM_FONT, MAC_WIDGET_RADIUS_CLASS } from './widgetTheme';
+import { getWidgetSurfaceStyle, MAC_SYSTEM_FONT, MAC_WIDGET_RADIUS_CLASS, useWidgetSurface } from './widgetTheme';
 
 interface ImageWidgetProps {
   data: ImageWidgetData;
@@ -32,7 +31,8 @@ export const CroppedImageView: React.FC<{
   cropData?: ImageCropData;
   lang: 'zh-CN' | 'en';
 }> = ({ src, cropData, lang }) => {
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
+  const systemDark = surface.isDark;
   const [errored, setErrored] = useState(false);
 
   useEffect(() => {
@@ -44,7 +44,7 @@ export const CroppedImageView: React.FC<{
       <div
         className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-center"
         style={{
-          ...getMacWidgetSurfaceStyle(systemDark ? 'dark' : 'light'),
+          ...getWidgetSurfaceStyle(surface),
           fontFamily: MAC_SYSTEM_FONT,
         }}
       >

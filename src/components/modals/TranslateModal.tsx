@@ -12,7 +12,6 @@ import type {
   TranslateLangCode,
   TranslateTargetLang,
   TranslateWidgetData,
-  WidgetAppearance,
 } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
@@ -23,7 +22,8 @@ import {
   translateWithAi,
   type TranslateErrorCode,
 } from '../../platform/translate';
-import { MacSegmentedControl, Modal, macFieldClass } from '../ui/Modal';
+import { Modal, macFieldClass } from '../ui/Modal';
+import { MacSelect } from '../ui/MacPickers';
 
 interface TranslateModalProps {
   open: boolean;
@@ -232,17 +232,18 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
         )}
 
         <div className="flex items-center gap-2">
-          <select
+          <MacSelect<TranslateLangCode>
             value={sourceLang}
-            onChange={(e) => onUpdate({ sourceLang: e.target.value as TranslateLangCode })}
-            className={`flex-1 px-3 py-2 text-[13px] cursor-pointer ${macFieldClass(systemDark)}`}
-          >
-            {TRANSLATE_LANGUAGES.map((opt) => (
-              <option key={opt.code} value={opt.code}>
-                {lang === 'zh-CN' ? opt.labelZh : opt.labelEn}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => onUpdate({ sourceLang: next })}
+            options={TRANSLATE_LANGUAGES.map((opt) => ({
+              value: opt.code,
+              label: lang === 'zh-CN' ? opt.labelZh : opt.labelEn,
+            }))}
+            dark={systemDark}
+            size="md"
+            variant="bordered"
+            className="flex-1"
+          />
           <button
             type="button"
             onClick={handleSwapLangs}
@@ -255,17 +256,18 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
           >
             <ArrowLeftRight className="h-4 w-4" />
           </button>
-          <select
+          <MacSelect<TranslateTargetLang>
             value={targetLang}
-            onChange={(e) => onUpdate({ targetLang: e.target.value as TranslateTargetLang })}
-            className={`flex-1 px-3 py-2 text-[13px] cursor-pointer ${macFieldClass(systemDark)}`}
-          >
-            {TARGET_LANGUAGES.map((opt) => (
-              <option key={opt.code} value={opt.code}>
-                {lang === 'zh-CN' ? opt.labelZh : opt.labelEn}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => onUpdate({ targetLang: next })}
+            options={TARGET_LANGUAGES.map((opt) => ({
+              value: opt.code,
+              label: lang === 'zh-CN' ? opt.labelZh : opt.labelEn,
+            }))}
+            dark={systemDark}
+            size="md"
+            variant="bordered"
+            className="flex-1"
+          />
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -337,20 +339,7 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="w-[240px]">
-            <MacSegmentedControl<WidgetAppearance>
-              dark={systemDark}
-              value={data.appearance ?? 'auto'}
-              onChange={(appearance) => onUpdate({ appearance })}
-              options={[
-                { id: 'auto', label: t.widgetAppearanceAuto },
-                { id: 'light', label: t.todoAppearanceLight },
-                { id: 'dark', label: t.todoAppearanceDark },
-                { id: 'glass', label: t.todoAppearanceGlass },
-              ]}
-            />
-          </div>
+        <div className="flex flex-wrap items-center justify-end gap-3">
           <button
             type="button"
             disabled={loading || !sourceText.trim()}

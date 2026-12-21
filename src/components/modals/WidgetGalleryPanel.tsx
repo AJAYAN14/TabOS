@@ -89,6 +89,18 @@ function pickDistinctSizeVariants(variants: WidgetSlideVariant[]): WidgetSlideVa
   return out;
 }
 
+function parseTranslateY(transform: string): number {
+  if (!transform || transform === 'none' || typeof DOMMatrixReadOnly === 'undefined') {
+    return 0;
+  }
+  try {
+    const matrix = new DOMMatrixReadOnly(transform);
+    return Number.isFinite(matrix.m42) ? matrix.m42 : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
   open,
   onClose,
@@ -102,13 +114,26 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
   const { cellSize, gap } = useGridMetrics();
 
   const [rendered, setRendered] = useState(open);
+  const [prevOpen, setPrevOpen] = useState(open);
   const [focusedWidget, setFocusedWidget] = useState<WidgetKey | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [addedHint, setAddedHint] = useState('');
   const [dragState, setDragState] = useState<DragState | null>(null);
 
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setRendered(true);
+      setSearchQuery('');
+      setFocusedWidget(null);
+      setAddedHint('');
+    }
+  }
+
   const panelRef = useRef<HTMLDivElement | null>(null);
   const animRef = useRef<Animation | null>(null);
+  const interruptedPoseRef = useRef<{ ty: number; opacity: number } | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const suppressClickRef = useRef(false);
@@ -129,35 +154,41 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
     },
   });
 
-  useEffect(() => {
-    if (open) {
-      setRendered(true);
-      setSearchQuery('');
-      setFocusedWidget(null);
-      setAddedHint('');
-      if (scrollAreaRef.current) {
-        scrollAreaRef.current.scrollTop = 0;
-      }
+  const clearPanelMotion = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
     }
-  }, [open]);
+    if (animRef.current) {
+      animRef.current.cancel();
+      animRef.current = null;
+    }
+  }, []);
 
   useLayoutEffect(() => {
     const el = panelRef.current;
     if (!rendered || !el) return;
 
-    animRef.current?.cancel();
-    animRef.current = null;
-    el.style.transform = '';
-    el.style.opacity = '';
-
-    if (prefersReducedMotion()) {
-      if (!open) {
-        setRendered(false);
-      }
-      return;
-    }
+    const interrupted = interruptedPoseRef.current;
+    interruptedPoseRef.current = null;
 
     if (open) {
+      const startTy = interrupted ? interrupted.ty : 44;
+      const startOp = interrupted ? interrupted.opacity : 0;
+
+      clearPanelMotion();
+      el.style.visibility = '';
+      el.style.pointerEvents = '';
+      el.style.transform = '';
+      el.style.opacity = '';
+      if (!interrupted && scrollAreaRef.current) {
+        scrollAreaRef.current.scrollTop = 0;
+      }
+
+      if (prefersReducedMotion()) {
+        return;
+      }
+
       const sample = sampleAnalyticSpring(0, 1, 0.4, {
         response: 0.30,
         dampingRatio: 1.0,
@@ -165,9 +196,13 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
         velocityThreshold: 0.01,
       });
       const keyframes: Keyframe[] = sample.values.map((p) => ({
-        opacity: smoothstep(0, 0.42, p),
-        transform: `translate3d(0, ${((1 - p) * 44).toFixed(2)}px, 0)`,
+        opacity: Math.min(1, Math.max(0, startOp + (1 - startOp) * smoothstep(0, 0.42, p))),
+        transform: `translate3d(0, ${(startTy * (1 - p)).toFixed(2)}px, 0)`,
       }));
+      keyframes[keyframes.length - 1] = {
+        opacity: 1,
+        transform: 'translate3d(0, 0, 0)',
+      };
       const anim = el.animate(keyframes, {
         duration: sample.durationMs,
         easing: 'linear',
@@ -175,45 +210,103 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
       animRef.current = anim;
       anim.onfinish = () => {
         if (animRef.current === anim) {
-          anim.cancel();
-          animRef.current = null;
           el.style.transform = '';
           el.style.opacity = '';
+          anim.cancel();
+          animRef.current = null;
         }
       };
     } else {
-      const sample = sampleAnalyticSpring(1, 0, 0, {
+      if (prefersReducedMotion()) {
+        clearPanelMotion();
+        el.style.opacity = '0';
+        el.style.visibility = 'hidden';
+        setRendered(false);
+        return;
+      }
+
+      const startTy = interrupted ? interrupted.ty : 0;
+      const startOpacity = interrupted ? interrupted.opacity : 1;
+      const endTy = Math.max(40, startTy + 12);
+
+      clearPanelMotion();
+      el.style.pointerEvents = 'none';
+
+      let finished = false;
+      const finishClose = () => {
+        if (finished) return;
+        finished = true;
+        if (closeTimerRef.current !== null) {
+          window.clearTimeout(closeTimerRef.current);
+          closeTimerRef.current = null;
+        }
+        el.style.opacity = '0';
+        el.style.visibility = 'hidden';
+        el.style.pointerEvents = 'none';
+        if (animRef.current) {
+          animRef.current.cancel();
+          animRef.current = null;
+        }
+        setRendered(false);
+      };
+
+      const sample = sampleAnalyticSpring(0, 1, 0, {
         response: 0.22,
         dampingRatio: 1.0,
         precision: 0.002,
         velocityThreshold: 0.02,
       });
       const keyframes: Keyframe[] = sample.values.map((p) => ({
-        opacity: smoothstep(0, 0.55, p),
-        transform: `translate3d(0, ${((1 - p) * 40).toFixed(2)}px, 0)`,
+        opacity: Math.max(0, startOpacity * (1 - smoothstep(0, 0.85, p))),
+        transform: `translate3d(0, ${(startTy + (endTy - startTy) * p).toFixed(2)}px, 0)`,
       }));
+      keyframes[keyframes.length - 1] = {
+        opacity: 0,
+        transform: `translate3d(0, ${endTy.toFixed(2)}px, 0)`,
+      };
       const anim = el.animate(keyframes, {
         duration: sample.durationMs,
         easing: 'linear',
+        fill: 'forwards',
       });
       animRef.current = anim;
-      anim.onfinish = () => {
-        if (animRef.current === anim) {
-          anim.cancel();
-          animRef.current = null;
-          setRendered(false);
-        }
-      };
+      anim.onfinish = finishClose;
+      closeTimerRef.current = window.setTimeout(finishClose, sample.durationMs + 60);
     }
 
     return () => {
-      animRef.current?.cancel();
-      animRef.current = null;
+      if (animRef.current && panelRef.current) {
+        const computed = window.getComputedStyle(panelRef.current);
+        const ty = parseTranslateY(computed.transform);
+        const op = parseFloat(computed.opacity);
+        interruptedPoseRef.current = {
+          ty,
+          opacity: Number.isFinite(op) ? op : 1,
+        };
+      } else {
+        interruptedPoseRef.current = null;
+      }
+      clearPanelMotion();
     };
-  }, [open, rendered]);
+  }, [open, rendered, clearPanelMotion]);
 
   useEffect(() => {
     if (!open) return;
+    const onPointerDownOutside = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      if (dragRef.current) return;
+      const target = e.target as Element | null;
+      if (!target) return;
+      if (panelRef.current?.contains(target)) return;
+      if (
+        target.closest('[data-edit-mode-bar="true"]') ||
+        target.closest('[data-desktop-context-menu="true"]') ||
+        target.closest('[data-widget-context-menu="true"]')
+      ) {
+        return;
+      }
+      onCloseRef.current();
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key !== 'Escape') return;
@@ -221,15 +314,20 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
       e.stopPropagation();
       onCloseRef.current();
     };
+    window.addEventListener('mousedown', onPointerDownOutside, true);
     window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDownOutside, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
   }, [open]);
 
   useEffect(() => {
     return () => {
+      clearPanelMotion();
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
-  }, []);
+  }, [clearPanelMotion]);
 
   const showAddedHint = useCallback(
     (label: string) => {

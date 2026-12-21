@@ -196,5 +196,49 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return false;
   }
 
+  if (message?.action === 'fetch_bing_wallpapers') {
+    const hosts = ['https://www.bing.com', 'https://cn.bing.com', 'https://global.bing.com'];
+    (async () => {
+      let lastErr = 'Network request failed';
+      for (const host of hosts) {
+        try {
+          const r1 = await fetch(`${host}/HPImageArchive.aspx?format=js&idx=0&n=8&uhd=1`, {
+            credentials: 'omit',
+          });
+          if (!r1.ok) {
+            lastErr = `${host} HTTP ${r1.status}`;
+            continue;
+          }
+          const d1 = (await r1.json()) as { images?: unknown[] };
+          const images1 = Array.isArray(d1?.images) ? d1.images : [];
+          if (images1.length === 0) {
+            lastErr = `${host} empty images`;
+            continue;
+          }
+          let images2: unknown[] = [];
+          try {
+            const r2 = await fetch(`${host}/HPImageArchive.aspx?format=js&idx=7&n=8&uhd=1`, {
+              credentials: 'omit',
+            });
+            if (r2.ok) {
+              const d2 = (await r2.json()) as { images?: unknown[] };
+              if (Array.isArray(d2?.images)) {
+                images2 = d2.images;
+              }
+            }
+          } catch {
+            // Non-fatal: first 8 days are sufficient
+          }
+          sendResponse({ ok: true, host, images: [...images1, ...images2] });
+          return;
+        } catch (err) {
+          lastErr = err instanceof Error ? err.message : String(err);
+        }
+      }
+      sendResponse({ ok: false, error: lastErr });
+    })();
+    return true;
+  }
+
   return false;
 });

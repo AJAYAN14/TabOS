@@ -69,3 +69,7 @@ description: "TabOS 项目专用开发约束：React 19 + TypeScript + Vite + Ta
    - 纯网格计算与碰撞算法收敛在 `src/engine/grid.ts`，不混入 React UI 状态；
    - 通用弹窗容器复用 `src/components/ui/Modal.tsx`，自定义图片读取复用 `src/hooks/useStoredImage.ts`，网格尺寸计算复用 `src/hooks/useGridMetrics.ts`，严禁重复造轮子；
    - 样式优先使用 Tailwind CSS v4 实用类与 `src/index.css` 既有动画定义，避免不必要的内联样式堆砌。
+4. **小组件容器查询（`containerType: 'size'` + `cqh`/`cqw`）防塌缩红线**：
+   - 使用 `cqh` / `cqw` / `cqmin` / `cqmax` 单位的小组件必须采用**双层容器结构**：外层仅声明 `h-full w-full`、圆角、背景表面、`containerType: 'size'` 与交互事件，**严禁**在同一外层元素上使用任何 `cqh` / `cqw`（包括 `p-*`、`px-*`、`py-*`、`gap-*`、`text-*`、`m-*` 等）；
+   - 原因：CSS 容器查询单位在自身元素上会回退到视口单位（`svh`/`svw`），导致 `padding` 被放大至视口比例、挤空 `content-box`，进而让所有子元素的 `cqh` 塌缩成数像素的小团。
+   - 所有 `padding`、`flex`、`gap` 与 `cqh`/`cqw` 缩放样式必须放在外层的**内层子 `<div>`** 上（参见 `CalendarWidget.tsx` 的双层写法）。

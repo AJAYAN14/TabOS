@@ -1,12 +1,20 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Check } from 'lucide-react';
-import type { ScreenItem, SearchCategory, WidgetAppearance, WidgetData } from '../../types';
+import type {
+  CalendarWidgetViewType,
+  ScreenItem,
+  SearchCategory,
+  WeatherDetailSlot,
+  WeatherWidgetViewMode,
+  WidgetData,
+} from '../../types';
 import { useT } from '../../i18n';
 import { useAppStore } from '../../store/useAppStore';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useSquircle } from '../../hooks/useSquircle';
 import { prefersReducedMotion, sampleAnalyticSpring, smoothstep } from '../../utils/spring';
+import { isInsideMacPickerLayer } from '../ui/MacPickers';
 import { MacSegmentedControl } from '../ui/Modal';
 import {
   ALL_SEARCH_CATEGORIES,
@@ -21,7 +29,6 @@ interface WidgetAppearanceModalProps {
   item: ScreenItem | null;
   title: string;
   anchorItemId?: string | null;
-  onUpdateAppearance: (appearance: WidgetAppearance) => void;
   onUpdateData?: (patch: Partial<WidgetData>) => void;
   onResize: (w: number, h: number) => boolean | void;
   onClose: () => void;
@@ -95,12 +102,24 @@ function computePopoverPlacement(
   };
 }
 
+function parsePopoverScale(transform: string): number {
+  if (!transform || transform === 'none' || typeof DOMMatrixReadOnly === 'undefined') {
+    return 1;
+  }
+  try {
+    const matrix = new DOMMatrixReadOnly(transform);
+    const scale = (Math.hypot(matrix.a, matrix.b) + Math.hypot(matrix.c, matrix.d)) * 0.5;
+    return Number.isFinite(scale) && scale > 0.05 ? scale : 1;
+  } catch {
+    return 1;
+  }
+}
+
 export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   open,
   item,
   title,
   anchorItemId,
-  onUpdateAppearance,
   onUpdateData,
   onResize,
   onClose,
@@ -108,8 +127,12 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   const t = useT();
   const systemDark = useSystemDark();
   const lang = useAppStore((s) => s.settings.lang);
+  const weatherCities = useAppStore((s) => s.weatherCities);
+  const registerModal = useAppStore((s) => s.registerModal);
+  const unregisterModal = useAppStore((s) => s.unregisterModal);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const animRef = useRef<Animation | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const isClosingRef = useRef(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -122,80 +145,148 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
+  const hasItem = Boolean(item);
+  const itemId = item?.id ?? null;
+
   const glassShellRef = useSquircle<HTMLDivElement>(null, {
     radius: 18,
-    enabled: open && Boolean(item),
+    enabled: open && hasItem,
   });
   const borderShellRef = useSquircle<HTMLDivElement>(null, {
     radius: 18,
-    enabled: open && Boolean(item),
+    enabled: open && hasItem,
     border: {
       width: 1,
       color: systemDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.10)',
     },
   });
 
+  const clearPopoverMotion = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (animRef.current) {
+      animRef.current.cancel();
+      animRef.current = null;
+    }
+  }, []);
+
   const requestClose = useCallback(() => {
     if (isClosingRef.current) return;
     const el = popoverRef.current;
-    if (!el || prefersReducedMotion()) {
+    if (!el || typeof el.animate !== 'function' || prefersReducedMotion()) {
+      clearPopoverMotion();
       onCloseRef.current();
       return;
     }
+
+    const computed = window.getComputedStyle(el);
+    const startScale = parsePopoverScale(computed.transform);
+    const parsedOp = parseFloat(computed.opacity);
+    const startOpacity = Number.isFinite(parsedOp) ? parsedOp : 1;
+    const targetScale = 0.93;
+
     isClosingRef.current = true;
     setIsClosing(true);
-    animRef.current?.cancel();
+    el.style.pointerEvents = 'none';
+    clearPopoverMotion();
 
-    const sample = sampleAnalyticSpring(1, 0, 0, {
+    let finished = false;
+    const finishClose = () => {
+      if (finished) return;
+      finished = true;
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      el.style.opacity = '0';
+      el.style.visibility = 'hidden';
+      el.style.pointerEvents = 'none';
+      if (animRef.current) {
+        animRef.current.cancel();
+        animRef.current = null;
+      }
+      onCloseRef.current();
+    };
+
+    const sample = sampleAnalyticSpring(0, 1, 0, {
       response: 0.17,
       dampingRatio: 1.0,
       precision: 0.002,
       velocityThreshold: 0.02,
     });
-    const anim = el.animate(
-      sample.values.map((p) => ({
-        opacity: smoothstep(0, 0.55, p),
-        transform: `scale(${(0.93 + p * 0.07).toFixed(4)})`,
-      })),
-      { duration: sample.durationMs, easing: 'linear' }
-    );
-    animRef.current = anim;
-    anim.onfinish = () => {
-      if (animRef.current === anim) {
-        anim.cancel();
-        animRef.current = null;
-        isClosingRef.current = false;
-        setIsClosing(false);
-        onCloseRef.current();
-      }
+    const keyframes: Keyframe[] = sample.values.map((p) => ({
+      opacity: Math.max(0, startOpacity * (1 - smoothstep(0, 0.85, p))),
+      transform: `scale(${(startScale + (targetScale - startScale) * p).toFixed(4)})`,
+    }));
+    keyframes[keyframes.length - 1] = {
+      opacity: 0,
+      transform: `scale(${targetScale})`,
     };
-  }, []);
+    const anim = el.animate(keyframes, {
+      duration: sample.durationMs,
+      easing: 'linear',
+      fill: 'forwards',
+    });
+    animRef.current = anim;
+    anim.onfinish = finishClose;
+    closeTimerRef.current = window.setTimeout(finishClose, sample.durationMs + 60);
+  }, [clearPopoverMotion]);
 
   const recalcPosition = useCallback(() => {
     const el = popoverRef.current;
     const width = el?.offsetWidth || POPOVER_WIDTH;
     const height = el?.offsetHeight || 168;
-    const targetId = anchorItemId ?? item?.id ?? null;
-    const anchorEl = targetId
-      ? (document.querySelector(`[data-item-id="${CSS.escape(targetId)}"]`) as HTMLElement | null)
+    const targetId = anchorItemId ?? itemId;
+    const escapedId =
+      targetId && typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(targetId)
+        : targetId?.replace(/["\\]/g, '\\$&') ?? null;
+    const anchorEl = escapedId
+      ? document.querySelector<HTMLElement>(`[data-item-id="${escapedId}"]`)
       : null;
     const rect = anchorEl ? anchorEl.getBoundingClientRect() : null;
-    setPlacement(computePopoverPlacement(rect, width, height));
-  }, [anchorItemId, item?.id]);
+    const next = computePopoverPlacement(rect, width, height);
+    if (el) {
+      el.style.left = `${next.left}px`;
+      el.style.top = `${next.top}px`;
+      el.style.transformOrigin = next.transformOrigin;
+    }
+    setPlacement((prev) =>
+      prev.left === next.left &&
+      prev.top === next.top &&
+      prev.transformOrigin === next.transformOrigin
+        ? prev
+        : next
+    );
+  }, [anchorItemId, itemId]);
+
+  useEffect(() => {
+    if (!open || !hasItem) return;
+    registerModal();
+    return () => {
+      unregisterModal();
+    };
+  }, [open, hasItem, registerModal, unregisterModal]);
 
   useLayoutEffect(() => {
-    if (!open || !item) return;
+    if (!open || !hasItem) return;
     isClosingRef.current = false;
     setIsClosing(false);
     setResizeWarning('');
-    recalcPosition();
 
     const el = popoverRef.current;
-    if (!el) return;
-    animRef.current?.cancel();
-    el.style.transform = '';
-    el.style.opacity = '';
-    if (prefersReducedMotion()) {
+    clearPopoverMotion();
+    if (el) {
+      el.style.visibility = '';
+      el.style.pointerEvents = '';
+      el.style.transform = '';
+      el.style.opacity = '';
+    }
+    recalcPosition();
+
+    if (!el || typeof el.animate !== 'function' || prefersReducedMotion()) {
       return;
     }
     const sample = sampleAnalyticSpring(0, 1, 0.4, {
@@ -204,41 +295,51 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
       precision: 0.001,
       velocityThreshold: 0.01,
     });
-    const anim = el.animate(
-      sample.values.map((p) => ({
-        opacity: smoothstep(0, 0.35, p),
-        transform: `scale(${(0.92 + p * 0.08).toFixed(4)})`,
-      })),
-      { duration: sample.durationMs, easing: 'linear' }
-    );
+    const keyframes: Keyframe[] = sample.values.map((p) => ({
+      opacity: smoothstep(0, 0.35, p),
+      transform: `scale(${(0.92 + p * 0.08).toFixed(4)})`,
+    }));
+    keyframes[keyframes.length - 1] = {
+      opacity: 1,
+      transform: 'scale(1)',
+    };
+    const anim = el.animate(keyframes, {
+      duration: sample.durationMs,
+      easing: 'linear',
+    });
     animRef.current = anim;
     anim.onfinish = () => {
       if (animRef.current === anim) {
-        anim.cancel();
-        animRef.current = null;
         el.style.transform = '';
         el.style.opacity = '';
+        anim.cancel();
+        animRef.current = null;
       }
     };
 
     return () => {
-      animRef.current?.cancel();
-      animRef.current = null;
+      if (!isClosingRef.current) {
+        clearPopoverMotion();
+      }
     };
-  }, [open, item?.id, recalcPosition]);
+  }, [open, hasItem, itemId, recalcPosition, clearPopoverMotion]);
 
   useEffect(() => {
-    if (!open || !item) return;
-    const timer = window.setTimeout(recalcPosition, 220);
+    if (!open || !hasItem) return;
+    recalcPosition();
+    const timer = window.setTimeout(recalcPosition, 270);
     return () => window.clearTimeout(timer);
-  }, [open, item, item?.position.w, item?.position.h, recalcPosition]);
+  }, [open, hasItem, item?.position.w, item?.position.h, recalcPosition]);
 
   useEffect(() => {
-    if (!open || !item) return;
+    if (!open || !hasItem) return;
 
     const handlePointerDown = (e: MouseEvent) => {
       const target = e.target as Node | null;
       if (popoverRef.current && target && popoverRef.current.contains(target)) {
+        return;
+      }
+      if (isInsideMacPickerLayer(target)) {
         return;
       }
       requestClose();
@@ -258,20 +359,17 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
       window.removeEventListener('mousedown', handlePointerDown, true);
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('resize', handleResize);
+    };
+  }, [open, hasItem, recalcPosition, requestClose]);
+
+  useEffect(() => {
+    return () => {
+      clearPopoverMotion();
       if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
     };
-  }, [open, item, recalcPosition, requestClose]);
+  }, [clearPopoverMotion]);
 
   if (!open || !item) return null;
-
-  const currentAppearance: WidgetAppearance =
-    'appearance' in item.data &&
-    (item.data.appearance === 'auto' ||
-      item.data.appearance === 'light' ||
-      item.data.appearance === 'dark' ||
-      item.data.appearance === 'glass')
-      ? item.data.appearance
-      : 'auto';
 
   const sizeOptions = getWidgetSupportedSizes(item.data.type);
   const shortSizeLabel = (key: 'small' | 'medium' | 'large') => {
@@ -283,6 +381,8 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   const currentSizeKey = `${item.position.w}x${item.position.h}`;
 
   const searchData = item.data.type === 'search' ? item.data : null;
+  const calendarData = item.data.type === 'calendar' ? item.data : null;
+  const weatherData = item.data.type === 'weather' ? item.data : null;
   const activeCategories = searchData
     ? resolveSearchCategories(searchData.searchCategories)
     : DEFAULT_SEARCH_CATEGORIES;
@@ -394,23 +494,6 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
           {title}
         </div>
 
-        <div className="space-y-1.5">
-          <div className={`text-[11.5px] font-normal ${labelClass}`}>
-            {t.widgetAppearanceLabel}
-          </div>
-          <MacSegmentedControl<WidgetAppearance>
-            dark={systemDark}
-            value={currentAppearance}
-            onChange={onUpdateAppearance}
-            options={[
-              { id: 'auto', label: t.widgetAppearanceAuto },
-              { id: 'light', label: t.todoAppearanceLight },
-              { id: 'dark', label: t.todoAppearanceDark },
-              { id: 'glass', label: t.todoAppearanceGlass },
-            ]}
-          />
-        </div>
-
         {sizeOptions.length > 1 && (
           <div className="space-y-1.5">
             <div className={`text-[11.5px] font-normal ${labelClass}`}>
@@ -442,6 +525,236 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                 label: shortSizeLabel(opt.key),
               }))}
             />
+          </div>
+        )}
+
+        {calendarData && onUpdateData && (
+          <div className={`space-y-2.5 border-t pt-2.5 ${dividerClass}`}>
+            {item.position.w === 1 && item.position.h === 1 && (
+              <div className="space-y-1.5">
+                <div className={`text-[11.5px] font-normal ${labelClass}`}>
+                  {t.calendarWidgetModeLabel}
+                </div>
+                <MacSegmentedControl<CalendarWidgetViewType>
+                  dark={systemDark}
+                  value={
+                    calendarData.viewType === 'month' || calendarData.viewType === 'schedule'
+                      ? calendarData.viewType
+                      : 'date'
+                  }
+                  onChange={(viewType) => onUpdateData({ viewType })}
+                  options={[
+                    { id: 'date', label: t.calendarWidgetModeDate },
+                    { id: 'month', label: t.calendarWidgetModeMonth },
+                    { id: 'schedule', label: t.calendarWidgetModeSchedule },
+                  ]}
+                />
+              </div>
+            )}
+            {item.position.w >= 2 && item.position.h === 1 && (
+              <div className="space-y-1.5">
+                <div className={`text-[11.5px] font-normal ${labelClass}`}>
+                  {t.calendarWidgetModeLabel}
+                </div>
+                <MacSegmentedControl<'month' | 'schedule'>
+                  dark={systemDark}
+                  value={calendarData.viewType === 'schedule' ? 'schedule' : 'month'}
+                  onChange={(viewType) => onUpdateData({ viewType })}
+                  options={[
+                    { id: 'month', label: t.calendarWidgetModeMonth },
+                    { id: 'schedule', label: t.calendarWidgetModeSchedule },
+                  ]}
+                />
+              </div>
+            )}
+            {item.position.w >= 2 && item.position.h >= 2 && (
+              <div className="space-y-1.5">
+                <div className={`text-[11.5px] font-normal ${labelClass}`}>
+                  {t.calendarWidgetModeLabel}
+                </div>
+                <MacSegmentedControl<'month' | 'timeline' | 'list'>
+                  dark={systemDark}
+                  value={
+                    calendarData.viewType === 'timeline' || calendarData.viewType === 'list'
+                      ? calendarData.viewType
+                      : 'month'
+                  }
+                  onChange={(viewType) => onUpdateData({ viewType })}
+                  options={[
+                    { id: 'month', label: t.calendarWidgetModeMonth },
+                    { id: 'timeline', label: lang === 'zh-CN' ? '时间轴' : 'Timeline' },
+                    { id: 'list', label: lang === 'zh-CN' ? '列表' : 'List' },
+                  ]}
+                />
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <div className={`text-[11.5px] font-normal ${labelClass}`}>
+                {t.calendarWeekStart}
+              </div>
+              <MacSegmentedControl<'1' | '0'>
+                dark={systemDark}
+                value={String(calendarData.weekStartsOn ?? 1) as '1' | '0'}
+                onChange={(v) => onUpdateData({ weekStartsOn: v === '1' ? 1 : 0 })}
+                options={[
+                  { id: '1', label: t.calendarWeekMon },
+                  { id: '0', label: t.calendarWeekSun },
+                ]}
+              />
+            </div>
+          </div>
+        )}
+
+        {weatherData && onUpdateData && (
+          <div className={`space-y-2.5 border-t pt-2.5 ${dividerClass}`}>
+            <div className="space-y-1.5">
+              <div className={`text-[11.5px] font-normal ${labelClass}`}>
+                {t.weatherViewModeLabel}
+              </div>
+              <MacSegmentedControl<WeatherWidgetViewMode>
+                dark={systemDark}
+                value={weatherData.viewMode ?? 'forecast'}
+                onChange={(viewMode) => {
+                  onUpdateData({ viewMode });
+                  requestAnimationFrame(recalcPosition);
+                }}
+                options={[
+                  { id: 'forecast', label: t.weatherViewForecast },
+                  { id: 'sunset', label: t.weatherViewSunset },
+                  { id: 'precip', label: t.weatherViewPrecip },
+                ]}
+              />
+            </div>
+
+            {item.position.w === 1 &&
+              item.position.h === 1 &&
+              (weatherData.viewMode === undefined || weatherData.viewMode === 'forecast') && (
+                <div className="space-y-1.5">
+                  <div className={`text-[11.5px] font-normal ${labelClass}`}>
+                    {t.weatherDetailSlotTitle}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {(
+                      [
+                        { id: 'overview', label: t.weatherSlotOverview },
+                        { id: 'metrics', label: t.weatherSlotMetrics },
+                        { id: 'hourly', label: t.weatherSlotHourly },
+                        { id: 'daily', label: t.weatherSlotDaily },
+                        { id: 'sun', label: t.weatherSlotSun },
+                      ] as Array<{ id: WeatherDetailSlot; label: string }>
+                    ).map((opt) => {
+                      const active = (weatherData.detailSlot ?? 'overview') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onUpdateData({ detailSlot: opt.id })}
+                          className={`flex items-center justify-between rounded-[8px] px-2 py-1 text-left text-[12px] font-medium transition cursor-pointer ${
+                            active
+                              ? systemDark
+                                ? 'bg-[#0a84ff]/22 text-[#64b5ff] ring-1 ring-inset ring-[#0a84ff]/45'
+                                : 'bg-[#007aff]/10 text-[#007aff] ring-1 ring-inset ring-[#007aff]/35'
+                              : systemDark
+                              ? 'bg-white/[0.06] text-white/75 hover:bg-white/[0.11]'
+                              : 'bg-black/[0.04] text-[#3a3a3c] hover:bg-black/[0.07]'
+                          }`}
+                        >
+                          <span className="truncate">{opt.label}</span>
+                          {active && <Check className="h-3 w-3 shrink-0 stroke-[2.5]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+            <div className="space-y-1.5">
+              <div className={`text-[11.5px] font-normal ${labelClass}`}>
+                {t.weatherLocationSourceLabel}
+              </div>
+              <div className="max-h-[132px] space-y-0.5 overflow-y-auto pr-0.5">
+                {(() => {
+                  const hasCustomUnpinned =
+                    weatherData.locationMode === 'custom' &&
+                    Boolean(weatherData.customLocationId) &&
+                    Boolean(weatherData.customLocationName) &&
+                    !weatherCities.some((c) => c.locationId === weatherData.customLocationId);
+
+                  const locationChoices: Array<{
+                    key: string;
+                    label: string;
+                    active: boolean;
+                    apply: () => void;
+                  }> = [
+                    {
+                      key: 'auto',
+                      label: t.weatherMyLocation,
+                      active: weatherData.locationMode === 'auto',
+                      apply: () => {
+                        if (weatherData.locationMode === 'auto') return;
+                        onUpdateData({
+                          locationMode: 'auto',
+                          customLocationId: undefined,
+                          customLocationName: undefined,
+                          cached: null,
+                        });
+                      },
+                    },
+                    ...(hasCustomUnpinned
+                      ? [
+                          {
+                            key: `custom-${weatherData.customLocationId}`,
+                            label: weatherData.customLocationName!,
+                            active: true,
+                            apply: () => {},
+                          },
+                        ]
+                      : []),
+                    ...weatherCities.map((city) => ({
+                      key: city.id,
+                      label: city.name,
+                      active:
+                        weatherData.locationMode === 'custom' &&
+                        weatherData.customLocationId === city.locationId,
+                      apply: () => {
+                        if (
+                          weatherData.locationMode === 'custom' &&
+                          weatherData.customLocationId === city.locationId
+                        ) {
+                          return;
+                        }
+                        onUpdateData({
+                          locationMode: 'custom',
+                          customLocationId: city.locationId,
+                          customLocationName: city.name,
+                          cached: city.cached ?? null,
+                        });
+                      },
+                    })),
+                  ];
+
+                  return locationChoices.map((choice) => (
+                    <button
+                      key={choice.key}
+                      type="button"
+                      onClick={choice.apply}
+                      className={`flex w-full items-center justify-between rounded-[8px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition cursor-pointer ${
+                        choice.active
+                          ? systemDark
+                            ? 'bg-[#0a84ff]/20 text-[#64b5ff]'
+                            : 'bg-[#007aff]/10 text-[#007aff]'
+                          : systemDark
+                          ? 'text-white/82 hover:bg-white/[0.07]'
+                          : 'text-[#1d1d1f] hover:bg-black/[0.045]'
+                      }`}
+                    >
+                      <span className="truncate">{choice.label}</span>
+                      {choice.active && <Check className="h-3.5 w-3.5 shrink-0 stroke-[2.5]" />}
+                    </button>
+                  ));
+                })()}
+              </div>
+            </div>
           </div>
         )}
 

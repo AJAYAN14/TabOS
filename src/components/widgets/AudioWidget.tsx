@@ -2,13 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { CloudRain, Coffee, Flame, Pause, Play, Radio, Trees, Volume2 } from 'lucide-react';
 import type { AudioWidgetData, NoiseSoundId } from '../../types';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import { noiseAudioEngine } from '../../engine/noiseAudio';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 interface AudioWidgetProps {
@@ -37,7 +36,7 @@ export const AudioWidget: React.FC<AudioWidgetProps> = ({
   onOpenModal,
 }) => {
   const t = useT();
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
   const [engineState, setEngineState] = useState(() => noiseAudioEngine.getState());
 
   useEffect(() => {
@@ -45,8 +44,7 @@ export const AudioWidget: React.FC<AudioWidgetProps> = ({
     return noiseAudioEngine.subscribe(setEngineState);
   }, [preview]);
 
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
+  const isDark = surface.isDark;
   const is1x1 = widthCells === 1 && heightCells === 1;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
@@ -78,7 +76,7 @@ export const AudioWidget: React.FC<AudioWidgetProps> = ({
   };
 
   const surfaceStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
   };
 

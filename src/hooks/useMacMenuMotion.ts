@@ -79,6 +79,7 @@ export function useMacMenuMotion({
 
   useEffect(() => {
     if (!open || !position) {
+      const wasClosing = isClosingRef.current;
       lastTriggerKeyRef.current = null;
       isClosingRef.current = false;
       setIsClosing(false);
@@ -86,6 +87,9 @@ export function useMacMenuMotion({
       if (menuRef.current) {
         menuRef.current.style.opacity = '';
         menuRef.current.style.visibility = '';
+      }
+      if (wasClosing) {
+        onCloseRef.current();
       }
     }
   }, [open, position, clearMotion]);
@@ -187,6 +191,7 @@ export function useMacMenuMotion({
     const finish = () => {
       if (finished) return;
       finished = true;
+      isClosingRef.current = false;
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;

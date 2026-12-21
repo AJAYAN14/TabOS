@@ -23,6 +23,23 @@ import {
 } from '@dnd-kit/core';
 import { Plus } from 'lucide-react';
 import { DOCK_MAX_LENGTH, useAppStore } from './store/useAppStore';
+import { WALLPAPER_PRESETS } from './data/presets';
+import {
+  buildUnsplashWallpaperUrl,
+  fetchUnsplashPool,
+  getCachedUnsplashPool,
+  pickNextUnsplashPhoto,
+  preloadImageUrl,
+  scheduleNextPhotoPreload,
+  triggerUnsplashDownload,
+} from './platform/unsplash';
+import {
+  buildBingWallpaperUrl,
+  fetchBingPool,
+  getCachedBingPool,
+  pickNextBingPhoto,
+  scheduleNextBingPhotoPreload,
+} from './platform/bing';
 import { useT } from './i18n';
 import { useSystemDark } from './hooks/useSystemDark';
 import { BackgroundLayer } from './components/desktop/BackgroundLayer';
@@ -40,6 +57,7 @@ import { FolderWidget } from './components/widgets/FolderWidget';
 import {
   getSearchOriginElement,
   getUnscaledElementOriginRect,
+  primeRecentOriginRect,
   type OriginRect,
 } from './utils/originRect';
 import { ClockWidget } from './components/widgets/ClockWidget';
@@ -411,6 +429,13 @@ export const App: React.FC = () => {
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [widgetGalleryOpen, setWidgetGalleryOpen] = useState(false);
+  const prevEditModeRef = useRef(editMode);
+  useEffect(() => {
+    if (prevEditModeRef.current && !editMode) {
+      setWidgetGalleryOpen(false);
+    }
+    prevEditModeRef.current = editMode;
+  }, [editMode]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general');
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
@@ -471,6 +496,7 @@ export const App: React.FC = () => {
   const screenRafRef = useRef<number | null>(null);
   const screenLastTimeRef = useRef(0);
   const screenInitializedRef = useRef(false);
+  const nextWallpaperInFlightRef = useRef(false);
 
   useEffect(() => {
     hydrate();
@@ -1322,13 +1348,43 @@ export const App: React.FC = () => {
 
       if (currentData?.type === 'weather') {
         const weatherPatch = patch as Partial<WeatherWidgetData>;
-        const hasConfigChange =
+        const applySelf = (selfPatch: Partial<WeatherWidgetData>) => {
+          if (ref.stackChildIndex === undefined) {
+            updateScreenItem(ref.screenId, ref.itemId, selfPatch);
+          } else if (targetItem.data.type === 'stack') {
+            const idx = ref.stackChildIndex;
+            const nextItems = targetItem.data.items.map((sub, i) =>
+              i === idx ? ({ ...sub, ...selfPatch } as StackChildWidgetData) : sub
+            );
+            updateScreenItem(ref.screenId, ref.itemId, { items: nextItems });
+          }
+        };
+
+        const credPatch: Partial<WeatherWidgetData> = {};
+        if ('apiHost' in weatherPatch) credPatch.apiHost = weatherPatch.apiHost;
+        if ('apiKey' in weatherPatch) credPatch.apiKey = weatherPatch.apiKey;
+        if (Object.keys(credPatch).length > 0) {
+          syncWeatherWidgets(credPatch);
+        }
+
+        const isLocalInstanceChange =
+          'viewMode' in weatherPatch ||
+          'detailSlot' in weatherPatch ||
           'locationMode' in weatherPatch ||
           'customLocationId' in weatherPatch ||
-          'customLocationName' in weatherPatch ||
-          'apiHost' in weatherPatch ||
-          'apiKey' in weatherPatch;
-        syncWeatherWidgets(weatherPatch, hasConfigChange ? undefined : currentData);
+          'customLocationName' in weatherPatch;
+
+        if (isLocalInstanceChange) {
+          applySelf(weatherPatch);
+          return;
+        }
+
+        if ('cached' in weatherPatch) {
+          syncWeatherWidgets(
+            { cached: weatherPatch.cached },
+            { ...currentData, ...credPatch }
+          );
+        }
         return;
       }
 
@@ -1846,6 +1902,13 @@ export const App: React.FC = () => {
       : [];
 
   const openWidgetEditor = useCallback((screenId: string, item: ScreenItem) => {
+    const escapedId =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(item.id)
+        : item.id.replace(/["\\]/g, '\\$&');
+    const cardEl = document.querySelector<HTMLElement>(`[data-item-id="${escapedId}"]`);
+    primeRecentOriginRect(getUnscaledElementOriginRect(cardEl));
+
     switch (item.data.type) {
       case 'clock':
         setActiveClockModal({ screenId, itemId: item.id });
@@ -1877,12 +1940,6 @@ export const App: React.FC = () => {
       case 'countdown':
         setActiveCountdownModal({ screenId, itemId: item.id });
         break;
-      case 'weather':
-        setActiveWeatherModal({ screenId, itemId: item.id });
-        break;
-      case 'calendar':
-        setActiveCalendarModal({ screenId, itemId: item.id });
-        break;
       case 'shortcuts':
         setActiveShortcutsModal({ screenId, itemId: item.id });
         break;
@@ -1898,6 +1955,8 @@ export const App: React.FC = () => {
       case 'stack':
         setActiveStackModal({ screenId, itemId: item.id });
         break;
+      case 'weather':
+      case 'calendar':
       case 'audio':
       case 'calculator':
       case 'tabs':
@@ -2121,6 +2180,116 @@ export const App: React.FC = () => {
     [openModalCount, screensaverActive, activeDrag]
   );
 
+  const handleNextWallpaper = useCallback(async () => {
+    const { settings: currentSettings, updateSettings: applySettings } = useAppStore.getState();
+    const bg = currentSettings.background;
+
+    if (bg.type === 'unsplash') {
+      if (nextWallpaperInFlightRef.current) return;
+      nextWallpaperInFlightRef.current = true;
+      try {
+        const cached = await getCachedUnsplashPool(bg.unsplashQuery);
+        let pool = cached?.photos ?? [];
+
+        if (pool.length === 0) {
+          const fetched = await fetchUnsplashPool({
+            query: bg.unsplashQuery,
+            accessKey: bg.unsplashAccessKey,
+          });
+          pool = fetched.photos;
+        }
+
+        const nextPhoto = pickNextUnsplashPhoto(pool, bg.unsplashMeta?.id ?? bg.src);
+        if (!nextPhoto) return;
+
+        const highResUrl = buildUnsplashWallpaperUrl(nextPhoto.rawUrl);
+        if (highResUrl) {
+          void preloadImageUrl(highResUrl);
+        }
+
+        const latestBg = useAppStore.getState().settings.background;
+        if (latestBg.type !== 'unsplash') return;
+
+        applySettings({
+          background: {
+            ...latestBg,
+            type: 'unsplash',
+            src: nextPhoto.id,
+            unsplashMeta: nextPhoto,
+            unsplashLastChangedAt: Date.now(),
+          },
+        });
+
+        void triggerUnsplashDownload(
+          nextPhoto.downloadLocation,
+          nextPhoto.id,
+          latestBg.unsplashAccessKey
+        );
+        scheduleNextPhotoPreload(pool, nextPhoto.id);
+      } catch {
+        // 离线或限流时静默保持当前壁纸
+      } finally {
+        nextWallpaperInFlightRef.current = false;
+      }
+      return;
+    }
+
+    if (bg.type === 'bing') {
+      if (nextWallpaperInFlightRef.current) return;
+      nextWallpaperInFlightRef.current = true;
+      try {
+        const cached = await getCachedBingPool();
+        let pool = cached?.photos ?? [];
+
+        if (pool.length === 0) {
+          const fetched = await fetchBingPool();
+          pool = fetched.photos;
+        }
+
+        const nextPhoto = pickNextBingPhoto(pool, bg.bingMeta?.id ?? bg.src);
+        if (!nextPhoto) return;
+
+        const highResUrl = buildBingWallpaperUrl(nextPhoto);
+        if (highResUrl) {
+          void preloadImageUrl(highResUrl);
+        }
+
+        const latestBg = useAppStore.getState().settings.background;
+        if (latestBg.type !== 'bing') return;
+
+        applySettings({
+          background: {
+            ...latestBg,
+            type: 'bing',
+            src: nextPhoto.id,
+            bingMeta: nextPhoto,
+            bingLastChangedAt: Date.now(),
+          },
+        });
+        scheduleNextBingPhotoPreload(pool, nextPhoto.id);
+      } catch {
+        // 离线时静默保持当前壁纸
+      } finally {
+        nextWallpaperInFlightRef.current = false;
+      }
+      return;
+    }
+
+    if (WALLPAPER_PRESETS.length === 0) return;
+    const currentIdx =
+      bg.type === 'preset' ? WALLPAPER_PRESETS.findIndex((p) => p.id === bg.src) : -1;
+    const nextPreset = WALLPAPER_PRESETS[(currentIdx + 1) % WALLPAPER_PRESETS.length];
+    if (!nextPreset) return;
+
+    applySettings({
+      background: {
+        ...bg,
+        type: 'preset',
+        src: nextPreset.id,
+      },
+    });
+  }, []);
+
   const handleDesktopContextMenu = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       const target = e.target as HTMLElement | null;
@@ -2161,7 +2330,7 @@ export const App: React.FC = () => {
   return (
     <div
       onContextMenu={handleDesktopContextMenu}
-      className={`app-root ${settings.theme} relative h-screen w-screen overflow-hidden`}
+      className={`app-root ${systemDark ? 'dark' : 'light'} relative h-screen w-screen overflow-hidden`}
     >
       <BackgroundLayer />
       <ScreenSwitcher />
@@ -2555,6 +2724,9 @@ export const App: React.FC = () => {
             onUpdate={(patch) => {
               if (activeCalendarModal) {
                 updateWidgetTarget(activeCalendarModal, patch);
+                if (patch.weekStartsOn !== undefined) {
+                  syncWidgetsByType('calendar', { weekStartsOn: patch.weekStartsOn });
+                }
               }
             }}
             onClose={() => setActiveCalendarModal(null)}
@@ -2636,11 +2808,6 @@ export const App: React.FC = () => {
             item={liveAppearanceItem}
             anchorItemId={activeAppearanceModal.itemId}
             title={getWidgetDisplayLabel(liveAppearanceItem)}
-            onUpdateAppearance={(appearance) =>
-              updateScreenItem(activeAppearanceModal.screenId, activeAppearanceModal.itemId, {
-                appearance,
-              })
-            }
             onUpdateData={(patch) =>
               updateWidgetTarget(
                 {
@@ -2682,7 +2849,9 @@ export const App: React.FC = () => {
         onClose={() => setWidgetContextMenu(null)}
         onEditWidget={(targetItem) => {
           if (widgetContextMenu) {
-            openWidgetEditor(widgetContextMenu.screenId, targetItem);
+            const targetScreenId = widgetContextMenu.screenId;
+            setWidgetContextMenu(null);
+            openWidgetEditor(targetScreenId, targetItem);
           }
         }}
         onResizeWidget={(targetItem, w, h) => {
@@ -2713,21 +2882,40 @@ export const App: React.FC = () => {
         position={contextMenuPos}
         editMode={editMode}
         onClose={() => setContextMenuPos(null)}
-        onAddWidget={() => setWidgetGalleryOpen(true)}
-        onOpenBookmarks={() => setAddModalOpen(true)}
+        onAddWidget={() => {
+          setContextMenuPos(null);
+          setWidgetGalleryOpen(true);
+        }}
+        onOpenBookmarks={() => {
+          setContextMenuPos(null);
+          setAddModalOpen(true);
+        }}
+        onNextWallpaper={() => {
+          setContextMenuPos(null);
+          void handleNextWallpaper();
+        }}
         onOpenWallpaper={() => {
+          setContextMenuPos(null);
           setSettingsInitialTab('background');
           setSettingsOpen(true);
         }}
         onToggleEditMode={() => {
+          setContextMenuPos(null);
           if (editMode) {
             setWidgetGalleryOpen(false);
           }
           setEditMode(!editMode);
         }}
-        onAddScreen={() => addScreen()}
-        onStartScreensaver={() => setScreensaverActive(true)}
+        onAddScreen={() => {
+          setContextMenuPos(null);
+          addScreen();
+        }}
+        onStartScreensaver={() => {
+          setContextMenuPos(null);
+          setScreensaverActive(true);
+        }}
         onOpenSettings={() => {
+          setContextMenuPos(null);
           setSettingsInitialTab('general');
           setSettingsOpen(true);
         }}

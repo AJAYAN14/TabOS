@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { CalendarDays, Flag, Pause, Play, RotateCcw, Timer } from 'lucide-react';
-import type { CountdownAppearance, CountdownMode, CountdownWidgetData } from '../../types';
+import type { CountdownMode, CountdownWidgetData } from '../../types';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { MacSegmentedControl, Modal, macFieldClass } from '../ui/Modal';
+import { MacDatePicker } from '../ui/MacPickers';
 import {
   COUNTDOWN_COLORS,
   computeDaysDiff,
@@ -362,13 +363,16 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
               <label className={`block text-[11.5px] font-medium ${labelClass}`}>
                 {t.countdownTargetDate}
               </label>
-              <input
-                type="date"
+              <MacDatePicker
                 value={targetStr}
-                onChange={(e) => {
-                  if (e.target.value) onUpdate({ targetDate: e.target.value });
+                onChange={(next) => {
+                  if (next) onUpdate({ targetDate: next });
                 }}
-                className={`w-full px-3 py-2 text-[13px] ${macFieldClass(systemDark)}`}
+                dark={systemDark}
+                size="md"
+                variant="bordered"
+                className="w-full !justify-start"
+                ariaLabel={t.countdownTargetDate}
               />
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 <span className={`text-[11.5px] ${labelClass}`}>{t.countdownQuickDates}:</span>
@@ -482,24 +486,6 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
               </div>
             </div>
           )}
-
-          <div>
-            <label className={`mb-1.5 block text-[11.5px] font-medium ${labelClass}`}>
-              {t.todoWidgetAppearance}
-            </label>
-            <MacSegmentedControl<CountdownAppearance>
-              dark={systemDark}
-              value={data.appearance ?? 'auto'}
-              onChange={(appearance) => onUpdate({ appearance })}
-              options={[
-                { id: 'auto', label: t.widgetAppearanceAuto },
-                { id: 'light', label: t.todoAppearanceLight },
-                { id: 'dark', label: t.todoAppearanceDark },
-                { id: 'glass', label: t.todoAppearanceGlass },
-                { id: 'tinted', label: t.widgetAppearanceTinted },
-              ]}
-            />
-          </div>
 
           <div>
             <label className={`mb-2 block text-[11.5px] font-medium ${labelClass}`}>

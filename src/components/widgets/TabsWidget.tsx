@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AppWindow, RefreshCw, X } from 'lucide-react';
 import type { TabsWidgetData } from '../../types';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import {
   activateBrowserTab,
   closeBrowserTab,
@@ -14,10 +13,10 @@ import {
 } from '../../platform/browser';
 import { ExtensionPermissionCard, SiteTinyFavicon } from './BrowserWidgetShared';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 interface TabsWidgetProps {
@@ -43,14 +42,13 @@ export const TabsWidget: React.FC<TabsWidgetProps> = ({
   onUpdate,
 }) => {
   const t = useT();
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
   const [tabs, setTabs] = useState<BrowserTabEntry[]>(preview ? PREVIEW_TABS : []);
   const [hasFavicon, setHasFavicon] = useState(false);
 
   const isExt = isExtensionEnv();
   const scope = data.scope ?? 'all';
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
+  const isDark = surface.isDark;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
   const refreshTabs = useCallback(async () => {
@@ -71,7 +69,7 @@ export const TabsWidget: React.FC<TabsWidgetProps> = ({
   }, [isExt, preview, refreshTabs]);
 
   const surfaceStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
   };
 

@@ -3,16 +3,14 @@ import { Check, ChevronDown, Search } from 'lucide-react';
 import type { SearchCategory, SearchData, SearchEngine } from '../../types';
 import { getSearchEngineOrigin, warmUpOrigin } from '../../platform/browser';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import { getUnscaledElementOriginRect } from '../../utils/originRect';
 import {
-  getMacWidgetSurfaceStyle,
-  isDarkMacSurface,
+  getWidgetSurfaceStyle,
   MAC_BLUE,
   MAC_BLUE_DARK,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 export interface SearchOriginRect {
@@ -188,12 +186,11 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
   onOpenModal,
 }) => {
   const t = useT();
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
   const [enginesOpen, setEnginesOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = isDarkMacSurface(surface);
+  const isDark = surface.isDark;
   const accentBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
   const activeEngine = resolveSearchEngine(data.searchEngine);
   const categories = resolveSearchCategories(data.searchCategories);
@@ -229,7 +226,7 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
         hidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       style={{
-        ...getMacWidgetSurfaceStyle(surface),
+        ...getWidgetSurfaceStyle(surface),
         fontFamily: MAC_SYSTEM_FONT,
       }}
     >

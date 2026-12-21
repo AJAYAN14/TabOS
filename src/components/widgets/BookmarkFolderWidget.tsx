@@ -3,7 +3,6 @@ import { Bookmark, FolderOpen } from 'lucide-react';
 import type { BookmarkFolderWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import {
   flattenBookmarkTree,
   getBrowserBookmarkTree,
@@ -15,10 +14,10 @@ import {
 } from '../../platform/browser';
 import { ExtensionPermissionCard, SiteTinyFavicon } from './BrowserWidgetShared';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 interface BookmarkFolderWidgetProps {
@@ -61,7 +60,7 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
 }) => {
   const t = useT();
   const openCase = useAppStore((s) => s.settings.openCase);
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
   const [hasPerm, setHasPerm] = useState<boolean | null>(preview ? true : null);
   const [hasFavicon, setHasFavicon] = useState(false);
   const [links, setLinks] = useState<Array<{ id: string; title: string; url: string }>>(
@@ -70,8 +69,7 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
   const [resolvedTitle, setResolvedTitle] = useState(data.folderTitle || '');
 
   const isExt = isExtensionEnv();
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
+  const isDark = surface.isDark;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
   const loadFolder = useCallback(async () => {
@@ -115,7 +113,7 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
   };
 
   const surfaceStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
   };
 

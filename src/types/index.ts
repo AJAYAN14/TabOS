@@ -55,14 +55,14 @@ export interface FolderData {
   items: FolderItem[];
 }
 
-export type WidgetAppearance = 'auto' | 'light' | 'dark' | 'glass';
+export type ThemeMode = 'auto' | 'light' | 'dark';
+export type WidgetStyle = 'solid' | 'glass';
 
 export type ClockViewType = 'analog' | 'analog-1' | 'analog-2' | 'digital-1' | 'digital-ticks' | 'flip';
 
 export interface ClockData {
   type: 'clock';
   viewType: ClockViewType;
-  appearance?: WidgetAppearance;
   cityLabel?: string;
 }
 
@@ -74,10 +74,7 @@ export interface SearchData {
   searchEngine: SearchEngine;
   searchCategory: SearchCategory;
   searchCategories?: SearchCategory[];
-  appearance?: WidgetAppearance;
 }
-
-export type TodoAppearance = WidgetAppearance | 'glass';
 
 export type TodoSmartView = 'today' | 'scheduled' | 'all' | 'flagged';
 
@@ -111,8 +108,6 @@ export interface TodoList {
 
 export interface TodoWidgetData {
   type: 'todo';
-  name?: 'glass';
-  appearance?: TodoAppearance;
   filterMode?: 'smart' | 'list';
   smartView?: TodoSmartView;
   listId?: string;
@@ -122,14 +117,12 @@ export interface NotepadWidgetData {
   type: 'notepad';
   viewType: 'open' | 'closed';
   previewData?: string;
-  appearance?: WidgetAppearance;
   pinnedNoteId?: string;
 }
 
 export interface HabitsWidgetData {
   type: 'habits';
   name?: 'slider' | 'list';
-  appearance?: WidgetAppearance;
 }
 
 export interface ImageCropData {
@@ -164,14 +157,11 @@ export type CountdownMode = 'date' | 'timer' | 'stopwatch';
 
 export type CountdownTimerStatus = 'idle' | 'running' | 'paused' | 'done';
 
-export type CountdownAppearance = WidgetAppearance | 'tinted';
-
 export interface CountdownWidgetData {
   type: 'countdown';
   mode: CountdownMode;
   title: string;
   accentColor: string;
-  appearance?: CountdownAppearance;
   targetDate?: string;
   durationSec?: number;
   remainingSec?: number;
@@ -202,6 +192,10 @@ export interface WeatherDailyItem {
   uvIndex?: string;
   sunrise?: string;
   sunset?: string;
+  moonrise?: string;
+  moonset?: string;
+  moonPhase?: string;
+  windScaleDay?: string;
 }
 
 export interface WeatherMinutelyItem {
@@ -226,18 +220,38 @@ export interface WeatherSnapshot {
   icon: string;
   feelsLike: string;
   humidity: string;
+  dew?: string;
+  precip?: string;
   windDir?: string;
   windScale?: string;
+  windSpeed?: string;
+  wind360?: string;
   uvIndex?: string;
   vis?: string;
   pressure?: string;
   sunrise?: string;
   sunset?: string;
+  moonrise?: string;
+  moonset?: string;
+  moonPhase?: string;
+  aqi?: string;
+  aqiCategory?: string;
+  aqiPrimary?: string;
   hourly?: WeatherHourlyItem[];
   daily?: WeatherDailyItem[];
   minutely?: WeatherMinutelyData;
   isFallbackLocation?: boolean;
   updatedAt: number;
+}
+
+export interface SavedWeatherCity {
+  id: string;
+  locationId: string;
+  name: string;
+  adm1?: string;
+  adm2?: string;
+  coord?: string;
+  cached?: WeatherSnapshot | null;
 }
 
 export type WeatherWidgetViewMode = 'forecast' | 'sunset' | 'precip';
@@ -256,12 +270,61 @@ export interface WeatherWidgetData {
   cached?: WeatherSnapshot | null;
 }
 
-export type CalendarAppearance = WidgetAppearance;
+export type CalendarColorId =
+  | 'blue'
+  | 'red'
+  | 'orange'
+  | 'green'
+  | 'purple'
+  | 'yellow'
+  | 'brown';
+
+export type CalendarRepeat =
+  | 'none'
+  | 'daily'
+  | 'weekdays'
+  | 'weekly'
+  | 'monthly'
+  | 'yearly';
+
+export type CalendarWidgetViewType =
+  | 'date'
+  | 'month'
+  | 'schedule'
+  | 'timeline'
+  | 'list';
+
+export interface CalendarGroup {
+  id: string;
+  name: string;
+  color: CalendarColorId;
+  visible: boolean;
+  createdAt: number;
+}
+
+export interface CalendarEvent {
+  id: string;
+  calendarId: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+  allDay: boolean;
+  startTime?: string;
+  endTime?: string;
+  repeat?: CalendarRepeat;
+  notes?: string;
+  createdAt: number;
+}
+
+export interface CalendarPrefs {
+  showHolidays: boolean;
+  showReminders: boolean;
+}
 
 export interface CalendarWidgetData {
   type: 'calendar';
-  appearance?: CalendarAppearance;
   weekStartsOn?: 0 | 1;
+  viewType?: CalendarWidgetViewType;
 }
 
 export type ShortcutActionType =
@@ -281,7 +344,6 @@ export interface ShortcutActionItem {
 export interface ShortcutsWidgetData {
   type: 'shortcuts';
   title?: string;
-  appearance?: WidgetAppearance;
   items: ShortcutActionItem[];
 }
 
@@ -291,7 +353,6 @@ export interface AudioWidgetData {
   type: 'audio';
   soundId: NoiseSoundId;
   volume?: number;
-  appearance?: WidgetAppearance;
 }
 
 export type CalculatorMode = 'calc' | 'unit' | 'currency';
@@ -300,7 +361,6 @@ export type UnitCategory = 'length' | 'weight' | 'temp' | 'storage';
 export interface CalculatorWidgetData {
   type: 'calculator';
   mode?: CalculatorMode;
-  appearance?: WidgetAppearance;
   baseCurrency?: string;
   targetCurrency?: string;
   unitCategory?: UnitCategory;
@@ -317,7 +377,6 @@ export interface RssWidgetData {
   type: 'rss';
   title?: string;
   feedUrl: string;
-  appearance?: WidgetAppearance;
   cachedItems?: RssFeedItem[];
   updatedAt?: number;
 }
@@ -325,31 +384,26 @@ export interface RssWidgetData {
 export interface TabsWidgetData {
   type: 'tabs';
   scope?: 'current' | 'all';
-  appearance?: WidgetAppearance;
 }
 
 export interface HistoryWidgetData {
   type: 'history';
   sortBy?: 'recent' | 'frequent';
   range?: 'today' | 'week' | 'all';
-  appearance?: WidgetAppearance;
 }
 
 export interface BookmarkFolderWidgetData {
   type: 'bookmarks-folder';
   folderId?: string;
   folderTitle?: string;
-  appearance?: WidgetAppearance;
 }
 
 export interface ScreenTimeWidgetData {
   type: 'screen-time';
-  appearance?: WidgetAppearance;
 }
 
 export interface DownloadsWidgetData {
   type: 'downloads';
-  appearance?: WidgetAppearance;
 }
 
 export type TranslateLangCode =
@@ -370,7 +424,6 @@ export interface TranslateWidgetData {
   type: 'translate';
   sourceLang?: TranslateLangCode;
   targetLang?: TranslateTargetLang;
-  appearance?: WidgetAppearance;
 }
 
 export interface AiSettings {
@@ -493,17 +546,30 @@ export interface UnsplashPhotoMeta {
   downloadLocation: string;
 }
 
-export type IconStyle = 'default' | 'dark' | 'clear' | 'tinted';
+export interface BingPhotoMeta {
+  id: string;
+  startdate: string;
+  title: string;
+  copyright: string;
+  copyrightLink: string;
+  urlBase: string;
+  host: string;
+}
+
+export type IconStyle = 'default' | 'dark';
 
 export interface AppSettings {
   background: {
-    type: 'preset' | 'custom' | 'unsplash';
+    type: 'preset' | 'custom' | 'unsplash' | 'bing';
     src: string;
     unsplashMeta?: UnsplashPhotoMeta;
     unsplashChangeMode?: UnsplashChangeMode;
     unsplashLastChangedAt?: number;
     unsplashQuery?: string;
     unsplashAccessKey?: string;
+    bingMeta?: BingPhotoMeta;
+    bingChangeMode?: UnsplashChangeMode;
+    bingLastChangedAt?: number;
   };
   backgroundBlur: number; // 0 - 50 (Tabrr RangePicker max: 50)
   fontColor: string;
@@ -511,12 +577,9 @@ export interface AppSettings {
   timeFormat: 12 | 24;
   openCase: 'current' | 'newTab';
   lang: 'zh-CN' | 'en';
-  theme: 'light' | 'dark';
+  theme: ThemeMode;
+  widgetStyle?: WidgetStyle;
   iconStyle?: IconStyle;
-  iconTintColor?: string;
-  dockAutoHide?: boolean;
-  dockOpacity?: number;
-  dockBottomOffset?: number;
   changeLogChecked: boolean;
   screenSaver: {
     enabled: boolean;
@@ -537,7 +600,11 @@ export interface PersistedState {
   todoLists?: TodoList[];
   notes: NoteItem[];
   habits: HabitItem[];
+  calendars?: CalendarGroup[];
+  calendarEvents?: CalendarEvent[];
+  calendarPrefs?: CalendarPrefs;
   loadedImages: LoadedCustomImage[];
   searchHistory?: string[];
+  weatherCities?: SavedWeatherCity[];
   settings: AppSettings;
 }

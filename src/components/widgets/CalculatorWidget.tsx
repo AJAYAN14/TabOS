@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight, Calculator, Delete } from 'lucide-react';
 import type { CalculatorMode, CalculatorWidgetData, UnitCategory } from '../../types';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
+import { MacSelect } from '../ui/MacPickers';
 import {
   convertUnit,
   evaluateExpression,
@@ -15,10 +15,10 @@ import {
   SUPPORTED_CURRENCIES,
 } from '../../platform/currency';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 interface CalculatorWidgetProps {
@@ -47,7 +47,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
   onOpenModal,
 }) => {
   const t = useT();
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
   const [expr, setExpr] = useState('0');
   const [evaluated, setEvaluated] = useState(false);
 
@@ -62,8 +62,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
   const [isOfflineRate, setIsOfflineRate] = useState(true);
 
   const mode: CalculatorMode = data.mode ?? 'calc';
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
+  const isDark = surface.isDark;
   const is1x1 = widthCells === 1 && heightCells === 1;
   const is2x1 = widthCells >= 2 && heightCells === 1;
 
@@ -124,7 +123,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
   };
 
   const surfaceStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
   };
 
@@ -297,17 +296,15 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
 
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-[0.7vmin]">
             <div className={`rounded-xl p-[0.8vmin] ${isDark ? 'bg-white/8' : 'bg-black/4'}`}>
-              <select
+              <MacSelect
                 value={fromUnit}
-                onChange={(e) => setFromUnit(e.target.value)}
-                className="w-full bg-transparent text-[1.1vmin] font-medium outline-none"
-              >
-                {UNIT_DEFINITIONS[unitCat].map((u) => (
-                  <option key={u.id} value={u.id} className="text-[#1d1d1f]">
-                    {u.labelZh}
-                  </option>
-                ))}
-              </select>
+                onChange={setFromUnit}
+                options={UNIT_DEFINITIONS[unitCat].map((u) => ({ value: u.id, label: u.labelZh }))}
+                dark={isDark}
+                size="none"
+                variant="plain"
+                className="w-full text-[1.1vmin] font-medium"
+              />
               <input
                 type="number"
                 value={inputVal}
@@ -329,17 +326,15 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
             </button>
 
             <div className={`rounded-xl p-[0.8vmin] ${isDark ? 'bg-white/8' : 'bg-black/4'}`}>
-              <select
+              <MacSelect
                 value={toUnit}
-                onChange={(e) => setToUnit(e.target.value)}
-                className="w-full bg-transparent text-[1.1vmin] font-medium outline-none"
-              >
-                {UNIT_DEFINITIONS[unitCat].map((u) => (
-                  <option key={u.id} value={u.id} className="text-[#1d1d1f]">
-                    {u.labelZh}
-                  </option>
-                ))}
-              </select>
+                onChange={setToUnit}
+                options={UNIT_DEFINITIONS[unitCat].map((u) => ({ value: u.id, label: u.labelZh }))}
+                dark={isDark}
+                size="none"
+                variant="plain"
+                className="w-full text-[1.1vmin] font-medium"
+              />
               <div className="mt-[0.3vmin] truncate text-[1.9vmin] font-semibold text-[#007aff] tabular-nums">
                 {unitOutput}
               </div>
@@ -350,20 +345,21 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
         <div onClick={(e) => e.stopPropagation()} className="flex flex-1 flex-col justify-between gap-[0.6vmin]">
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-[0.7vmin]">
             <div className={`rounded-xl p-[0.8vmin] ${isDark ? 'bg-white/8' : 'bg-black/4'}`}>
-              <select
+              <MacSelect
                 value={baseCur}
-                onChange={(e) => {
-                  setBaseCur(e.target.value);
-                  onUpdate?.({ baseCurrency: e.target.value });
+                onChange={(next) => {
+                  setBaseCur(next);
+                  onUpdate?.({ baseCurrency: next });
                 }}
-                className="w-full bg-transparent text-[1.15vmin] font-semibold outline-none"
-              >
-                {SUPPORTED_CURRENCIES.map((c) => (
-                  <option key={c.code} value={c.code} className="text-[#1d1d1f]">
-                    {c.code} {c.nameZh}
-                  </option>
-                ))}
-              </select>
+                options={SUPPORTED_CURRENCIES.map((c) => ({
+                  value: c.code,
+                  label: `${c.code} ${c.nameZh}`,
+                }))}
+                dark={isDark}
+                size="none"
+                variant="plain"
+                className="w-full text-[1.15vmin] font-semibold"
+              />
               <input
                 type="number"
                 value={inputVal}
@@ -386,20 +382,21 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
             </button>
 
             <div className={`rounded-xl p-[0.8vmin] ${isDark ? 'bg-white/8' : 'bg-black/4'}`}>
-              <select
+              <MacSelect
                 value={targetCur}
-                onChange={(e) => {
-                  setTargetCur(e.target.value);
-                  onUpdate?.({ targetCurrency: e.target.value });
+                onChange={(next) => {
+                  setTargetCur(next);
+                  onUpdate?.({ targetCurrency: next });
                 }}
-                className="w-full bg-transparent text-[1.15vmin] font-semibold outline-none"
-              >
-                {SUPPORTED_CURRENCIES.map((c) => (
-                  <option key={c.code} value={c.code} className="text-[#1d1d1f]">
-                    {c.code} {c.nameZh}
-                  </option>
-                ))}
-              </select>
+                options={SUPPORTED_CURRENCIES.map((c) => ({
+                  value: c.code,
+                  label: `${c.code} ${c.nameZh}`,
+                }))}
+                dark={isDark}
+                size="none"
+                variant="plain"
+                className="w-full text-[1.15vmin] font-semibold"
+              />
               <div className="mt-[0.3vmin] truncate text-[2vmin] font-semibold text-[#34c759] tabular-nums">
                 {curOutput}
               </div>

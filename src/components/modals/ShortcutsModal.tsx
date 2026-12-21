@@ -4,11 +4,11 @@ import type {
   ShortcutActionItem,
   ShortcutActionType,
   ShortcutsWidgetData,
-  WidgetAppearance,
 } from '../../types';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
-import { MacSegmentedControl, Modal, macFieldClass } from '../ui/Modal';
+import { Modal, macFieldClass } from '../ui/Modal';
+import { MacSelect } from '../ui/MacPickers';
 import { createDefaultShortcutItems } from '../widgets/ShortcutsWidget';
 
 interface ShortcutsModalProps {
@@ -75,23 +75,6 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
       }
     >
       <div className="space-y-4">
-        <div>
-          <label className={`mb-1.5 block text-[11.5px] font-medium ${labelClass}`}>
-            {t.calendarAppearance}
-          </label>
-          <MacSegmentedControl<WidgetAppearance>
-            dark={systemDark}
-            value={data.appearance ?? 'auto'}
-            onChange={(appearance) => onUpdate({ appearance })}
-            options={[
-              { id: 'auto', label: t.widgetAppearanceAuto },
-              { id: 'light', label: t.todoAppearanceLight },
-              { id: 'dark', label: t.todoAppearanceDark },
-              { id: 'glass', label: t.todoAppearanceGlass },
-            ]}
-          />
-        </div>
-
         <div className="space-y-3">
           {items.map((item) => (
             <div
@@ -109,18 +92,20 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
                   onChange={(e) => updateItem(item.id, { label: e.target.value })}
                   className={`flex-1 px-2.5 py-1.5 text-[13px] font-medium ${macFieldClass(systemDark)}`}
                 />
-                <select
+                <MacSelect<ShortcutActionType>
                   value={item.actionType}
-                  onChange={(e) =>
-                    updateItem(item.id, { actionType: e.target.value as ShortcutActionType })
-                  }
-                  className={`px-2.5 py-1.5 text-[12px] font-medium cursor-pointer ${macFieldClass(systemDark)}`}
-                >
-                  <option value="open_urls">{t.shortcutsActionOpenUrls}</option>
-                  <option value="toggle_theme">{t.shortcutsActionToggleTheme}</option>
-                  <option value="open_settings">{t.shortcutsActionOpenSettings}</option>
-                  <option value="start_screensaver">{t.shortcutsActionScreensaver}</option>
-                </select>
+                  onChange={(actionType) => updateItem(item.id, { actionType })}
+                  options={[
+                    { value: 'open_urls', label: t.shortcutsActionOpenUrls },
+                    { value: 'toggle_theme', label: t.shortcutsActionToggleTheme },
+                    { value: 'open_settings', label: t.shortcutsActionOpenSettings },
+                    { value: 'start_screensaver', label: t.shortcutsActionScreensaver },
+                  ]}
+                  dark={systemDark}
+                  size="sm"
+                  variant="bordered"
+                  className="font-medium"
+                />
                 {items.length > 1 && (
                   <button
                     type="button"

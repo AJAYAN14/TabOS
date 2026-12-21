@@ -4,12 +4,11 @@ import type { NoteItem, NotepadWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
-import { useSystemDark } from '../../hooks/useSystemDark';
 
 interface NotepadWidgetProps {
   data: NotepadWidgetData;
@@ -85,11 +84,10 @@ export const NotepadWidget: React.FC<NotepadWidgetProps> = ({
 }) => {
   const notes = useAppStore((s) => s.notes);
   const lang = useAppStore((s) => s.settings.lang);
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
   const t = useT();
 
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
+  const isDark = surface.isDark;
   const accentAmber = isDark ? NOTES_ACCENT_DARK : NOTES_ACCENT_LIGHT;
   const is2x1 = widthCells >= 2 && heightCells === 1;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
@@ -116,7 +114,7 @@ export const NotepadWidget: React.FC<NotepadWidgetProps> = ({
   }, [previewList, data.pinnedNoteId]);
 
   const surfaceStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
   };
 

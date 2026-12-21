@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BookmarkPlus, Check, Image, LayoutGrid, Monitor, Moon, Pencil, Settings } from 'lucide-react';
+import { BookmarkPlus, Check, Image, LayoutGrid, Monitor, Moon, Pencil, RefreshCw, Settings } from 'lucide-react';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useSquircle } from '../../hooks/useSquircle';
@@ -13,6 +13,7 @@ interface DesktopContextMenuProps {
   onClose: () => void;
   onAddWidget: () => void;
   onOpenBookmarks?: () => void;
+  onNextWallpaper: () => void;
   onOpenWallpaper: () => void;
   onToggleEditMode: () => void;
   onAddScreen: () => void;
@@ -29,6 +30,7 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
   onClose,
   onAddWidget,
   onOpenBookmarks,
+  onNextWallpaper,
   onOpenWallpaper,
   onToggleEditMode,
   onAddScreen,
@@ -43,7 +45,7 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
     onClose,
     viewportPadding: VIEWPORT_PADDING,
     fallbackWidth: 196,
-    fallbackHeight: 240,
+    fallbackHeight: 276,
   });
   const menuSurfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: 14,
@@ -123,6 +125,12 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
           },
         ]
       : []),
+    {
+      key: 'next-wallpaper',
+      label: t.nextWallpaper,
+      icon: <RefreshCw className={`h-4 w-4 ${iconColorClass}`} />,
+      onClick: onNextWallpaper,
+    },
     {
       key: 'wallpaper',
       label: t.wallpaperSettings,

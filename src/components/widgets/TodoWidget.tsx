@@ -24,12 +24,11 @@ import type {
 } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_ROUNDED_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 import {
   filterTodos,
@@ -37,7 +36,6 @@ import {
   getLocalDateKey,
   getPriorityMarker,
   resolveItemListId,
-  resolveTodoAppearance,
   resolveTodoFilter,
   SMART_VIEW_META,
 } from '../../engine/todo';
@@ -135,7 +133,7 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
   const editMode = useAppStore((s) => s.editMode);
   const addTodo = useAppStore((s) => s.addTodo);
   const completeTodo = useAppStore((s) => s.completeTodo);
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
   const t = useT();
 
   const [completingIds, setCompletingIds] = useState<string[]>([]);
@@ -170,10 +168,7 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
     return () => window.clearTimeout(id);
   }, [quickOpen]);
 
-  const rawAppearance = resolveTodoAppearance(data);
-  const surface = resolveMacSurface(rawAppearance, systemDark, false);
-  const isGlass = surface === 'glass';
-  const isDark = surface === 'dark';
+  const isDark = surface.isDark;
 
   const filter = useMemo(() => resolveTodoFilter(data, todoLists), [data, todoLists]);
   const todayKey = getLocalDateKey();
@@ -191,11 +186,16 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
   }, [preview, matchedTodos, lang]);
 
   const accentColor = useMemo(() => {
-    if (filter.mode === 'list') return filter.list.color;
-    return isDark || isGlass
+    if (filter.mode === 'list') {
+      if (isDark && filter.list.color.toLowerCase() === '#007aff') {
+        return '#0a84ff';
+      }
+      return filter.list.color;
+    }
+    return isDark
       ? SMART_VIEW_META[filter.smartView].darkColor
       : SMART_VIEW_META[filter.smartView].color;
-  }, [filter, isDark, isGlass]);
+  }, [filter, isDark]);
 
   const titleText = useMemo(() => {
     if (filter.mode === 'list') return filter.list.name;
@@ -280,47 +280,51 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
     return todoLists.find((l) => l.id === lid)?.color ?? accentColor;
   };
 
-  const cardSurfaceClass = isGlass || isDark ? 'text-white' : 'text-[#1c1c1e]';
+  const cardSurfaceClass = isDark ? 'text-white' : 'text-[#1c1c1e]';
 
   const cardInlineStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_ROUNDED_FONT,
+    containerType: 'size',
   };
 
-  const dividerClass = isGlass
-    ? 'border-white/14'
-    : isDark
-    ? 'border-white/[0.08]'
-    : 'border-black/[0.07]';
+  const dividerClass = isDark ? 'border-white/[0.1]' : 'border-black/[0.08]';
 
-  const mutedTextClass = isGlass
-    ? 'text-white/65'
-    : isDark
-    ? 'text-white/48'
-    : 'text-[#8e8e93]';
+  const mutedTextClass = isDark ? 'text-white/50' : 'text-[#6e6e73]';
 
-  const itemTextClass = isGlass
-    ? 'text-white/95'
-    : isDark
-    ? 'text-white/92'
-    : 'text-[#1c1c1e]';
+  const itemTextClass = isDark ? 'text-white/92' : 'text-[#1c1c1e]';
 
-  const ringBorderClass = isGlass
-    ? 'border-white/50 hover:border-white'
-    : isDark
-    ? 'border-white/30 hover:border-white/60'
+  const countTextColor = isDark ? '#ffffff' : '#111113';
+
+  const ringBorderClass = isDark
+    ? 'border-white/35 hover:border-white/65'
     : 'border-[#c7c7cc] hover:border-[#8e8e93]';
 
   const renderBadgeIcon = (badgeSizeClass: string, iconSizeClass: string) => (
     <div
-      className={`flex shrink-0 items-center justify-center rounded-full text-white shadow-xs ${badgeSizeClass}`}
+      className={`flex shrink-0 items-center justify-center rounded-full text-white ${badgeSizeClass}`}
       style={{
-        backgroundColor: isGlass ? 'rgba(255,255,255,0.18)' : accentColor,
-        border: isGlass ? `1px solid ${accentColor}` : undefined,
+        backgroundColor: accentColor,
       }}
     >
       {filter.mode === 'list' ? (
-        <TodoListGlyph icon={filter.list.icon} className={iconSizeClass} />
+        filter.list.icon === 'list' ? (
+          <svg
+            viewBox="0 0 24 24"
+            className={iconSizeClass}
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <circle cx="4.5" cy="6" r="1.9" />
+            <rect x="8.5" y="4.75" width="12.5" height="2.5" rx="1.25" />
+            <circle cx="4.5" cy="12" r="1.9" />
+            <rect x="8.5" y="10.75" width="12.5" height="2.5" rx="1.25" />
+            <circle cx="4.5" cy="18" r="1.9" />
+            <rect x="8.5" y="16.75" width="12.5" height="2.5" rx="1.25" />
+          </svg>
+        ) : (
+          <TodoListGlyph icon={filter.list.icon} className={iconSizeClass} />
+        )
       ) : (
         <TodoSmartGlyph smartView={filter.smartView} className={iconSizeClass} />
       )}
@@ -341,7 +345,7 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
         onPointerDown={(e) => e.stopPropagation()}
         aria-label={done ? t.todoRestore : t.todoMarkDone}
         className={`flex shrink-0 items-center justify-center rounded-full transition-transform cursor-pointer ${
-          hitAreaPadding ? 'p-[0.35vmin] -m-[0.35vmin]' : ''
+          hitAreaPadding ? 'p-[2cqh] -m-[2cqh]' : ''
         }`}
       >
         <span
@@ -367,51 +371,51 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
         onClick={() => {
           if (!preview) onOpenModal();
         }}
-        className={`flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} p-[1.7vmin] cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
+        className={`h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
         style={cardInlineStyle}
       >
-        <div className="flex items-start justify-between gap-1">
-          {renderBadgeIcon('h-[3.3vmin] w-[3.3vmin]', 'h-[1.75vmin] w-[1.75vmin]')}
-          <span
-            className="text-[2.6vmin] font-bold leading-none tabular-nums tracking-tight"
-            style={{ color: isGlass ? '#ffffff' : isDark ? '#ffffff' : '#1c1c1e' }}
-          >
-            {totalCount}
-          </span>
-        </div>
+        <div className="flex h-full w-full flex-col px-[9.5cqh] py-[8.8cqh]">
+          <div className="flex items-start justify-between gap-[4cqh] shrink-0">
+            <span
+              className="truncate pt-[0.6cqh] text-[11.2cqh] font-bold leading-tight"
+              style={{ color: accentColor }}
+            >
+              {titleText}
+            </span>
+            <span
+              className="shrink-0 text-[18.8cqh] font-bold leading-[0.9] tabular-nums tracking-tight"
+              style={{ color: countTextColor }}
+            >
+              {totalCount}
+            </span>
+          </div>
 
-        <div
-          className="mt-[0.4vmin] truncate text-[1.45vmin] font-bold leading-tight"
-          style={{ color: isGlass ? '#ffffff' : accentColor }}
-        >
-          {titleText}
-        </div>
-
-        <div className="mt-[0.5vmin] flex-1 space-y-[0.45vmin] overflow-hidden">
-          {displayItems.length === 0 ? (
-            <div className={`pt-[0.6vmin] text-[1.15vmin] ${mutedTextClass}`}>
-              {t.todoEmpty}
-            </div>
-          ) : (
-            displayItems.slice(0, 2).map((item) => {
-              const done = completingIds.includes(item.id);
-              return (
-                <div
-                  key={item.id}
-                  className={`flex items-center gap-[0.7vmin] border-t pt-[0.45vmin] first:border-t-0 first:pt-0 ${dividerClass}`}
-                >
-                  {renderCheckCircle(item, 'h-[1.45vmin] w-[1.45vmin]', true)}
-                  <span
-                    className={`truncate text-[1.18vmin] leading-tight transition-opacity ${itemTextClass} ${
-                      done ? 'opacity-50' : ''
-                    }`}
+          <div className="mt-[3.4cqh] flex-1 min-h-0 overflow-hidden space-y-[3.2cqh]">
+            {displayItems.length === 0 ? (
+              <div className={`text-[9.6cqh] leading-snug ${mutedTextClass}`}>
+                {t.todoEmpty}
+              </div>
+            ) : (
+              displayItems.slice(0, 2).map((item) => {
+                const done = completingIds.includes(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex items-center gap-[4.5cqh] border-t pt-[3.2cqh] first:border-t-0 first:pt-0 ${dividerClass}`}
                   >
-                    {item.title}
-                  </span>
-                </div>
-              );
-            })
-          )}
+                    {renderCheckCircle(item, 'h-[9.5cqh] w-[9.5cqh]', true)}
+                    <span
+                      className={`truncate text-[8.8cqh] leading-tight transition-opacity ${itemTextClass} ${
+                        done ? 'opacity-50' : ''
+                      }`}
+                    >
+                      {item.title}
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       </div>
     );
@@ -423,82 +427,88 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
         onClick={() => {
           if (!preview) onOpenModal();
         }}
-        className={`flex h-full w-full items-stretch ${MAC_WIDGET_RADIUS_CLASS} p-[1.8vmin] gap-[1.8vmin] cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
+        className={`h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
         style={cardInlineStyle}
       >
-        <div className="flex w-[32%] shrink-0 flex-col justify-between py-[0.2vmin]">
-          <div className="flex items-center justify-between gap-1">
-            {renderBadgeIcon('h-[3.6vmin] w-[3.6vmin]', 'h-[1.9vmin] w-[1.9vmin]')}
-          </div>
-          <div>
-            <div
-              className="text-[2.9vmin] font-bold leading-none tabular-nums tracking-tight"
-              style={{ color: isGlass ? '#ffffff' : isDark ? '#ffffff' : '#1c1c1e' }}
-            >
-              {totalCount}
+        <div className="relative flex h-full w-full items-stretch px-[9.2cqh] py-[8.6cqh] gap-[7cqh]">
+          <div className="flex w-[28%] shrink-0 flex-col justify-between">
+            <div className="flex items-center">
+              {renderBadgeIcon('h-[24.5cqh] w-[24.5cqh]', 'h-[13.5cqh] w-[13.5cqh]')}
             </div>
-            <div
-              className="mt-[0.35vmin] truncate text-[1.45vmin] font-bold leading-tight"
-              style={{ color: isGlass ? '#ffffff' : accentColor }}
-            >
-              {titleText}
+            <div className="min-w-0">
+              <div
+                className="text-[24.5cqh] font-bold leading-[0.92] tabular-nums tracking-tight"
+                style={{ color: countTextColor }}
+              >
+                {totalCount}
+              </div>
+              <div
+                className="mt-[2.4cqh] truncate text-[11.2cqh] font-bold leading-tight"
+                style={{ color: accentColor }}
+              >
+                {titleText}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className={`flex flex-1 min-w-0 flex-col justify-center border-l pl-[1.6vmin] ${dividerClass}`}>
           {displayItems.length === 0 ? (
-            <div className={`text-[1.35vmin] ${mutedTextClass}`}>{t.todoEmpty}</div>
+            <div
+              className={`pointer-events-none absolute inset-0 flex items-center justify-center text-[10.8cqh] leading-snug ${mutedTextClass}`}
+            >
+              {t.todoEmpty}
+            </div>
           ) : (
-            <div className="space-y-[0.7vmin] overflow-hidden">
-              {displayItems.slice(0, 3).map((item, idx) => {
-                const done = completingIds.includes(item.id);
-                const priorityStr = getPriorityMarker(item.priority);
-                const dueInfo = formatDueBadge(item.dueDate, item.dueTime, lang);
-                const hasRepeat = Boolean(item.repeat && item.repeat !== 'none');
-                return (
-                  <div
-                    key={item.id}
-                    className={`flex items-center gap-[0.9vmin] ${
-                      idx > 0 ? `border-t pt-[0.65vmin] ${dividerClass}` : ''
-                    }`}
-                  >
-                    {renderCheckCircle(item, 'h-[1.65vmin] w-[1.65vmin]')}
-                    <div className="min-w-0 flex-1 flex items-center gap-[0.5vmin]">
-                      {priorityStr && (
+            <div className="flex flex-1 min-w-0 flex-col justify-center">
+              <div className="space-y-[4.5cqh] overflow-hidden">
+                {displayItems.slice(0, 3).map((item, idx) => {
+                  const done = completingIds.includes(item.id);
+                  const priorityStr = getPriorityMarker(item.priority);
+                  const dueInfo = formatDueBadge(item.dueDate, item.dueTime, lang);
+                  const hasRepeat = Boolean(item.repeat && item.repeat !== 'none');
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex items-center gap-[5.2cqh] ${
+                        idx > 0 ? `border-t pt-[4.5cqh] ${dividerClass}` : ''
+                      }`}
+                    >
+                      {renderCheckCircle(item, 'h-[10.5cqh] w-[10.5cqh]')}
+                      <div className="min-w-0 flex-1 flex items-center gap-[3cqh]">
+                        {priorityStr && (
+                          <span
+                            className="shrink-0 text-[8.2cqh] font-bold"
+                            style={{ color: accentColor }}
+                          >
+                            {priorityStr}
+                          </span>
+                        )}
                         <span
-                          className="shrink-0 text-[1.15vmin] font-bold"
-                          style={{ color: accentColor }}
+                          className={`truncate text-[9.2cqh] font-medium transition-opacity ${itemTextClass} ${
+                            done ? 'opacity-50' : ''
+                          }`}
                         >
-                          {priorityStr}
+                          {item.title}
+                        </span>
+                      </div>
+                      {item.flagged && (
+                        <Flag className="h-[7.5cqh] w-[7.5cqh] shrink-0 fill-[#ff9500] text-[#ff9500]" />
+                      )}
+                      {hasRepeat && (
+                        <Repeat className={`h-[7.2cqh] w-[7.2cqh] shrink-0 ${mutedTextClass}`} />
+                      )}
+                      {dueInfo && (
+                        <span
+                          className={`shrink-0 text-[7.5cqh] tabular-nums ${
+                            dueInfo.overdue ? 'text-[#ff3b30] font-medium' : mutedTextClass
+                          }`}
+                        >
+                          {dueInfo.label}
                         </span>
                       )}
-                      <span
-                        className={`truncate text-[1.32vmin] font-medium transition-opacity ${itemTextClass} ${
-                          done ? 'opacity-50' : ''
-                        }`}
-                      >
-                        {item.title}
-                      </span>
                     </div>
-                    {item.flagged && (
-                      <Flag className="h-[1.2vmin] w-[1.2vmin] shrink-0 fill-[#ff9500] text-[#ff9500]" />
-                    )}
-                    {hasRepeat && (
-                      <Repeat className={`h-[1.1vmin] w-[1.1vmin] shrink-0 ${mutedTextClass}`} />
-                    )}
-                    {dueInfo && (
-                      <span
-                        className={`shrink-0 text-[1.05vmin] tabular-nums ${
-                          dueInfo.overdue ? 'text-[#ff3b30] font-medium' : mutedTextClass
-                        }`}
-                      >
-                        {dueInfo.label}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
@@ -511,156 +521,162 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
       onClick={() => {
         if (!preview) onOpenModal();
       }}
-      className={`flex h-full w-full flex-col ${MAC_WIDGET_RADIUS_CLASS} p-[2.1vmin] cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
+      className={`group h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
       style={cardInlineStyle}
     >
-      <div className="mb-[1.2vmin] flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-[1vmin] min-w-0">
-          {renderBadgeIcon('h-[3.4vmin] w-[3.4vmin]', 'h-[1.8vmin] w-[1.8vmin]')}
-          <span
-            className="truncate text-[1.9vmin] font-bold tracking-tight"
-            style={{ color: isGlass ? '#ffffff' : accentColor }}
-          >
-            {titleText}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-[0.9vmin] shrink-0">
-          <span
-            className="text-[2.3vmin] font-bold leading-none tabular-nums"
-            style={{ color: isGlass ? '#ffffff' : isDark ? '#ffffff' : '#1c1c1e' }}
-          >
-            {totalCount}
-          </span>
-          {!preview && !editMode && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setQuickOpen((v) => !v);
-              }}
-              onPointerDown={(e) => e.stopPropagation()}
-              aria-label={t.todoNewReminder}
-              className={`flex h-[2.8vmin] w-[2.8vmin] items-center justify-center rounded-full transition cursor-pointer ${
-                isGlass
-                  ? 'bg-white/15 text-white hover:bg-white/25'
-                  : isDark
-                  ? 'bg-white/10 text-white/85 hover:bg-white/18'
-                  : 'bg-black/[0.05] text-[#1c1c1e] hover:bg-black/[0.09]'
-              }`}
-            >
-              <Plus className="h-[1.6vmin] w-[1.6vmin] stroke-[2.3]" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {quickOpen && !preview && !editMode && (
-        <form
-          onSubmit={handleQuickSubmit}
-          onClick={(e) => e.stopPropagation()}
-          onPointerDown={(e) => e.stopPropagation()}
-          className={`mb-[0.85vmin] flex items-center gap-[1.1vmin] border-b pb-[0.75vmin] shrink-0 ${dividerClass}`}
+      <div className="flex h-full w-full flex-col px-[6.5cqh] py-[5.8cqh]">
+        <div
+          className={`flex items-center justify-between gap-[3.5cqh] border-b pb-[4.2cqh] shrink-0 ${dividerClass}`}
         >
-          <span
-            className={`flex h-[1.85vmin] w-[1.85vmin] shrink-0 rounded-full border-[1.5px] ${ringBorderClass}`}
-          />
-          <input
-            ref={quickInputRef}
-            type="text"
-            value={quickText}
-            onChange={(e) => setQuickText(e.target.value)}
-            onBlur={() => {
-              if (!quickText.trim()) setQuickOpen(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.stopPropagation();
-                setQuickOpen(false);
-                setQuickText('');
-              }
-            }}
-            placeholder={t.todoNewReminder}
-            className={`min-w-0 flex-1 bg-transparent text-[1.4vmin] outline-none ${itemTextClass} ${
-              isGlass
-                ? 'placeholder:text-white/60'
-                : isDark
-                ? 'placeholder:text-white/45'
-                : 'placeholder:text-[#8e8e93]'
-            }`}
-          />
-        </form>
-      )}
-
-      <div className="flex-1 min-h-0 overflow-hidden space-y-[0.85vmin]">
-        {displayItems.length === 0 ? (
-          <div className={`flex h-full items-center justify-center text-[1.4vmin] ${mutedTextClass}`}>
-            {t.todoEmpty}
+          <div className="min-w-0">
+            <div
+              className="text-[12.8cqh] font-bold leading-[0.94] tabular-nums tracking-tight"
+              style={{ color: countTextColor }}
+            >
+              {totalCount}
+            </div>
+            <div
+              className="mt-[1.8cqh] truncate text-[5.4cqh] font-bold leading-tight"
+              style={{ color: accentColor }}
+            >
+              {titleText}
+            </div>
           </div>
-        ) : (
-          displayItems.slice(0, quickOpen ? 4 : 5).map((item, idx) => {
-            const done = completingIds.includes(item.id);
-            const priorityStr = getPriorityMarker(item.priority);
-            const dueInfo = formatDueBadge(item.dueDate, item.dueTime, lang);
-            const repeatLabel = getRepeatText(item.repeat);
-            return (
-              <div
-                key={item.id}
-                className={`flex items-start gap-[1.1vmin] ${
-                  idx > 0 ? `border-t pt-[0.85vmin] ${dividerClass}` : ''
+
+          <div className="flex items-center gap-[2.4cqh] shrink-0">
+            {!preview && !editMode && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setQuickOpen((v) => !v);
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+                aria-label={t.todoNewReminder}
+                className={`flex h-[8.5cqh] w-[8.5cqh] items-center justify-center rounded-full transition-opacity duration-150 cursor-pointer ${
+                  quickOpen
+                    ? 'opacity-100 pointer-events-auto'
+                    : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
+                } ${
+                  isDark
+                    ? 'bg-white/10 text-white/85 hover:bg-white/18'
+                    : 'bg-black/[0.05] text-[#1c1c1e] hover:bg-black/[0.09]'
                 }`}
               >
-                <div className="pt-[0.2vmin]">
-                  {renderCheckCircle(item, 'h-[1.85vmin] w-[1.85vmin]')}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-[0.5vmin]">
-                    {priorityStr && (
-                      <span
-                        className="shrink-0 text-[1.25vmin] font-bold"
-                        style={{ color: accentColor }}
-                      >
-                        {priorityStr}
-                      </span>
-                    )}
-                    <span
-                      className={`truncate text-[1.42vmin] font-medium leading-snug transition-opacity ${itemTextClass} ${
-                        done ? 'opacity-50' : ''
-                      }`}
-                    >
-                      {item.title}
-                    </span>
-                  </div>
-                  {(item.text?.trim() || dueInfo || repeatLabel || item.flagged) && (
-                    <div className="mt-[0.15vmin] flex items-center gap-[0.7vmin] text-[1.12vmin]">
-                      {dueInfo && (
+                <Plus className="h-[4.8cqh] w-[4.8cqh] stroke-[2.3]" />
+              </button>
+            )}
+            {renderBadgeIcon('h-[12.6cqh] w-[12.6cqh]', 'h-[7cqh] w-[7cqh]')}
+          </div>
+        </div>
+
+        {quickOpen && !preview && !editMode && (
+          <form
+            onSubmit={handleQuickSubmit}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            className={`flex items-center gap-[3.2cqh] border-b py-[2.8cqh] shrink-0 ${dividerClass}`}
+          >
+            <span
+              className={`flex h-[5.2cqh] w-[5.2cqh] shrink-0 rounded-full border-[1.5px] ${ringBorderClass}`}
+            />
+            <input
+              ref={quickInputRef}
+              type="text"
+              value={quickText}
+              onChange={(e) => setQuickText(e.target.value)}
+              onBlur={() => {
+                if (!quickText.trim()) setQuickOpen(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setQuickOpen(false);
+                  setQuickText('');
+                }
+              }}
+              placeholder={t.todoNewReminder}
+              className={`min-w-0 flex-1 bg-transparent text-[4.5cqh] outline-none ${itemTextClass} ${
+                isDark
+                  ? 'placeholder:text-white/45'
+                  : 'placeholder:text-[#8e8e93]'
+              }`}
+            />
+          </form>
+        )}
+
+        <div className="flex-1 min-h-0 overflow-hidden">
+          {displayItems.length === 0 ? (
+            <div className={`flex h-full items-center justify-center text-[5.1cqh] ${mutedTextClass}`}>
+              {t.todoEmpty}
+            </div>
+          ) : (
+            <div className="pt-[2.8cqh] space-y-[2.6cqh]">
+              {displayItems.slice(0, quickOpen ? 4 : 5).map((item, idx) => {
+                const done = completingIds.includes(item.id);
+                const priorityStr = getPriorityMarker(item.priority);
+                const dueInfo = formatDueBadge(item.dueDate, item.dueTime, lang);
+                const repeatLabel = getRepeatText(item.repeat);
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex items-start gap-[3.2cqh] ${
+                      idx > 0 ? `border-t pt-[2.6cqh] ${dividerClass}` : ''
+                    }`}
+                  >
+                    <div className="pt-[0.5cqh]">
+                      {renderCheckCircle(item, 'h-[5.2cqh] w-[5.2cqh]')}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-[1.8cqh]">
+                        {priorityStr && (
+                          <span
+                            className="shrink-0 text-[4.1cqh] font-bold"
+                            style={{ color: accentColor }}
+                          >
+                            {priorityStr}
+                          </span>
+                        )}
                         <span
-                          className={`shrink-0 tabular-nums ${
-                            dueInfo.overdue ? 'text-[#ff3b30] font-medium' : mutedTextClass
+                          className={`truncate text-[4.6cqh] font-medium leading-snug transition-opacity ${itemTextClass} ${
+                            done ? 'opacity-50' : ''
                           }`}
                         >
-                          {dueInfo.label}
+                          {item.title}
                         </span>
-                      )}
-                      {repeatLabel && (
-                        <span className={`inline-flex shrink-0 items-center gap-[0.25vmin] ${mutedTextClass}`}>
-                          <Repeat className="h-[1vmin] w-[1vmin]" />
-                          <span>{repeatLabel}</span>
-                        </span>
-                      )}
-                      {item.flagged && (
-                        <Flag className="h-[1.1vmin] w-[1.1vmin] shrink-0 fill-[#ff9500] text-[#ff9500]" />
-                      )}
-                      {item.text?.trim() && (
-                        <span className={`truncate ${mutedTextClass}`}>{item.text}</span>
+                      </div>
+                      {(item.text?.trim() || dueInfo || repeatLabel || item.flagged) && (
+                        <div className="mt-[0.6cqh] flex items-center gap-[2.2cqh] text-[3.8cqh]">
+                          {dueInfo && (
+                            <span
+                              className={`shrink-0 tabular-nums ${
+                                dueInfo.overdue ? 'text-[#ff3b30] font-medium' : mutedTextClass
+                              }`}
+                            >
+                              {dueInfo.label}
+                            </span>
+                          )}
+                          {repeatLabel && (
+                            <span className={`inline-flex shrink-0 items-center gap-[0.8cqh] ${mutedTextClass}`}>
+                              <Repeat className="h-[3.3cqh] w-[3.3cqh]" />
+                              <span>{repeatLabel}</span>
+                            </span>
+                          )}
+                          {item.flagged && (
+                            <Flag className="h-[3.6cqh] w-[3.6cqh] shrink-0 fill-[#ff9500] text-[#ff9500]" />
+                          )}
+                          {item.text?.trim() && (
+                            <span className={`truncate ${mutedTextClass}`}>{item.text}</span>
+                          )}
+                        </div>
                       )}
                     </div>
-                  )}
-                </div>
-              </div>
-            );
-          })
-        )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

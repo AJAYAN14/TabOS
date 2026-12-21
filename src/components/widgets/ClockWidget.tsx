@@ -2,14 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ClockData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import { FlipClockDisplay } from './FlipClockDisplay';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_ROUNDED_FONT,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 interface ClockWidgetProps {
@@ -577,11 +576,10 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
   const t = useT();
   const timeFormat = useAppStore((s) => s.settings.timeFormat);
   const lang = useAppStore((s) => s.settings.lang);
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
   const [now, setNow] = useState(() => new Date());
 
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
+  const isDark = surface.isDark;
   const isWide = widthCells >= 2;
   const isLarge = widthCells >= 2 && heightCells >= 2;
 
@@ -608,7 +606,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
   });
 
   const surfaceStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
   };
 
@@ -624,25 +622,18 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
           compact
           showDate
           locale={locale}
-          theme={isDark ? 'dark' : 'light'}
+          theme={surface.colorScheme}
+          isGlass={surface.isGlass}
         />
       </div>
     );
   }
 
   if (data.viewType === 'digital-ticks') {
-    const ticksSurfaceStyle: React.CSSProperties =
-      surface === 'light'
-        ? {
-            ...surfaceStyle,
-            backgroundColor: 'rgba(255, 255, 255, 0.94)',
-          }
-        : surfaceStyle;
-
     return (
       <div
         onClick={onOpenModal}
-        style={ticksSurfaceStyle}
+        style={surfaceStyle}
         className={`flex h-full w-full items-center justify-center cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS}`}
       >
         <DigitalTicksClockFace

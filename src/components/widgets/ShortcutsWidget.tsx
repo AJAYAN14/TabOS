@@ -3,13 +3,12 @@ import { ExternalLink, MoonStar, Settings, Sparkles, Zap } from 'lucide-react';
 import type { ShortcutActionItem, ShortcutsWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import { openLink } from '../../platform/browser';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 interface ShortcutsWidgetProps {
@@ -60,13 +59,11 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
   onOpenSettings,
 }) => {
   const t = useT();
-  const theme = useAppStore((s) => s.settings.theme);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const setScreensaverActive = useAppStore((s) => s.setScreensaverActive);
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
 
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDark = surface === 'dark' || surface === 'glass';
+  const isDark = surface.isDark;
   const is1x1 = widthCells === 1 && heightCells === 1;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
@@ -83,7 +80,7 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
         break;
       }
       case 'toggle_theme':
-        updateSettings({ theme: theme === 'dark' ? 'light' : 'dark' });
+        updateSettings({ theme: isDark ? 'light' : 'dark' });
         break;
       case 'start_screensaver':
         setScreensaverActive(true);
@@ -109,7 +106,7 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
   };
 
   const surfaceStyle: React.CSSProperties = {
-    ...getMacWidgetSurfaceStyle(surface),
+    ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
   };
 

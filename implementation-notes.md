@@ -154,3 +154,95 @@
   - 预览卡外层由 `<button>` 改为 `role="button"` 的 `<div>`，彻底消除 `<button>` 嵌套 `<button>` 的 React 控制台报错。
   - `WidgetAppearanceModal` 接收 `onResize` 的 `boolean` 返回值，当前屏网格已满无法切换尺寸时即时提示「当前屏空间不足，无法调整至此尺寸」。
 - **验证**：`npm test`（12 文件 / 98 通过）、`npm run build`（Web + MV3 后台双端通过），浏览器子代理复验 4 张截图（画廊全部、计算器变体、就地 Popover、编辑态联动）全部通过且控制台 0 报错。
+
+
+## macOS Calendar Parity Upgrade (Four Views, Multi-Calendars, Events, Reminders Sync & .ics)
+
+- **数据模型与持久化向后兼容**：
+  - 保持 `tabos_state_v6`（`version: 6`）不变，在 [index.ts](file:///e:/Web/TabOS/src/types/index.ts) 与 [persistence.ts](file:///e:/Web/TabOS/src/store/slices/persistence.ts) 中增量扩展可选状态 `calendars`（默认初始化「个人 / 工作 / 家庭」三组分类，7 色枚举）、`calendarEvents`（支持全天/时段日程、跨天日程、重复周期与备注）及 `calendarPrefs`（控制「提醒事项」与「农历与节假日」图层显隐），旧存档无需迁移即可平滑归一化。
+- **日历引擎与纯前端 `.ics` 离线导入导出**：
+  - 在 [calendar.ts](file:///e:/Web/TabOS/src/engine/calendar.ts) 新增 `buildWeekCells`、标准中英文年月标题语序 `formatCalendarTitleParts`（修复中文 `12月 2026年` 西式语序为原生 `2026年 12月`）、按锚定月末夹紧的重复日程动态展开 `getOccurrencesForDate`、日/周时间轴重叠连通簇并排列分配 `layoutTimedOccurrences`，以及符合 RFC 5545 折行与排他性全天 `DTEND` 规范的 `parseICSContent` / `serializeEventsToICS`；在 [calendar.test.ts](file:///e:/Web/TabOS/src/engine/calendar.test.ts) 补齐对应单元测试。
+- **macOS 原生日历主窗口重构（[CalendarModal.tsx](file:///e:/Web/TabOS/src/components/modals/CalendarModal.tsx)）**：
+  - **左栏**：收拢多日历分类彩色勾选、悬停/右键菜单（内联重命名、7 色切换、删除分类）、`+ 新建日历`、「提醒事项 / 农历与节假日」内置图层开关、离线 `.ics` 导入导出以及单字紧凑表头迷你月历（带日程微圆点指示）。
+  - **顶栏与四视图**：补齐左上 `+` 新建按钮、`日 | 周 | 月 | 年` 四段胶囊切换器、右上展开式实时搜索面板（同时检索日程与带日期的提醒事项并一键定位）；补齐带全天通栏、`00:00~23:00` 可滚动网格与**今日实时当前时间红线圆点**的日/周视图；月视图支持自适应排布、超出折叠 `还有 N 项…` 与滚轮翻月；年视图收敛为仅真实当月标题高亮苹果红并标记日程蓝点；支持双击任意网格/时间槽位弹出锚定式轻量编辑气泡浮层，以及 `Ctrl/Cmd + 1~4 / T / N / F`、`Delete`、`Enter`、左右方向键快捷键。
+  - **与提醒事项双向联动**：开启「提醒事项」图层后，全局带 `dueDate` / `dueTime` 的待办自动投影至日/周/月视图对应位置，支持在日历内直接勾选完成或撤销。
+- **桌面小组件与就地编辑浮层解耦（[CalendarWidget.tsx](file:///e:/Web/TabOS/src/components/widgets/CalendarWidget.tsx)、[WidgetAppearanceModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetAppearanceModal.tsx)、[App.tsx](file:///e:/Web/TabOS/src/App.tsx)）**：
+  - 严格重构 `1×1`、`2×1`、`2×2` 为外层零间距的双层 `containerType: 'size'` 结构；`1×1` 与 `2×1` 默认展示今日即将到来的日程与待办（无日程时优雅展示节气/农历与空态），`2×2` 叠加日程微色点与底部今日议程条；右键「编辑小组件」统一打开锚定卡片旁的 `WidgetAppearanceModal` 就地调整外观、尺寸、显示内容（日程 / 日期 / 月历）与每周起始。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - **RFC 5545 全天事件排他性结束日**：导入导出 `.ics` 时对 `VALUE=DATE` 全天事件的 `DTEND` 做 `±1` 天换算，防止单日全天日程导入后误跨两天。
+  - **新建空白草稿自动清理**：在锚定编辑气泡中若未输入标题直接按 `Esc` 或点击外部关闭，自动丢弃草稿而不写入空白脏日程。
+  - **时段重叠防遮挡**：同一小时内存在多条重叠日程时自动按连通簇等分列宽并排展示，最小高度保底 `20px` 确保标题可读。
+- **Deviations**：严格遵守授权修改文件清单，未触碰未点名的 `src/store/slices/settingsSlice.ts`。
+- **Questions for Review**：`settingsSlice.ts` 中的 `exportBackupJSON` 采用手工字段白名单构造离线 JSON 备份（`importBackupJSON` 已通过 `migrateAndNormalizePersistedState` 支持导入日历数据）；如需让离线 JSON 导出备份也携带新增的 `calendars`、`calendarEvents` 与 `calendarPrefs`，确认后可在 `settingsSlice.ts` 补齐对应 3 行字段。
+
+
+## Apple-Style Pickers Refactor (Date / Time / Select)
+
+- **新增公共组件 [MacPickers.tsx](file:///e:/Web/TabOS/src/components/ui/MacPickers.tsx)**：
+  - `MacSelect`：macOS 弹出式菜单按钮（右侧上下双箭头），毛玻璃菜单浮层带 `✓` 选中列、系统蓝悬停高亮条、分组标题与分隔线、可选前置图标（日历分类色点）、打开时滚动居中定位到当前选中项，支持 `↑ ↓ Home End Enter Space Tab` 键盘操作。
+  - `MacDatePicker`：紧凑胶囊触发器 + 264px 毛玻璃月历浮层；左上「年月 ›」点击原地切换为 12 月网格（左右箭头改为按年步进），7 列正圆日期（选中实心系统蓝、今天系统蓝文字），支持 `min`/`max`、底部「今天 / 清除」、`← → ↑ ↓ PageUp PageDown Home Enter` 键盘导航；固定 6 行网格保证翻月时浮层高度不跳动。
+  - `MacTimePicker`：紧凑胶囊触发器 + 双列（12 小时制为三列含上午/下午）点选面板，跟随 `settings.timeFormat` 展示；点选小时仅更新小时，点选分钟后提交并收起。
+  - 共享浮层逻辑 `usePickerPopover`：首帧隐藏测量后按锚点向下/向上自动避让并夹紧视口，`transform-origin` 锚定触发器，临界阻尼弹簧弹出（`response 0.26, dampingRatio 1.0`）与 130ms 收起，兼容 `prefers-reduced-motion`；毛玻璃 `backdrop-filter` 放在无子级兄弟底壳上；外部点击、外部滚动、窗口缩放自动收起，Escape 在捕获阶段拦截只收起浮层。
+- **替换范围**：全站原生控件共 28 处——日期 5 处（日历日程开始/结束、提醒事项截止日期与已完成筛选、倒计时目标日期）、时间 3 处（日历开始/结束、提醒事项时间）、下拉 20 处（日历 2、提醒事项 4、设置 4、图片 1、快捷指令 1、翻译弹窗 2、计算器 4、翻译小组件 2）。数据格式保持 `YYYY-MM-DD` / `HH:mm` 字符串与原有枚举值不变。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - **日程气泡被误提交关闭**：浮层挂载在 `document.body`，[CalendarModal.tsx](file:///e:/Web/TabOS/src/components/modals/CalendarModal.tsx) 的捕获阶段 `mousedown` 监听新增 `isInsideMacPickerLayer` 豁免。
+  - **Portal 事件经 React 树冒泡到小组件/弹窗**：浮层根节点阻止 `mousedown / pointerdown / click / wheel / keydown / contextmenu` 冒泡，避免触发桌面网格拖拽、日历月视图滚轮翻月、日历方向键翻页，以及 `useGlobalDesktopEffects` 冒泡阶段的「点击空白退出编辑模式」。
+  - **Escape 连带关闭父弹窗**：各父级弹窗的 Escape 监听都在冒泡阶段，浮层在捕获阶段 `stopPropagation` 后父级不再收到。
+  - 翻译小组件画廊预览态 `disabled` 时保持原外观（`disabled:!opacity-100`），不弹出浮层。
+- **Deviations**：
+  - 新增的少量文案（「清除 / 选择日期 / 选择时间 / 上午 / 下午」）沿用项目现有 `lang === 'zh-CN'` 内联三元写法，未写入 `src/i18n/index.ts`（该文件不在本次授权修改清单内）；「今天」复用已有 `t.calendarToday`。
+  - 移除了 [TodoModal.tsx](file:///e:/Web/TabOS/src/components/modals/TodoModal.tsx) 中因替换而无引用的 `surfaceControl` 样式变量；待办详情中原 `<label>` 包裹改为 `<div>`（自定义按钮不再需要 label 关联）。
+  - 设置弹窗整体仍为固定浅色样式，因此其下拉框固定 `dark={false}`。
+  - **关闭防闪烁修复**：在 `usePickerPopover` 退场动画结束的 `finishClose` 中，先同步将浮层节点锁定为 `opacity: 0; visibility: hidden; pointer-events: none` 再取消 `fill: 'forwards'` 动画，彻底消除动画撤销后、React 卸载前闪回 `opacity: 1` 的一帧闪烁；同时退场动画改为从当前实时 `opacity` / `scale` 无缝衔接，补齐 `isClosing` 指针禁点与超时兜底，防止打断关闭时跳变或卡死。
+- **Questions for Review**：
+  - 时间选择器目前是点选面板，未提供数字直接键入；如需键盘输入时间可再补充。
+  - 菜单浮层采用「锚点下方弹出」，未复刻 macOS 原生「选中项覆盖在按钮上」的定位方式（后者在长列表靠近屏幕边缘时容易被裁切）。
+
+
+## Widget Editor Open/Close Motion & Context Menu Lifecycle Fix
+
+- **底部小组件画廊开关与交互修复（[WidgetGalleryPanel.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetGalleryPanel.tsx)）**：
+  - **首帧同步挂载**：将 `open` 激活 `rendered` 及筛选状态重置由绘制后异步 `useEffect` 提升至渲染期同步派生，消除打开时滞后一帧的空渲染。
+  - **退场防闪回与打断衔接**：在 `useLayoutEffect` 清理阶段锁存未完成动画的实时 `translateY` 与 `opacity`（`interruptedPoseRef`），确保开闭中途反向打断无缝衔接；退场动画启用 `fill: 'forwards'` 并配超时兜底，`finishClose` 中先同步锁定 `opacity: 0; visibility: hidden; pointer-events: none` 再取消动画并卸载，根除卸载前原位满透明度闪回一帧。
+  - **外部点击收起**：新增左键外部按下收起监听（豁免画廊自身、编辑模式顶栏 `[data-edit-mode-bar="true"]`、上下文菜单及画廊卡片拖拽态）。
+- **小组件就地编辑浮层开关与计数修复（[WidgetAppearanceModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetAppearanceModal.tsx)）**：
+  - **同帧定位防跳闪**：在入场动画启动前同步计算锚点位置并直接写入 DOM `left` / `top` / `transformOrigin`，消除首帧在 `(0, 0)` 或旧小组件位置启动缩放动画的跳变。
+  - **弹窗计数与关闭防闪回**：打开期间接入 `registerModal` / `unregisterModal`（阻断背景滚轮/方向键误切屏与屏保触发），外部点击豁免 `isInsideMacPickerLayer`；退场读取实时 `scale` 与 `opacity` 衔接并采用 `fill: 'forwards'` + 隐藏样式锁定 + 超时兜底，消除卸载前闪回。
+- **小组件配置弹窗原点对准与右键菜单防重弹（[originRect.ts](file:///e:/Web/TabOS/src/utils/originRect.ts)、[useMacMenuMotion.ts](file:///e:/Web/TabOS/src/hooks/useMacMenuMotion.ts)、[App.tsx](file:///e:/Web/TabOS/src/App.tsx)、[useGlobalDesktopEffects.ts](file:///e:/Web/TabOS/src/hooks/useGlobalDesktopEffects.ts)）**：
+  - 新增 `primeRecentOriginRect` 并在全局左键捕获中跳过 `[data-widget-context-menu="true"]`，由 `openWidgetEditor` 主动注入目标小组件卡片的未缩放视口矩形，使所有小组件配置弹窗打开与关闭均精准对准小组件本身而非右键菜单项。
+  - 修复右键菜单触发弹窗使 `openModalCount > 0` 导致菜单退场回调被 `clearMotion` 取消、进而在**关闭编辑弹窗后右键菜单自动原位重弹**的竞态：`useMacMenuMotion` 在退场被外部 `open=false` 中断时补调 `onClose`，且 `App.tsx` 在菜单动作打开窗口时同步置空菜单状态；编辑模式由开启退回关闭时联动收起底部画廊。
+  - 在 `useGlobalDesktopEffects` 的编辑态外部点击与滚轮切屏监听中豁免底部画廊、编辑顶栏、就地编辑浮层与上下文菜单。
+- **Deviations**：无偏离已确认方案的改动。
+- **Questions for Review**：无阻塞性待决问题。
+
+
+## macOS Tahoe / Golden Gate Weather Window Refactor
+
+- **双栏 macOS 天气主窗口重构（[WeatherModal.tsx](file:///e:/Web/TabOS/src/components/modals/WeatherModal.tsx)）**：
+  - 移除原先 `540px` 通用灰白标题栏 `Modal` 与底部堆砌表单，升级为与便签/日历一致的 G3 超椭圆大窗口外壳（`useSquircle` + `useMacWindowMotion` 临界阻尼弹簧开合、`Esc` 分层关闭、真全屏切换）。
+  - **左侧可折叠毛玻璃城市侧边栏**：集成红黄绿窗口灯、侧边栏折叠开关、胶囊实时城市搜索框（防抖检索并处理缺失 API 配置一键引导）、固定的「我的位置」卡片及多城市收藏卡片列表（各卡片独立渲染对应天气渐变底色与最高/最低温，支持收藏与移除）。
+  - **右侧全铺满动态天空主舞台**：直铺 `theme.gradient` 与 `WeatherBackdropEffects` 动态天空图层；顶栏悬浮圆形半透明操作按钮（展开边栏、添加/收藏当前城市、设为小组件城市、刷新、右上角「和风天气 API 配置」毛玻璃设置浮层），滚动后顶栏柔和过渡出磨砂分隔。
+  - **居中大字概览 + Bento 磨砂可视化指标矩阵**：超细大字号气温、可选分钟级降水柱状图、体感温度及原因简述、72 刻度方位 SVG 风向罗盘（含动态风向指针与风速/风级）、支持横向滚动且穿插日出/日落节点与降水概率的 24 小时状况卡、带彩色渐变刻度条与舒适度文案的湿度卡、带正弦天际线弧线与发光太阳点的日出/日落双卡、7 日预报渐变温度条卡，以及紫外线指数、能见度、气压弧形表盘。
+- **多城市收藏与接口增强（[types/index.ts](file:///e:/Web/TabOS/src/types/index.ts)、[weather.ts](file:///e:/Web/TabOS/src/platform/weather.ts)、[persistence.ts](file:///e:/Web/TabOS/src/store/slices/persistence.ts)、[widgetsSlice.ts](file:///e:/Web/TabOS/src/store/slices/widgetsSlice.ts)、[settingsSlice.ts](file:///e:/Web/TabOS/src/store/slices/settingsSlice.ts)、[i18n/index.ts](file:///e:/Web/TabOS/src/i18n/index.ts)）**：
+  - 保持 `tabos_state_v6`（`version: 6`）向后兼容，增量扩展可选的 `weatherCities` 收藏列表及 JSON 导入/导出备份支持。
+  - 在 `WeatherSnapshot` 中补充解析和风实况字段 `windSpeed` 与 `wind360`（旧缓存缺失时由 `resolveWindDirectionDeg` 按中文/英文风向文本兜底换算），逐小时数据拉取上限扩展至 24 小时。
+- **桌面右键就地编辑浮层解耦（[WidgetAppearanceModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetAppearanceModal.tsx)、[App.tsx](file:///e:/Web/TabOS/src/App.tsx)）**：
+  - 右键点击桌面天气小组件选择「编辑小组件」改为弹出锚定卡片旁的就地毛玻璃浮层 `WidgetAppearanceModal`，支持切换尺寸、显示模式（天气/日照/降水）、`1×1` 底部信息元素及位置来源（我的位置或已收藏城市）。
+  - `App.tsx` 中 `updateWidgetTarget` 对天气小组件改为实例级独立更新（`viewMode` / `detailSlot` / 城市选择互不覆盖），仅 `apiHost` / `apiKey` 变更与同源 `cached` 快照按源同步。
+- **Deviations**：`WidgetAppearanceModal` 中的「位置来源」未使用 `MacSelect` 下拉，而是采用与日历/搜索一致的浮层内平铺选项列表，避免 `MacPickers` 浮层 `z-[10400]` 低于 `WidgetAppearanceModal`（`z-[10950]`）造成的遮挡问题。
+- **Discovered Edge Cases**：
+  - 桌面上已绑定自定义城市但尚未加入侧边栏 `weatherCities` 的旧小组件，在侧边栏及就地编辑浮层中会自动作为临时条目展示，并在主舞台左上角提供「+ 添加」按钮方便一键收藏。
+  - 缺少和风 API 配置时，搜索区与主舞台空态均提供直达右上角 API 配置浮层的引导按钮并自动聚焦输入框。
+- **Questions for Review**：无阻塞性待决问题。
+
+### 第二轮精修（对齐原生 macOS 中文天气截图 + 白边修复 + 防回退定位 + 侧边栏动画）
+
+- **左侧城市卡片选中白边裁切修复（[WeatherModal.tsx](file:///e:/Web/TabOS/src/components/modals/WeatherModal.tsx)）**：滚动容器顶部补充 `pt-1` 呼吸间距，选中态描边由外扩 `ring-2` 改为独立 `z-20` 内描边层 `ring-2 ring-inset ring-white/85`，根除顶边被 `overflow-y-auto` 裁平露白角及被遮罩压暗的问题。
+- **自动定位防偶发回退北京（[weather.ts](file:///e:/Web/TabOS/src/platform/weather.ts)、[WeatherModal.tsx](file:///e:/Web/TabOS/src/components/modals/WeatherModal.tsx)）**：浏览器定位 `timeout` 放宽至 `10000ms`（`maximumAge: 600_000`）；当定位超时或瞬时失败时，若存在非回退默认北京的上次真实定位坐标，优先复用该真实坐标反查城市并刷新天气；仅在无历史真实坐标且本次也失败时才兜底显示北京。
+- **侧边栏折叠/展开平滑动画（[WeatherModal.tsx](file:///e:/Web/TabOS/src/components/modals/WeatherModal.tsx)）**：对齐 `CalendarModal` 改为常驻滑轨 `<aside aria-hidden inert>`，`280ms cubic-bezier(0.22, 1, 0.36, 1)` 平滑过渡外层宽度/透明度，内层面板固定宽度配 `-translate-x-5 ↔ translate-x-0` 防止文字挤压折行；窗口红黄绿灯固定锚定左上角，顶栏工具栏同步平滑让位，兼容 `motion-reduce:transition-none`。
+- **原生 macOS 中文天气排版与真实数据卡片对齐（[types/index.ts](file:///e:/Web/TabOS/src/types/index.ts)、[weather.ts](file:///e:/Web/TabOS/src/platform/weather.ts)、[i18n/index.ts](file:///e:/Web/TabOS/src/i18n/index.ts)、[WeatherModal.tsx](file:///e:/Web/TabOS/src/components/modals/WeatherModal.tsx)）**：
+  - 居中 Hero 顺序对齐原生中文天气：`城市名 → 巨号气温 → 竖排「最/高」「最/低」→ 天气状况`；卡片材质收敛为低对比暗透磨砂（`bg-white/[0.11]` + `ring-white/[0.12]`）。
+  - 新增真实和风天气字段解析：`dew`（露点温度）、`precip`（降水）、`moonPhase`/`moonrise`/`moonset`（月相）及并发可选请求 `/v7/air/now`（空气质量，失败静默隐藏不造假数据）。
+  - 重构 Bento 网格：顶排「空气质量 + 每小时天气预报」、中排左「N日天气预报」（动态适配返回天数）、中排右「宽版风卡（左三行列表 + 右 72 刻度方位罗盘）+ 能见度/紫外线 + 智能单卡日出/日落 & 体感温度」、底排「月相 + 湿度（露点）+ 降水 + 气压弧形表盘（百帕）」，省略无意义的地图占位灰框。
+- **Deviations**：未改动桌面小组件 `WeatherWidget.tsx`、`App.tsx` 与持久化结构 `tabos_state_v6`；和风天气 `/v7/air/now` 返回失败或无权限时自动隐藏空气质量卡，不填假数据。
+- **Questions for Review**：如后续需要真实风向阵风（`windGust`）等付费版指标，可在接口层按字段存在性增量补充。

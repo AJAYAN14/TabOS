@@ -2,14 +2,20 @@ import type {
   AiSettings,
   AppSettings,
   BookmarkData,
+  CalendarColorId,
+  CalendarEvent,
+  CalendarGroup,
+  CalendarPrefs,
   HabitItem,
   LoadedCustomImage,
   PersistedState,
+  SavedWeatherCity,
   ScreenItem,
   StackChildWidgetData,
   TodoItem,
   TodoList,
   TodoListIcon,
+  WeatherSnapshot,
   WeatherWidgetData,
   WidgetData,
 } from '../../types';
@@ -130,6 +136,26 @@ export interface WidgetsSlice {
   addSearchHistory: (query: string) => void;
   removeSearchHistory: (query: string) => void;
   clearSearchHistory: () => void;
+
+  addCalendar: (name: string, color?: CalendarColorId) => string;
+  updateCalendar: (
+    id: string,
+    patch: Partial<Pick<CalendarGroup, 'name' | 'color' | 'visible'>>
+  ) => void;
+  removeCalendar: (id: string) => void;
+  addCalendarEvent: (input: Omit<CalendarEvent, 'id' | 'createdAt'>) => string;
+  updateCalendarEvent: (
+    id: string,
+    patch: Partial<Omit<CalendarEvent, 'id' | 'createdAt'>>
+  ) => void;
+  removeCalendarEvent: (id: string) => void;
+  importCalendarEvents: (inputs: Omit<CalendarEvent, 'id' | 'createdAt'>[]) => number;
+  updateCalendarPrefs: (patch: Partial<CalendarPrefs>) => void;
+
+  addWeatherCity: (input: Omit<SavedWeatherCity, 'id'>) => string;
+  removeWeatherCity: (id: string) => void;
+  updateWeatherCityCache: (locationId: string, cached: WeatherSnapshot, coord?: string) => void;
+  reorderWeatherCities: (fromId: string, toId: string) => void;
 }
 
 export interface SettingsSlice {
@@ -151,9 +177,16 @@ export interface SettingsSlice {
   importBackupJSON: (raw: string) => Promise<boolean>;
 }
 
-export type AppStore = Omit<PersistedState, 'todoLists' | 'searchHistory'> & {
+export type AppStore = Omit<
+  PersistedState,
+  'todoLists' | 'searchHistory' | 'calendars' | 'calendarEvents' | 'calendarPrefs' | 'weatherCities'
+> & {
   todoLists: TodoList[];
   searchHistory: string[];
+  calendars: CalendarGroup[];
+  calendarEvents: CalendarEvent[];
+  calendarPrefs: CalendarPrefs;
+  weatherCities: SavedWeatherCity[];
 } & DesktopSlice &
   WidgetsSlice &
   SettingsSlice;

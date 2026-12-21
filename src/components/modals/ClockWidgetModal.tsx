@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Clock as ClockIcon } from 'lucide-react';
-import type { ClockData, ClockViewType, WidgetAppearance } from '../../types';
+import type { ClockData, ClockViewType } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
@@ -11,7 +11,6 @@ import {
   DigitalTicksClockFace,
   MacMinimalAnalogFace,
 } from '../widgets/ClockWidget';
-import { resolveMacSurface } from '../widgets/widgetTheme';
 
 interface ClockWidgetModalProps {
   open: boolean;
@@ -56,8 +55,7 @@ export const ClockWidgetModal: React.FC<ClockWidgetModalProps> = ({
     weekday: 'long',
   });
 
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDarkPreview = surface === 'dark';
+  const isDarkPreview = systemDark;
 
   const styleOptions: Array<{ id: ClockViewType; label: string }> = [
     { id: 'analog', label: lang === 'zh-CN' ? '经典指针' : 'Classic' },
@@ -66,13 +64,6 @@ export const ClockWidgetModal: React.FC<ClockWidgetModalProps> = ({
     { id: 'digital-ticks', label: lang === 'zh-CN' ? '刻度数字' : 'Ticks' },
     { id: 'digital-1', label: lang === 'zh-CN' ? '数字卡片' : 'Digital' },
     { id: 'flip', label: lang === 'zh-CN' ? '翻页时钟' : 'Flip' },
-  ];
-
-  const appearanceOptions: Array<{ id: WidgetAppearance; label: string }> = [
-    { id: 'auto', label: t.widgetAppearanceAuto },
-    { id: 'light', label: t.todoAppearanceLight },
-    { id: 'dark', label: t.todoAppearanceDark },
-    { id: 'glass', label: t.todoAppearanceGlass },
   ];
 
   const labelClass = systemDark ? 'text-white/58' : 'text-[#6e6e73]';
@@ -168,18 +159,6 @@ export const ClockWidgetModal: React.FC<ClockWidgetModalProps> = ({
             value={data.viewType}
             onChange={(viewType) => onUpdate({ viewType })}
             options={styleOptions}
-          />
-        </div>
-
-        <div>
-          <label className={`mb-1.5 block text-[11.5px] font-medium ${labelClass}`}>
-            {t.calendarAppearance}
-          </label>
-          <MacSegmentedControl<WidgetAppearance>
-            dark={systemDark}
-            value={data.appearance ?? 'auto'}
-            onChange={(appearance) => onUpdate({ appearance })}
-            options={appearanceOptions}
           />
         </div>
       </div>

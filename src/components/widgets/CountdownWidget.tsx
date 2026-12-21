@@ -3,16 +3,15 @@ import { CalendarDays, Flag, Pause, Play, RotateCcw, Timer } from 'lucide-react'
 import type { CountdownWidgetData } from '../../types';
 import { useT } from '../../i18n';
 import { useAppStore } from '../../store/useAppStore';
-import { useSystemDark } from '../../hooks/useSystemDark';
 import { notifyWeb } from '../../platform/browser';
 import {
-  getMacWidgetSurfaceStyle,
+  getWidgetSurfaceStyle,
   MAC_BLUE,
   MAC_BLUE_DARK,
   MAC_ROUNDED_FONT,
   MAC_SYSTEM_FONT,
   MAC_WIDGET_RADIUS_CLASS,
-  resolveMacSurface,
+  useWidgetSurface,
 } from './widgetTheme';
 
 export const COUNTDOWN_COLORS = [
@@ -146,7 +145,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
 }) => {
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
-  const systemDark = useSystemDark();
+  const surface = useWidgetSurface();
   const [nowMs, setNowMs] = useState(() => Date.now());
   const notifiedEndRef = useRef<number | null>(null);
 
@@ -161,9 +160,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
   const accent = data.accentColor || MAC_BLUE;
   const isWide = widthCells >= 2 && heightCells === 1;
   const isLarge = widthCells >= 2 && heightCells >= 2;
-  const isTinted = data.appearance === 'tinted';
-  const surface = resolveMacSurface(data.appearance, systemDark, true);
-  const isDarkSurface = isTinted || surface === 'dark' || surface === 'glass';
+  const isDarkSurface = surface.isDark;
 
   useEffect(() => {
     if (preview) return;
@@ -259,28 +256,15 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
     });
   };
 
-  const cardStyle: React.CSSProperties = isTinted
-    ? {
-        background: `linear-gradient(140deg, ${accent} 0%, color-mix(in srgb, ${accent} 76%, #111827) 100%)`,
-        boxShadow: '0 14px 34px rgba(0, 0, 0, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.16)',
-        fontFamily: MAC_SYSTEM_FONT,
-      }
-    : {
-        ...getMacWidgetSurfaceStyle(surface),
-        fontFamily: MAC_SYSTEM_FONT,
-      };
+  const cardStyle: React.CSSProperties = {
+    ...getWidgetSurfaceStyle(surface),
+    fontFamily: MAC_SYSTEM_FONT,
+  };
 
   const primaryTextClass = isDarkSurface ? 'text-white' : 'text-[#1d1d1f]';
-  const mutedTextClass = isTinted
-    ? 'text-white/75'
-    : isDarkSurface
-    ? 'text-white/55'
-    : 'text-[#8e8e93]';
-  const accentForeground = isTinted
-    ? '#ffffff'
-    : isDarkSurface && accent.toLowerCase() === MAC_BLUE
-    ? MAC_BLUE_DARK
-    : accent;
+  const mutedTextClass = isDarkSurface ? 'text-white/55' : 'text-[#8e8e93]';
+  const accentForeground =
+    isDarkSurface && accent.toLowerCase() === MAC_BLUE ? MAC_BLUE_DARK : accent;
 
   if (data.mode === 'date') {
     const targetStr = data.targetDate || getOffsetDateString(30);
@@ -289,11 +273,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
     const digits = String(displayNum).length;
     const statusLabel =
       diffDays > 0 ? t.countdownDaysLeft : diffDays === 0 ? t.countdownToday : t.countdownDaysPassed;
-    const dividerColor = isTinted
-      ? 'rgba(255, 255, 255, 0.24)'
-      : isDarkSurface
-      ? 'rgba(255, 255, 255, 0.14)'
-      : 'rgba(0, 0, 0, 0.08)';
+    const dividerColor = isDarkSurface ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.08)';
     const fullHumanDate = formatHumanTargetDate(targetStr, lang, false);
     const compactHumanDate = formatHumanTargetDate(targetStr, lang, true);
     const shortUnit = lang === 'zh-CN' ? '天' : 'd';
@@ -499,10 +479,8 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={handleToggleStopwatch}
-              style={isTinted ? undefined : { backgroundColor: accent, color: '#ffffff' }}
-              className={`inline-flex items-center gap-[0.6vmin] rounded-full px-[2.2vmin] py-[0.85vmin] text-[1.45vmin] font-semibold shadow-sm hover:opacity-90 transition cursor-pointer ${
-                isTinted ? 'bg-white text-[#1d1d1f]' : ''
-              }`}
+              style={{ backgroundColor: accent, color: '#ffffff' }}
+              className="inline-flex items-center gap-[0.6vmin] rounded-full px-[2.2vmin] py-[0.85vmin] text-[1.45vmin] font-semibold shadow-sm hover:opacity-90 transition cursor-pointer"
             >
               {isStopwatchRunning ? (
                 <>
@@ -521,9 +499,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
               onPointerDown={(e) => e.stopPropagation()}
               onClick={isStopwatchRunning ? handleLapStopwatch : handleResetStopwatch}
               className={`flex h-[4.1vmin] w-[4.1vmin] items-center justify-center rounded-full transition cursor-pointer ${
-                isTinted
-                  ? 'bg-white/20 text-white hover:bg-white/30'
-                  : isDarkSurface
+                isDarkSurface
                   ? 'bg-white/12 text-white hover:bg-white/20'
                   : 'bg-black/6 text-[#1d1d1f] hover:bg-black/12'
               }`}
@@ -576,10 +552,8 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={handleToggleStopwatch}
-              style={isTinted ? undefined : { backgroundColor: accent, color: '#ffffff' }}
-              className={`flex h-[6.2vmin] w-[6.2vmin] min-h-[36px] min-w-[36px] items-center justify-center rounded-full shadow-sm hover:scale-105 transition cursor-pointer ${
-                isTinted ? 'bg-white text-[#1d1d1f]' : ''
-              }`}
+              style={{ backgroundColor: accent, color: '#ffffff' }}
+              className="flex h-[6.2vmin] w-[6.2vmin] min-h-[36px] min-w-[36px] items-center justify-center rounded-full shadow-sm hover:scale-105 transition cursor-pointer"
               aria-label={isStopwatchRunning ? t.countdownPause : t.countdownStart}
             >
               {isStopwatchRunning ? (
@@ -594,9 +568,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
               onClick={isStopwatchRunning ? handleLapStopwatch : handleResetStopwatch}
               aria-label={isStopwatchRunning ? t.stopwatchLap : t.countdownReset}
               className={`flex h-[4.8vmin] w-[4.8vmin] min-h-[30px] min-w-[30px] items-center justify-center rounded-full transition cursor-pointer ${
-                isTinted
-                  ? 'bg-white/18 text-white hover:bg-white/28'
-                  : isDarkSurface
+                isDarkSurface
                   ? 'bg-white/12 text-white hover:bg-white/20'
                   : 'bg-black/6 text-[#1d1d1f] hover:bg-black/12'
               }`}
@@ -633,10 +605,8 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
             type="button"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={handleToggleStopwatch}
-            style={isTinted ? undefined : { backgroundColor: accent, color: '#ffffff' }}
-            className={`flex h-[3.2vmin] w-[3.2vmin] min-h-[24px] min-w-[24px] items-center justify-center rounded-full transition hover:opacity-90 cursor-pointer ${
-              isTinted ? 'bg-white/25 text-white hover:bg-white/35' : ''
-            }`}
+            style={{ backgroundColor: accent, color: '#ffffff' }}
+            className="flex h-[3.2vmin] w-[3.2vmin] min-h-[24px] min-w-[24px] items-center justify-center rounded-full transition hover:opacity-90 cursor-pointer"
             aria-label={isStopwatchRunning ? t.countdownPause : t.countdownStart}
           >
             {isStopwatchRunning ? (
@@ -651,9 +621,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
             onClick={handleResetStopwatch}
             aria-label={t.countdownReset}
             className={`flex h-[3.2vmin] w-[3.2vmin] min-h-[24px] min-w-[24px] items-center justify-center rounded-full transition cursor-pointer ${
-              isTinted
-                ? 'bg-white/18 text-white hover:bg-white/28'
-                : isDarkSurface
+              isDarkSurface
                 ? 'bg-white/12 text-white hover:bg-white/20'
                 : 'bg-black/6 text-[#1d1d1f] hover:bg-black/12'
             }`}
@@ -671,12 +639,8 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
   const ringRadius = 42;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const strokeDashoffset = ringCircumference * (1 - progress);
-  const trackStroke = isTinted
-    ? 'rgba(255,255,255,0.22)'
-    : isDarkSurface
-    ? 'rgba(255,255,255,0.12)'
-    : 'rgba(0,0,0,0.08)';
-  const ringStroke = isTinted ? '#ffffff' : accent;
+  const trackStroke = isDarkSurface ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
+  const ringStroke = accent;
 
   if (isLarge) {
     const largeTimerSize = timerHasHours ? 'text-[3.5vmin]' : 'text-[4.5vmin]';
@@ -728,10 +692,8 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
             onPointerDown={(e) => e.stopPropagation()}
             onClick={handleToggleTimer}
             aria-label={isRunning ? t.countdownPause : t.countdownStart}
-            style={isTinted ? undefined : { backgroundColor: accent, color: '#ffffff' }}
-            className={`inline-flex items-center gap-[0.6vmin] rounded-full px-[2.2vmin] py-[0.85vmin] text-[1.45vmin] font-semibold shadow-sm transition hover:opacity-90 cursor-pointer ${
-              isTinted ? 'bg-white text-[#1d1d1f]' : ''
-            }`}
+            style={{ backgroundColor: accent, color: '#ffffff' }}
+            className="inline-flex items-center gap-[0.6vmin] rounded-full px-[2.2vmin] py-[0.85vmin] text-[1.45vmin] font-semibold shadow-sm transition hover:opacity-90 cursor-pointer"
           >
             {isRunning ? (
               <>
@@ -751,9 +713,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
             onClick={handleResetTimer}
             aria-label={t.countdownReset}
             className={`flex h-[4.1vmin] w-[4.1vmin] items-center justify-center rounded-full transition cursor-pointer ${
-              isTinted
-                ? 'bg-white/20 text-white hover:bg-white/30'
-                : isDarkSurface
+              isDarkSurface
                 ? 'bg-white/12 text-white hover:bg-white/20'
                 : 'bg-black/6 text-[#1d1d1f] hover:bg-black/12'
             }`}
@@ -803,10 +763,8 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
             onPointerDown={(e) => e.stopPropagation()}
             onClick={handleToggleTimer}
             aria-label={isRunning ? t.countdownPause : t.countdownStart}
-            style={isTinted ? undefined : { backgroundColor: accent, color: '#ffffff' }}
-            className={`flex h-[6.2vmin] w-[6.2vmin] min-h-[36px] min-w-[36px] items-center justify-center rounded-full shadow-sm hover:scale-105 transition cursor-pointer ${
-              isTinted ? 'bg-white text-[#1d1d1f]' : ''
-            }`}
+            style={{ backgroundColor: accent, color: '#ffffff' }}
+            className="flex h-[6.2vmin] w-[6.2vmin] min-h-[36px] min-w-[36px] items-center justify-center rounded-full shadow-sm hover:scale-105 transition cursor-pointer"
           >
             {isRunning ? (
               <Pause className="h-[2.4vmin] w-[2.4vmin]" />
@@ -820,9 +778,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
             onClick={handleResetTimer}
             aria-label={t.countdownReset}
             className={`flex h-[4.8vmin] w-[4.8vmin] min-h-[30px] min-w-[30px] items-center justify-center rounded-full transition cursor-pointer ${
-              isTinted
-                ? 'bg-white/18 text-white hover:bg-white/28'
-                : isDarkSurface
+              isDarkSurface
                 ? 'bg-white/12 text-white hover:bg-white/20'
                 : 'bg-black/6 text-[#1d1d1f] hover:bg-black/12'
             }`}
@@ -876,10 +832,8 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
           onPointerDown={(e) => e.stopPropagation()}
           onClick={handleToggleTimer}
           aria-label={isRunning ? t.countdownPause : t.countdownStart}
-          style={isTinted ? undefined : { backgroundColor: accent, color: '#ffffff' }}
-          className={`flex h-[3.1vmin] w-[3.1vmin] min-h-[22px] min-w-[22px] items-center justify-center rounded-full transition hover:opacity-90 cursor-pointer ${
-            isTinted ? 'bg-white/25 text-white hover:bg-white/35' : ''
-          }`}
+          style={{ backgroundColor: accent, color: '#ffffff' }}
+          className="flex h-[3.1vmin] w-[3.1vmin] min-h-[22px] min-w-[22px] items-center justify-center rounded-full transition hover:opacity-90 cursor-pointer"
         >
           {isRunning ? (
             <Pause className="h-[1.35vmin] w-[1.35vmin]" />
@@ -893,9 +847,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
           onClick={handleResetTimer}
           aria-label={t.countdownReset}
           className={`flex h-[3.1vmin] w-[3.1vmin] min-h-[22px] min-w-[22px] items-center justify-center rounded-full transition cursor-pointer ${
-            isTinted
-              ? 'bg-white/18 text-white hover:bg-white/28'
-              : isDarkSurface
+            isDarkSurface
               ? 'bg-white/12 text-white hover:bg-white/20'
               : 'bg-black/6 text-[#1d1d1f] hover:bg-black/12'
           }`}

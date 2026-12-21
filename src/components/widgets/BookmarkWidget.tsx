@@ -3,7 +3,7 @@ import type { BookmarkData } from '../../types';
 import { getFaviconUrl, isFullBleedSvgIcon, normalizeUrl, openLink, warmUpOrigin } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
 import { useStoredImage } from '../../hooks/useStoredImage';
-import { MAC_ROUNDED_FONT } from './widgetTheme';
+import { getIconTileAppearance, MAC_ROUNDED_FONT } from './widgetTheme';
 
 const WEBP_BOOKMARK_ICONS = new Set([
   'gemini',
@@ -45,7 +45,6 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
   const openCase = useAppStore((s) => s.settings.openCase);
   const fontColor = useAppStore((s) => s.settings.fontColor);
   const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
-  const iconTintColor = useAppStore((s) => s.settings.iconTintColor ?? '#007aff');
   const setEditMode = useAppStore((s) => s.setEditMode);
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -66,51 +65,24 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
   const showLetter = data.previewType === 'text' || (!showFullImage && (imgFailed || !favicon));
 
   const useFullBleedSvg = !showFullImage && !showLetter && isFullBleedSvgIcon(data.icon);
+  const appearance = getIconTileAppearance(iconStyle);
 
   const tileBg = showFullImage
     ? '#1e2025'
-    : iconStyle === 'dark'
-    ? '#1c1d22'
-    : iconStyle === 'clear'
-    ? 'rgba(255, 255, 255, 0.24)'
-    : iconStyle === 'tinted'
-    ? 'rgba(22, 24, 30, 0.62)'
-    : showLetter
-    ? data.background || '#f1f1f1'
-    : useFullBleedSvg
-    ? 'transparent'
-    : data.iconBg || '#ffffff';
+    : appearance.tileBg ??
+      (showLetter
+        ? data.background || '#f1f1f1'
+        : useFullBleedSvg
+        ? 'transparent'
+        : data.iconBg || '#ffffff');
 
   const tileStyle: React.CSSProperties = {
     backgroundColor: tileBg,
-    ...(iconStyle === 'dark'
-      ? {
-          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), inset 0 0 0 1px rgba(255,255,255,0.08)',
-        }
-      : iconStyle === 'clear'
-      ? {
-          backdropFilter: 'blur(14px) saturate(160%)',
-          WebkitBackdropFilter: 'blur(14px) saturate(160%)',
-          boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.65), inset 0 0 0 1px rgba(255,255,255,0.34)',
-        }
-      : iconStyle === 'tinted'
-      ? {
-          backgroundImage: `linear-gradient(145deg, color-mix(in srgb, ${iconTintColor} 38%, rgba(255,255,255,0.18)), color-mix(in srgb, ${iconTintColor} 18%, rgba(16,18,24,0.82)))`,
-          backdropFilter: 'blur(12px) saturate(150%)',
-          WebkitBackdropFilter: 'blur(12px) saturate(150%)',
-          boxShadow: `inset 0 1px 0 rgba(255,255,255,0.28), inset 0 0 0 1px color-mix(in srgb, ${iconTintColor} 45%, rgba(255,255,255,0.18))`,
-        }
-      : {}),
+    ...(showFullImage ? {} : appearance.tileStyle),
   };
 
-  const iconMediaFilter =
-    iconStyle === 'dark'
-      ? 'brightness(0.92) contrast(1.06)'
-      : iconStyle === 'clear'
-      ? 'grayscale(1) contrast(1.15) brightness(1.12)'
-      : iconStyle === 'tinted'
-      ? 'grayscale(1) contrast(1.18) brightness(1.08)'
-      : undefined;
+  const fullImageMediaStyle = appearance.getMediaStyle(true);
+  const iconMediaStyle = appearance.getMediaStyle(Boolean(data.icon));
 
   const targetHref = normalizeUrl(data.url) || '#';
 
@@ -159,7 +131,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
               src={previewSrc!}
               alt={data.title}
               draggable={false}
-              style={iconMediaFilter ? { filter: iconMediaFilter } : undefined}
+              style={fullImageMediaStyle}
               className="h-full w-full object-cover"
             />
           ) : showLetter ? (
@@ -169,7 +141,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
                 y="55%"
                 dominantBaseline="middle"
                 textAnchor="middle"
-                fill={iconStyle === 'tinted' ? iconTintColor : '#ffffff'}
+                fill={appearance.letterFill}
                 fontSize="140"
                 fontWeight="600"
                 fontFamily={MAC_ROUNDED_FONT}
@@ -182,16 +154,16 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
               src={favicon}
               alt={data.title}
               draggable={false}
-              style={iconMediaFilter ? { filter: iconMediaFilter } : undefined}
+              style={iconMediaStyle}
               className={data.icon ? 'h-full w-full object-cover' : 'h-[62%] w-[62%] object-contain'}
               onError={() => setImgFailed(true)}
             />
           )}
-          {iconStyle === 'tinted' && (
+          {appearance.overlayRingShadow && (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 mix-blend-color opacity-85"
-              style={{ backgroundColor: iconTintColor }}
+              className="pointer-events-none absolute inset-0 rounded-[25%]"
+              style={{ boxShadow: appearance.overlayRingShadow }}
             />
           )}
         </a>

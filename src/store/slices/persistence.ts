@@ -1,5 +1,22 @@
-import type { BookmarkData, DockItem, PersistedState, Screen, TodoList, WidgetData } from '../../types';
-import { createDefaultTodoLists, normalizeTodoLists, resolveTodoAppearance } from '../../engine/todo';
+import type {
+  BookmarkData,
+  CalendarEvent,
+  CalendarGroup,
+  CalendarPrefs,
+  DockItem,
+  PersistedState,
+  SavedWeatherCity,
+  Screen,
+  TodoList,
+  WidgetData,
+} from '../../types';
+import { createDefaultTodoLists, normalizeTodoLists } from '../../engine/todo';
+import {
+  createDefaultCalendars,
+  normalizeCalendarEvents,
+  normalizeCalendarPrefs,
+  normalizeCalendars,
+} from '../../engine/calendar';
 import {
   DEFAULT_DOCK_ITEMS,
   DEFAULT_NOTES,
@@ -32,6 +49,30 @@ export function normalizeSearchHistory(raw: unknown): string[] {
   return result;
 }
 
+export function normalizeWeatherCities(raw: unknown): SavedWeatherCity[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: SavedWeatherCity[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Partial<SavedWeatherCity>;
+    const locationId = typeof item.locationId === 'string' ? item.locationId.trim() : '';
+    const name = typeof item.name === 'string' ? item.name.trim() : '';
+    if (!locationId || !name || seen.has(locationId)) continue;
+    seen.add(locationId);
+    result.push({
+      id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : uid('wcity'),
+      locationId,
+      name,
+      adm1: typeof item.adm1 === 'string' ? item.adm1 : undefined,
+      adm2: typeof item.adm2 === 'string' ? item.adm2 : undefined,
+      coord: typeof item.coord === 'string' ? item.coord : undefined,
+      cached: item.cached && typeof item.cached === 'object' ? item.cached : null,
+    });
+  }
+  return result;
+}
+
 const BUILTIN_ICON_BG_UPDATES: Record<string, string> = {
   './static/images/bookmarks/iqiyi.svg': '#42bc56',
   './static/images/bookmarks/github.svg': '#040000',
@@ -50,13 +91,6 @@ function normalizeBookmarkData(data: BookmarkData): BookmarkData {
 
 function normalizeWidgetIconBg<T extends WidgetData>(data: T): T {
   if (!data || typeof data !== 'object') return data;
-  if (data.type === 'todo') {
-    const appearance = resolveTodoAppearance(data);
-    if (data.appearance !== appearance) {
-      return { ...data, appearance } as T;
-    }
-    return data;
-  }
   if (data.type === 'bookmark') {
     return normalizeBookmarkData(data) as T;
   }
@@ -84,6 +118,10 @@ export function uid(prefix = 'id'): string {
 export function createDefaultState(): PersistedState & {
   todoLists: TodoList[];
   searchHistory: string[];
+  calendars: CalendarGroup[];
+  calendarEvents: CalendarEvent[];
+  calendarPrefs: CalendarPrefs;
+  weatherCities: SavedWeatherCity[];
 } {
   return {
     version: CURRENT_SCHEMA_VERSION,
@@ -95,8 +133,12 @@ export function createDefaultState(): PersistedState & {
     todoLists: createDefaultTodoLists('zh-CN'),
     notes: structuredClone(DEFAULT_NOTES),
     habits: [],
+    calendars: createDefaultCalendars('zh-CN'),
+    calendarEvents: [],
+    calendarPrefs: { showHolidays: true, showReminders: true },
     loadedImages: [],
     searchHistory: [],
+    weatherCities: [],
     settings: {
       background: {
         type: 'preset',
@@ -108,12 +150,9 @@ export function createDefaultState(): PersistedState & {
       timeFormat: 24,
       openCase: 'current',
       lang: 'zh-CN',
-      theme: 'light',
+      theme: 'auto',
+      widgetStyle: 'glass',
       iconStyle: 'default',
-      iconTintColor: '#007aff',
-      dockAutoHide: false,
-      dockOpacity: 0.55,
-      dockBottomOffset: 3,
       changeLogChecked: true,
       screenSaver: {
         enabled: false,
@@ -144,8 +183,12 @@ function buildPersistPayload(state: AppStore): PersistedState {
     todoLists: state.todoLists,
     notes: state.notes,
     habits: state.habits,
+    calendars: state.calendars,
+    calendarEvents: state.calendarEvents,
+    calendarPrefs: state.calendarPrefs,
     loadedImages: state.loadedImages,
     searchHistory: state.searchHistory,
+    weatherCities: state.weatherCities,
     settings: state.settings,
   };
 }
@@ -261,7 +304,14 @@ function runStateMigrations(raw: Record<string, unknown>): Record<string, unknow
 
 export function migrateAndNormalizePersistedState(
   raw: unknown
-): (PersistedState & { todoLists: TodoList[]; searchHistory: string[] }) | null {
+): (PersistedState & {
+  todoLists: TodoList[];
+  searchHistory: string[];
+  calendars: CalendarGroup[];
+  calendarEvents: CalendarEvent[];
+  calendarPrefs: CalendarPrefs;
+  weatherCities: SavedWeatherCity[];
+}) | null {
   if (!raw || typeof raw !== 'object') return null;
   const migrated = runStateMigrations(raw as Record<string, unknown>) as Partial<PersistedState>;
   if (!Array.isArray(migrated.screens) || migrated.screens.length === 0) {
@@ -292,6 +342,12 @@ export function migrateAndNormalizePersistedState(
 
   const lang = migrated.settings?.lang === 'en' ? 'en' : 'zh-CN';
   const normalizedTodoLists = normalizeTodoLists(migrated.todoLists, lang);
+  const normalizedCalendars = normalizeCalendars(migrated.calendars, lang);
+  const normalizedCalendarEvents = normalizeCalendarEvents(
+    migrated.calendarEvents,
+    normalizedCalendars
+  );
+  const normalizedCalendarPrefs = normalizeCalendarPrefs(migrated.calendarPrefs);
 
   return {
     ...defaultStateSnapshot,
@@ -307,39 +363,36 @@ export function migrateAndNormalizePersistedState(
     todoLists: normalizedTodoLists,
     notes: sanitizedNotes,
     habits: Array.isArray(migrated.habits) ? migrated.habits : [],
+    calendars: normalizedCalendars,
+    calendarEvents: normalizedCalendarEvents,
+    calendarPrefs: normalizedCalendarPrefs,
     loadedImages: Array.isArray(migrated.loadedImages) ? migrated.loadedImages : [],
     searchHistory: normalizeSearchHistory(migrated.searchHistory),
+    weatherCities: normalizeWeatherCities(migrated.weatherCities),
     settings: {
       ...defaultStateSnapshot.settings,
       ...(migrated.settings || {}),
-      iconStyle:
-        migrated.settings?.iconStyle === 'dark' ||
-        migrated.settings?.iconStyle === 'clear' ||
-        migrated.settings?.iconStyle === 'tinted'
-          ? migrated.settings.iconStyle
-          : 'default',
-      iconTintColor:
-        typeof migrated.settings?.iconTintColor === 'string' &&
-        migrated.settings.iconTintColor.trim()
-          ? migrated.settings.iconTintColor
-          : '#007aff',
-      dockAutoHide: Boolean(migrated.settings?.dockAutoHide),
-      dockOpacity:
-        typeof migrated.settings?.dockOpacity === 'number' &&
-        Number.isFinite(migrated.settings.dockOpacity)
-          ? Math.min(1, Math.max(0.25, migrated.settings.dockOpacity))
-          : 0.55,
-      dockBottomOffset:
-        typeof migrated.settings?.dockBottomOffset === 'number' &&
-        Number.isFinite(migrated.settings.dockBottomOffset)
-          ? Math.min(6, Math.max(1, migrated.settings.dockBottomOffset))
-          : 3,
+      theme:
+        migrated.settings?.theme === 'light' ||
+        migrated.settings?.theme === 'dark' ||
+        migrated.settings?.theme === 'auto'
+          ? migrated.settings.theme
+          : 'auto',
+      widgetStyle:
+        migrated.settings?.widgetStyle === 'solid' ||
+        migrated.settings?.widgetStyle === 'glass'
+          ? migrated.settings.widgetStyle
+          : 'glass',
+      iconStyle: migrated.settings?.iconStyle === 'dark' ? 'dark' : 'default',
       background: (() => {
         const mergedBg = {
           ...defaultStateSnapshot.settings.background,
           ...(migrated.settings?.background || {}),
         };
-        if (mergedBg.type === 'unsplash' && !mergedBg.src && !mergedBg.unsplashMeta?.rawUrl) {
+        if (
+          (mergedBg.type === 'unsplash' && !mergedBg.src && !mergedBg.unsplashMeta?.rawUrl) ||
+          (mergedBg.type === 'bing' && !mergedBg.src && !mergedBg.bingMeta?.urlBase)
+        ) {
           return {
             ...mergedBg,
             type: 'preset' as const,
@@ -374,7 +427,14 @@ export function migrateAndNormalizePersistedState(
 
 export function normalizePersistedState(
   saved: PersistedState | null
-): PersistedState & { todoLists: TodoList[]; searchHistory: string[] } {
+): PersistedState & {
+  todoLists: TodoList[];
+  searchHistory: string[];
+  calendars: CalendarGroup[];
+  calendarEvents: CalendarEvent[];
+  calendarPrefs: CalendarPrefs;
+  weatherCities: SavedWeatherCity[];
+} {
   return migrateAndNormalizePersistedState(saved) ?? createDefaultState();
 }
 

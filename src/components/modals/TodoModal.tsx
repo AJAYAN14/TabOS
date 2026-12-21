@@ -17,7 +17,6 @@ import {
   X,
 } from 'lucide-react';
 import type {
-  TodoAppearance,
   TodoItem,
   TodoList,
   TodoListIcon,
@@ -28,7 +27,9 @@ import type {
 } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
+import { useSystemDark } from '../../hooks/useSystemDark';
 import { MacTrafficLights } from '../ui/Modal';
+import { MacDatePicker, MacSelect, MacTimePicker } from '../ui/MacPickers';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { TodoListGlyph, TodoSmartGlyph } from '../widgets/TodoWidget';
 import {
@@ -42,7 +43,6 @@ import {
   getOffsetDateKey,
   getPriorityMarker,
   resolveItemListId,
-  resolveTodoAppearance,
   resolveTodoFilter,
   SMART_VIEW_META,
   TODO_LIST_ICONS,
@@ -193,9 +193,6 @@ const TodoRow: React.FC<TodoRowProps> = ({
   const rowBorder = isDark ? 'border-white/[0.08]' : 'border-black/[0.07]';
   const titleText = isDark ? 'text-white/92' : 'text-[#1c1c1e]';
   const subText = isDark ? 'text-white/48' : 'text-[#8e8e93]';
-  const surfaceControl = isDark
-    ? 'bg-white/[0.07] text-white/90 border-white/10'
-    : 'bg-[#f2f2f7] text-[#1c1c1e] border-black/[0.06]';
 
   const hasMetaRow = Boolean(
     dueBadge ||
@@ -473,26 +470,26 @@ const TodoRow: React.FC<TodoRowProps> = ({
               </button>
             ))}
 
-            <input
-              type="date"
+            <MacDatePicker
               value={item.dueDate ?? ''}
-              onChange={(e) =>
+              onChange={(next) =>
                 onUpdate({
-                  dueDate: e.target.value || undefined,
-                  dueTime: e.target.value ? item.dueTime : undefined,
+                  dueDate: next || undefined,
+                  dueTime: next ? item.dueTime : undefined,
                 })
               }
-              className={`rounded-lg border px-2 py-1 text-[11.5px] outline-none ${surfaceControl}`}
+              dark={isDark}
+              size="xs"
+              ariaLabel={t.todoDueDate}
             />
             {item.dueDate && (
               <>
-                <input
-                  type="time"
+                <MacTimePicker
                   value={item.dueTime ?? ''}
-                  onChange={(e) =>
-                    onUpdate({ dueTime: e.target.value || undefined })
-                  }
-                  className={`rounded-lg border px-2 py-1 text-[11.5px] outline-none ${surfaceControl}`}
+                  onChange={(next) => onUpdate({ dueTime: next || undefined })}
+                  clearable
+                  dark={isDark}
+                  size="xs"
                 />
                 <button
                   type="button"
@@ -514,55 +511,55 @@ const TodoRow: React.FC<TodoRowProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
             <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5">
                 <span className={`font-medium ${subText}`}>{t.todoRepeat}:</span>
-                <select
+                <MacSelect<TodoRepeat>
                   value={item.repeat ?? 'none'}
-                  onChange={(e) =>
-                    onUpdate({ repeat: e.target.value as TodoRepeat })
-                  }
-                  className={`rounded-lg border px-2 py-1 text-[11.5px] outline-none cursor-pointer ${surfaceControl}`}
-                >
-                  <option value="none">{t.todoRepeatNone}</option>
-                  <option value="daily">{t.todoRepeatDaily}</option>
-                  <option value="weekdays">{t.todoRepeatWeekdays}</option>
-                  <option value="weekly">{t.todoRepeatWeekly}</option>
-                  <option value="monthly">{t.todoRepeatMonthly}</option>
-                  <option value="yearly">{t.todoRepeatYearly}</option>
-                </select>
-              </label>
+                  onChange={(repeat) => onUpdate({ repeat })}
+                  options={[
+                    { value: 'none', label: t.todoRepeatNone },
+                    { value: 'daily', label: t.todoRepeatDaily },
+                    { value: 'weekdays', label: t.todoRepeatWeekdays },
+                    { value: 'weekly', label: t.todoRepeatWeekly },
+                    { value: 'monthly', label: t.todoRepeatMonthly },
+                    { value: 'yearly', label: t.todoRepeatYearly },
+                  ]}
+                  ariaLabel={t.todoRepeat}
+                  dark={isDark}
+                  size="xs"
+                />
+              </div>
 
-              <label className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5">
                 <span className={`font-medium ${subText}`}>{t.todoPriority}:</span>
-                <select
+                <MacSelect<TodoPriority>
                   value={item.priority ?? 'none'}
-                  onChange={(e) =>
-                    onUpdate({ priority: e.target.value as TodoPriority })
-                  }
-                  className={`rounded-lg border px-2 py-1 text-[11.5px] outline-none cursor-pointer ${surfaceControl}`}
-                >
-                  <option value="none">{t.todoPriorityNone}</option>
-                  <option value="low">{t.todoPriorityLow}</option>
-                  <option value="medium">{t.todoPriorityMedium}</option>
-                  <option value="high">{t.todoPriorityHigh}</option>
-                </select>
-              </label>
+                  onChange={(priority) => onUpdate({ priority })}
+                  options={[
+                    { value: 'none', label: t.todoPriorityNone },
+                    { value: 'low', label: t.todoPriorityLow },
+                    { value: 'medium', label: t.todoPriorityMedium },
+                    { value: 'high', label: t.todoPriorityHigh },
+                  ]}
+                  ariaLabel={t.todoPriority}
+                  dark={isDark}
+                  size="xs"
+                />
+              </div>
 
               {!item.parentId && (
-                <label className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5">
                   <span className={`font-medium ${subText}`}>{t.todoListField}:</span>
-                  <select
+                  <MacSelect
                     value={currentListId}
-                    onChange={(e) => onUpdate({ listId: e.target.value })}
-                    className={`rounded-lg border px-2 py-1 text-[11.5px] outline-none cursor-pointer ${surfaceControl}`}
-                  >
-                    {lists.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    onChange={(listId) => onUpdate({ listId })}
+                    options={lists.map((l) => ({ value: l.id, label: l.name }))}
+                    ariaLabel={t.todoListField}
+                    dark={isDark}
+                    size="xs"
+                    className="max-w-[140px]"
+                  />
+                </div>
               )}
             </div>
 
@@ -635,7 +632,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
 }) => {
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
-  const globalTheme = useAppStore((s) => s.settings.theme);
+  const isDark = useSystemDark();
   const todos = useAppStore((s) => s.todos);
   const todosHistory = useAppStore((s) => s.todosHistory);
   const todoLists = useAppStore((s) => s.todoLists);
@@ -807,13 +804,6 @@ export const TodoModal: React.FC<TodoModalProps> = ({
       return () => window.clearTimeout(id);
     }
   }, [listDialog?.mode, listDialog?.id]);
-
-  const widgetAppearance: TodoAppearance = widgetData
-    ? resolveTodoAppearance(widgetData)
-    : globalTheme === 'dark'
-    ? 'dark'
-    : 'light';
-  const isDark = widgetAppearance === 'dark';
 
   const todayKey = getLocalDateKey();
   const counts = useMemo(
@@ -1483,59 +1473,15 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 >
                   <div>
                     <div className={`mb-1.5 text-[11px] font-semibold ${subTextClass}`}>
-                      {t.todoWidgetAppearance}
-                    </div>
-                    <div
-                      className={`grid grid-cols-4 gap-1 rounded-lg p-1 ${
-                        isDark ? 'bg-white/[0.06]' : 'bg-[#f2f2f7]'
-                      }`}
-                    >
-                      {(
-                        [
-                          { id: 'auto', label: t.widgetAppearanceAuto },
-                          { id: 'light', label: t.todoAppearanceLight },
-                          { id: 'dark', label: t.todoAppearanceDark },
-                          { id: 'glass', label: t.todoAppearanceGlass },
-                        ] as { id: TodoAppearance; label: string }[]
-                      ).map((opt) => {
-                        const active = widgetAppearance === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() =>
-                              onUpdateWidget({
-                                appearance: opt.id,
-                                name: opt.id === 'glass' ? 'glass' : undefined,
-                              })
-                            }
-                            className={`rounded-md py-1 text-[11.5px] font-medium transition cursor-pointer ${
-                              active
-                                ? isDark
-                                  ? 'bg-[#636366] text-white shadow-xs'
-                                  : 'bg-white text-[#1c1c1e] shadow-xs'
-                                : subTextClass
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className={`mb-1.5 text-[11px] font-semibold ${subTextClass}`}>
                       {t.todoWidgetSource}
                     </div>
-                    <select
+                    <MacSelect
                       value={
                         widgetFilter.mode === 'list'
                           ? `list:${widgetFilter.list.id}`
                           : `smart:${widgetFilter.smartView}`
                       }
-                      onChange={(e) => {
-                        const val = e.target.value;
+                      onChange={(val) => {
                         if (val.startsWith('list:')) {
                           onUpdateWidget({
                             filterMode: 'list',
@@ -1549,26 +1495,22 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                           });
                         }
                       }}
-                      className={`w-full rounded-lg border px-2.5 py-1.5 text-[12px] outline-none cursor-pointer ${
-                        isDark
-                          ? 'border-white/12 bg-white/[0.08] text-white'
-                          : 'border-black/[0.08] bg-[#f2f2f7] text-[#1c1c1e]'
-                      }`}
-                    >
-                      <optgroup label={t.todoTitle}>
-                        <option value="smart:today">{t.todoSmartToday}</option>
-                        <option value="smart:scheduled">{t.todoSmartScheduled}</option>
-                        <option value="smart:all">{t.todoSmartAll}</option>
-                        <option value="smart:flagged">{t.todoSmartFlagged}</option>
-                      </optgroup>
-                      <optgroup label={t.todoMyLists}>
-                        {todoLists.map((l) => (
-                          <option key={l.id} value={`list:${l.id}`}>
-                            {l.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    </select>
+                      options={[
+                        { value: 'smart:today', label: t.todoSmartToday, group: t.todoTitle },
+                        { value: 'smart:scheduled', label: t.todoSmartScheduled, group: t.todoTitle },
+                        { value: 'smart:all', label: t.todoSmartAll, group: t.todoTitle },
+                        { value: 'smart:flagged', label: t.todoSmartFlagged, group: t.todoTitle },
+                        ...todoLists.map((l) => ({
+                          value: `list:${l.id}`,
+                          label: l.name,
+                          group: t.todoMyLists,
+                        })),
+                      ]}
+                      ariaLabel={t.todoWidgetSource}
+                      dark={isDark}
+                      size="sm"
+                      className="w-full"
+                    />
                   </div>
                 </div>
               )}
@@ -1627,15 +1569,11 @@ export const TodoModal: React.FC<TodoModalProps> = ({
             <div className="flex flex-1 min-h-0 flex-col px-6 pb-5">
               <div className="mb-3 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2">
-                  <input
-                    type="date"
+                  <MacDatePicker
                     value={dateFilter}
-                    onChange={(e) => setDateFilter(e.target.value)}
-                    className={`rounded-lg border px-2.5 py-1 text-[12px] outline-none ${
-                      isDark
-                        ? 'border-white/12 bg-white/[0.06] text-white'
-                        : 'border-black/[0.08] bg-[#f2f2f7] text-[#1c1c1e]'
-                    }`}
+                    onChange={setDateFilter}
+                    dark={isDark}
+                    size="sm"
                   />
                   {dateFilter && (
                     <button

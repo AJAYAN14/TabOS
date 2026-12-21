@@ -8,7 +8,6 @@ import {
   DEFAULT_TODO_LIST_ID,
   filterTodos,
   formatDueBadge,
-  resolveTodoAppearance,
   resolveTodoFilter,
 } from '../todo';
 import { migrateAndNormalizePersistedState } from '../../store/slices/persistence';
@@ -54,21 +53,22 @@ describe('todo engine', () => {
     },
   ];
 
-  it('resolves legacy and explicit todo widget appearance', () => {
-    expect(resolveTodoAppearance(undefined)).toBe('light');
-    expect(resolveTodoAppearance({ type: 'todo' })).toBe('light');
-    expect(resolveTodoAppearance({ type: 'todo', name: 'glass' })).toBe('glass');
-    expect(resolveTodoAppearance({ type: 'todo', appearance: 'dark' })).toBe('dark');
-    expect(resolveTodoAppearance({ type: 'todo', appearance: 'auto' })).toBe('auto');
-  });
-
-  it('resolves list filter and falls back to smart all when list is missing', () => {
+  it('resolves list filter, defaults to reminders list, and keeps explicit smart views', () => {
     expect(
       resolveTodoFilter({ type: 'todo', filterMode: 'list', listId: 'work' }, lists)
     ).toEqual({ mode: 'list', list: lists[1] });
 
     expect(
       resolveTodoFilter({ type: 'todo', filterMode: 'list', listId: 'deleted' }, lists)
+    ).toEqual({ mode: 'list', list: lists[0] });
+
+    expect(resolveTodoFilter({ type: 'todo' }, lists)).toEqual({
+      mode: 'list',
+      list: lists[0],
+    });
+
+    expect(
+      resolveTodoFilter({ type: 'todo', filterMode: 'smart', smartView: 'all' }, lists)
     ).toEqual({ mode: 'smart', smartView: 'all' });
   });
 
@@ -201,7 +201,7 @@ describe('todo engine', () => {
     });
   });
 
-  it('normalizes legacy persisted state with missing todoLists and legacy glass widget', () => {
+  it('normalizes legacy persisted state with missing todoLists and global theme defaults', () => {
     const migrated = migrateAndNormalizePersistedState({
       version: 6,
       activeScreenId: 's1',
@@ -213,7 +213,7 @@ describe('todo engine', () => {
             {
               id: 'todo-1',
               position: { x: 0, y: 0, w: 2, h: 1 },
-              data: { type: 'todo', name: 'glass' },
+              data: { type: 'todo' },
             },
           ],
         },
@@ -225,10 +225,7 @@ describe('todo engine', () => {
     expect(migrated).not.toBeNull();
     expect(migrated!.todoLists.length).toBeGreaterThanOrEqual(1);
     expect(migrated!.todos).toHaveLength(1);
-    expect(migrated!.screens[0].layout[0].data).toEqual({
-      type: 'todo',
-      name: 'glass',
-      appearance: 'glass',
-    });
+    expect(migrated!.settings.theme).toBe('auto');
+    expect(migrated!.settings.widgetStyle).toBe('glass');
   });
 });
