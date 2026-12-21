@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarDays, Flag, Pause, Play, RotateCcw, Timer } from 'lucide-react';
+import { CalendarDays, Pause, Play, RotateCcw, Timer } from 'lucide-react';
 import type { CountdownMode, CountdownWidgetData } from '../../types';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
@@ -9,9 +9,7 @@ import {
   COUNTDOWN_COLORS,
   computeDaysDiff,
   formatMMSS,
-  formatStopwatchMs,
   getEffectiveRemainingSec,
-  getEffectiveStopwatchMs,
   getOffsetDateString,
   getYearEndDateString,
 } from '../widgets/CountdownWidget';
@@ -36,36 +34,26 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [customMinutes, setCustomMinutes] = useState('');
 
+  const effectiveMode: 'date' | 'timer' = data?.mode === 'date' ? 'date' : 'timer';
   const isRunning =
     open &&
-    data?.mode === 'timer' &&
+    effectiveMode === 'timer' &&
     data?.status === 'running' &&
     typeof data?.endTime === 'number';
-  const isStopwatchRunning =
-    open &&
-    data?.mode === 'stopwatch' &&
-    data?.status === 'running' &&
-    typeof data?.stopwatchStartMs === 'number';
 
   useEffect(() => {
     if (!open) return;
     setNowMs(Date.now());
-    if (isStopwatchRunning) {
-      const id = window.setInterval(() => setNowMs(Date.now()), 80);
-      return () => window.clearInterval(id);
-    }
     if (!isRunning) return;
     const id = window.setInterval(() => setNowMs(Date.now()), 500);
     return () => window.clearInterval(id);
-  }, [open, isRunning, isStopwatchRunning]);
+  }, [open, isRunning]);
 
   if (!open || !data) return null;
 
   const accent = data.accentColor || COUNTDOWN_COLORS[0];
   const totalSec = Math.max(60, data.durationSec ?? 1500);
   const remainingSec = getEffectiveRemainingSec(data, nowMs);
-  const stopwatchMs = getEffectiveStopwatchMs(data, nowMs);
-  const stopwatchLaps = Array.isArray(data.stopwatchLaps) ? data.stopwatchLaps : [];
   const targetStr = data.targetDate || getOffsetDateString(30);
   const diffDays = computeDaysDiff(targetStr, new Date(nowMs));
   const progress = totalSec > 0 ? Math.max(0, Math.min(1, remainingSec / totalSec)) : 0;
@@ -75,7 +63,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
   const labelClass = systemDark ? 'text-white/58' : 'text-[#6e6e73]';
 
   const switchMode = (nextMode: CountdownMode) => {
-    if (nextMode === data.mode) return;
+    if (nextMode === effectiveMode) return;
     if (nextMode === 'date') {
       onUpdate({
         mode: 'date',
@@ -87,19 +75,6 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
         targetDate: data.targetDate || getOffsetDateString(30),
         status: 'idle',
         endTime: null,
-        stopwatchStartMs: null,
-      });
-    } else if (nextMode === 'stopwatch') {
-      onUpdate({
-        mode: 'stopwatch',
-        title:
-          data.title === t.countdownDefaultDateTitle ||
-          data.title === t.countdownDefaultTimerTitle
-            ? t.countdownDefaultStopwatchTitle
-            : data.title,
-        status: 'idle',
-        endTime: null,
-        stopwatchElapsedMs: data.stopwatchElapsedMs ?? 0,
         stopwatchStartMs: null,
       });
     } else {
@@ -148,38 +123,6 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
     onUpdate({ status: 'idle', remainingSec: totalSec, endTime: null });
   };
 
-  const handleToggleStopwatch = () => {
-    const now = Date.now();
-    if (isStopwatchRunning) {
-      onUpdate({
-        status: 'paused',
-        stopwatchElapsedMs: getEffectiveStopwatchMs(data, now),
-        stopwatchStartMs: null,
-      });
-    } else {
-      onUpdate({
-        status: 'running',
-        stopwatchElapsedMs: data.stopwatchElapsedMs ?? 0,
-        stopwatchStartMs: now,
-      });
-    }
-  };
-
-  const handleLapStopwatch = () => {
-    if (!isStopwatchRunning) return;
-    const current = getEffectiveStopwatchMs(data, Date.now());
-    onUpdate({ stopwatchLaps: [current, ...stopwatchLaps].slice(0, 12) });
-  };
-
-  const handleResetStopwatch = () => {
-    onUpdate({
-      status: 'idle',
-      stopwatchElapsedMs: 0,
-      stopwatchStartMs: null,
-      stopwatchLaps: [],
-    });
-  };
-
   return (
     <Modal
       open={open}
@@ -191,13 +134,12 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
       headerCenter={
         <MacSegmentedControl<CountdownMode>
           dark={systemDark}
-          value={data.mode}
+          value={effectiveMode}
           onChange={switchMode}
-          className="min-w-[240px]"
+          className="min-w-[200px]"
           options={[
             { id: 'date', label: t.countdownDateMode, icon: <CalendarDays className="h-3.5 w-3.5" /> },
             { id: 'timer', label: t.countdownTimerMode, icon: <Timer className="h-3.5 w-3.5" /> },
-            { id: 'stopwatch', label: t.countdownStopwatchMode, icon: <Flag className="h-3.5 w-3.5" /> },
           ]}
         />
       }
@@ -210,7 +152,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
               background: `linear-gradient(135deg, ${accent} 0%, color-mix(in srgb, ${accent} 76%, #111827) 100%)`,
             }}
           >
-            {data.mode === 'date' ? (
+            {effectiveMode === 'date' ? (
               <>
                 <span className="text-xs font-medium opacity-85">
                   {data.title || t.countdownDefaultDateTitle}
@@ -230,53 +172,6 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                   )}
                 </div>
                 <span className="mt-2 text-xs opacity-75">{targetStr}</span>
-              </>
-            ) : data.mode === 'stopwatch' ? (
-              <>
-                <span className="text-xs font-medium opacity-85">
-                  {data.title || t.countdownDefaultStopwatchTitle}
-                </span>
-                <div className="mt-2 text-5xl font-semibold leading-none tabular-nums tracking-tight">
-                  {formatStopwatchMs(stopwatchMs)}
-                </div>
-                <div className="mt-4 flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleToggleStopwatch}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#1f2937] shadow hover:bg-white/95 active:scale-[0.97] transition cursor-pointer"
-                  >
-                    {isStopwatchRunning ? (
-                      <>
-                        <Pause className="h-3.5 w-3.5" />
-                        <span>{t.countdownPause}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="h-3.5 w-3.5" />
-                        <span>{data.status === 'paused' ? t.countdownResume : t.countdownStart}</span>
-                      </>
-                    )}
-                  </button>
-                  {isStopwatchRunning ? (
-                    <button
-                      type="button"
-                      onClick={handleLapStopwatch}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-4 py-2 text-xs font-medium text-white hover:bg-white/28 active:scale-[0.97] transition cursor-pointer"
-                    >
-                      <Flag className="h-3.5 w-3.5" />
-                      <span>{t.stopwatchLap}</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleResetStopwatch}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-4 py-2 text-xs font-medium text-white hover:bg-white/28 active:scale-[0.97] transition cursor-pointer"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      <span>{t.countdownReset}</span>
-                    </button>
-                  )}
-                </div>
               </>
             ) : (
               <>
@@ -348,17 +243,13 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
               value={data.title}
               onChange={(e) => onUpdate({ title: e.target.value })}
               placeholder={
-                data.mode === 'date'
-                  ? t.countdownDefaultDateTitle
-                  : data.mode === 'stopwatch'
-                  ? t.countdownDefaultStopwatchTitle
-                  : t.countdownDefaultTimerTitle
+                effectiveMode === 'date' ? t.countdownDefaultDateTitle : t.countdownDefaultTimerTitle
               }
               className={`w-full px-3 py-2 text-[13px] ${macFieldClass(systemDark)}`}
             />
           </div>
 
-          {data.mode === 'date' ? (
+          {effectiveMode === 'date' ? (
             <div className="space-y-2.5">
               <label className={`block text-[11.5px] font-medium ${labelClass}`}>
                 {t.countdownTargetDate}
@@ -403,38 +294,6 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                 })}
               </div>
             </div>
-          ) : data.mode === 'stopwatch' ? (
-            stopwatchLaps.length > 0 ? (
-              <div className="space-y-1.5">
-                <div className={`flex items-center justify-between text-[11.5px] font-medium ${labelClass}`}>
-                  <span>{t.stopwatchLap}</span>
-                  <button
-                    type="button"
-                    onClick={() => onUpdate({ stopwatchLaps: [] })}
-                    className={`${systemDark ? 'text-[#0a84ff]' : 'text-[#007aff]'} hover:underline cursor-pointer`}
-                  >
-                    {t.stopwatchClearLaps}
-                  </button>
-                </div>
-                <div
-                  className={`max-h-28 overflow-y-auto rounded-[12px] border divide-y ${
-                    systemDark
-                      ? 'border-white/[0.08] bg-white/[0.05] divide-white/[0.06]'
-                      : 'border-black/[0.07] bg-white divide-black/[0.05]'
-                  }`}
-                >
-                  {stopwatchLaps.map((lap, idx) => (
-                    <div
-                      key={`${lap}-${idx}`}
-                      className="flex items-center justify-between px-3.5 py-2 text-[12px] tabular-nums"
-                    >
-                      <span className={labelClass}>#{stopwatchLaps.length - idx}</span>
-                      <span className="font-semibold">{formatStopwatchMs(lap)}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null
           ) : (
             <div className="space-y-2.5">
               <label className={`block text-[11.5px] font-medium ${labelClass}`}>

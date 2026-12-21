@@ -357,13 +357,25 @@ export interface AudioWidgetData {
 
 export type CalculatorMode = 'calc' | 'unit' | 'currency';
 export type UnitCategory = 'length' | 'weight' | 'temp' | 'storage';
+export type CalculatorAngleUnit = 'deg' | 'rad';
+
+export interface CalculatorHistoryItem {
+  id: string;
+  expression: string;
+  result: string;
+  mode: CalculatorMode;
+  createdAt: number;
+}
 
 export interface CalculatorWidgetData {
   type: 'calculator';
   mode?: CalculatorMode;
+  scientific?: boolean;
+  angleUnit?: CalculatorAngleUnit;
   baseCurrency?: string;
   targetCurrency?: string;
   unitCategory?: UnitCategory;
+  history?: CalculatorHistoryItem[];
 }
 
 export interface RssFeedItem {
@@ -392,10 +404,14 @@ export interface HistoryWidgetData {
   range?: 'today' | 'week' | 'all';
 }
 
+export const ALL_BOOKMARKS_FOLDER_ID = '__all__';
+
 export interface BookmarkFolderWidgetData {
   type: 'bookmarks-folder';
   folderId?: string;
   folderTitle?: string;
+  includeSubfolders?: boolean;
+  sortBy?: 'default' | 'recent';
 }
 
 export interface ScreenTimeWidgetData {

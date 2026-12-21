@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CalendarDays, Flag, Pause, Play, RotateCcw, Timer } from 'lucide-react';
+import { CalendarDays, Pause, Play, Timer } from 'lucide-react';
 import type { CountdownWidgetData } from '../../types';
 import { useT } from '../../i18n';
 import { useAppStore } from '../../store/useAppStore';
@@ -105,25 +105,27 @@ export function formatMMSS(totalSec: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export function getEffectiveStopwatchMs(data: CountdownWidgetData, nowMs: number): number {
-  const base = Math.max(0, data.stopwatchElapsedMs ?? 0);
-  if (data.status === 'running' && typeof data.stopwatchStartMs === 'number') {
-    return base + Math.max(0, nowMs - data.stopwatchStartMs);
+const TIMER_PRESETS_MIN = [5, 15, 25, 45] as const;
+
+function countApproxWeekdays(fromDate: Date, diffDays: number): number {
+  const absDays = Math.abs(diffDays);
+  if (absDays === 0) return 0;
+  const fullWeeks = Math.floor(absDays / 7);
+  let weekdays = fullWeeks * 5;
+  const rem = absDays % 7;
+  const step = diffDays >= 0 ? 1 : -1;
+  for (let i = 1; i <= rem; i += 1) {
+    const d = new Date(fromDate);
+    d.setDate(d.getDate() + i * step);
+    const day = d.getDay();
+    if (day !== 0 && day !== 6) weekdays += 1;
   }
-  return base;
+  return weekdays;
 }
 
-export function formatStopwatchMs(ms: number): string {
-  const safeMs = Math.max(0, Math.floor(ms));
-  const totalSec = Math.floor(safeMs / 1000);
-  const centis = Math.floor((safeMs % 1000) / 10);
-  const hrs = Math.floor(totalSec / 3600);
-  const mins = Math.floor((totalSec % 3600) / 60);
-  const secs = totalSec % 60;
-  if (hrs > 0) {
-    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  }
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(centis).padStart(2, '0')}`;
+function formatEstimatedEndTime(nowMs: number, remainingSec: number): string {
+  const end = new Date(nowMs + Math.max(0, remainingSec) * 1000);
+  return `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
 }
 
 interface CountdownWidgetProps {
@@ -149,14 +151,10 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const notifiedEndRef = useRef<number | null>(null);
 
-  const isRunning = data.mode === 'timer' && data.status === 'running' && typeof data.endTime === 'number';
-  const isStopwatchRunning =
-    data.mode === 'stopwatch' &&
-    data.status === 'running' &&
-    typeof data.stopwatchStartMs === 'number';
+  const effectiveMode = data.mode === 'date' ? 'date' : 'timer';
+  const isRunning = effectiveMode === 'timer' && data.status === 'running' && typeof data.endTime === 'number';
   const totalSec = Math.max(60, data.durationSec ?? 1500);
   const remainingSec = getEffectiveRemainingSec(data, nowMs);
-  const stopwatchMs = getEffectiveStopwatchMs(data, nowMs);
   const accent = data.accentColor || MAC_BLUE;
   const isWide = widthCells >= 2 && heightCells === 1;
   const isLarge = widthCells >= 2 && heightCells >= 2;
@@ -164,21 +162,16 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
 
   useEffect(() => {
     if (preview) return;
-    if (isStopwatchRunning) {
-      setNowMs(Date.now());
-      const id = window.setInterval(() => setNowMs(Date.now()), 80);
-      return () => window.clearInterval(id);
-    }
     if (isRunning) {
       setNowMs(Date.now());
       const id = window.setInterval(() => setNowMs(Date.now()), 500);
       return () => window.clearInterval(id);
     }
-    if (data.mode === 'date') {
+    if (effectiveMode === 'date') {
       const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
       return () => window.clearInterval(id);
     }
-  }, [isRunning, isStopwatchRunning, data.mode, preview]);
+  }, [isRunning, effectiveMode, preview]);
 
   useEffect(() => {
     if (preview || !isRunning || typeof data.endTime !== 'number') return;
@@ -218,41 +211,15 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
     });
   };
 
-  const handleToggleStopwatch = (e: React.MouseEvent) => {
+  const handleSelectPreset = (e: React.MouseEvent, minutes: number) => {
     e.stopPropagation();
     if (preview || !onUpdate) return;
-    const now = Date.now();
-    if (isStopwatchRunning) {
-      onUpdate({
-        status: 'paused',
-        stopwatchElapsedMs: getEffectiveStopwatchMs(data, now),
-        stopwatchStartMs: null,
-      });
-    } else {
-      onUpdate({
-        status: 'running',
-        stopwatchElapsedMs: data.stopwatchElapsedMs ?? 0,
-        stopwatchStartMs: now,
-      });
-    }
-  };
-
-  const handleLapStopwatch = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (preview || !onUpdate || !isStopwatchRunning) return;
-    const current = getEffectiveStopwatchMs(data, Date.now());
-    const prevLaps = Array.isArray(data.stopwatchLaps) ? data.stopwatchLaps : [];
-    onUpdate({ stopwatchLaps: [current, ...prevLaps].slice(0, 12) });
-  };
-
-  const handleResetStopwatch = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (preview || !onUpdate) return;
+    const sec = minutes * 60;
     onUpdate({
+      durationSec: sec,
+      remainingSec: sec,
       status: 'idle',
-      stopwatchElapsedMs: 0,
-      stopwatchStartMs: null,
-      stopwatchLaps: [],
+      endTime: null,
     });
   };
 
@@ -266,7 +233,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
   const accentForeground =
     isDarkSurface && accent.toLowerCase() === MAC_BLUE ? MAC_BLUE_DARK : accent;
 
-  if (data.mode === 'date') {
+  if (effectiveMode === 'date') {
     const targetStr = data.targetDate || getOffsetDateString(30);
     const diffDays = computeDaysDiff(targetStr, new Date(nowMs));
     const displayNum = Math.abs(diffDays);
@@ -280,27 +247,44 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
 
     if (isLarge) {
       const largeNumSize =
-        digits >= 4 ? 'text-[7.2vmin]' : digits === 3 ? 'text-[8.8vmin]' : 'text-[10.8vmin]';
+        digits >= 4 ? 'text-[6.8vmin]' : digits === 3 ? 'text-[8.4vmin]' : 'text-[10.4vmin]';
+      const weeks = Math.floor(displayNum / 7);
+      const remDays = displayNum % 7;
+      const weeksLabel =
+        lang === 'zh-CN'
+          ? weeks > 0
+            ? `${weeks} 周 ${remDays} 天`
+            : `${remDays} 天`
+          : weeks > 0
+          ? `${weeks}w ${remDays}d`
+          : `${remDays}d`;
+      const approxWeekdays = countApproxWeekdays(new Date(nowMs), diffDays);
+      const remainingHours = displayNum * 24;
+      const trackBg = isDarkSurface ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.07)';
+      const progressPct =
+        diffDays <= 0 ? 100 : Math.max(8, Math.min(96, Math.round((1 - Math.min(displayNum, 90) / 90) * 100)));
+      const targetWeekday = fullHumanDate.split(' ').pop() || '';
+
       return (
         <div
           onClick={onOpenModal}
-          className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} p-[2.6vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
+          className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} p-[2.4vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
           style={cardStyle}
         >
           <div className="flex items-center justify-between gap-2">
             <div
-              className="inline-flex w-fit items-center gap-[0.6vmin] text-[1.45vmin] font-semibold"
+              className="inline-flex min-w-0 items-center gap-[0.6vmin] text-[1.5vmin] font-semibold"
               style={{ color: accentForeground }}
             >
-              <CalendarDays className="h-[1.6vmin] w-[1.6vmin] shrink-0" />
-              <span>{t.countdownDateMode}</span>
+              <CalendarDays className="h-[1.65vmin] w-[1.65vmin] shrink-0" />
+              <span className="truncate">{data.title || t.countdownDefaultDateTitle}</span>
             </div>
-            <span className={`truncate text-[1.35vmin] font-medium tabular-nums ${mutedTextClass}`}>
-              {fullHumanDate}
+            <span className={`shrink-0 text-[1.35vmin] font-medium tabular-nums ${mutedTextClass}`}>
+              {compactHumanDate}
             </span>
           </div>
 
-          <div className="flex flex-col items-start justify-center">
+          <div className="flex items-center justify-between gap-[1.5vmin] my-auto">
             {diffDays === 0 ? (
               <span
                 className="text-[4.8vmin] font-bold tracking-tight"
@@ -309,20 +293,68 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
                 {t.countdownToday}
               </span>
             ) : (
-              <div className="flex items-baseline gap-[0.8vmin]">
-                <span
-                  className={`${largeNumSize} font-bold leading-[0.86] tabular-nums tracking-[-0.04em]`}
-                  style={{ fontFamily: MAC_ROUNDED_FONT, color: accentForeground }}
-                >
-                  {displayNum}
-                </span>
-                <span className={`text-[2.2vmin] font-semibold ${mutedTextClass}`}>{statusLabel}</span>
-              </div>
+              <>
+                <div className="flex items-baseline gap-[0.6vmin]">
+                  <span
+                    className={`${largeNumSize} font-bold leading-[0.85] tabular-nums tracking-[-0.05em]`}
+                    style={{ fontFamily: MAC_ROUNDED_FONT, color: accentForeground }}
+                  >
+                    {displayNum}
+                  </span>
+                  <span className={`text-[2.1vmin] font-semibold ${mutedTextClass}`}>{shortUnit}</span>
+                </div>
+                <div className={`flex flex-col items-end text-right gap-[0.35vmin] text-[1.35vmin] ${mutedTextClass}`}>
+                  <span className={`font-semibold text-[1.45vmin] ${primaryTextClass}`}>
+                    {statusLabel}
+                  </span>
+                  <span className="tabular-nums">{weeksLabel}</span>
+                  <span className="tabular-nums">
+                    {lang === 'zh-CN' ? `约 ${approxWeekdays} 工作日` : `~${approxWeekdays} workdays`}
+                  </span>
+                </div>
+              </>
             )}
           </div>
 
-          <div className="truncate text-left text-[2.4vmin] font-semibold tracking-tight">
-            {data.title || t.countdownDefaultDateTitle}
+          <div className="space-y-[1.1vmin]">
+            <div className="h-[0.55vmin] w-full overflow-hidden rounded-full" style={{ backgroundColor: trackBg }}>
+              <div
+                className="h-full rounded-full transition-[width] duration-300"
+                style={{ width: `${progressPct}%`, backgroundColor: accentForeground }}
+              />
+            </div>
+            <div
+              className="grid grid-cols-3 gap-1 pt-[0.9vmin] text-center"
+              style={{ borderTop: `1px solid ${dividerColor}` }}
+            >
+              <div>
+                <div className={`text-[1.15vmin] ${mutedTextClass}`}>
+                  {lang === 'zh-CN' ? '剩余小时' : 'Hours'}
+                </div>
+                <div className="text-[1.45vmin] font-semibold tabular-nums mt-[0.15vmin]">
+                  {remainingHours}h
+                </div>
+              </div>
+              <div>
+                <div className={`text-[1.15vmin] ${mutedTextClass}`}>
+                  {lang === 'zh-CN' ? '折合周数' : 'Weeks'}
+                </div>
+                <div
+                  className="text-[1.45vmin] font-semibold tabular-nums mt-[0.15vmin]"
+                  style={{ color: accentForeground }}
+                >
+                  {weeksLabel}
+                </div>
+              </div>
+              <div>
+                <div className={`text-[1.15vmin] ${mutedTextClass}`}>
+                  {lang === 'zh-CN' ? '目标星期' : 'Weekday'}
+                </div>
+                <div className="text-[1.45vmin] font-semibold tabular-nums mt-[0.15vmin]">
+                  {targetWeekday}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       );
@@ -429,325 +461,156 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
     );
   }
 
-  if (data.mode === 'stopwatch') {
-    const laps = Array.isArray(data.stopwatchLaps) ? data.stopwatchLaps : [];
-    const formattedSw = formatStopwatchMs(stopwatchMs);
-    const hasHours = formattedSw.length >= 8 && formattedSw.split(':').length >= 3;
-
-    if (isLarge) {
-      const largeSwSize = hasHours ? 'text-[4.8vmin]' : 'text-[6.2vmin]';
-      return (
-        <div
-          onClick={onOpenModal}
-          className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} p-[2.6vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
-          style={cardStyle}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div
-              className="inline-flex w-fit items-center gap-[0.6vmin] text-[1.45vmin] font-semibold"
-              style={{ color: accentForeground }}
-            >
-              <Timer className="h-[1.6vmin] w-[1.6vmin] shrink-0" />
-              <span>{t.countdownStopwatchMode}</span>
-            </div>
-            <span className={`truncate text-[1.45vmin] font-medium ${mutedTextClass}`}>
-              {data.title || t.countdownDefaultStopwatchTitle}
-            </span>
-          </div>
-
-          <div className="flex flex-col items-center justify-center py-[0.6vmin]">
-            <div
-              className={`${largeSwSize} font-bold leading-none tabular-nums tracking-[-0.04em]`}
-              style={{ fontFamily: MAC_ROUNDED_FONT }}
-            >
-              {formattedSw}
-            </div>
-            {laps.length > 0 && (
-              <div className={`mt-[1.2vmin] flex w-full flex-col gap-[0.35vmin] text-[1.45vmin] font-medium tabular-nums ${mutedTextClass}`}>
-                {laps.slice(0, 2).map((lap, idx) => (
-                  <div key={`${lap}-${idx}`} className="flex items-center justify-between px-[1vmin]">
-                    <span>#{laps.length - idx}</span>
-                    <span>{formatStopwatchMs(lap)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center justify-center gap-[1.2vmin]">
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={handleToggleStopwatch}
-              style={{ backgroundColor: accent, color: '#ffffff' }}
-              className="inline-flex items-center gap-[0.6vmin] rounded-full px-[2.2vmin] py-[0.85vmin] text-[1.45vmin] font-semibold shadow-sm hover:opacity-90 transition cursor-pointer"
-            >
-              {isStopwatchRunning ? (
-                <>
-                  <Pause className="h-[1.55vmin] w-[1.55vmin]" />
-                  <span>{t.countdownPause}</span>
-                </>
-              ) : (
-                <>
-                  <Play className="h-[1.55vmin] w-[1.55vmin]" />
-                  <span>{t.countdownStart}</span>
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={isStopwatchRunning ? handleLapStopwatch : handleResetStopwatch}
-              className={`flex h-[4.1vmin] w-[4.1vmin] items-center justify-center rounded-full transition cursor-pointer ${
-                isDarkSurface
-                  ? 'bg-white/12 text-white hover:bg-white/20'
-                  : 'bg-black/6 text-[#1d1d1f] hover:bg-black/12'
-              }`}
-              aria-label={isStopwatchRunning ? t.stopwatchLap : t.countdownReset}
-            >
-              {isStopwatchRunning ? (
-                <Flag className="h-[1.65vmin] w-[1.65vmin]" />
-              ) : (
-                <RotateCcw className="h-[1.65vmin] w-[1.65vmin]" />
-              )}
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (isWide) {
-      const wideSwSize = hasHours ? 'text-[4.6vmin]' : 'text-[5.8vmin]';
-      return (
-        <div
-          onClick={onOpenModal}
-          className={`relative flex h-full w-full items-center justify-between gap-[2.4vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[3vmin] py-[2vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
-          style={cardStyle}
-        >
-          <div className="min-w-0 flex-1 flex flex-col justify-center gap-[0.7vmin]">
-            <div className="flex items-center gap-[0.65vmin]">
-              <Timer
-                className="h-[1.8vmin] w-[1.8vmin] shrink-0"
-                style={{ color: accentForeground }}
-              />
-              <span className="truncate text-[1.75vmin] font-semibold tracking-tight">
-                {data.title || t.countdownDefaultStopwatchTitle}
-              </span>
-            </div>
-            <div
-              className={`${wideSwSize} font-bold leading-[0.9] tabular-nums tracking-[-0.04em]`}
-              style={{ fontFamily: MAC_ROUNDED_FONT }}
-            >
-              {formattedSw}
-            </div>
-            {laps.length > 0 && (
-              <div className={`text-[1.45vmin] font-medium tabular-nums ${mutedTextClass}`}>
-                #{laps.length} · {formatStopwatchMs(laps[0])}
-              </div>
-            )}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-[1.1vmin]">
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={handleToggleStopwatch}
-              style={{ backgroundColor: accent, color: '#ffffff' }}
-              className="flex h-[6.2vmin] w-[6.2vmin] min-h-[36px] min-w-[36px] items-center justify-center rounded-full shadow-sm hover:scale-105 transition cursor-pointer"
-              aria-label={isStopwatchRunning ? t.countdownPause : t.countdownStart}
-            >
-              {isStopwatchRunning ? (
-                <Pause className="h-[2.4vmin] w-[2.4vmin]" />
-              ) : (
-                <Play className="h-[2.4vmin] w-[2.4vmin] translate-x-[1px]" />
-              )}
-            </button>
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={isStopwatchRunning ? handleLapStopwatch : handleResetStopwatch}
-              aria-label={isStopwatchRunning ? t.stopwatchLap : t.countdownReset}
-              className={`flex h-[4.8vmin] w-[4.8vmin] min-h-[30px] min-w-[30px] items-center justify-center rounded-full transition cursor-pointer ${
-                isDarkSurface
-                  ? 'bg-white/12 text-white hover:bg-white/20'
-                  : 'bg-black/6 text-[#1d1d1f] hover:bg-black/12'
-              }`}
-            >
-              {isStopwatchRunning ? (
-                <Flag className="h-[1.85vmin] w-[1.85vmin]" />
-              ) : (
-                <RotateCcw className="h-[1.85vmin] w-[1.85vmin]" />
-              )}
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    const smallSwSize = hasHours ? 'text-[2.6vmin]' : 'text-[3.1vmin]';
-    return (
-      <div
-        onClick={onOpenModal}
-        className={`relative flex h-full w-full flex-col items-center justify-between ${MAC_WIDGET_RADIUS_CLASS} px-[1.5vmin] py-[1.6vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
-        style={cardStyle}
-      >
-        <div className="w-full truncate text-center text-[1.5vmin] font-semibold tracking-tight">
-          {data.title || t.countdownDefaultStopwatchTitle}
-        </div>
-        <div
-          className={`${smallSwSize} font-bold leading-none tabular-nums tracking-[-0.04em]`}
-          style={{ fontFamily: MAC_ROUNDED_FONT }}
-        >
-          {formattedSw}
-        </div>
-        <div className="flex items-center justify-center gap-[0.9vmin]">
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={handleToggleStopwatch}
-            style={{ backgroundColor: accent, color: '#ffffff' }}
-            className="flex h-[3.2vmin] w-[3.2vmin] min-h-[24px] min-w-[24px] items-center justify-center rounded-full transition hover:opacity-90 cursor-pointer"
-            aria-label={isStopwatchRunning ? t.countdownPause : t.countdownStart}
-          >
-            {isStopwatchRunning ? (
-              <Pause className="h-[1.4vmin] w-[1.4vmin]" />
-            ) : (
-              <Play className="h-[1.4vmin] w-[1.4vmin] translate-x-[0.5px]" />
-            )}
-          </button>
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={handleResetStopwatch}
-            aria-label={t.countdownReset}
-            className={`flex h-[3.2vmin] w-[3.2vmin] min-h-[24px] min-w-[24px] items-center justify-center rounded-full transition cursor-pointer ${
-              isDarkSurface
-                ? 'bg-white/12 text-white hover:bg-white/20'
-                : 'bg-black/6 text-[#1d1d1f] hover:bg-black/12'
-            }`}
-          >
-            <RotateCcw className="h-[1.35vmin] w-[1.35vmin]" />
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   const progress = totalSec > 0 ? Math.max(0, Math.min(1, remainingSec / totalSec)) : 0;
+  const isDirty = remainingSec < totalSec;
   const formattedTimer = formatMMSS(remainingSec);
   const timerHasHours = formattedTimer.split(':').length >= 3;
   const ringRadius = 42;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const strokeDashoffset = ringCircumference * (1 - progress);
   const trackStroke = isDarkSurface ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
-  const ringStroke = accent;
+  const dividerColor = isDarkSurface ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.08)';
+  const secondaryPillClass = isDarkSurface
+    ? 'bg-white/12 text-white hover:bg-white/20'
+    : 'bg-black/6 text-[#1d1d1f] hover:bg-black/10';
+  const presetInactiveClass = isDarkSurface
+    ? 'bg-white/8 text-white/65 hover:bg-white/14'
+    : 'bg-black/[0.045] text-[#6e6e73] hover:bg-black/[0.08]';
+  const ringStroke = accentForeground;
+  const estimatedEnd = formatEstimatedEndTime(nowMs, remainingSec);
 
   if (isLarge) {
-    const largeTimerSize = timerHasHours ? 'text-[3.5vmin]' : 'text-[4.5vmin]';
+    const largeTimerSize = timerHasHours ? 'text-[2.6vmin]' : 'text-[3.3vmin]';
     return (
       <div
         onClick={onOpenModal}
-        className={`relative flex h-full w-full flex-col items-center justify-between ${MAC_WIDGET_RADIUS_CLASS} p-[2.6vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
+        className={`relative flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} p-[2.4vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
         style={cardStyle}
       >
         <div className="flex w-full items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-[0.7vmin]">
-            <Timer className="h-[1.85vmin] w-[1.85vmin] shrink-0" style={{ color: ringStroke }} />
-            <span className="truncate text-[1.9vmin] font-semibold tracking-tight">
+          <div className="flex min-w-0 items-center gap-[0.65vmin]">
+            <Timer className="h-[1.7vmin] w-[1.7vmin] shrink-0" style={{ color: ringStroke }} />
+            <span className="truncate text-[1.55vmin] font-semibold tracking-tight">
               {data.title || t.countdownDefaultTimerTitle}
             </span>
           </div>
-          <span className={`shrink-0 text-[1.45vmin] font-medium tabular-nums ${mutedTextClass}`}>
+          <span className={`shrink-0 text-[1.3vmin] font-medium tabular-nums ${mutedTextClass}`}>
             {Math.round(totalSec / 60)} {t.countdownMinutes}
           </span>
         </div>
 
-        <div className="relative flex h-[19vmin] w-[19vmin] items-center justify-center">
-          <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-            <circle cx="50" cy="50" r={ringRadius} fill="none" stroke={trackStroke} strokeWidth="6" />
-            <circle
-              cx="50"
-              cy="50"
-              r={ringRadius}
-              fill="none"
-              stroke={ringStroke}
-              strokeWidth="6"
-              strokeLinecap="round"
-              strokeDasharray={ringCircumference}
-              strokeDashoffset={strokeDashoffset}
-              className="transition-[stroke-dashoffset] duration-300"
-            />
-          </svg>
-          <span
-            className={`absolute ${largeTimerSize} font-bold leading-none tabular-nums tracking-[-0.04em]`}
-            style={{ fontFamily: MAC_ROUNDED_FONT }}
-          >
-            {formattedTimer}
-          </span>
+        <div className="my-auto flex w-full items-center justify-between gap-[1.8vmin]">
+          <div className="relative flex h-[15.5vmin] w-[15.5vmin] shrink-0 items-center justify-center">
+            <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+              <circle cx="50" cy="50" r={ringRadius} fill="none" stroke={trackStroke} strokeWidth="5.2" />
+              <circle
+                cx="50"
+                cy="50"
+                r={ringRadius}
+                fill="none"
+                stroke={ringStroke}
+                strokeWidth="5.2"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={strokeDashoffset}
+                className="transition-[stroke-dashoffset] duration-300"
+              />
+            </svg>
+            <div className="absolute flex flex-col items-center text-center">
+              <span
+                className={`${largeTimerSize} font-bold leading-none tabular-nums tracking-[-0.04em]`}
+                style={{ fontFamily: MAC_ROUNDED_FONT }}
+              >
+                {formattedTimer}
+              </span>
+              <span className={`mt-[0.45vmin] text-[1.15vmin] font-medium ${mutedTextClass}`}>
+                {isRunning ? (lang === 'zh-CN' ? '专注中' : 'Running') : (lang === 'zh-CN' ? '准备就绪' : 'Ready')}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col gap-[0.9vmin]">
+            <div className={`text-[1.2vmin] font-medium ${mutedTextClass}`}>
+              {lang === 'zh-CN' ? '快捷时长' : 'Quick Presets'}
+            </div>
+            <div className="grid grid-cols-2 gap-[0.7vmin]">
+              {TIMER_PRESETS_MIN.map((min) => {
+                const active = totalSec === min * 60;
+                return (
+                  <button
+                    key={min}
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => handleSelectPreset(e, min)}
+                    style={active ? { backgroundColor: accent, color: '#ffffff' } : undefined}
+                    className={`rounded-[1.1vmin] py-[0.65vmin] text-[1.35vmin] font-semibold tabular-nums transition active:scale-95 cursor-pointer ${
+                      active ? 'shadow-sm' : presetInactiveClass
+                    }`}
+                  >
+                    {min}m
+                  </button>
+                );
+              })}
+            </div>
+            <div className={`text-[1.2vmin] font-medium tabular-nums ${mutedTextClass}`}>
+              {lang === 'zh-CN' ? `预计 ${estimatedEnd} 结束` : `Ends at ${estimatedEnd}`}
+            </div>
+          </div>
         </div>
 
-        <div className="flex items-center gap-[1.2vmin]">
+        <div className="flex w-full items-center gap-[1vmin]">
           <button
             type="button"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={handleToggleTimer}
             aria-label={isRunning ? t.countdownPause : t.countdownStart}
             style={{ backgroundColor: accent, color: '#ffffff' }}
-            className="inline-flex items-center gap-[0.6vmin] rounded-full px-[2.2vmin] py-[0.85vmin] text-[1.45vmin] font-semibold shadow-sm transition hover:opacity-90 cursor-pointer"
+            className="flex-1 inline-flex items-center justify-center gap-[0.6vmin] rounded-full py-[0.95vmin] text-[1.45vmin] font-semibold shadow-sm transition active:scale-95 hover:opacity-92 cursor-pointer"
           >
             {isRunning ? (
               <>
-                <Pause className="h-[1.6vmin] w-[1.6vmin]" />
+                <Pause className="h-[1.55vmin] w-[1.55vmin]" />
                 <span>{t.countdownPause}</span>
               </>
             ) : (
               <>
-                <Play className="h-[1.6vmin] w-[1.6vmin]" />
-                <span>{t.countdownStart}</span>
+                <Play className="h-[1.55vmin] w-[1.55vmin]" />
+                <span>{isDirty ? t.countdownResume : t.countdownStart}</span>
               </>
             )}
           </button>
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={handleResetTimer}
-            aria-label={t.countdownReset}
-            className={`flex h-[4.1vmin] w-[4.1vmin] items-center justify-center rounded-full transition cursor-pointer ${
-              isDarkSurface
-                ? 'bg-white/12 text-white hover:bg-white/20'
-                : 'bg-black/6 text-[#1d1d1f] hover:bg-black/12'
-            }`}
-          >
-            <RotateCcw className="h-[1.7vmin] w-[1.7vmin]" />
-          </button>
+          {isDirty && !isRunning && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={handleResetTimer}
+              className={`rounded-full px-[1.8vmin] py-[0.95vmin] text-[1.4vmin] font-medium transition active:scale-95 cursor-pointer ${secondaryPillClass}`}
+            >
+              {t.countdownReset}
+            </button>
+          )}
         </div>
       </div>
     );
   }
 
   if (isWide) {
-    const wideTimerSize = timerHasHours ? 'text-[4.6vmin]' : 'text-[5.8vmin]';
+    const wideTimerSize = timerHasHours ? 'text-[3.9vmin]' : 'text-[5.2vmin]';
     return (
       <div
         onClick={onOpenModal}
-        className={`relative flex h-full w-full items-center justify-between gap-[2.4vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[3vmin] py-[2vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
+        className={`relative flex h-full w-full items-center gap-[2.6vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[3vmin] py-[2vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
         style={cardStyle}
       >
-        <div className="min-w-0 flex-1 flex flex-col justify-center gap-[0.85vmin]">
-          <div className="flex items-center gap-[0.7vmin]">
-            <Timer className="h-[1.85vmin] w-[1.85vmin] shrink-0" style={{ color: ringStroke }} />
-            <span className="truncate text-[1.8vmin] font-semibold tracking-tight">
-              {data.title || t.countdownDefaultTimerTitle}
-            </span>
-          </div>
+        <div className="min-w-[38%] shrink-0 flex flex-col items-center justify-center gap-[0.9vmin]">
           <div
-            className={`${wideTimerSize} font-bold leading-[0.9] tabular-nums tracking-[-0.04em]`}
-            style={{ fontFamily: MAC_ROUNDED_FONT }}
+            className={`${wideTimerSize} font-bold leading-none tabular-nums tracking-[-0.04em]`}
+            style={{ fontFamily: MAC_ROUNDED_FONT, color: ringStroke }}
           >
             {formattedTimer}
           </div>
           <div
-            className="h-[0.65vmin] w-full overflow-hidden rounded-full"
+            className="h-[0.5vmin] w-[82%] overflow-hidden rounded-full"
             style={{ backgroundColor: trackStroke }}
           >
             <div
@@ -757,60 +620,107 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-[1.1vmin]">
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={handleToggleTimer}
-            aria-label={isRunning ? t.countdownPause : t.countdownStart}
-            style={{ backgroundColor: accent, color: '#ffffff' }}
-            className="flex h-[6.2vmin] w-[6.2vmin] min-h-[36px] min-w-[36px] items-center justify-center rounded-full shadow-sm hover:scale-105 transition cursor-pointer"
-          >
-            {isRunning ? (
-              <Pause className="h-[2.4vmin] w-[2.4vmin]" />
-            ) : (
-              <Play className="h-[2.4vmin] w-[2.4vmin] translate-x-[1px]" />
+        <div
+          aria-hidden="true"
+          className="h-[58%] w-px shrink-0 rounded-full"
+          style={{ backgroundColor: dividerColor }}
+        />
+
+        <div className="min-w-0 flex-1 flex flex-col justify-center gap-[1vmin]">
+          <div className="min-w-0">
+            <div
+              className="text-[1.45vmin] font-semibold leading-tight"
+              style={{ color: ringStroke }}
+            >
+              {isRunning ? (lang === 'zh-CN' ? '专注中' : 'Running') : t.countdownTimerMode}
+            </div>
+            <div className="mt-[0.2vmin] truncate text-[2.2vmin] font-semibold leading-tight tracking-tight">
+              {data.title || t.countdownDefaultTimerTitle}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-[0.8vmin]">
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={handleToggleTimer}
+              style={{ backgroundColor: accent, color: '#ffffff' }}
+              className="inline-flex items-center gap-[0.5vmin] rounded-full px-[1.9vmin] py-[0.7vmin] text-[1.4vmin] font-semibold shadow-sm transition active:scale-95 hover:opacity-92 cursor-pointer"
+            >
+              {isRunning ? (
+                <>
+                  <Pause className="h-[1.45vmin] w-[1.45vmin]" />
+                  <span>{t.countdownPause}</span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-[1.45vmin] w-[1.45vmin]" />
+                  <span>{isDirty ? t.countdownResume : t.countdownStart}</span>
+                </>
+              )}
+            </button>
+            {isDirty && !isRunning && (
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={handleResetTimer}
+                className={`rounded-full px-[1.5vmin] py-[0.7vmin] text-[1.35vmin] font-medium transition active:scale-95 cursor-pointer ${secondaryPillClass}`}
+              >
+                {t.countdownReset}
+              </button>
             )}
-          </button>
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={handleResetTimer}
-            aria-label={t.countdownReset}
-            className={`flex h-[4.8vmin] w-[4.8vmin] min-h-[30px] min-w-[30px] items-center justify-center rounded-full transition cursor-pointer ${
-              isDarkSurface
-                ? 'bg-white/12 text-white hover:bg-white/20'
-                : 'bg-black/6 text-[#1d1d1f] hover:bg-black/12'
-            }`}
-          >
-            <RotateCcw className="h-[1.9vmin] w-[1.9vmin]" />
-          </button>
+          </div>
         </div>
       </div>
     );
   }
 
-  const smallTimerSize = timerHasHours ? 'text-[2.05vmin]' : 'text-[2.55vmin]';
+  const smallTimerSize = timerHasHours ? 'text-[1.95vmin]' : 'text-[2.45vmin]';
   return (
     <div
       onClick={onOpenModal}
-      className={`relative flex h-full w-full flex-col items-center justify-between ${MAC_WIDGET_RADIUS_CLASS} px-[1.4vmin] py-[1.4vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
+      className={`relative flex h-full w-full flex-col items-center justify-between ${MAC_WIDGET_RADIUS_CLASS} px-[1.5vmin] py-[1.4vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
       style={cardStyle}
     >
-      <div className="w-full truncate text-center text-[1.45vmin] font-semibold tracking-tight">
-        {data.title || t.countdownDefaultTimerTitle}
+      <div className="flex w-full items-center justify-between gap-1 px-[0.2vmin]">
+        <span className="truncate text-[1.45vmin] font-semibold tracking-tight">
+          {data.title || t.countdownDefaultTimerTitle}
+        </span>
+        {isDirty && !isRunning ? (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={handleResetTimer}
+            className="shrink-0 text-[1.2vmin] font-semibold transition hover:opacity-75 cursor-pointer"
+            style={{ color: ringStroke }}
+          >
+            {t.countdownReset}
+          </button>
+        ) : (
+          <span
+            className="h-[0.75vmin] w-[0.75vmin] shrink-0 rounded-full"
+            style={{ backgroundColor: ringStroke }}
+          />
+        )}
       </div>
 
-      <div className="relative flex h-[64%] aspect-square items-center justify-center">
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={handleToggleTimer}
+        role="button"
+        tabIndex={0}
+        aria-label={isRunning ? t.countdownPause : t.countdownStart}
+        className="relative my-auto flex h-[74%] aspect-square items-center justify-center rounded-full transition active:scale-95 cursor-pointer"
+      >
         <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-          <circle cx="50" cy="50" r={ringRadius} fill="none" stroke={trackStroke} strokeWidth="6.5" />
+          <circle cx="50" cy="50" r={ringRadius} fill="none" stroke={trackStroke} strokeWidth="5.5" />
           <circle
             cx="50"
             cy="50"
             r={ringRadius}
             fill="none"
             stroke={ringStroke}
-            strokeWidth="6.5"
+            strokeWidth="5.5"
             strokeLinecap="round"
             strokeDasharray={ringCircumference}
             strokeDashoffset={strokeDashoffset}
@@ -818,43 +728,20 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
           />
         </svg>
 
-        <span
-          className={`absolute ${smallTimerSize} font-bold leading-none tabular-nums tracking-[-0.04em]`}
-          style={{ fontFamily: MAC_ROUNDED_FONT }}
-        >
-          {formattedTimer}
-        </span>
+        <div className="absolute flex flex-col items-center text-center">
+          <span
+            className={`${smallTimerSize} font-bold leading-none tabular-nums tracking-[-0.04em]`}
+            style={{ fontFamily: MAC_ROUNDED_FONT }}
+          >
+            {formattedTimer}
+          </span>
+          <span className={`mt-[0.4vmin] text-[1.1vmin] font-medium ${mutedTextClass}`}>
+            {isRunning ? (lang === 'zh-CN' ? '点击暂停' : 'Pause') : (lang === 'zh-CN' ? '轻触开始' : 'Tap')}
+          </span>
+        </div>
       </div>
 
-      <div className="flex items-center justify-center gap-[0.9vmin]">
-        <button
-          type="button"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={handleToggleTimer}
-          aria-label={isRunning ? t.countdownPause : t.countdownStart}
-          style={{ backgroundColor: accent, color: '#ffffff' }}
-          className="flex h-[3.1vmin] w-[3.1vmin] min-h-[22px] min-w-[22px] items-center justify-center rounded-full transition hover:opacity-90 cursor-pointer"
-        >
-          {isRunning ? (
-            <Pause className="h-[1.35vmin] w-[1.35vmin]" />
-          ) : (
-            <Play className="h-[1.35vmin] w-[1.35vmin] translate-x-[0.5px]" />
-          )}
-        </button>
-        <button
-          type="button"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={handleResetTimer}
-          aria-label={t.countdownReset}
-          className={`flex h-[3.1vmin] w-[3.1vmin] min-h-[22px] min-w-[22px] items-center justify-center rounded-full transition cursor-pointer ${
-            isDarkSurface
-              ? 'bg-white/12 text-white hover:bg-white/20'
-              : 'bg-black/6 text-[#1d1d1f] hover:bg-black/12'
-          }`}
-        >
-          <RotateCcw className="h-[1.3vmin] w-[1.3vmin]" />
-        </button>
-      </div>
+      <div className="h-[0.2vmin]" />
     </div>
   );
 };

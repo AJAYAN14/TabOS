@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React from 'react';
 import {
   AppWindow,
   ArrowLeft,
@@ -27,43 +27,17 @@ import { ImageWidget } from '../../widgets/ImageWidget';
 import { CountdownWidget } from '../../widgets/CountdownWidget';
 import { WeatherIcon, WeatherWidget } from '../../widgets/WeatherWidget';
 import { CalendarWidget } from '../../widgets/CalendarWidget';
-import { AppleTranslateIcon } from '../../widgets/TranslateWidget';
-
-const ShortcutsWidget = lazy(() =>
-  import('../../widgets/ShortcutsWidget').then((m) => ({ default: m.ShortcutsWidget }))
-);
-const AudioWidget = lazy(() =>
-  import('../../widgets/AudioWidget').then((m) => ({ default: m.AudioWidget }))
-);
-const CalculatorWidget = lazy(() =>
-  import('../../widgets/CalculatorWidget').then((m) => ({ default: m.CalculatorWidget }))
-);
-const RssWidget = lazy(() =>
-  import('../../widgets/RssWidget').then((m) => ({ default: m.RssWidget }))
-);
-const TabsWidget = lazy(() =>
-  import('../../widgets/TabsWidget').then((m) => ({ default: m.TabsWidget }))
-);
-const HistoryWidget = lazy(() =>
-  import('../../widgets/HistoryWidget').then((m) => ({ default: m.HistoryWidget }))
-);
-const BookmarkFolderWidget = lazy(() =>
-  import('../../widgets/BookmarkFolderWidget').then((m) => ({
-    default: m.BookmarkFolderWidget,
-  }))
-);
-const ScreenTimeWidget = lazy(() =>
-  import('../../widgets/ScreenTimeWidget').then((m) => ({ default: m.ScreenTimeWidget }))
-);
-const DownloadsWidget = lazy(() =>
-  import('../../widgets/DownloadsWidget').then((m) => ({ default: m.DownloadsWidget }))
-);
-const TranslateWidget = lazy(() =>
-  import('../../widgets/TranslateWidget').then((m) => ({ default: m.TranslateWidget }))
-);
-const WidgetStack = lazy(() =>
-  import('../../widgets/WidgetStack').then((m) => ({ default: m.WidgetStack }))
-);
+import { AppleTranslateIcon, TranslateWidget } from '../../widgets/TranslateWidget';
+import { ShortcutsWidget } from '../../widgets/ShortcutsWidget';
+import { AudioWidget } from '../../widgets/AudioWidget';
+import { CalculatorWidget } from '../../widgets/CalculatorWidget';
+import { RssWidget } from '../../widgets/RssWidget';
+import { TabsWidget } from '../../widgets/TabsWidget';
+import { HistoryWidget } from '../../widgets/HistoryWidget';
+import { BookmarkFolderWidget } from '../../widgets/BookmarkFolderWidget';
+import { ScreenTimeWidget } from '../../widgets/ScreenTimeWidget';
+import { DownloadsWidget } from '../../widgets/DownloadsWidget';
+import { WidgetStack } from '../../widgets/WidgetStack';
 import { MAC_ROUNDED_FONT } from '../../widgets/widgetTheme';
 import {
   getAppleMonthLabel,
@@ -674,7 +648,7 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
             transform: 'scale(0.75)',
           }}
         >
-          <Suspense fallback={null}>{renderLivePreview(currentVariant)}</Suspense>
+          {renderLivePreview(currentVariant)}
         </div>
 
         {activeVariants.length > 1 && (

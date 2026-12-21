@@ -186,34 +186,6 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
         status: 'idle',
       },
     },
-    {
-      w: 1,
-      h: 1,
-      data: {
-        type: 'countdown',
-        mode: 'stopwatch',
-        title: '秒表计时',
-        accentColor: '#ff9500',
-        status: 'idle',
-        stopwatchElapsedMs: 0,
-        stopwatchStartMs: null,
-        stopwatchLaps: [],
-      },
-    },
-    {
-      w: 2,
-      h: 1,
-      data: {
-        type: 'countdown',
-        mode: 'stopwatch',
-        title: '秒表计时',
-        accentColor: '#ff9500',
-        status: 'idle',
-        stopwatchElapsedMs: 0,
-        stopwatchStartMs: null,
-        stopwatchLaps: [],
-      },
-    },
   ],
   weather: [
     {
@@ -309,8 +281,6 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
     { w: 2, h: 2, data: { type: 'audio', soundId: 'forest', volume: 0.55 } },
   ],
   calculator: [
-    { w: 1, h: 1, data: { type: 'calculator', mode: 'calc' } },
-    { w: 2, h: 1, data: { type: 'calculator', mode: 'calc' } },
     { w: 2, h: 2, data: { type: 'calculator', mode: 'calc' } },
     {
       w: 2,

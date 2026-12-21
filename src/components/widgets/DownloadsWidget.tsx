@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, FileText, FolderOpen } from 'lucide-react';
 import type { DownloadsWidgetData } from '../../types';
 import { useT } from '../../i18n';
@@ -10,6 +10,7 @@ import {
   requestOptionalPermissions,
   type BrowserDownloadEntry,
 } from '../../platform/browser';
+import { readWidgetSnapshot, writeWidgetSnapshot } from '../../platform/storage';
 import { ExtensionPermissionCard } from './BrowserWidgetShared';
 import {
   getWidgetSurfaceStyle,
@@ -54,27 +55,64 @@ function formatBytes(bytes: number): string {
   return `${val >= 10 || idx === 0 ? Math.round(val) : val.toFixed(1)} ${units[idx]}`;
 }
 
+interface DownloadsSnapshot {
+  hasPerm: boolean;
+  items: BrowserDownloadEntry[];
+}
+
+const DOWNLOADS_SNAPSHOT_KEY = 'downloads';
+
+function isDownloadsSnapshot(value: unknown): value is DownloadsSnapshot {
+  if (!value || typeof value !== 'object') return false;
+  const parsed = value as Partial<DownloadsSnapshot>;
+  return typeof parsed.hasPerm === 'boolean' && Array.isArray(parsed.items);
+}
+
 export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
-  widthCells = 2,
-  heightCells = 2,
   preview = false,
 }) => {
   const t = useT();
   const surface = useWidgetSurface();
-  const [hasPerm, setHasPerm] = useState<boolean | null>(preview ? true : null);
-  const [items, setItems] = useState<BrowserDownloadEntry[]>(preview ? PREVIEW_DOWNLOADS : []);
-
   const isExt = isExtensionEnv();
+  const initialSnap = useMemo(
+    () =>
+      preview || !isExt
+        ? null
+        : readWidgetSnapshot<DownloadsSnapshot>(DOWNLOADS_SNAPSHOT_KEY, isDownloadsSnapshot),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+  const [hasPerm, setHasPerm] = useState<boolean | null>(
+    preview ? true : (initialSnap?.hasPerm ?? null)
+  );
+  const [loaded, setLoaded] = useState<boolean>(preview || initialSnap !== null);
+  const [items, setItems] = useState<BrowserDownloadEntry[]>(
+    preview ? PREVIEW_DOWNLOADS : (initialSnap?.items ?? [])
+  );
+
   const isDark = surface.isDark;
-  const is2x2 = widthCells >= 2 && heightCells >= 2;
 
   const loadDownloads = useCallback(async () => {
     if (preview || !isExt) return;
     const granted = await hasOptionalPermissions(['downloads']);
-    setHasPerm(granted);
-    if (!granted) return;
-    const rows = await queryBrowserDownloads(10);
+    if (!granted) {
+      setHasPerm(false);
+      setItems([]);
+      setLoaded(true);
+      writeWidgetSnapshot<DownloadsSnapshot>(DOWNLOADS_SNAPSHOT_KEY, {
+        hasPerm: false,
+        items: [],
+      });
+      return;
+    }
+    const rows = await queryBrowserDownloads(16);
+    setHasPerm(true);
     setItems(rows);
+    setLoaded(true);
+    writeWidgetSnapshot<DownloadsSnapshot>(DOWNLOADS_SNAPSHOT_KEY, {
+      hasPerm: true,
+      items: rows,
+    });
   }, [isExt, preview]);
 
   useEffect(() => {
@@ -101,7 +139,7 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
         isDark ? 'text-white' : 'text-[#1d1d1f]'
       }`}
     >
-      <div className="flex items-center justify-between gap-2 pb-[0.6vmin]">
+      <div className="flex shrink-0 items-center justify-between gap-2 pb-[0.6vmin]">
         <div className="flex min-w-0 items-center gap-[0.65vmin]">
           <span className="flex h-[2.4vmin] w-[2.4vmin] shrink-0 items-center justify-center rounded-lg bg-[#0a84ff] text-white">
             <Download className="h-[1.35vmin] w-[1.35vmin]" />
@@ -124,13 +162,22 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
           isDark={isDark}
           onAction={() => void handleGrant()}
         />
+      ) : !loaded ? (
+        <div className="flex-1" />
       ) : items.length === 0 ? (
         <div className={`flex flex-1 items-center justify-center text-[1.2vmin] ${isDark ? 'text-white/55' : 'text-[#8e8e93]'}`}>
           {t.downloadsEmptyTip}
         </div>
       ) : (
-        <div className="flex flex-1 flex-col justify-start gap-[0.55vmin] overflow-hidden">
-          {items.slice(0, is2x2 ? 4 : 2).map((dl) => {
+        <div
+          onWheel={(e) => {
+            if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight) {
+              e.stopPropagation();
+            }
+          }}
+          className="flex min-h-0 flex-1 flex-col justify-start gap-[0.55vmin] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {items.map((dl) => {
             const pct =
               dl.state === 'in_progress' && dl.totalBytes > 0
                 ? Math.min(100, Math.round((dl.bytesReceived / dl.totalBytes) * 100))

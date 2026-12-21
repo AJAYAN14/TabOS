@@ -1,6 +1,4 @@
 import React, {
-  Suspense,
-  lazy,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -101,6 +99,7 @@ import type {
   AudioWidgetData,
   BookmarkData,
   BookmarkFolderWidgetData,
+  CalculatorWidgetData,
   CalendarWidgetData,
   ClockData,
   CountdownWidgetData,
@@ -135,44 +134,21 @@ import { ClockWidgetModal } from './components/modals/ClockWidgetModal';
 import { ShortcutsModal } from './components/modals/ShortcutsModal';
 import { RssModal } from './components/modals/RssModal';
 import { TranslateModal } from './components/modals/TranslateModal';
+import { CalculatorModal } from './components/modals/CalculatorModal';
 import { BookmarkFolderModal } from './components/modals/BookmarkFolderModal';
 import { WidgetStackModal } from './components/modals/WidgetStackModal';
 import { WidgetAppearanceModal } from './components/modals/WidgetAppearanceModal';
-const ShortcutsWidget = lazy(() =>
-  import('./components/widgets/ShortcutsWidget').then((m) => ({ default: m.ShortcutsWidget }))
-);
-const AudioWidget = lazy(() =>
-  import('./components/widgets/AudioWidget').then((m) => ({ default: m.AudioWidget }))
-);
-const CalculatorWidget = lazy(() =>
-  import('./components/widgets/CalculatorWidget').then((m) => ({ default: m.CalculatorWidget }))
-);
-const RssWidget = lazy(() =>
-  import('./components/widgets/RssWidget').then((m) => ({ default: m.RssWidget }))
-);
-const TabsWidget = lazy(() =>
-  import('./components/widgets/TabsWidget').then((m) => ({ default: m.TabsWidget }))
-);
-const HistoryWidget = lazy(() =>
-  import('./components/widgets/HistoryWidget').then((m) => ({ default: m.HistoryWidget }))
-);
-const BookmarkFolderWidget = lazy(() =>
-  import('./components/widgets/BookmarkFolderWidget').then((m) => ({
-    default: m.BookmarkFolderWidget,
-  }))
-);
-const ScreenTimeWidget = lazy(() =>
-  import('./components/widgets/ScreenTimeWidget').then((m) => ({ default: m.ScreenTimeWidget }))
-);
-const DownloadsWidget = lazy(() =>
-  import('./components/widgets/DownloadsWidget').then((m) => ({ default: m.DownloadsWidget }))
-);
-const TranslateWidget = lazy(() =>
-  import('./components/widgets/TranslateWidget').then((m) => ({ default: m.TranslateWidget }))
-);
-const WidgetStack = lazy(() =>
-  import('./components/widgets/WidgetStack').then((m) => ({ default: m.WidgetStack }))
-);
+import { HistoryWidget } from './components/widgets/HistoryWidget';
+import { ScreenTimeWidget } from './components/widgets/ScreenTimeWidget';
+import { ShortcutsWidget } from './components/widgets/ShortcutsWidget';
+import { AudioWidget } from './components/widgets/AudioWidget';
+import { CalculatorWidget } from './components/widgets/CalculatorWidget';
+import { RssWidget } from './components/widgets/RssWidget';
+import { TabsWidget } from './components/widgets/TabsWidget';
+import { BookmarkFolderWidget } from './components/widgets/BookmarkFolderWidget';
+import { DownloadsWidget } from './components/widgets/DownloadsWidget';
+import { TranslateWidget } from './components/widgets/TranslateWidget';
+import { WidgetStack } from './components/widgets/WidgetStack';
 
 interface WidgetTargetRef {
   screenId: string;
@@ -487,6 +463,7 @@ export const App: React.FC = () => {
   const [activeShortcutsModal, setActiveShortcutsModal] = useState<WidgetTargetRef | null>(null);
   const [activeRssModal, setActiveRssModal] = useState<WidgetTargetRef | null>(null);
   const [activeTranslateModal, setActiveTranslateModal] = useState<WidgetTargetRef | null>(null);
+  const [activeCalculatorModal, setActiveCalculatorModal] = useState<WidgetTargetRef | null>(null);
   const [activeBookmarkFolderModal, setActiveBookmarkFolderModal] =
     useState<WidgetTargetRef | null>(null);
   const [activeStackModal, setActiveStackModal] = useState<{
@@ -1649,6 +1626,9 @@ export const App: React.FC = () => {
               widthCells={widthCells}
               heightCells={heightCells}
               onUpdate={patchSelf}
+              onOpenModal={() => {
+                if (!editMode) setActiveCalculatorModal(targetRef);
+              }}
             />
           );
         case 'rss':
@@ -1763,27 +1743,21 @@ export const App: React.FC = () => {
   );
 
   const renderWidget = useCallback(
-    (item: ScreenItem) => (
-      <Suspense fallback={null}>
-        {renderWidgetDataNode(item.data, item.id, item.position.w, item.position.h)}
-      </Suspense>
-    ),
+    (item: ScreenItem) =>
+      renderWidgetDataNode(item.data, item.id, item.position.w, item.position.h),
     [renderWidgetDataNode]
   );
 
   const renderOverlayWidget = useCallback(
-    (item: ScreenItem) => (
-      <Suspense fallback={null}>
-        {renderWidgetDataNode(
-          item.data,
-          item.id,
-          item.position.w,
-          item.position.h,
-          undefined,
-          true
-        )}
-      </Suspense>
-    ),
+    (item: ScreenItem) =>
+      renderWidgetDataNode(
+        item.data,
+        item.id,
+        item.position.w,
+        item.position.h,
+        undefined,
+        true
+      ),
     [renderWidgetDataNode]
   );
 
@@ -1838,6 +1812,10 @@ export const App: React.FC = () => {
   const liveTranslateData = resolveTargetWidgetData<TranslateWidgetData>(
     activeTranslateModal,
     'translate'
+  );
+  const liveCalculatorData = resolveTargetWidgetData<CalculatorWidgetData>(
+    activeCalculatorModal,
+    'calculator'
   );
   const liveBookmarkFolderData = resolveTargetWidgetData<BookmarkFolderWidgetData>(
     activeBookmarkFolderModal,
@@ -2780,6 +2758,14 @@ export const App: React.FC = () => {
               setSettingsOpen(true);
             }}
             onClose={() => setActiveTranslateModal(null)}
+          />
+        )}
+        {liveCalculatorData && activeCalculatorModal && (
+          <CalculatorModal
+            open
+            data={liveCalculatorData}
+            onUpdate={(patch) => updateWidgetTarget(activeCalculatorModal, patch)}
+            onClose={() => setActiveCalculatorModal(null)}
           />
         )}
         {liveBookmarkFolderData && activeBookmarkFolderModal && (

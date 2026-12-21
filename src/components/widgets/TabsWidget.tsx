@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppWindow, RefreshCw, X } from 'lucide-react';
 import type { TabsWidgetData } from '../../types';
 import { useT } from '../../i18n';
@@ -11,6 +11,7 @@ import {
   queryBrowserTabs,
   type BrowserTabEntry,
 } from '../../platform/browser';
+import { readWidgetSnapshot, writeWidgetSnapshot } from '../../platform/storage';
 import { ExtensionPermissionCard, SiteTinyFavicon } from './BrowserWidgetShared';
 import {
   getWidgetSurfaceStyle,
@@ -34,6 +35,17 @@ const PREVIEW_TABS: BrowserTabEntry[] = [
   { id: 4, title: 'Tailwind CSS v4', url: 'https://tailwindcss.com' },
 ];
 
+interface TabsSnapshot {
+  hasFavicon: boolean;
+  tabs: BrowserTabEntry[];
+}
+
+function isTabsSnapshot(value: unknown): value is TabsSnapshot {
+  if (!value || typeof value !== 'object') return false;
+  const parsed = value as Partial<TabsSnapshot>;
+  return Array.isArray(parsed.tabs);
+}
+
 export const TabsWidget: React.FC<TabsWidgetProps> = ({
   data,
   widthCells = 2,
@@ -43,23 +55,46 @@ export const TabsWidget: React.FC<TabsWidgetProps> = ({
 }) => {
   const t = useT();
   const surface = useWidgetSurface();
-  const [tabs, setTabs] = useState<BrowserTabEntry[]>(preview ? PREVIEW_TABS : []);
-  const [hasFavicon, setHasFavicon] = useState(false);
-
   const isExt = isExtensionEnv();
   const scope = data.scope ?? 'all';
+  const snapshotKey = `tabs_${scope}`;
+  const initialSnap = useMemo(
+    () =>
+      preview || !isExt
+        ? null
+        : readWidgetSnapshot<TabsSnapshot>(snapshotKey, isTabsSnapshot),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+  const [tabs, setTabs] = useState<BrowserTabEntry[]>(
+    preview ? PREVIEW_TABS : (initialSnap?.tabs ?? [])
+  );
+  const [hasFavicon, setHasFavicon] = useState<boolean>(initialSnap?.hasFavicon ?? false);
+  const [loaded, setLoaded] = useState<boolean>(preview || initialSnap !== null);
+
   const isDark = surface.isDark;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
   const refreshTabs = useCallback(async () => {
     if (preview || !isExt) return;
+    const cached = readWidgetSnapshot<TabsSnapshot>(snapshotKey, isTabsSnapshot);
+    if (cached) {
+      setTabs(cached.tabs);
+      setHasFavicon(Boolean(cached.hasFavicon));
+      setLoaded(true);
+    }
     const [rows, canFav] = await Promise.all([
       queryBrowserTabs(scope),
       hasOptionalPermissions(['favicon']),
     ]);
     setTabs(rows);
     setHasFavicon(canFav);
-  }, [isExt, preview, scope]);
+    setLoaded(true);
+    writeWidgetSnapshot<TabsSnapshot>(snapshotKey, {
+      hasFavicon: canFav,
+      tabs: rows.slice(0, 40),
+    });
+  }, [isExt, preview, scope, snapshotKey]);
 
   useEffect(() => {
     if (preview || !isExt) return;
@@ -80,7 +115,7 @@ export const TabsWidget: React.FC<TabsWidgetProps> = ({
         isDark ? 'text-white' : 'text-[#1d1d1f]'
       }`}
     >
-      <div className="flex items-center justify-between gap-2 pb-[0.6vmin]">
+      <div className="flex shrink-0 items-center justify-between gap-2 pb-[0.6vmin]">
         <div className="flex min-w-0 items-center gap-[0.65vmin]">
           <span className="flex h-[2.4vmin] w-[2.4vmin] shrink-0 items-center justify-center rounded-lg bg-[#007aff] text-white">
             <AppWindow className="h-[1.35vmin] w-[1.35vmin]" />
@@ -127,13 +162,22 @@ export const TabsWidget: React.FC<TabsWidgetProps> = ({
           desc={t.extensionOnlyCardDesc}
           isDark={isDark}
         />
+      ) : !loaded ? (
+        <div className="flex-1" />
       ) : tabs.length === 0 ? (
         <div className={`flex flex-1 items-center justify-center text-[1.2vmin] ${isDark ? 'text-white/55' : 'text-[#8e8e93]'}`}>
           {t.tabsEmptyTip}
         </div>
       ) : (
-        <div className="flex flex-1 flex-col justify-start gap-[0.45vmin] overflow-hidden">
-          {tabs.slice(0, is2x2 ? 5 : 2).map((tab, idx) => (
+        <div
+          onWheel={(e) => {
+            if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight) {
+              e.stopPropagation();
+            }
+          }}
+          className="flex min-h-0 flex-1 flex-col justify-start gap-[0.45vmin] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {tabs.map((tab, idx) => (
             <div
               key={`${tab.id ?? idx}-${tab.url}`}
               onPointerDown={(e) => e.stopPropagation()}

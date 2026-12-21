@@ -2023,7 +2023,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               <img
                                 src={wp.src}
                                 alt={wp.nameEn}
+                                loading="lazy"
+                                decoding="async"
                                 className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                style={{
+                                  imageRendering: 'auto',
+                                  backfaceVisibility: 'hidden',
+                                  transform: 'translateZ(0)',
+                                }}
                               />
                               {active && (
                                 <span

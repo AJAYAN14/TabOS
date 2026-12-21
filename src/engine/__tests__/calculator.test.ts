@@ -9,10 +9,21 @@ describe('calculator engine', () => {
     expect(evaluateExpression('10 % 3')).toBe(1);
   });
 
+  it('evaluates scientific functions, powers, factorials, and constants', () => {
+    expect(evaluateExpression('sin(30)', { angleUnit: 'deg' })).toBe(0.5);
+    expect(evaluateExpression('cos(0)', { angleUnit: 'rad' })).toBe(1);
+    expect(evaluateExpression('sqrt(81) + 2^3')).toBe(17);
+    expect(evaluateExpression('5!')).toBe(120);
+    expect(evaluateExpression('log(1000)')).toBe(3);
+    expect(evaluateExpression('2π')).toBeCloseTo(Math.PI * 2);
+  });
+
   it('rejects invalid expressions and division by zero', () => {
     expect(evaluateExpression('10 / 0')).toBeNull();
     expect(evaluateExpression('2 + * 3')).toBeNull();
     expect(evaluateExpression('alert(1)')).toBeNull();
+    expect(evaluateExpression('sqrt(-4)')).toBeNull();
+    expect(evaluateExpression('tan(90)', { angleUnit: 'deg' })).toBeNull();
     expect(evaluateExpression('')).toBeNull();
   });
 

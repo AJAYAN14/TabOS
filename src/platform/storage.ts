@@ -128,6 +128,39 @@ export async function saveAuxData<T>(key: string, value: T): Promise<void> {
   }
 }
 
+const WIDGET_SNAPSHOT_PREFIX = 'tabos_widget_snap_v1:';
+
+/**
+ * 同步读取小组件首屏快照，用于新标签页打开或刷新时立即呈现上次渲染内容（SWR 模式）。
+ */
+export function readWidgetSnapshot<T>(
+  key: string,
+  validate?: (value: unknown) => value is T
+): T | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(`${WIDGET_SNAPSHOT_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (validate && !validate(parsed)) return null;
+    return parsed as T;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 同步写入小组件首屏快照；忽略隐私模式或配额超限异常。
+ */
+export function writeWidgetSnapshot<T>(key: string, value: T): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(`${WIDGET_SNAPSHOT_PREFIX}${key}`, JSON.stringify(value));
+  } catch {
+    // ignore private mode or storage quota errors
+  }
+}
+
 export function isStoredMediaKey(id?: string | null): id is string {
   if (!id) return false;
   return !(

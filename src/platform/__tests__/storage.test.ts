@@ -4,6 +4,8 @@ import {
   STORAGE_KEY,
   loadPersistedState,
   loadPersistedStateSync,
+  readWidgetSnapshot,
+  writeWidgetSnapshot,
 } from '../storage';
 
 function createMockStorage(initial: Record<string, string> = {}): Storage {
@@ -97,5 +99,34 @@ describe('storage legacy key migration', () => {
     data[STORAGE_KEY] = newPayload;
     const preferred = await loadPersistedState<typeof newPayload>();
     expect(preferred).toEqual(newPayload);
+  });
+});
+
+describe('widget snapshot helpers', () => {
+  it('writes and reads validated widget snapshots synchronously', () => {
+    const mockStorage = createMockStorage();
+    (globalThis as { localStorage?: Storage }).localStorage = mockStorage;
+
+    interface DemoSnap {
+      hasPerm: boolean;
+      items: string[];
+    }
+    const isDemoSnap = (v: unknown): v is DemoSnap => {
+      if (!v || typeof v !== 'object') return false;
+      const obj = v as Partial<DemoSnap>;
+      return typeof obj.hasPerm === 'boolean' && Array.isArray(obj.items);
+    };
+
+    writeWidgetSnapshot<DemoSnap>('demo_key', { hasPerm: true, items: ['a', 'b'] });
+    expect(readWidgetSnapshot('demo_key', isDemoSnap)).toEqual({
+      hasPerm: true,
+      items: ['a', 'b'],
+    });
+
+    mockStorage.setItem('tabos_widget_snap_v1:demo_key', '{broken-json');
+    expect(readWidgetSnapshot('demo_key', isDemoSnap)).toBeNull();
+
+    mockStorage.setItem('tabos_widget_snap_v1:demo_key', JSON.stringify({ hasPerm: 'invalid' }));
+    expect(readWidgetSnapshot('demo_key', isDemoSnap)).toBeNull();
   });
 });

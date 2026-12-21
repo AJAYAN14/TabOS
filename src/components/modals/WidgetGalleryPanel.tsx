@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, Search, X } from 'lucide-react';
 import { GRID_COLS, GRID_ROWS } from '../../engine/grid';
@@ -557,7 +557,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
           }}
           className="pointer-events-none opacity-92 drop-shadow-[0_18px_36px_rgba(0,0,0,0.32)]"
         >
-          <Suspense fallback={null}>{renderWidgetLivePreview(dragState.variant)}</Suspense>
+          {renderWidgetLivePreview(dragState.variant)}
         </div>
       )}
 
@@ -842,9 +842,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                                     }}
                                     className="pointer-events-none shrink-0"
                                   >
-                                    <Suspense fallback={null}>
-                                      {renderWidgetLivePreview(variant)}
-                                    </Suspense>
+                                    {renderWidgetLivePreview(variant)}
                                   </div>
                                 </div>
                                 <span

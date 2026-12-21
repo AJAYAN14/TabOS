@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bookmark, FolderOpen } from 'lucide-react';
-import type { BookmarkFolderWidgetData } from '../../types';
+import { ALL_BOOKMARKS_FOLDER_ID, type BookmarkFolderWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import {
@@ -12,6 +12,7 @@ import {
   requestOptionalPermissions,
   type BookmarkTreeNode,
 } from '../../platform/browser';
+import { readWidgetSnapshot, writeWidgetSnapshot } from '../../platform/storage';
 import { ExtensionPermissionCard, SiteTinyFavicon } from './BrowserWidgetShared';
 import {
   getWidgetSurfaceStyle,
@@ -35,6 +36,31 @@ const PREVIEW_LINKS = [
   { id: '4', title: 'Vite', url: 'https://vite.dev' },
 ];
 
+interface BookmarkFolderSnapshot {
+  hasPerm: boolean;
+  hasFavicon: boolean;
+  resolvedTitle: string;
+  links: Array<{ id: string; title: string; url: string }>;
+}
+
+function getBookmarkSnapshotKey(
+  folderId: string | undefined,
+  includeSubfolders: boolean,
+  sortBy: string
+): string {
+  return `bookmarks_folder_${folderId || 'default'}_${includeSubfolders ? 'sub' : 'direct'}_${sortBy}`;
+}
+
+function isBookmarkFolderSnapshot(value: unknown): value is BookmarkFolderSnapshot {
+  if (!value || typeof value !== 'object') return false;
+  const parsed = value as Partial<BookmarkFolderSnapshot>;
+  return (
+    typeof parsed.hasPerm === 'boolean' &&
+    typeof parsed.resolvedTitle === 'string' &&
+    Array.isArray(parsed.links)
+  );
+}
+
 function findFolderNode(nodes: BookmarkTreeNode[], folderId?: string): BookmarkTreeNode | null {
   if (!folderId) {
     return nodes.find((n) => Array.isArray(n.children)) ?? null;
@@ -53,55 +79,138 @@ function findFolderNode(nodes: BookmarkTreeNode[], folderId?: string): BookmarkT
 
 export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
   data,
-  widthCells = 2,
-  heightCells = 2,
   preview = false,
   onOpenModal,
 }) => {
   const t = useT();
   const openCase = useAppStore((s) => s.settings.openCase);
   const surface = useWidgetSurface();
-  const [hasPerm, setHasPerm] = useState<boolean | null>(preview ? true : null);
-  const [hasFavicon, setHasFavicon] = useState(false);
-  const [links, setLinks] = useState<Array<{ id: string; title: string; url: string }>>(
-    preview ? PREVIEW_LINKS : []
-  );
-  const [resolvedTitle, setResolvedTitle] = useState(data.folderTitle || '');
-
   const isExt = isExtensionEnv();
   const isDark = surface.isDark;
-  const is2x2 = widthCells >= 2 && heightCells >= 2;
+  const includeSubfolders = data.includeSubfolders !== false;
+  const sortBy = data.sortBy ?? 'default';
+  const snapshotKey = getBookmarkSnapshotKey(data.folderId, includeSubfolders, sortBy);
+
+  const initialSnap = useMemo(
+    () =>
+      preview || !isExt
+        ? null
+        : readWidgetSnapshot<BookmarkFolderSnapshot>(snapshotKey, isBookmarkFolderSnapshot),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const [hasPerm, setHasPerm] = useState<boolean | null>(
+    preview ? true : (initialSnap?.hasPerm ?? null)
+  );
+  const [loaded, setLoaded] = useState<boolean>(preview || initialSnap !== null);
+  const [hasFavicon, setHasFavicon] = useState<boolean>(initialSnap?.hasFavicon ?? false);
+  const [links, setLinks] = useState<Array<{ id: string; title: string; url: string }>>(
+    preview ? PREVIEW_LINKS : (initialSnap?.links ?? [])
+  );
+  const [resolvedTitle, setResolvedTitle] = useState(
+    (data.folderTitle || '').trim() || initialSnap?.resolvedTitle || ''
+  );
 
   const loadFolder = useCallback(async () => {
     if (preview || !isExt) return;
+    const cached = readWidgetSnapshot<BookmarkFolderSnapshot>(
+      snapshotKey,
+      isBookmarkFolderSnapshot
+    );
+    if (cached) {
+      setHasPerm(cached.hasPerm);
+      setHasFavicon(cached.hasFavicon);
+      setLinks(cached.links);
+      if (!(data.folderTitle || '').trim() && cached.resolvedTitle) {
+        setResolvedTitle(cached.resolvedTitle);
+      }
+      setLoaded(true);
+    }
+
     const [canBm, canFav] = await Promise.all([
       hasOptionalPermissions(['bookmarks']),
       hasOptionalPermissions(['favicon']),
     ]);
-    setHasPerm(canBm);
-    setHasFavicon(canFav);
-    if (!canBm) return;
+    if (!canBm) {
+      setHasPerm(false);
+      setHasFavicon(canFav);
+      setLinks([]);
+      setLoaded(true);
+      writeWidgetSnapshot<BookmarkFolderSnapshot>(snapshotKey, {
+        hasPerm: false,
+        hasFavicon: canFav,
+        resolvedTitle: (data.folderTitle || '').trim(),
+        links: [],
+      });
+      return;
+    }
 
     const tree = await getBrowserBookmarkTree();
-    const targetFolder = findFolderNode(tree, data.folderId);
-    if (targetFolder && targetFolder.children) {
-      setResolvedTitle(data.folderTitle || targetFolder.title || t.browserBookmarks);
-      const directLinks = targetFolder.children
-        .filter((c): c is BookmarkTreeNode & { url: string } => typeof c.url === 'string')
-        .map((c) => ({ id: c.id, title: c.title, url: c.url }));
-      if (directLinks.length > 0) {
-        setLinks(directLinks);
-      } else {
-        setLinks(
-          flattenBookmarkTree(targetFolder.children)
-            .slice(0, 12)
-            .map((c) => ({ id: c.id, title: c.title, url: c.url }))
-        );
-      }
+    const customTitle = (data.folderTitle || '').trim();
+    let nextTitle = customTitle || t.bookmarksFolderWidget;
+    let collected: Array<{ id: string; title: string; url: string; dateAdded?: number }> = [];
+
+    if (data.folderId === ALL_BOOKMARKS_FOLDER_ID) {
+      nextTitle = customTitle || t.bookmarksFolderAll;
+      collected = flattenBookmarkTree(tree).map((c) => ({
+        id: c.id,
+        title: c.title,
+        url: c.url,
+        dateAdded: c.dateAdded,
+      }));
     } else {
-      setLinks([]);
+      const targetFolder = findFolderNode(tree, data.folderId);
+      if (targetFolder && targetFolder.children) {
+        nextTitle = customTitle || targetFolder.title || t.browserBookmarks;
+        if (includeSubfolders) {
+          collected = flattenBookmarkTree(targetFolder.children).map((c) => ({
+            id: c.id,
+            title: c.title,
+            url: c.url,
+            dateAdded: c.dateAdded,
+          }));
+        } else {
+          collected = targetFolder.children
+            .filter((c): c is BookmarkTreeNode & { url: string } => typeof c.url === 'string')
+            .map((c) => ({
+              id: c.id,
+              title: c.title,
+              url: c.url,
+              dateAdded: c.dateAdded,
+            }));
+        }
+      }
     }
-  }, [data.folderId, data.folderTitle, isExt, preview, t.browserBookmarks]);
+
+    if (sortBy === 'recent') {
+      collected = [...collected].sort((a, b) => (b.dateAdded ?? 0) - (a.dateAdded ?? 0));
+    }
+
+    const nextLinks = collected.map(({ id, title, url }) => ({ id, title, url }));
+    setResolvedTitle(nextTitle);
+    setHasPerm(true);
+    setHasFavicon(canFav);
+    setLinks(nextLinks);
+    setLoaded(true);
+    writeWidgetSnapshot<BookmarkFolderSnapshot>(snapshotKey, {
+      hasPerm: true,
+      hasFavicon: canFav,
+      resolvedTitle: nextTitle,
+      links: nextLinks.slice(0, 80),
+    });
+  }, [
+    data.folderId,
+    data.folderTitle,
+    includeSubfolders,
+    isExt,
+    preview,
+    snapshotKey,
+    sortBy,
+    t.bookmarksFolderAll,
+    t.bookmarksFolderWidget,
+    t.browserBookmarks,
+  ]);
 
   useEffect(() => {
     void loadFolder();
@@ -125,7 +234,7 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
         isDark ? 'text-white' : 'text-[#1d1d1f]'
       }`}
     >
-      <div className="flex items-center justify-between gap-2 pb-[0.6vmin]">
+      <div className="flex shrink-0 items-center justify-between gap-2 pb-[0.6vmin]">
         <div className="flex min-w-0 items-center gap-[0.65vmin]">
           <span className="flex h-[2.4vmin] w-[2.4vmin] shrink-0 items-center justify-center rounded-lg bg-[#ff3b30] text-white">
             <Bookmark className="h-[1.35vmin] w-[1.35vmin]" />
@@ -152,13 +261,22 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
           isDark={isDark}
           onAction={() => void handleGrant()}
         />
+      ) : !loaded ? (
+        <div className="flex-1" />
       ) : links.length === 0 ? (
         <div className={`flex flex-1 items-center justify-center text-center text-[1.15vmin] ${isDark ? 'text-white/55' : 'text-[#8e8e93]'}`}>
           {t.bookmarksFolderEmpty}
         </div>
       ) : (
-        <div className={`grid flex-1 gap-[0.55vmin] content-start overflow-hidden ${is2x2 ? 'grid-cols-2' : 'grid-cols-2'}`}>
-          {links.slice(0, is2x2 ? 8 : 4).map((bm) => (
+        <div
+          onWheel={(e) => {
+            if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight) {
+              e.stopPropagation();
+            }
+          }}
+          className="grid min-h-0 flex-1 grid-cols-2 gap-[0.55vmin] content-start overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {links.map((bm) => (
             <button
               key={bm.id}
               type="button"

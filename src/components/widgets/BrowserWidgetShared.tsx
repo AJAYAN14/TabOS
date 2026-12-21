@@ -7,10 +7,21 @@ export const SiteTinyFavicon: React.FC<{
   title?: string;
   iconSrc?: string;
   useExtensionFavicon?: boolean;
-}> = ({ url, title, iconSrc, useExtensionFavicon = false }) => {
+  size?: number;
+  className?: string;
+  textClassName?: string;
+}> = ({
+  url,
+  title,
+  iconSrc,
+  useExtensionFavicon = false,
+  size = 32,
+  className = 'h-[2.3vmin] w-[2.3vmin] rounded-md',
+  textClassName = 'text-[1.1vmin]',
+}) => {
   const [failed, setFailed] = useState(false);
   const resolved =
-    iconSrc || getSafeFaviconUrl(url, { useExtensionFavicon, size: 32 });
+    iconSrc || getSafeFaviconUrl(url, { useExtensionFavicon, size });
 
   useEffect(() => {
     setFailed(false);
@@ -20,7 +31,9 @@ export const SiteTinyFavicon: React.FC<{
 
   if (!resolved || failed) {
     return (
-      <span className="flex h-[2.3vmin] w-[2.3vmin] shrink-0 items-center justify-center rounded-md bg-[#007aff]/15 text-[1.1vmin] font-semibold text-[#007aff]">
+      <span
+        className={`flex shrink-0 items-center justify-center bg-[#007aff]/15 font-semibold text-[#007aff] ${className} ${textClassName}`}
+      >
         {initial}
       </span>
     );
@@ -32,7 +45,7 @@ export const SiteTinyFavicon: React.FC<{
       alt=""
       loading="lazy"
       onError={() => setFailed(true)}
-      className="h-[2.3vmin] w-[2.3vmin] shrink-0 rounded-md object-contain"
+      className={`shrink-0 object-contain ${className}`}
     />
   );
 };

@@ -6,16 +6,16 @@ export interface WallpaperPreset {
 }
 
 export const WALLPAPER_PRESETS: WallpaperPreset[] = [
-  { id: 'bg-1', name: 'Tahoe 浅色', nameEn: 'Tahoe Light', src: './static/images/backgrounds/1.jpg' },
-  { id: 'bg-10', name: 'Tahoe 深色', nameEn: 'Tahoe Dark', src: './static/images/backgrounds/10.jpg' },
-  { id: 'bg-2', name: '壁纸 2', nameEn: 'Wallpaper 2', src: './static/images/backgrounds/2.jpg' },
-  { id: 'bg-3', name: '壁纸 3', nameEn: 'Wallpaper 3', src: './static/images/backgrounds/3.png' },
-  { id: 'bg-4', name: '壁纸 4', nameEn: 'Wallpaper 4', src: './static/images/backgrounds/4.jpg' },
-  { id: 'bg-5', name: '壁纸 5', nameEn: 'Wallpaper 5', src: './static/images/backgrounds/5.jpg' },
-  { id: 'bg-6', name: '壁纸 6', nameEn: 'Wallpaper 6', src: './static/images/backgrounds/6.jpg' },
-  { id: 'bg-7', name: '壁纸 7', nameEn: 'Wallpaper 7', src: './static/images/backgrounds/7.jpg' },
-  { id: 'bg-8', name: '壁纸 8', nameEn: 'Wallpaper 8', src: './static/images/backgrounds/8.jpg' },
-  { id: 'bg-9', name: '壁纸 9', nameEn: 'Wallpaper 9', src: './static/images/backgrounds/9.jpg' },
+  { id: 'bg-1', name: '黄金海岸', nameEn: 'Golden Seashore', src: './static/images/backgrounds/1.jpg' },
+  { id: 'bg-10', name: '极光星空', nameEn: 'Northern Lights', src: './static/images/backgrounds/10.jpg' },
+  { id: 'bg-2', name: '松林湖泊', nameEn: 'Pine Lake', src: './static/images/backgrounds/2.jpg' },
+  { id: 'bg-3', name: '迷雾森林', nameEn: 'Misty Forest', src: './static/images/backgrounds/3.jpg' },
+  { id: 'bg-4', name: '布莱埃斯湖', nameEn: 'Alpine Lake', src: './static/images/backgrounds/4.jpg' },
+  { id: 'bg-5', name: '日照山谷', nameEn: 'Sunlit Mountains', src: './static/images/backgrounds/5.jpg' },
+  { id: 'bg-6', name: '林间晨光', nameEn: 'Forest Sun Rays', src: './static/images/backgrounds/6.jpg' },
+  { id: 'bg-7', name: '优胜美地雪山', nameEn: 'Yosemite Winter', src: './static/images/backgrounds/7.jpg' },
+  { id: 'bg-8', name: '冰岛黑沙滩', nameEn: 'Vestrahorn Beach', src: './static/images/backgrounds/8.jpg' },
+  { id: 'bg-9', name: '群山日落倒影', nameEn: 'Mountain Sunset', src: './static/images/backgrounds/9.jpg' },
 ];
 
 export type PresetSiteCategoryId =

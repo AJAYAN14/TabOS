@@ -335,23 +335,36 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({ className = ''
       <div
         className="relative h-full w-full"
         style={{
-          transform: 'scale(1.15)',
+          transform: blur > 0 ? 'scale(1.12)' : undefined,
           filter: blur > 0 ? `blur(${blur}px)` : undefined,
         }}
       >
         {[0, 1].map((slot) => {
           const src = layers[slot];
           const isActive = activeSlot === slot;
-          return (
-            <div
+          return src ? (
+            <img
               key={slot}
-              className="absolute inset-0 h-full w-full bg-cover bg-center"
+              src={src}
+              alt=""
+              aria-hidden="true"
+              decoding="async"
+              draggable={false}
+              className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-center"
               style={{
-                backgroundImage: src ? `url("${src}")` : undefined,
-                opacity: isActive && src ? 1 : 0,
+                opacity: isActive ? 1 : 0,
                 transition: 'opacity 480ms cubic-bezier(0.22, 1, 0.36, 1)',
                 willChange: 'opacity',
+                imageRendering: 'auto',
+                backfaceVisibility: 'hidden',
+                transform: 'translateZ(0)',
               }}
+            />
+          ) : (
+            <div
+              key={slot}
+              className="absolute inset-0 h-full w-full"
+              style={{ opacity: 0 }}
             />
           );
         })}
