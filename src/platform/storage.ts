@@ -86,6 +86,21 @@ export async function savePersistedState<T>(state: T): Promise<void> {
   }
 }
 
+export async function clearPersistedState(): Promise<void> {
+  try {
+    if (isExtensionStorageAvailable()) {
+      await chrome.storage.local.remove([STORAGE_KEY, LEGACY_STORAGE_KEY]);
+      return;
+    }
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    }
+  } catch (err) {
+    console.error('[TabOS] Failed to clear state:', err);
+  }
+}
+
 export async function loadAuxData<T>(key: string): Promise<T | null> {
   try {
     if (isExtensionStorageAvailable()) {
@@ -279,6 +294,20 @@ export async function deleteImageFromDB(id: string): Promise<void> {
     });
   } catch {
     // ignore cleanup errors
+  }
+}
+
+export async function clearAllImagesFromDB(): Promise<void> {
+  try {
+    const db = await openMediaDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // ignore clear errors
   }
 }
 

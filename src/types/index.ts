@@ -420,10 +420,21 @@ export type TranslateLangCode =
 
 export type TranslateTargetLang = Exclude<TranslateLangCode, 'auto'>;
 
+export interface TranslateHistoryItem {
+  id: string;
+  sourceText: string;
+  resultText: string;
+  sourceLang: TranslateLangCode;
+  targetLang: TranslateTargetLang;
+  favorite?: boolean;
+  createdAt: number;
+}
+
 export interface TranslateWidgetData {
   type: 'translate';
   sourceLang?: TranslateLangCode;
   targetLang?: TranslateTargetLang;
+  history?: TranslateHistoryItem[];
 }
 
 export interface AiSettings {

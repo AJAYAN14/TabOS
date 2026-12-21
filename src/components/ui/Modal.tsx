@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
@@ -196,12 +196,15 @@ interface ModalProps {
   maxWidthClass?: string;
   bodyClassName?: string;
   hideHeader?: boolean;
+  headerLeftExtra?: React.ReactNode;
   headerCenter?: React.ReactNode;
   headerRight?: React.ReactNode;
   headerClassName?: string;
+  surfaceClassName?: string;
   footer?: React.ReactNode;
   showDoneFooter?: boolean;
   allowFullscreen?: boolean;
+  onFullscreenChange?: (fullscreen: boolean) => void;
   appearance?: 'auto' | 'light' | 'dark';
 }
 
@@ -213,12 +216,15 @@ export const Modal: React.FC<ModalProps> = ({
   maxWidthClass = 'max-w-[650px]',
   bodyClassName = 'p-6',
   hideHeader = false,
+  headerLeftExtra,
   headerCenter,
   headerRight,
   headerClassName,
+  surfaceClassName,
   footer,
   showDoneFooter = false,
   allowFullscreen = true,
+  onFullscreenChange,
   appearance = 'auto',
 }) => {
   const t = useT();
@@ -226,6 +232,8 @@ export const Modal: React.FC<ModalProps> = ({
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
   const [fullscreen, setFullscreen] = useState(false);
+  const onFullscreenChangeRef = useRef(onFullscreenChange);
+  onFullscreenChangeRef.current = onFullscreenChange;
 
   const isDark = appearance === 'dark' ? true : appearance === 'light' ? false : systemDark;
 
@@ -248,6 +256,7 @@ export const Modal: React.FC<ModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setFullscreen(false);
+    onFullscreenChangeRef.current?.(false);
     registerModal();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') requestClose();
@@ -267,9 +276,11 @@ export const Modal: React.FC<ModalProps> = ({
       ? 'border-b border-white/[0.08] bg-[#28282c]/78'
       : 'border-b border-black/[0.07] bg-white/75');
 
-  const surfaceThemeClass = isDark
-    ? 'bg-[#1e1e22]/90 text-white/95 ring-1 ring-inset ring-white/[0.12]'
-    : 'bg-[#f5f5f7]/92 text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07]';
+  const surfaceThemeClass =
+    surfaceClassName ??
+    (isDark
+      ? 'backdrop-blur-2xl bg-[#1e1e22]/90 text-white/95 ring-1 ring-inset ring-white/[0.12]'
+      : 'backdrop-blur-2xl bg-[#f5f5f7]/92 text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07]');
 
   const footerNode =
     footer ??
@@ -317,7 +328,7 @@ export const Modal: React.FC<ModalProps> = ({
           ref={modalSurfaceRef}
           data-theme={isDark ? 'dark' : 'light'}
           style={{ fontFamily: MAC_SYSTEM_FONT }}
-          className={`mac-modal-glass flex min-h-0 flex-1 flex-col backdrop-blur-2xl overflow-hidden ${surfaceThemeClass} ${
+          className={`mac-modal-glass flex min-h-0 flex-1 flex-col overflow-hidden ${surfaceThemeClass} ${
             fullscreen ? 'rounded-none' : 'rounded-[3vmin]'
           }`}
         >
@@ -325,13 +336,23 @@ export const Modal: React.FC<ModalProps> = ({
             <div
               className={`grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-5 py-3 shrink-0 ${resolvedHeaderClass}`}
             >
-              <div className="flex items-center justify-start">
+              <div className="flex items-center justify-start gap-3">
                 <MacTrafficLights
                   variant={isDark ? 'dark' : 'light'}
                   onClose={requestClose}
-                  onToggleFullscreen={allowFullscreen ? () => setFullscreen((v) => !v) : undefined}
+                  onToggleFullscreen={
+                    allowFullscreen
+                      ? () =>
+                          setFullscreen((v) => {
+                            const next = !v;
+                            onFullscreenChange?.(next);
+                            return next;
+                          })
+                      : undefined
+                  }
                   fullscreen={fullscreen}
                 />
+                {headerLeftExtra}
               </div>
               <div className="flex items-center justify-center min-w-0">
                 {headerCenter ??

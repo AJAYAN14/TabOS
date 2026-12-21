@@ -11,7 +11,6 @@ import {
   CloudRain,
   Download,
   History,
-  Languages,
   Layers,
   Rss,
   Search,
@@ -28,6 +27,7 @@ import { ImageWidget } from '../../widgets/ImageWidget';
 import { CountdownWidget } from '../../widgets/CountdownWidget';
 import { WeatherIcon, WeatherWidget } from '../../widgets/WeatherWidget';
 import { CalendarWidget } from '../../widgets/CalendarWidget';
+import { AppleTranslateIcon } from '../../widgets/TranslateWidget';
 
 const ShortcutsWidget = lazy(() =>
   import('../../widgets/ShortcutsWidget').then((m) => ({ default: m.ShortcutsWidget }))
@@ -568,14 +568,7 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
     {
       key: 'translate',
       title: t.translateWidget,
-      renderIcon: () => (
-        <div
-          className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
-          style={{ background: 'linear-gradient(145deg, #5e5ce6 0%, #007aff 100%)' }}
-        >
-          <Languages className="h-[46%] w-[46%] stroke-[2.2]" />
-        </div>
-      ),
+      renderIcon: () => <AppleTranslateIcon className="h-full w-full" />,
     },
     {
       key: 'stack',

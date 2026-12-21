@@ -45,7 +45,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         patch.loadedImages !== undefined ||
         patch.settings !== undefined
       ) {
-        cleanupOrphanedMedia(s, next);
+        cleanupOrphanedMedia(s, next, get);
       }
       schedulePersist(next);
       return patch;

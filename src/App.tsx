@@ -50,6 +50,12 @@ import { Dock } from './components/desktop/Dock';
 import { DesktopContextMenu } from './components/desktop/DesktopContextMenu';
 import { WidgetContextMenu } from './components/desktop/WidgetContextMenu';
 import { ScreenSaverOverlay } from './components/desktop/ScreenSaverOverlay';
+import { ToastContainer } from './components/ui/ToastContainer';
+import {
+  removeScreenItemWithUndo,
+  removeScreenWithUndo,
+  unstackWidgetWithUndo,
+} from './utils/undoableDesktop';
 import { MAC_SYSTEM_FONT, MAC_WIDGET_RADIUS_CLASS } from './components/widgets/widgetTheme';
 import { getMacWidgetRadiusPx, useSquircle } from './hooks/useSquircle';
 import { BookmarkWidget } from './components/widgets/BookmarkWidget';
@@ -352,7 +358,6 @@ export const App: React.FC = () => {
   const commitGridLayout = useAppStore((s) => s.commitGridLayout);
   const mergeBookmarkIntoTarget = useAppStore((s) => s.mergeBookmarkIntoTarget);
   const mergeWidgetsIntoStack = useAppStore((s) => s.mergeWidgetsIntoStack);
-  const unstackWidget = useAppStore((s) => s.unstackWidget);
   const releaseStackChildToScreen = useAppStore((s) => s.releaseStackChildToScreen);
   const setStackActiveIndex = useAppStore((s) => s.setStackActiveIndex);
   const moveScreenItemToScreen = useAppStore((s) => s.moveScreenItemToScreen);
@@ -365,10 +370,13 @@ export const App: React.FC = () => {
   const syncWeatherWidgets = useAppStore((s) => s.syncWeatherWidgets);
   const syncWidgetsByType = useAppStore((s) => s.syncWidgetsByType);
   const resizeScreenItem = useAppStore((s) => s.resizeScreenItem);
-  const removeScreenItem = useAppStore((s) => s.removeScreenItem);
   const { cellSize, gap, dockItemSize } = useGridMetrics();
   const viewportMode = useViewportMode();
 
+  const [screenRenameRequest, setScreenRenameRequest] = useState<{
+    screenId: string;
+    nonce: number;
+  } | null>(null);
   const [previewLayout, setPreviewLayout] = useState<ScreenItem[] | null>(null);
   const [mergeTargetId, setMergeTargetId] = useState<string | null>(null);
   const [mergeTargetKind, setMergeTargetKind] = useState<'folder' | 'stack' | null>(null);
@@ -2333,7 +2341,7 @@ export const App: React.FC = () => {
       className={`app-root ${systemDark ? 'dark' : 'light'} relative h-screen w-screen overflow-hidden`}
     >
       <BackgroundLayer />
-      <ScreenSwitcher />
+      <ScreenSwitcher renameRequest={screenRenameRequest} />
 
       {editMode && openModalCount === 0 && !screensaverActive && (
         <div
@@ -2437,7 +2445,10 @@ export const App: React.FC = () => {
                       screen={sc}
                       hiddenItemId={hiddenSearchItemId}
                       editMode={editMode}
+                      canDeleteScreen={screens.length > 1}
                       onSetEditMode={setEditMode}
+                      onAddWidget={() => setWidgetGalleryOpen(true)}
+                      onDeleteScreen={(id) => removeScreenWithUndo(id)}
                       onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
                       renderWidget={renderWidget}
                     />
@@ -2452,7 +2463,10 @@ export const App: React.FC = () => {
                       }
                       hiddenItemId={hiddenSearchItemId}
                       editMode={editMode}
+                      canDeleteScreen={screens.length > 1}
                       onSetEditMode={setEditMode}
+                      onAddWidget={() => setWidgetGalleryOpen(true)}
+                      onDeleteScreen={(id) => removeScreenWithUndo(id)}
                       onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
                       onNavigateEdge={handleNavigateEdge}
                       renderWidget={renderWidget}
@@ -2797,7 +2811,7 @@ export const App: React.FC = () => {
               )
             }
             onUnstack={() =>
-              unstackWidget(activeStackModal.screenId, activeStackModal.itemId)
+              unstackWidgetWithUndo(activeStackModal.screenId, activeStackModal.itemId)
             }
             onClose={() => setActiveStackModal(null)}
           />
@@ -2866,13 +2880,13 @@ export const App: React.FC = () => {
         }}
         onUnstackWidget={(targetItem) => {
           if (widgetContextMenu) {
-            unstackWidget(widgetContextMenu.screenId, targetItem.id);
+            unstackWidgetWithUndo(widgetContextMenu.screenId, targetItem.id);
           }
         }}
         onEnterEditMode={() => setEditMode(true)}
         onRemoveWidget={(targetItem) => {
           if (widgetContextMenu) {
-            removeScreenItem(widgetContextMenu.screenId, targetItem.id);
+            removeScreenItemWithUndo(widgetContextMenu.screenId, targetItem.id);
           }
         }}
       />
@@ -2881,6 +2895,7 @@ export const App: React.FC = () => {
         open={!!contextMenuPos && openModalCount === 0 && !screensaverActive}
         position={contextMenuPos}
         editMode={editMode}
+        canDeleteScreen={screens.length > 1}
         onClose={() => setContextMenuPos(null)}
         onAddWidget={() => {
           setContextMenuPos(null);
@@ -2910,6 +2925,14 @@ export const App: React.FC = () => {
           setContextMenuPos(null);
           addScreen();
         }}
+        onRenameScreen={() => {
+          setContextMenuPos(null);
+          setScreenRenameRequest({ screenId: activeScreen.id, nonce: Date.now() });
+        }}
+        onDeleteScreen={() => {
+          setContextMenuPos(null);
+          removeScreenWithUndo(activeScreen.id);
+        }}
         onStartScreensaver={() => {
           setContextMenuPos(null);
           setScreensaverActive(true);
@@ -2921,6 +2944,7 @@ export const App: React.FC = () => {
         }}
       />
 
+      <ToastContainer />
       <ScreenSaverOverlay />
     </div>
   );

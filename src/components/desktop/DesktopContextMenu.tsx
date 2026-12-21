@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BookmarkPlus, Check, Image, LayoutGrid, Monitor, Moon, Pencil, RefreshCw, Settings } from 'lucide-react';
+import { BookmarkPlus, Check, Image, LayoutGrid, Monitor, Moon, Pencil, RefreshCw, Settings, Trash2 } from 'lucide-react';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useSquircle } from '../../hooks/useSquircle';
@@ -10,6 +10,7 @@ interface DesktopContextMenuProps {
   open: boolean;
   position: { x: number; y: number } | null;
   editMode: boolean;
+  canDeleteScreen?: boolean;
   onClose: () => void;
   onAddWidget: () => void;
   onOpenBookmarks?: () => void;
@@ -17,6 +18,8 @@ interface DesktopContextMenuProps {
   onOpenWallpaper: () => void;
   onToggleEditMode: () => void;
   onAddScreen: () => void;
+  onRenameScreen?: () => void;
+  onDeleteScreen?: () => void;
   onStartScreensaver: () => void;
   onOpenSettings: () => void;
 }
@@ -27,6 +30,7 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
   open,
   position,
   editMode,
+  canDeleteScreen = false,
   onClose,
   onAddWidget,
   onOpenBookmarks,
@@ -34,6 +38,8 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
   onOpenWallpaper,
   onToggleEditMode,
   onAddScreen,
+  onRenameScreen,
+  onDeleteScreen,
   onStartScreensaver,
   onOpenSettings,
 }) => {
@@ -108,6 +114,7 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
     icon: React.ReactNode;
     onClick: () => void;
     dividerAfter?: boolean;
+    danger?: boolean;
   }> = [
     {
       key: 'add-widget',
@@ -154,6 +161,27 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
       icon: <Monitor className={`h-4 w-4 ${iconColorClass}`} />,
       onClick: onAddScreen,
     },
+    ...(onRenameScreen
+      ? [
+          {
+            key: 'rename-screen',
+            label: t.renameCurrentScreen,
+            icon: <Pencil className={`h-4 w-4 ${iconColorClass}`} />,
+            onClick: onRenameScreen,
+          },
+        ]
+      : []),
+    ...(canDeleteScreen && onDeleteScreen
+      ? [
+          {
+            key: 'delete-screen',
+            label: t.deleteScreen,
+            icon: <Trash2 className="h-4 w-4" />,
+            onClick: onDeleteScreen,
+            danger: true,
+          },
+        ]
+      : []),
     {
       key: 'screensaver',
       label: t.startScreensaver,
@@ -225,7 +253,11 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
               role="menuitem"
               onClick={() => runAction(item.onClick)}
               className={`group/item flex w-full items-center gap-2.5 rounded-[9px] px-3 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${
-                systemDark
+                item.danger
+                  ? systemDark
+                    ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white'
+                    : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white'
+                  : systemDark
                   ? 'hover:bg-[#0a84ff] hover:text-white'
                   : 'hover:bg-[#007aff] hover:text-white'
               }`}

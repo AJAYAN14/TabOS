@@ -15,6 +15,7 @@ import { BookmarkWidget } from '../widgets/BookmarkWidget';
 import { FolderMiniGridPreview } from '../widgets/FolderWidget';
 import { BookmarkEditModal } from './BookmarkEditModal';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+import { removeBookmarkFromFolderWithUndo } from '../../utils/undoableDesktop';
 
 const FOLDER_COLS = 4;
 const FOLDER_ROWS = 3;
@@ -52,7 +53,6 @@ export const FolderModal: React.FC<FolderModalProps> = ({
   const unregisterModal = useAppStore((s) => s.unregisterModal);
   const updateFolderTitle = useAppStore((s) => s.updateFolderTitle);
   const updateBookmarkInFolder = useAppStore((s) => s.updateBookmarkInFolder);
-  const removeBookmarkFromFolder = useAppStore((s) => s.removeBookmarkFromFolder);
   const reorderFolderItems = useAppStore((s) => s.reorderFolderItems);
   const moveBookmarkOutOfFolder = useAppStore((s) => s.moveBookmarkOutOfFolder);
 
@@ -332,7 +332,12 @@ export const FolderModal: React.FC<FolderModalProps> = ({
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     const willDissolve = folder.items.length <= 2;
-                                    removeBookmarkFromFolder(location, folderId, child.id);
+                                    removeBookmarkFromFolderWithUndo(
+                                      location,
+                                      folderId,
+                                      child.id,
+                                      child.data.title
+                                    );
                                     if (willDissolve) {
                                       onClose();
                                     }

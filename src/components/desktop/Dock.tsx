@@ -13,6 +13,7 @@ import { FolderWidget } from '../widgets/FolderWidget';
 import { getIconTileAppearance, getWidgetSurfaceStyle } from '../widgets/widgetTheme';
 import type { OriginRect } from '../../utils/originRect';
 import { solveAnalyticSpring } from '../../utils/spring';
+import { removeDockItemWithUndo } from '../../utils/undoableDesktop';
 
 const DOCK_BOTTOM_OFFSET_VMIN = 1;
 
@@ -225,7 +226,6 @@ export const Dock: React.FC<DockProps> = ({
   onOpenSettings,
 }) => {
   const dock = useAppStore((s) => s.dock);
-  const removeDockItem = useAppStore((s) => s.removeDockItem);
   const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
   const isDark = useSystemDark();
   const systemButtonAppearance = getIconTileAppearance(
@@ -607,7 +607,7 @@ export const Dock: React.FC<DockProps> = ({
                       onSetEditMode={onSetEditMode}
                       onOpenFolder={onOpenFolder}
                       onEditBookmark={onEditBookmark}
-                      onRemove={removeDockItem}
+                      onRemove={removeDockItemWithUndo}
                       onRegisterSlot={registerMagnifySlot}
                       onRegisterContent={registerMagnifyContent}
                     />

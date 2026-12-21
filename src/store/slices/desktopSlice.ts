@@ -181,14 +181,50 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
     removeScreen: (screenId) =>
       commit((s) => {
         if (s.screens.length <= 1) return {};
+        const removedIdx = s.screens.findIndex((sc) => sc.id === screenId);
+        if (removedIdx === -1) return {};
         const nextScreens = s.screens.filter((sc) => sc.id !== screenId);
         const nextActive =
-          s.activeScreenId === screenId ? nextScreens[0].id : s.activeScreenId;
+          s.activeScreenId === screenId
+            ? nextScreens[Math.min(removedIdx, nextScreens.length - 1)].id
+            : s.activeScreenId;
         return { screens: nextScreens, activeScreenId: nextActive };
+      }),
+
+    renameScreen: (screenId, name) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      commit((s) => ({
+        screens: s.screens.map((sc) => (sc.id === screenId ? { ...sc, name: trimmed } : sc)),
+      }));
+    },
+
+    reorderScreens: (fromIndex, toIndex) =>
+      commit((s) => {
+        if (
+          fromIndex === toIndex ||
+          fromIndex < 0 ||
+          toIndex < 0 ||
+          fromIndex >= s.screens.length ||
+          toIndex >= s.screens.length
+        ) {
+          return {};
+        }
+        const next = [...s.screens];
+        const [moved] = next.splice(fromIndex, 1);
+        next.splice(toIndex, 0, moved);
+        return { screens: next };
       }),
 
     removeEmptyScreens: () =>
       commit((s) => cleanupEmptyScreens(s.screens, s.activeScreenId)),
+
+    restoreDesktopSnapshot: (snapshot) =>
+      commit(() => ({
+        screens: structuredClone(snapshot.screens),
+        activeScreenId: snapshot.activeScreenId,
+        dock: structuredClone(snapshot.dock),
+      })),
 
     addItemToActiveScreen: (data, w = 1, h = 1, targetPos) => {
       const s = get();

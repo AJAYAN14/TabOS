@@ -1,10 +1,14 @@
 import type { PersistedState } from '../../types';
 import {
+  clearAllImagesFromDB,
+  clearPersistedState,
   getAllImagesFromDB,
   loadPersistedState,
   saveImageToDB,
 } from '../../platform/storage';
 import {
+  createDefaultState,
+  flushPendingPersistAsync,
   migrateAndNormalizePersistedState,
   normalizePersistedState,
 } from './persistence';
@@ -70,7 +74,12 @@ export function createSettingsSlice(
         },
       })),
 
-    exportBackupJSON: async (includeImages = true) => {
+    exportBackupJSON: async (options = true) => {
+      const includeImages =
+        typeof options === 'boolean' ? options : (options.includeImages ?? true);
+      const includeApiKey =
+        typeof options === 'boolean' ? false : (options.includeApiKey ?? false);
+
       const s = get();
       const images = includeImages ? await getAllImagesFromDB() : {};
       const sanitizedSettings = {
@@ -80,7 +89,7 @@ export function createSettingsSlice(
               ai: {
                 ...s.settings.ai,
                 // 默认剔除明文密钥，防止配置导出文件泄露凭据
-                apiKey: '',
+                apiKey: includeApiKey ? s.settings.ai.apiKey : '',
               },
             }
           : {}),
@@ -97,6 +106,9 @@ export function createSettingsSlice(
           todoLists: s.todoLists,
           notes: s.notes,
           habits: s.habits,
+          calendars: s.calendars,
+          calendarEvents: s.calendarEvents,
+          calendarPrefs: s.calendarPrefs,
           loadedImages: s.loadedImages,
           searchHistory: s.searchHistory,
           weatherCities: s.weatherCities,
@@ -134,6 +146,23 @@ export function createSettingsSlice(
       } catch {
         return false;
       }
+    },
+
+    resetDesktopLayout: () => {
+      const defaults = createDefaultState();
+      commit(() => ({
+        screens: defaults.screens,
+        activeScreenId: defaults.activeScreenId,
+        dock: defaults.dock,
+      }));
+    },
+
+    resetAllData: async () => {
+      const defaults = createDefaultState();
+      await clearAllImagesFromDB();
+      await clearPersistedState();
+      commit(() => defaults);
+      await flushPendingPersistAsync();
     },
   };
 }

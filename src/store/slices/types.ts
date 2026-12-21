@@ -6,10 +6,12 @@ import type {
   CalendarEvent,
   CalendarGroup,
   CalendarPrefs,
+  DockItem,
   HabitItem,
   LoadedCustomImage,
   PersistedState,
   SavedWeatherCity,
+  Screen,
   ScreenItem,
   StackChildWidgetData,
   TodoItem,
@@ -20,11 +22,20 @@ import type {
   WidgetData,
 } from '../../types';
 
+export interface DesktopSnapshot {
+  screens: Screen[];
+  activeScreenId: string;
+  dock: DockItem[];
+}
+
 export interface DesktopSlice {
   setActiveScreen: (screenId: string) => void;
   addScreen: (name?: string) => string;
   removeScreen: (screenId: string) => void;
+  renameScreen: (screenId: string, name: string) => void;
+  reorderScreens: (fromIndex: number, toIndex: number) => void;
   removeEmptyScreens: () => void;
+  restoreDesktopSnapshot: (snapshot: DesktopSnapshot) => void;
 
   addItemToActiveScreen: (
     data: WidgetData,
@@ -173,8 +184,12 @@ export interface SettingsSlice {
   updateSettings: (patch: Partial<AppSettings>) => void;
   updateScreenSaverSettings: (patch: Partial<AppSettings['screenSaver']>) => void;
   updateAiSettings: (patch: Partial<AiSettings>) => void;
-  exportBackupJSON: (includeImages?: boolean) => Promise<string>;
+  exportBackupJSON: (
+    options?: boolean | { includeImages?: boolean; includeApiKey?: boolean }
+  ) => Promise<string>;
   importBackupJSON: (raw: string) => Promise<boolean>;
+  resetDesktopLayout: () => void;
+  resetAllData: () => Promise<void>;
 }
 
 export type AppStore = Omit<

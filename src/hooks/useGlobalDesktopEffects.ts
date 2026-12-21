@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useAppStore } from '../store/useAppStore';
+import { useToastStore } from '../store/useToastStore';
 import { isExtensionEnv, notifyWeb } from '../platform/browser';
 import { LEGACY_STORAGE_KEY, STORAGE_KEY } from '../platform/storage';
 import { isHabitScheduledToday } from '../engine/habits';
@@ -85,7 +86,9 @@ export function useGlobalDesktopEffects(): void {
         target?.closest('[data-widget-gallery-panel="true"]') ||
         target?.closest('[data-widget-appearance-popover="true"]') ||
         target?.closest('[data-widget-context-menu="true"]') ||
-        target?.closest('[data-desktop-context-menu="true"]')
+        target?.closest('[data-desktop-context-menu="true"]') ||
+        target?.closest('[data-screen-switcher-menu="true"]') ||
+        target?.closest('[data-toast-container="true"]')
       ) {
         return;
       }
@@ -102,8 +105,18 @@ export function useGlobalDesktopEffects(): void {
         return;
       }
       if (openModalCount > 0) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const targetEl = e.target as HTMLElement | null;
+      const tag = targetEl?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || targetEl?.isContentEditable) {
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+        if (useToastStore.getState().triggerLatestUndo()) {
+          e.preventDefault();
+        }
+        return;
+      }
 
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         const idx = screens.findIndex((s) => s.id === activeScreenId);

@@ -487,14 +487,45 @@ function collectReferencedMediaIds(
   return ids;
 }
 
-export function cleanupOrphanedMedia(prev: AppStore, next: AppStore): void {
+const ORPHAN_MEDIA_GRACE_MS = 8000;
+const pendingMediaCleanupTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+export function cleanupOrphanedMedia(
+  prev: AppStore,
+  next: AppStore,
+  getLatest?: () => AppStore
+): void {
   const prevIds = collectReferencedMediaIds(prev);
-  if (prevIds.size === 0) return;
   const nextIds = collectReferencedMediaIds(next);
+
+  // Cancel scheduled cleanup for any media ID that became referenced again (e.g. Undo)
+  for (const id of nextIds) {
+    const existingTimer = pendingMediaCleanupTimers.get(id);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      pendingMediaCleanupTimers.delete(id);
+    }
+  }
+
+  if (prevIds.size === 0) return;
   for (const id of prevIds) {
     if (!nextIds.has(id)) {
-      evictStoredImageCache(id);
-      void deleteImageFromDB(id);
+      if (!getLatest) {
+        evictStoredImageCache(id);
+        void deleteImageFromDB(id);
+        continue;
+      }
+      const existingTimer = pendingMediaCleanupTimers.get(id);
+      if (existingTimer) clearTimeout(existingTimer);
+      const timer = setTimeout(() => {
+        pendingMediaCleanupTimers.delete(id);
+        const latestIds = collectReferencedMediaIds(getLatest());
+        if (!latestIds.has(id)) {
+          evictStoredImageCache(id);
+          void deleteImageFromDB(id);
+        }
+      }, ORPHAN_MEDIA_GRACE_MS);
+      pendingMediaCleanupTimers.set(id, timer);
     }
   }
 }
