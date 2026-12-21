@@ -17,27 +17,22 @@ import {
   type DragMoveEvent,
   type DragStartEvent,
   type DropAnimationFunction,
-  type Modifier,
 } from '@dnd-kit/core';
 import { Plus } from 'lucide-react';
 import { DOCK_MAX_LENGTH, useAppStore } from './store/useAppStore';
-import { WALLPAPER_PRESETS } from './data/presets';
+import { useNextWallpaper } from './hooks/useNextWallpaper';
 import {
-  buildUnsplashWallpaperUrl,
-  fetchUnsplashPool,
-  getCachedUnsplashPool,
-  pickNextUnsplashPhoto,
-  preloadImageUrl,
-  scheduleNextPhotoPreload,
-  triggerUnsplashDownload,
-} from './platform/unsplash';
-import {
-  buildBingWallpaperUrl,
-  fetchBingPool,
-  getCachedBingPool,
-  pickNextBingPhoto,
-  scheduleNextBingPhotoPreload,
-} from './platform/bing';
+  DND_MODIFIERS,
+  SquircleBorderOverlay,
+  SquircleClipBox,
+  buildSearchOriginKey,
+  buildSpringDropKeyframes,
+  clampVelocity,
+  resolveWidgetDisplayLabel,
+  type DropMeta,
+  type PointerSample,
+  type WidgetTargetRef,
+} from './components/desktop/desktopDndUtils';
 import { useT } from './i18n';
 import { useSystemDark } from './hooks/useSystemDark';
 import { BackgroundLayer } from './components/desktop/BackgroundLayer';
@@ -56,7 +51,6 @@ import {
   unstackWidgetWithUndo,
 } from './utils/undoableDesktop';
 import { MAC_SYSTEM_FONT, MAC_WIDGET_RADIUS_CLASS } from './components/widgets/widgetTheme';
-import { getMacWidgetRadiusPx, useSquircle } from './hooks/useSquircle';
 import { BookmarkWidget } from './components/widgets/BookmarkWidget';
 import { FolderWidget } from './components/widgets/FolderWidget';
 import {
@@ -80,10 +74,8 @@ import { useGridMetrics } from './hooks/useGridMetrics';
 import { useGlobalDesktopEffects } from './hooks/useGlobalDesktopEffects';
 import { useViewportMode } from './hooks/useViewportMode';
 import {
-  alignSeriesLength,
   prefersReducedMotion,
   rubberBand,
-  sampleSpring,
   stepSpring,
   type SpringState,
 } from './utils/spring';
@@ -152,171 +144,6 @@ import { DownloadsWidget } from './components/widgets/DownloadsWidget';
 import { TranslateWidget } from './components/widgets/TranslateWidget';
 import { AiAssistantWidget } from './components/widgets/AiAssistantWidget';
 import { WidgetStack } from './components/widgets/WidgetStack';
-
-interface WidgetTargetRef {
-  screenId: string;
-  itemId: string;
-  stackChildIndex?: number;
-}
-
-interface DropMeta {
-  kind: 'grid-settle';
-  screenId: string;
-  itemId: string;
-  targetPos: { x: number; y: number; w: number; h: number };
-  isSmallIcon: boolean;
-  initialScale: number;
-  velocityX: number;
-  velocityY: number;
-}
-
-interface PointerSample {
-  x: number;
-  y: number;
-  t: number;
-}
-
-const MAX_RELEASE_VELOCITY = 2400;
-
-function buildSearchOriginKey(
-  screenId: string,
-  itemId: string,
-  stackChildIndex?: number
-): string {
-  return stackChildIndex !== undefined
-    ? `search:${screenId}:${itemId}:${stackChildIndex}`
-    : `search:${screenId}:${itemId}`;
-}
-
-function clampVelocity(v: number): number {
-  return Math.max(-MAX_RELEASE_VELOCITY, Math.min(MAX_RELEASE_VELOCITY, v));
-}
-
-const snapDockCenterToCursor: Modifier = ({
-  active,
-  activatorEvent,
-  draggingNodeRect,
-  overlayNodeRect,
-  transform,
-}) => {
-  const activeKind = (active?.data.current as { kind?: string } | undefined)?.kind;
-  if (activeKind !== 'dock-item' || !activatorEvent || !draggingNodeRect) {
-    return transform;
-  }
-  let clientX: number | null = null;
-  let clientY: number | null = null;
-  if ('clientX' in activatorEvent && 'clientY' in activatorEvent) {
-    const pointerEvent = activatorEvent as MouseEvent | PointerEvent;
-    clientX = pointerEvent.clientX;
-    clientY = pointerEvent.clientY;
-  } else if ('touches' in activatorEvent) {
-    const touch = (activatorEvent as TouchEvent).touches[0];
-    if (touch) {
-      clientX = touch.clientX;
-      clientY = touch.clientY;
-    }
-  }
-  if (clientX === null || clientY === null) return transform;
-  const rect = overlayNodeRect ?? draggingNodeRect;
-  const offsetX = clientX - draggingNodeRect.left - rect.width / 2;
-  const offsetY = clientY - draggingNodeRect.top - rect.height / 2;
-  return {
-    ...transform,
-    x: transform.x + offsetX,
-    y: transform.y + offsetY,
-  };
-};
-
-const DND_MODIFIERS: Modifier[] = [snapDockCenterToCursor];
-
-function buildSpringDropKeyframes(
-  initialOffsetX: number,
-  initialOffsetY: number,
-  finalTranslateX: number,
-  finalTranslateY: number,
-  velocityX: number,
-  velocityY: number,
-  initialScale: number
-): { overlayKeyframes: Keyframe[]; cardKeyframes: Keyframe[]; durationMs: number } {
-  const speed = Math.hypot(velocityX, velocityY);
-  const dampingRatio = speed > 220 ? 0.86 : 1.0;
-
-  const xSample = sampleSpring(initialOffsetX, 0, velocityX, {
-    dampingRatio,
-    response: 0.28,
-    precision: 0.25,
-    velocityThreshold: 8,
-  });
-  const ySample = sampleSpring(initialOffsetY, 0, velocityY, {
-    dampingRatio,
-    response: 0.28,
-    precision: 0.25,
-    velocityThreshold: 8,
-  });
-  const scaleSample = sampleSpring(initialScale, 1, 0, {
-    dampingRatio: 1.0,
-    response: 0.24,
-    precision: 0.002,
-    velocityThreshold: 0.05,
-  });
-
-  const maxLen = Math.max(
-    xSample.values.length,
-    ySample.values.length,
-    scaleSample.values.length
-  );
-  const xs = alignSeriesLength(xSample.values, maxLen, 0);
-  const ys = alignSeriesLength(ySample.values, maxLen, 0);
-  const ss = alignSeriesLength(scaleSample.values, maxLen, 1);
-
-  const overlayKeyframes: Keyframe[] = xs.map((ox, i) => ({
-    transform: `translate3d(${(finalTranslateX + ox).toFixed(2)}px, ${(finalTranslateY + ys[i]).toFixed(2)}px, 0)`,
-  }));
-  overlayKeyframes[overlayKeyframes.length - 1] = {
-    transform: `translate3d(${finalTranslateX.toFixed(2)}px, ${finalTranslateY.toFixed(2)}px, 0)`,
-  };
-
-  const cardKeyframes: Keyframe[] = ss.map((sc) => ({
-    transform: `scale(${sc.toFixed(4)})`,
-  }));
-  cardKeyframes[cardKeyframes.length - 1] = { transform: 'scale(1)' };
-
-  const durationMs = Math.max(180, xSample.durationMs, ySample.durationMs, scaleSample.durationMs);
-  return { overlayKeyframes, cardKeyframes, durationMs };
-}
-
-const SquircleClipBox: React.FC<{
-  enabled: boolean;
-  className?: string;
-  children: React.ReactNode;
-}> = ({ enabled, className = 'h-full w-full', children }) => {
-  const clipRef = useSquircle<HTMLDivElement>(null, {
-    radius: getMacWidgetRadiusPx,
-    enabled,
-    target: 'first-child',
-  });
-  return (
-    <div ref={clipRef} className={className}>
-      {children}
-    </div>
-  );
-};
-
-const OVERLAY_WIDGET_BORDER = { width: 1, color: 'rgba(255, 255, 255, 0.24)' } as const;
-
-const SquircleBorderOverlay: React.FC = () => {
-  const borderRef = useSquircle<HTMLDivElement>(null, {
-    radius: getMacWidgetRadiusPx,
-    border: OVERLAY_WIDGET_BORDER,
-  });
-  return (
-    <div
-      ref={borderRef}
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 z-20"
-    />
-  );
-};
 
 export const App: React.FC = () => {
   const t = useT();
@@ -517,7 +344,7 @@ export const App: React.FC = () => {
   const screenRafRef = useRef<number | null>(null);
   const screenLastTimeRef = useRef(0);
   const screenInitializedRef = useRef(false);
-  const nextWallpaperInFlightRef = useRef(false);
+  const handleNextWallpaper = useNextWallpaper();
 
   useEffect(() => {
     hydrate();
@@ -1877,35 +1704,7 @@ export const App: React.FC = () => {
     'bookmarks-folder'
   );
   const getWidgetDisplayLabel = useCallback(
-    (target: ScreenItem): string => {
-      if (target.data.type === 'stack') {
-        const count = target.data.items.length;
-        return `${t.stackWidget}（${count}${t.stackCardCountSuffix}）`;
-      }
-      const map: Partial<Record<WidgetData['type'], string>> = {
-        calendar: t.calendarWidget,
-        clock: t.clockWidget,
-        search: t.searchWidget,
-        notepad: t.notepadWidget,
-        image: t.imageWidget,
-        todo: t.todoWidget,
-        habits: t.habitsWidget,
-        countdown: t.countdownWidget,
-        weather: t.weatherWidget,
-        shortcuts: t.shortcutsWidget,
-        audio: t.audioWidget,
-        calculator: t.calculatorWidget,
-        rss: t.rssWidget,
-        tabs: t.tabsWidget,
-        history: t.historyWidget,
-        'bookmarks-folder': t.bookmarksFolderWidget,
-        'screen-time': t.screenTimeWidget,
-        downloads: t.downloadsWidget,
-        translate: t.translateWidget,
-        ai: t.aiWidget,
-      };
-      return map[target.data.type] ?? target.data.type;
-    },
+    (target: ScreenItem): string => resolveWidgetDisplayLabel(target, t),
     [t]
   );
 
@@ -2224,116 +2023,6 @@ export const App: React.FC = () => {
     },
     [openModalCount, screensaverActive, activeDrag]
   );
-
-  const handleNextWallpaper = useCallback(async () => {
-    const { settings: currentSettings, updateSettings: applySettings } = useAppStore.getState();
-    const bg = currentSettings.background;
-
-    if (bg.type === 'unsplash') {
-      if (nextWallpaperInFlightRef.current) return;
-      nextWallpaperInFlightRef.current = true;
-      try {
-        const cached = await getCachedUnsplashPool(bg.unsplashQuery);
-        let pool = cached?.photos ?? [];
-
-        if (pool.length === 0) {
-          const fetched = await fetchUnsplashPool({
-            query: bg.unsplashQuery,
-            accessKey: bg.unsplashAccessKey,
-          });
-          pool = fetched.photos;
-        }
-
-        const nextPhoto = pickNextUnsplashPhoto(pool, bg.unsplashMeta?.id ?? bg.src);
-        if (!nextPhoto) return;
-
-        const highResUrl = buildUnsplashWallpaperUrl(nextPhoto.rawUrl);
-        if (highResUrl) {
-          void preloadImageUrl(highResUrl);
-        }
-
-        const latestBg = useAppStore.getState().settings.background;
-        if (latestBg.type !== 'unsplash') return;
-
-        applySettings({
-          background: {
-            ...latestBg,
-            type: 'unsplash',
-            src: nextPhoto.id,
-            unsplashMeta: nextPhoto,
-            unsplashLastChangedAt: Date.now(),
-          },
-        });
-
-        void triggerUnsplashDownload(
-          nextPhoto.downloadLocation,
-          nextPhoto.id,
-          latestBg.unsplashAccessKey
-        );
-        scheduleNextPhotoPreload(pool, nextPhoto.id);
-      } catch {
-        // 离线或限流时静默保持当前壁纸
-      } finally {
-        nextWallpaperInFlightRef.current = false;
-      }
-      return;
-    }
-
-    if (bg.type === 'bing') {
-      if (nextWallpaperInFlightRef.current) return;
-      nextWallpaperInFlightRef.current = true;
-      try {
-        const cached = await getCachedBingPool();
-        let pool = cached?.photos ?? [];
-
-        if (pool.length === 0) {
-          const fetched = await fetchBingPool();
-          pool = fetched.photos;
-        }
-
-        const nextPhoto = pickNextBingPhoto(pool, bg.bingMeta?.id ?? bg.src);
-        if (!nextPhoto) return;
-
-        const highResUrl = buildBingWallpaperUrl(nextPhoto);
-        if (highResUrl) {
-          void preloadImageUrl(highResUrl);
-        }
-
-        const latestBg = useAppStore.getState().settings.background;
-        if (latestBg.type !== 'bing') return;
-
-        applySettings({
-          background: {
-            ...latestBg,
-            type: 'bing',
-            src: nextPhoto.id,
-            bingMeta: nextPhoto,
-            bingLastChangedAt: Date.now(),
-          },
-        });
-        scheduleNextBingPhotoPreload(pool, nextPhoto.id);
-      } catch {
-        // 离线时静默保持当前壁纸
-      } finally {
-        nextWallpaperInFlightRef.current = false;
-      }
-      return;
-    }
-
-    if (WALLPAPER_PRESETS.length === 0) return;
-    const currentIdx =
-      bg.type === 'preset' ? WALLPAPER_PRESETS.findIndex((p) => p.id === bg.src) : -1;
-    const nextPreset = WALLPAPER_PRESETS[(currentIdx + 1) % WALLPAPER_PRESETS.length];
-    if (!nextPreset) return;
-
-    applySettings({
-      background: {
-        ...bg,
-        type: 'preset',
-        src: nextPreset.id,
-      },
-    });
-  }, []);
 
   const handleDesktopContextMenu = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {

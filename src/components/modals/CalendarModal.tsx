@@ -1,29 +1,16 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
-  CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
-  ClipboardPaste,
-  Copy,
-  Download,
   Inbox,
-  ListTodo,
-  MoreHorizontal,
-  Pencil,
   Plus,
-  Scissors,
   Search,
-  Trash2,
-  Upload,
   X,
 } from 'lucide-react';
 import type {
-  CalendarColorId,
   CalendarEvent,
-  CalendarGroup,
-  CalendarRepeat,
   CalendarWidgetData,
   TodoItem,
 } from '../../types';
@@ -33,7 +20,6 @@ import {
   addDaysToDate,
   buildMonthGrid,
   buildWeekCells,
-  CALENDAR_COLORS,
   collectHolidaySpansForCells,
   DEFAULT_CALENDAR_ID,
   formatCalendarTitleParts,
@@ -58,39 +44,34 @@ import {
 } from '../../engine/calendar';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
-import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
+import { useSquircle } from '../../hooks/useSquircle';
 import { MacTrafficLights } from '../ui/Modal';
-import {
-  MacDatePicker,
-  MacSelect,
-  MacTimePicker,
-  isInsideMacPickerLayer,
-} from '../ui/MacPickers';
+import { isInsideMacPickerLayer } from '../ui/MacPickers';
 import { MAC_RED, MAC_RED_DARK, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
-
-type CalendarViewMode = 'day' | 'week' | 'month' | 'year';
-
-const HOUR_ROW_PX = 48;
-const HOURS_24 = Array.from({ length: 24 }, (_, i) => i);
-const MONTH_ALLDAY_MAX_LANES = 2;
-const MONTH_ALLDAY_LANE_H = 19;
-
-const ZH_MONTH_NAMES = [
-  '一月',
-  '二月',
-  '三月',
-  '四月',
-  '五月',
-  '六月',
-  '七月',
-  '八月',
-  '九月',
-  '十月',
-  '十一月',
-  '十二月',
-] as const;
-
-const getWindowSquircleRadius = () => getViewportVminPx(2.4);
+import {
+  HOURS_24,
+  HOUR_ROW_PX,
+  MONTH_ALLDAY_LANE_H,
+  MONTH_ALLDAY_MAX_LANES,
+  PurpleStarIcon,
+  ZH_MONTH_NAMES,
+  computeAnchoredPosition,
+  diffCalendarDateKeys,
+  formatEnDayLabel,
+  getWindowSquircleRadius,
+  hexWithAlpha,
+  type CalendarContextMenuState,
+  type CalendarViewMode,
+  type ClipboardEventPayload,
+  type EventDraftState,
+  type ProjectedReminder,
+  type ReminderDraftState,
+} from './calendar/calendarModalUtils';
+import { CalendarEventPopover } from './calendar/CalendarEventPopover';
+import { CalendarReminderPopover } from './calendar/CalendarReminderPopover';
+import { CalendarContextMenu } from './calendar/CalendarContextMenu';
+import { CalendarSidebar } from './calendar/CalendarSidebar';
+import { CalendarYearView } from './calendar/CalendarYearView';
 
 interface CalendarModalProps {
   open: boolean;
@@ -98,174 +79,6 @@ interface CalendarModalProps {
   onUpdate: (patch: Partial<CalendarWidgetData>) => void;
   onClose: () => void;
 }
-
-interface EventDraftState {
-  mode: 'create' | 'edit';
-  eventId?: string;
-  title: string;
-  calendarId: string;
-  allDay: boolean;
-  startDate: string;
-  endDate: string;
-  startTime: string;
-  endTime: string;
-  repeat: CalendarRepeat;
-  notes: string;
-  anchorRect: { left: number; top: number; right: number; bottom: number } | null;
-}
-
-interface ReminderDraftState {
-  title: string;
-  notes: string;
-  listId: string;
-  dueDate: string;
-  hasTime: boolean;
-  dueTime: string;
-  anchorRect: { left: number; top: number; right: number; bottom: number } | null;
-}
-
-interface ClipboardEventPayload {
-  title: string;
-  calendarId: string;
-  allDay: boolean;
-  spanDays: number;
-  startTime?: string;
-  endTime?: string;
-  durationMinutes: number;
-  repeat?: CalendarRepeat;
-  notes?: string;
-}
-
-type CalendarContextMenuState =
-  | {
-      kind: 'calendar-group';
-      calendarId: string;
-      x: number;
-      y: number;
-    }
-  | {
-      kind: 'week-header';
-      x: number;
-      y: number;
-    }
-  | {
-      kind: 'date-cell';
-      date: Date;
-      allDay: boolean;
-      startMinutes: number;
-      anchorRect: { left: number; top: number; right: number; bottom: number };
-      x: number;
-      y: number;
-    }
-  | {
-      kind: 'event-item';
-      event: CalendarEvent;
-      anchorRect: { left: number; top: number; right: number; bottom: number };
-      x: number;
-      y: number;
-    };
-
-function diffCalendarDateKeys(startKey: string, endKey: string): number {
-  const s = parseCalendarDateKey(startKey);
-  const e = parseCalendarDateKey(endKey);
-  if (!s || !e) return 0;
-  const sUtc = Date.UTC(s.getFullYear(), s.getMonth(), s.getDate());
-  const eUtc = Date.UTC(e.getFullYear(), e.getMonth(), e.getDate());
-  return Math.max(0, Math.round((eUtc - sUtc) / 86_400_000));
-}
-
-interface ProjectedReminder {
-  item: TodoItem;
-  completed: boolean;
-  dateKey: string;
-  minutes: number | null;
-}
-
-function formatEnDayLabel(cell: CalendarCell): string {
-  if (cell.day === 1) {
-    const shortMonth = new Date(2026, cell.month, 1).toLocaleDateString('en-US', {
-      month: 'short',
-    });
-    return `1 ${shortMonth}.`;
-  }
-  return String(cell.day);
-}
-
-function computeAnchoredPosition(
-  anchor: { left: number; top: number; right: number; bottom: number } | null,
-  panelW: number,
-  panelH: number
-): { left: number; top: number } {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const pad = 12;
-  const gap = 10;
-
-  if (!anchor) {
-    return {
-      left: Math.max(pad, Math.round((vw - panelW) / 2)),
-      top: Math.max(pad, Math.round((vh - panelH) / 2)),
-    };
-  }
-
-  let left: number;
-  let top = anchor.top + (anchor.bottom - anchor.top) / 2 - panelH / 2;
-
-  if (vw - anchor.right - pad >= panelW + gap) {
-    left = anchor.right + gap;
-  } else if (anchor.left - pad >= panelW + gap) {
-    left = anchor.left - panelW - gap;
-  } else {
-    left = anchor.left + (anchor.right - anchor.left) / 2 - panelW / 2;
-    if (vh - anchor.bottom - pad >= panelH + gap) {
-      top = anchor.bottom + gap;
-    } else if (anchor.top - pad >= panelH + gap) {
-      top = anchor.top - panelH - gap;
-    }
-  }
-
-  return {
-    left: Math.round(Math.max(pad, Math.min(left, vw - panelW - pad))),
-    top: Math.round(Math.max(pad, Math.min(top, vh - panelH - pad))),
-  };
-}
-
-function hexWithAlpha(hex: string, alpha: number): string {
-  const clean = hex.replace('#', '');
-  if (clean.length !== 6) return hex;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-const PurpleStarIcon: React.FC<{ isDark: boolean }> = ({ isDark }) => (
-  <span
-    aria-hidden="true"
-    style={{ backgroundColor: isDark ? '#bf5af2' : '#af52de' }}
-    className="inline-flex h-[13px] w-[13px] shrink-0 items-center justify-center rounded-full"
-  >
-    <svg viewBox="0 0 16 16" fill="currentColor" className="h-[8.5px] w-[8.5px] text-white">
-      <path d="M8 2.1l1.76 3.57 3.94.57-2.85 2.78.67 3.92L8 11.09l-3.52 1.85.67-3.92L2.3 6.24l3.94-.57L8 2.1z" />
-    </svg>
-  </span>
-);
-
-const SubscriptionWavesIcon: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <svg
-    viewBox="0 0 14 14"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.35"
-    strokeLinecap="round"
-    aria-hidden="true"
-    className={className}
-  >
-    <path d="M4.2 9.4a3.4 3.4 0 0 0 0-4.8" />
-    <path d="M6.8 11a5.8 5.8 0 0 0 0-8" />
-    <path d="M9.4 12.5a8.2 8.2 0 0 0 0-11" />
-  </svg>
-);
 
 export const CalendarModal: React.FC<CalendarModalProps> = ({
   open,
@@ -2039,384 +1852,51 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             )}
           </div>
 
-          {/* 左侧内嵌悬浮岛式圆角边栏轨道 */}
-          <aside
-            aria-hidden={!sidebarOpen}
-            inert={!sidebarOpen}
-            className={`shrink-0 overflow-hidden ${sidebarMotionClass} ${
-              sidebarOpen
-                ? 'w-full max-h-[44%] p-2 pb-1 opacity-100 sm:max-h-none sm:w-[234px] sm:p-2.5 sm:pr-1'
-                : 'w-full max-h-0 p-0 opacity-0 pointer-events-none sm:max-h-none sm:w-0'
-            }`}
-          >
-            <div
-              className={`flex h-full w-full sm:w-[220px] flex-col justify-between rounded-[16px] pt-[42px] overflow-hidden transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${floatingSidebarClass} ${
-                sidebarOpen
-                  ? 'translate-y-0 sm:translate-x-0 opacity-100'
-                  : '-translate-y-2 sm:translate-y-0 sm:-translate-x-5 opacity-0'
-              }`}
-            >
-              {/* Mac 日历分类与其他订阅图层 */}
-              <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-1.5 space-y-3.5 select-none">
-                <section>
-                  <div
-                    className={`mb-1 px-2 text-[11px] font-semibold ${
-                      systemDark ? 'text-white/45' : 'text-[#8e8e93]'
-                    }`}
-                  >
-                    {t.calendarCalendarsSection}
-                  </div>
-                  <div className="space-y-0.5">
-                    {calendars.map((cal) => {
-                      const colorHex = getCalendarColorHex(cal.color, systemDark);
-                      const isRenaming = renamingCalId === cal.id;
-                      return (
-                        <div
-                          key={cal.id}
-                          onContextMenu={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setContextMenu({
-                              kind: 'calendar-group',
-                              calendarId: cal.id,
-                              x: e.clientX,
-                              y: e.clientY,
-                            });
-                          }}
-                          className={`group flex items-center justify-between gap-2 rounded-[8px] px-2 py-[5px] transition-colors ${
-                            systemDark ? 'hover:bg-white/[0.06]' : 'hover:bg-black/[0.045]'
-                          }`}
-                        >
-                          <div className="flex flex-1 min-w-0 items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateCalendar(cal.id, { visible: !cal.visible })
-                              }
-                              style={
-                                cal.visible
-                                  ? { backgroundColor: colorHex, borderColor: colorHex }
-                                  : { borderColor: colorHex }
-                              }
-                              className="flex h-[14px] w-[14px] shrink-0 items-center justify-center rounded-[4px] border-[1.5px] transition-colors cursor-pointer"
-                            >
-                              {cal.visible && (
-                                <Check className="h-2.5 w-2.5 text-white stroke-[3]" />
-                              )}
-                            </button>
-
-                            {isRenaming ? (
-                              <input
-                                type="text"
-                                autoFocus
-                                value={renamingCalValue}
-                                onChange={(e) => setRenamingCalValue(e.target.value)}
-                                onBlur={commitCalendarRename}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    commitCalendarRename();
-                                  } else if (e.key === 'Escape') {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    setRenamingCalId(null);
-                                  }
-                                }}
-                                className={`w-full min-w-0 rounded px-1 py-0 text-[12.5px] outline-none ring-1 ${
-                                  systemDark
-                                    ? 'bg-black/40 text-white ring-[#0a84ff]'
-                                    : 'bg-white text-[#1d1d1f] ring-[#007aff]'
-                                }`}
-                              />
-                            ) : (
-                              <span
-                                onDoubleClick={() => {
-                                  setRenamingCalId(cal.id);
-                                  setRenamingCalValue(cal.name);
-                                }}
-                                onClick={() =>
-                                  updateCalendar(cal.id, { visible: !cal.visible })
-                                }
-                                className={`flex-1 truncate text-[12.5px] cursor-pointer ${
-                                  systemDark ? 'text-white/90' : 'text-[#1d1d1f]'
-                                }`}
-                              >
-                                {cal.name}
-                              </span>
-                            )}
-                          </div>
-
-                          {!isRenaming && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                const r = e.currentTarget.getBoundingClientRect();
-                                setContextMenu({
-                                  kind: 'calendar-group',
-                                  calendarId: cal.id,
-                                  x: r.left,
-                                  y: r.bottom + 4,
-                                });
-                              }}
-                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer ${
-                                systemDark
-                                  ? 'text-white/55 hover:bg-white/10 hover:text-white'
-                                  : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
-                              }`}
-                            >
-                              <MoreHorizontal className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleCreateNewCalendar}
-                    className={`mt-0.5 flex w-full items-center gap-1.5 rounded-[8px] px-2 py-1 text-left text-[11.5px] transition-colors cursor-pointer ${
-                      systemDark
-                        ? 'text-white/44 hover:bg-white/[0.05] hover:text-white/85'
-                        : 'text-[#8e8e93] hover:bg-black/[0.04] hover:text-[#1d1d1f]'
-                    }`}
-                  >
-                    <Plus className="h-3 w-3 shrink-0" />
-                    <span>{t.calendarNewCalendar}</span>
-                  </button>
-                </section>
-
-                {/* 其他分组：计划的提醒事项 + 中国大陆节假日（紫色+订阅电波图标） */}
-                <section>
-                  <div
-                    className={`mb-1 px-2 text-[11px] font-semibold ${
-                      systemDark ? 'text-white/45' : 'text-[#8e8e93]'
-                    }`}
-                  >
-                    {t.calendarOtherSection}
-                  </div>
-                  <div className="space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateCalendarPrefs({ showReminders: !calendarPrefs.showReminders })
-                      }
-                      className={`flex w-full items-center gap-2 rounded-[8px] px-2 py-[5px] text-left transition-colors cursor-pointer ${
-                        systemDark ? 'hover:bg-white/[0.06]' : 'hover:bg-black/[0.045]'
-                      }`}
-                    >
-                      <span
-                        style={
-                          calendarPrefs.showReminders
-                            ? {
-                                backgroundColor: systemDark ? '#0a84ff' : '#007aff',
-                                borderColor: systemDark ? '#0a84ff' : '#007aff',
-                              }
-                            : { borderColor: systemDark ? '#0a84ff' : '#007aff' }
-                        }
-                        className="flex h-[14px] w-[14px] shrink-0 items-center justify-center rounded-[4px] border-[1.5px]"
-                      >
-                        {calendarPrefs.showReminders && (
-                          <Check className="h-2.5 w-2.5 text-white stroke-[3]" />
-                        )}
-                      </span>
-                      <span className="truncate text-[12.5px]">
-                        {t.calendarLayerReminders}
-                      </span>
-                    </button>
-
-                    {lang === 'zh-CN' && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateCalendarPrefs({ showHolidays: !calendarPrefs.showHolidays })
-                        }
-                        className={`flex w-full items-center justify-between gap-2 rounded-[8px] px-2 py-[5px] text-left transition-colors cursor-pointer ${
-                          systemDark ? 'hover:bg-white/[0.06]' : 'hover:bg-black/[0.045]'
-                        }`}
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span
-                            style={
-                              calendarPrefs.showHolidays
-                                ? {
-                                    backgroundColor: systemDark ? '#bf5af2' : '#af52de',
-                                    borderColor: systemDark ? '#bf5af2' : '#af52de',
-                                  }
-                                : { borderColor: systemDark ? '#bf5af2' : '#af52de' }
-                            }
-                            className="flex h-[14px] w-[14px] shrink-0 items-center justify-center rounded-[4px] border-[1.5px]"
-                          >
-                            {calendarPrefs.showHolidays && (
-                              <Check className="h-2.5 w-2.5 text-white stroke-[3]" />
-                            )}
-                          </span>
-                          <span className="truncate text-[12.5px]">
-                            {t.calendarLayerHolidays}
-                          </span>
-                        </div>
-                        <SubscriptionWavesIcon
-                          className={`h-3.5 w-3.5 shrink-0 ${
-                            systemDark ? 'text-white/40' : 'text-[#8e8e93]'
-                          }`}
-                        />
-                      </button>
-                    )}
-                  </div>
-                </section>
-
-                {/* .ics 离线导入导出 */}
-                <section className="pt-0.5">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".ics,text/calendar"
-                    onChange={handleImportICSFile}
-                    className="hidden"
-                  />
-                  <div className="flex items-center gap-1 px-1">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className={`inline-flex flex-1 items-center justify-center gap-1 rounded-[7px] py-1 text-[10.5px] font-medium transition-colors cursor-pointer ${
-                        systemDark
-                          ? 'text-white/52 hover:bg-white/[0.08] hover:text-white'
-                          : 'text-[#6e6e73] hover:bg-black/[0.055] hover:text-[#1d1d1f]'
-                      }`}
-                    >
-                      <Upload className="h-3 w-3 shrink-0" />
-                      <span>{t.calendarImportICS}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleExportICS}
-                      disabled={calendarEvents.length === 0}
-                      className={`inline-flex flex-1 items-center justify-center gap-1 rounded-[7px] py-1 text-[10.5px] font-medium transition-colors ${
-                        calendarEvents.length === 0
-                          ? 'opacity-35 cursor-default'
-                          : 'cursor-pointer'
-                      } ${
-                        systemDark
-                          ? 'text-white/52 hover:bg-white/[0.08] hover:text-white'
-                          : 'text-[#6e6e73] hover:bg-black/[0.055] hover:text-[#1d1d1f]'
-                      }`}
-                    >
-                      <Download className="h-3 w-3 shrink-0" />
-                      <span>{t.calendarExportICS}</span>
-                    </button>
-                  </div>
-                  {icsNotice && (
-                    <div
-                      className={`mt-1 px-2 text-[11px] ${
-                        systemDark ? 'text-[#64b5ff]' : 'text-[#007aff]'
-                      }`}
-                    >
-                      {icsNotice}
-                    </div>
-                  )}
-                </section>
-              </div>
-
-              {/* 底部常驻迷你月历（双字表头 周日~周六） */}
-              <div
-                className={`hidden sm:block shrink-0 mx-2.5 border-t pt-2.5 pb-2.5 select-none ${
-                  systemDark ? 'border-white/[0.09]' : 'border-black/[0.08]'
-                }`}
-              >
-                <div className="mb-1.5 flex items-center justify-between px-0.5">
-                  <button
-                    type="button"
-                    onClick={() => shiftMini(-1)}
-                    aria-label={t.calendarPrevMonth}
-                    className={`flex h-5 w-5 items-center justify-center rounded-full transition cursor-pointer ${
-                      systemDark
-                        ? 'text-white/55 hover:bg-white/10 hover:text-white'
-                        : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
-                    }`}
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                  </button>
-                  <span
-                    className={`text-[11.5px] font-semibold tabular-nums ${
-                      systemDark ? 'text-white/78' : 'text-[#3c3c43]'
-                    }`}
-                  >
-                    {miniMonthHeading}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => shiftMini(1)}
-                    aria-label={t.calendarNextMonth}
-                    className={`flex h-5 w-5 items-center justify-center rounded-full transition cursor-pointer ${
-                      systemDark
-                        ? 'text-white/55 hover:bg-white/10 hover:text-white'
-                        : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
-                    }`}
-                  >
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-7 mb-1">
-                  {(lang === 'zh-CN' ? weekHeadersFull : weekHeadersCompact).map(
-                    (label, idx) => (
-                      <div
-                        key={`${label}-${idx}`}
-                        className={`whitespace-nowrap text-center text-[9.5px] font-semibold tracking-tighter ${
-                          systemDark ? 'text-white/50' : 'text-[#5c5c60]'
-                        }`}
-                      >
-                        {label}
-                      </div>
-                    )
-                  )}
-                </div>
-
-                <div className="grid grid-cols-7 gap-y-[1px]">
-                  {miniCells.map((cell) => {
-                    const isSelected = cell.dateKey === selectedKey;
-                    const hasDot = !cell.isToday && dateHasActivity(cell.dateKey);
-                    return (
-                      <button
-                        key={cell.dateKey}
-                        type="button"
-                        onClick={() =>
-                          selectDateAndSync(
-                            cell.date,
-                            viewMode === 'year' ? 'month' : undefined
-                          )
-                        }
-                        className={`relative mx-auto flex h-[21px] w-[21px] items-center justify-center rounded-full text-[10.5px] tabular-nums transition cursor-pointer ${
-                          cell.isToday
-                            ? 'text-white font-bold'
-                            : isSelected
-                            ? systemDark
-                              ? 'bg-white/[0.16] text-white font-semibold'
-                              : 'bg-black/[0.1] text-[#1d1d1f] font-semibold'
-                            : !cell.isCurrentMonth
-                            ? systemDark
-                              ? 'text-white/28 hover:bg-white/[0.08]'
-                              : 'text-[#b5b5ba] hover:bg-black/[0.04]'
-                            : systemDark
-                            ? 'text-white/88 font-medium hover:bg-white/[0.08]'
-                            : 'text-[#1d1d1f] font-medium hover:bg-black/[0.05]'
-                        }`}
-                        style={cell.isToday ? { backgroundColor: accentRed } : undefined}
-                      >
-                        <span>{cell.day}</span>
-                        {hasDot && (
-                          <span
-                            aria-hidden="true"
-                            className="absolute bottom-[1px] h-[2.5px] w-[2.5px] rounded-full bg-[#0a84ff]"
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </aside>
+          <CalendarSidebar
+            sidebarOpen={sidebarOpen}
+            sidebarMotionClass={sidebarMotionClass}
+            floatingSidebarClass={floatingSidebarClass}
+            systemDark={systemDark}
+            lang={lang}
+            accentRed={accentRed}
+            viewMode={viewMode}
+            calendars={calendars}
+            calendarEventsCount={calendarEvents.length}
+            calendarPrefs={calendarPrefs}
+            renamingCalId={renamingCalId}
+            renamingCalValue={renamingCalValue}
+            icsNotice={icsNotice}
+            fileInputRef={fileInputRef}
+            miniMonthHeading={miniMonthHeading}
+            weekHeadersFull={weekHeadersFull}
+            weekHeadersCompact={weekHeadersCompact}
+            miniCells={miniCells}
+            selectedKey={selectedKey}
+            t={t}
+            dateHasActivity={dateHasActivity}
+            onSetContextMenu={setContextMenu}
+            onToggleCalendarVisible={(id, visible) => updateCalendar(id, { visible })}
+            onStartRenameCalendar={(id, name) => {
+              setRenamingCalId(id);
+              setRenamingCalValue(name);
+            }}
+            onChangeRenameValue={setRenamingCalValue}
+            onCommitCalendarRename={commitCalendarRename}
+            onCancelRenameCalendar={() => setRenamingCalId(null)}
+            onCreateNewCalendar={handleCreateNewCalendar}
+            onToggleRemindersLayer={() =>
+              updateCalendarPrefs({ showReminders: !calendarPrefs.showReminders })
+            }
+            onToggleHolidaysLayer={() =>
+              updateCalendarPrefs({ showHolidays: !calendarPrefs.showHolidays })
+            }
+            onImportICSFile={handleImportICSFile}
+            onExportICS={handleExportICS}
+            onShiftMini={shiftMini}
+            onSelectMiniDate={(date) =>
+              selectDateAndSync(date, viewMode === 'year' ? 'month' : undefined)
+            }
+          />
 
           {/* 右侧纯白/暗夜主视图 */}
           <main className="flex flex-1 min-w-0 min-h-0 flex-col">
@@ -3001,872 +2481,122 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                 </div>
               </div>
             ) : (
-              /* 年视图 */
-              <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-1 pb-4">
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-4">
-                  {yearMonths.map((month) => (
-                    <div key={month.monthIndex} className="min-w-0 select-none">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const target = new Date(viewYear, month.monthIndex, 1);
-                          setAnchorDate(target);
-                          setMiniYear(viewYear);
-                          setMiniMonth(month.monthIndex);
-                          setViewMode('month');
-                        }}
-                        className={`mb-1.5 text-[14px] font-semibold leading-none transition hover:opacity-75 cursor-pointer ${
-                          month.isRealCurrentMonth
-                            ? ''
-                            : systemDark
-                            ? 'text-white/90'
-                            : 'text-[#1d1d1f]'
-                        }`}
-                        style={month.isRealCurrentMonth ? { color: accentRed } : undefined}
-                      >
-                        {month.label}
-                      </button>
-
-                      <div className="grid grid-cols-7 mb-1">
-                        {weekHeadersCompact.map((label, idx) => (
-                          <div
-                            key={`${month.monthIndex}-${label}-${idx}`}
-                            className={`text-center text-[9.5px] font-semibold ${
-                              systemDark ? 'text-white/42' : 'text-[#8e8e93]'
-                            }`}
-                          >
-                            {label}
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="grid grid-rows-6 gap-y-[2px]">
-                        {month.weeks.map((row, rIdx) => (
-                          <div key={rIdx} className="grid grid-cols-7 items-center">
-                            {row.map((cell) => {
-                              const isSelected = cell.dateKey === selectedKey;
-                              const isLunarFirstDay =
-                                lang === 'zh-CN' &&
-                                calendarPrefs.showHolidays &&
-                                cell.isCurrentMonth &&
-                                !cell.isToday &&
-                                cell.lunar.lunarDay === 1;
-                              const hasEventsDot =
-                                cell.isCurrentMonth &&
-                                !cell.isToday &&
-                                !isLunarFirstDay &&
-                                dateHasActivity(cell.dateKey);
-
-                              return (
-                                <button
-                                  key={`${month.monthIndex}-${cell.dateKey}`}
-                                  type="button"
-                                  onClick={() => selectDateAndSync(cell.date)}
-                                  onDoubleClick={() => selectDateAndSync(cell.date, 'day')}
-                                  className="relative mx-auto flex h-[20px] w-[20px] items-center justify-center rounded-full text-[10.5px] tabular-nums transition cursor-pointer"
-                                  style={
-                                    cell.isToday ? { backgroundColor: accentRed } : undefined
-                                  }
-                                >
-                                  <span
-                                    className={`flex h-full w-full items-center justify-center rounded-full ${
-                                      cell.isToday
-                                        ? 'text-white font-semibold'
-                                        : isSelected
-                                        ? systemDark
-                                          ? 'bg-[#0a84ff]/28 text-[#5eb0ff] font-semibold'
-                                          : 'bg-[#0a84ff]/16 text-[#007aff] font-semibold'
-                                        : !cell.isCurrentMonth
-                                        ? systemDark
-                                          ? 'text-white/28 hover:bg-white/[0.06]'
-                                          : 'text-[#aeaeb2] hover:bg-black/[0.04]'
-                                        : cell.isWeekend
-                                        ? systemDark
-                                          ? 'text-white/52 hover:bg-white/[0.08]'
-                                          : 'text-[#6e6e73] hover:bg-black/[0.05]'
-                                        : systemDark
-                                        ? 'text-white/90 font-medium hover:bg-white/[0.08]'
-                                        : 'text-[#1d1d1f] font-medium hover:bg-black/[0.05]'
-                                    }`}
-                                  >
-                                    {cell.day}
-                                  </span>
-                                  {isLunarFirstDay && (
-                                    <span
-                                      aria-hidden="true"
-                                      className="absolute bottom-[1px] h-[1.5px] w-[9px] rounded-full"
-                                      style={{ backgroundColor: accentRed }}
-                                    />
-                                  )}
-                                  {hasEventsDot && (
-                                    <span
-                                      aria-hidden="true"
-                                      className="absolute bottom-[1px] h-[3px] w-[3px] rounded-full bg-[#0a84ff]"
-                                    />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <CalendarYearView
+                yearMonths={yearMonths}
+                weekHeadersCompact={weekHeadersCompact}
+                selectedKey={selectedKey}
+                lang={lang}
+                showHolidays={calendarPrefs.showHolidays}
+                systemDark={systemDark}
+                accentRed={accentRed}
+                dateHasActivity={dateHasActivity}
+                onSelectMonth={(monthIndex) => {
+                  const target = new Date(viewYear, monthIndex, 1);
+                  setAnchorDate(target);
+                  setMiniYear(viewYear);
+                  setMiniMonth(monthIndex);
+                  setViewMode('month');
+                }}
+                onSelectDate={(date) => selectDateAndSync(date)}
+                onOpenDay={(date) => selectDateAndSync(date, 'day')}
+              />
             )}
           </main>
         </div>
       </div>
 
-      {/* 锚定式日程新建 / 编辑气泡浮层 */}
       {eventDraft && popoverPos && (
-        <div
-          ref={popoverRef}
-          role="dialog"
-          aria-label={
-            eventDraft.mode === 'create' ? t.calendarNewEvent : t.calendarEditEvent
-          }
-          onMouseDown={(e) => e.stopPropagation()}
-          style={{
-            left: `${popoverPos.left}px`,
-            top: `${popoverPos.top}px`,
-            width: '304px',
-            fontFamily: MAC_SYSTEM_FONT,
+        <CalendarEventPopover
+          popoverRef={popoverRef}
+          draftTitleRef={draftTitleRef}
+          eventDraft={eventDraft}
+          popoverPos={popoverPos}
+          systemDark={systemDark}
+          weekStartsOn={weekStartsOn}
+          calendars={calendars}
+          t={t}
+          onChangeDraft={setEventDraft}
+          onSubmit={closeAndCommitDraft}
+          onDiscard={discardDraft}
+          onDeleteEvent={(eventId) => {
+            removeCalendarEvent(eventId);
+            setSelectedEventId(null);
+            setEventDraft(null);
           }}
-          className={`fixed z-[10120] rounded-[16px] border p-3.5 backdrop-blur-2xl select-none ${
-            systemDark
-              ? 'bg-[#26262a]/96 border-white/[0.14] text-white shadow-[0_22px_50px_rgba(0,0,0,0.58)]'
-              : 'bg-white/98 border-black/[0.1] text-[#1d1d1f] shadow-[0_18px_44px_rgba(15,23,42,0.22)]'
-          }`}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              closeAndCommitDraft();
-            }}
-            className="space-y-3"
-          >
-            <div className="flex items-center gap-2">
-              <input
-                ref={draftTitleRef}
-                type="text"
-                value={eventDraft.title}
-                onChange={(e) =>
-                  setEventDraft((prev) =>
-                    prev ? { ...prev, title: e.target.value } : null
-                  )
-                }
-                placeholder={t.calendarEventTitlePlaceholder}
-                className={`flex-1 min-w-0 bg-transparent text-[15px] font-semibold outline-none placeholder:font-normal ${
-                  systemDark ? 'placeholder:text-white/35' : 'placeholder:text-[#8e8e93]'
-                }`}
-              />
-              <MacSelect
-                value={eventDraft.calendarId}
-                onChange={(calendarId) =>
-                  setEventDraft((prev) => (prev ? { ...prev, calendarId } : null))
-                }
-                options={calendars.map((c) => ({
-                  value: c.id,
-                  label: c.name,
-                  icon: (
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: getCalendarColorHex(c.color, systemDark) }}
-                    />
-                  ),
-                }))}
-                ariaLabel={t.calendarBelongsTo}
-                dark={systemDark}
-                size="xs"
-                className="max-w-[120px] font-medium"
-              />
-            </div>
-
-            <div
-              className={`space-y-2 border-t border-b py-2.5 text-[12px] ${
-                systemDark ? 'border-white/[0.09]' : 'border-black/[0.07]'
-              }`}
-            >
-              <label className="flex items-center justify-between cursor-pointer">
-                <span className={systemDark ? 'text-white/65' : 'text-[#6e6e73]'}>
-                  {t.calendarAllDay}
-                </span>
-                <input
-                  type="checkbox"
-                  checked={eventDraft.allDay}
-                  onChange={(e) =>
-                    setEventDraft((prev) =>
-                      prev ? { ...prev, allDay: e.target.checked } : null
-                    )
-                  }
-                  className="h-3.5 w-3.5 accent-[#007aff] cursor-pointer"
-                />
-              </label>
-
-              <div className="flex items-center justify-between gap-2">
-                <span className={systemDark ? 'text-white/65' : 'text-[#6e6e73]'}>
-                  {t.calendarStarts}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <MacDatePicker
-                    value={eventDraft.startDate}
-                    dark={systemDark}
-                    size="xs"
-                    weekStartsOn={weekStartsOn}
-                    ariaLabel={t.calendarStarts}
-                    onChange={(nextStart) => {
-                      if (!nextStart) return;
-                      setEventDraft((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              startDate: nextStart,
-                              endDate: prev.endDate < nextStart ? nextStart : prev.endDate,
-                            }
-                          : null
-                      );
-                    }}
-                  />
-                  {!eventDraft.allDay && (
-                    <MacTimePicker
-                      value={eventDraft.startTime}
-                      dark={systemDark}
-                      size="xs"
-                      ariaLabel={t.calendarStarts}
-                      onChange={(startTime) =>
-                        setEventDraft((prev) => (prev ? { ...prev, startTime } : null))
-                      }
-                    />
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <span className={systemDark ? 'text-white/65' : 'text-[#6e6e73]'}>
-                  {t.calendarEnds}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <MacDatePicker
-                    min={eventDraft.startDate}
-                    value={eventDraft.endDate}
-                    dark={systemDark}
-                    size="xs"
-                    weekStartsOn={weekStartsOn}
-                    ariaLabel={t.calendarEnds}
-                    onChange={(nextEnd) => {
-                      if (!nextEnd) return;
-                      setEventDraft((prev) =>
-                        prev ? { ...prev, endDate: nextEnd } : null
-                      );
-                    }}
-                  />
-                  {!eventDraft.allDay && (
-                    <MacTimePicker
-                      value={eventDraft.endTime}
-                      dark={systemDark}
-                      size="xs"
-                      ariaLabel={t.calendarEnds}
-                      onChange={(endTime) =>
-                        setEventDraft((prev) => (prev ? { ...prev, endTime } : null))
-                      }
-                    />
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <span className={systemDark ? 'text-white/65' : 'text-[#6e6e73]'}>
-                  {t.calendarRepeatLabel}
-                </span>
-                <MacSelect<CalendarRepeat>
-                  value={eventDraft.repeat}
-                  onChange={(repeat) =>
-                    setEventDraft((prev) => (prev ? { ...prev, repeat } : null))
-                  }
-                  options={[
-                    { value: 'none', label: t.todoRepeatNone },
-                    { value: 'daily', label: t.todoRepeatDaily },
-                    { value: 'weekdays', label: t.todoRepeatWeekdays },
-                    { value: 'weekly', label: t.todoRepeatWeekly },
-                    { value: 'monthly', label: t.todoRepeatMonthly },
-                    { value: 'yearly', label: t.todoRepeatYearly },
-                  ]}
-                  ariaLabel={t.calendarRepeatLabel}
-                  dark={systemDark}
-                  size="xs"
-                />
-              </div>
-            </div>
-
-            <textarea
-              rows={2}
-              value={eventDraft.notes}
-              onChange={(e) =>
-                setEventDraft((prev) =>
-                  prev ? { ...prev, notes: e.target.value } : null
-                )
-              }
-              placeholder={t.calendarEventNotesPlaceholder}
-              className={`w-full resize-none rounded-[8px] px-2 py-1.5 text-[12px] outline-none ${
-                systemDark
-                  ? 'bg-white/[0.06] text-white placeholder:text-white/35'
-                  : 'bg-black/[0.04] text-[#1d1d1f] placeholder:text-[#8e8e93]'
-              }`}
-            />
-
-            <div className="flex items-center justify-between pt-0.5">
-              {eventDraft.mode === 'edit' && eventDraft.eventId ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (eventDraft.eventId) {
-                      removeCalendarEvent(eventDraft.eventId);
-                    }
-                    setSelectedEventId(null);
-                    setEventDraft(null);
-                  }}
-                  className={`inline-flex items-center gap-1 rounded-[7px] px-2 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
-                    systemDark
-                      ? 'text-[#ff453a] hover:bg-[#ff453a]/15'
-                      : 'text-[#ff3b30] hover:bg-[#ff3b30]/10'
-                  }`}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>{t.calendarDeleteEvent}</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={discardDraft}
-                  className={`rounded-[7px] px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
-                    systemDark
-                      ? 'text-white/60 hover:bg-white/[0.08] hover:text-white'
-                      : 'text-[#6e6e73] hover:bg-black/[0.05] hover:text-[#1d1d1f]'
-                  }`}
-                >
-                  {t.cancel}
-                </button>
-              )}
-
-              <button
-                type="submit"
-                disabled={eventDraft.mode === 'create' && !eventDraft.title.trim()}
-                className={`rounded-full px-3.5 py-1 text-[12px] font-medium text-white transition cursor-pointer disabled:opacity-40 disabled:cursor-default ${
-                  systemDark
-                    ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-                    : 'bg-[#007aff] hover:bg-[#0066d6]'
-                }`}
-              >
-                {t.done}
-              </button>
-            </div>
-          </form>
-        </div>
+        />
       )}
 
-      {/* 锚定式提醒事项新建气泡浮层 */}
       {reminderDraft && reminderPopoverPos && (
-        <div
-          ref={reminderPopoverRef}
-          role="dialog"
-          aria-label={t.calendarNewReminder}
-          onMouseDown={(e) => e.stopPropagation()}
-          style={{
-            left: `${reminderPopoverPos.left}px`,
-            top: `${reminderPopoverPos.top}px`,
-            width: '296px',
-            fontFamily: MAC_SYSTEM_FONT,
-          }}
-          className={`fixed z-[10120] rounded-[16px] border p-3.5 backdrop-blur-2xl select-none ${
-            systemDark
-              ? 'bg-[#26262a]/96 border-white/[0.14] text-white shadow-[0_22px_50px_rgba(0,0,0,0.58)]'
-              : 'bg-white/98 border-black/[0.1] text-[#1d1d1f] shadow-[0_18px_44px_rgba(15,23,42,0.22)]'
-          }`}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              closeAndCommitReminderDraft();
-            }}
-            className="space-y-3"
-          >
-            <div className="flex items-center gap-2">
-              <input
-                ref={reminderTitleRef}
-                type="text"
-                value={reminderDraft.title}
-                onChange={(e) =>
-                  setReminderDraft((prev) =>
-                    prev ? { ...prev, title: e.target.value } : null
-                  )
-                }
-                placeholder={t.calendarReminderTitlePlaceholder}
-                className={`flex-1 min-w-0 bg-transparent text-[15px] font-semibold outline-none placeholder:font-normal ${
-                  systemDark ? 'placeholder:text-white/35' : 'placeholder:text-[#8e8e93]'
-                }`}
-              />
-              {todoLists.length > 0 && (
-                <MacSelect
-                  value={reminderDraft.listId || todoLists[0].id}
-                  onChange={(listId) =>
-                    setReminderDraft((prev) => (prev ? { ...prev, listId } : null))
-                  }
-                  options={todoLists.map((list) => ({
-                    value: list.id,
-                    label: list.name,
-                    icon: (
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ backgroundColor: list.color }}
-                      />
-                    ),
-                  }))}
-                  ariaLabel={t.calendarReminderListLabel}
-                  dark={systemDark}
-                  size="xs"
-                  className="max-w-[116px] font-medium"
-                />
-              )}
-            </div>
-
-            <div
-              className={`space-y-2 border-t border-b py-2.5 text-[12px] ${
-                systemDark ? 'border-white/[0.09]' : 'border-black/[0.07]'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className={systemDark ? 'text-white/65' : 'text-[#6e6e73]'}>
-                  {t.calendarReminderDateLabel}
-                </span>
-                <MacDatePicker
-                  value={reminderDraft.dueDate}
-                  dark={systemDark}
-                  size="xs"
-                  weekStartsOn={weekStartsOn}
-                  ariaLabel={t.calendarReminderDateLabel}
-                  onChange={(dueDate) => {
-                    if (!dueDate) return;
-                    setReminderDraft((prev) => (prev ? { ...prev, dueDate } : null));
-                  }}
-                />
-              </div>
-
-              <label className="flex items-center justify-between cursor-pointer">
-                <span className={systemDark ? 'text-white/65' : 'text-[#6e6e73]'}>
-                  {t.calendarReminderTimeLabel}
-                </span>
-                <input
-                  type="checkbox"
-                  checked={reminderDraft.hasTime}
-                  onChange={(e) =>
-                    setReminderDraft((prev) =>
-                      prev ? { ...prev, hasTime: e.target.checked } : null
-                    )
-                  }
-                  className="h-3.5 w-3.5 accent-[#007aff] cursor-pointer"
-                />
-              </label>
-
-              {reminderDraft.hasTime && (
-                <div className="flex items-center justify-end">
-                  <MacTimePicker
-                    value={reminderDraft.dueTime}
-                    dark={systemDark}
-                    size="xs"
-                    ariaLabel={t.calendarReminderTimeLabel}
-                    onChange={(dueTime) =>
-                      setReminderDraft((prev) => (prev ? { ...prev, dueTime } : null))
-                    }
-                  />
-                </div>
-              )}
-            </div>
-
-            <textarea
-              rows={2}
-              value={reminderDraft.notes}
-              onChange={(e) =>
-                setReminderDraft((prev) =>
-                  prev ? { ...prev, notes: e.target.value } : null
-                )
-              }
-              placeholder={t.calendarEventNotesPlaceholder}
-              className={`w-full resize-none rounded-[8px] px-2 py-1.5 text-[12px] outline-none ${
-                systemDark
-                  ? 'bg-white/[0.06] text-white placeholder:text-white/35'
-                  : 'bg-black/[0.04] text-[#1d1d1f] placeholder:text-[#8e8e93]'
-              }`}
-            />
-
-            <div className="flex items-center justify-between pt-0.5">
-              <button
-                type="button"
-                onClick={discardReminderDraft}
-                className={`rounded-[7px] px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
-                  systemDark
-                    ? 'text-white/60 hover:bg-white/[0.08] hover:text-white'
-                    : 'text-[#6e6e73] hover:bg-black/[0.05] hover:text-[#1d1d1f]'
-                }`}
-              >
-                {t.cancel}
-              </button>
-
-              <button
-                type="submit"
-                disabled={!reminderDraft.title.trim()}
-                className={`rounded-full px-3.5 py-1 text-[12px] font-medium text-white transition cursor-pointer disabled:opacity-40 disabled:cursor-default ${
-                  systemDark
-                    ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-                    : 'bg-[#007aff] hover:bg-[#0066d6]'
-                }`}
-              >
-                {t.done}
-              </button>
-            </div>
-          </form>
-        </div>
+        <CalendarReminderPopover
+          reminderPopoverRef={reminderPopoverRef}
+          reminderTitleRef={reminderTitleRef}
+          reminderDraft={reminderDraft}
+          reminderPopoverPos={reminderPopoverPos}
+          systemDark={systemDark}
+          weekStartsOn={weekStartsOn}
+          todoLists={todoLists}
+          t={t}
+          onChangeDraft={setReminderDraft}
+          onSubmit={closeAndCommitReminderDraft}
+          onDiscard={discardReminderDraft}
+        />
       )}
 
-      {/* 右键快捷菜单 */}
       {contextMenu && (
-        <div
-          ref={contextMenuRef}
-          role="menu"
-          onMouseDown={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}
-          style={{
-            left: `${Math.max(12, Math.min(contextMenu.x, window.innerWidth - 208))}px`,
-            top: `${Math.max(12, Math.min(contextMenu.y, window.innerHeight - 220))}px`,
-            fontFamily: MAC_SYSTEM_FONT,
+        <CalendarContextMenu
+          contextMenuRef={contextMenuRef}
+          contextMenu={contextMenu}
+          systemDark={systemDark}
+          lang={lang}
+          weekStartsOn={weekStartsOn}
+          calendars={calendars}
+          calendarPrefs={calendarPrefs}
+          copiedEvent={copiedEvent}
+          t={t}
+          onCloseMenu={() => setContextMenu(null)}
+          onCreateEvent={openCreateDraft}
+          onCreateReminder={openCreateReminderDraft}
+          onPasteEvent={pasteEventAt}
+          onEditEvent={(event, anchorRect) => {
+            closeAndCommitDraft();
+            setSelectedEventId(event.id);
+            setEventDraft({
+              mode: 'edit',
+              eventId: event.id,
+              title: event.title,
+              calendarId: event.calendarId,
+              allDay: event.allDay,
+              startDate: event.startDate,
+              endDate: event.endDate,
+              startTime: event.startTime ?? '09:00',
+              endTime: event.endTime ?? '10:00',
+              repeat: event.repeat ?? 'none',
+              notes: event.notes ?? '',
+              anchorRect,
+            });
           }}
-          className={`fixed z-[10140] min-w-[184px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
-            systemDark
-              ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
-              : 'bg-[#f5f5f7]/95 border-black/[0.09] text-[#1d1d1f] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
-          }`}
-        >
-          {contextMenu.kind === 'date-cell' ? (
-            <div className="space-y-0.5">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  const { date, allDay, startMinutes, anchorRect } = contextMenu;
-                  setContextMenu(null);
-                  openCreateDraft(date, allDay, startMinutes, anchorRect);
-                }}
-                className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
-                  systemDark
-                    ? 'hover:bg-[#0a84ff] hover:text-white'
-                    : 'hover:bg-[#007aff] hover:text-white'
-                }`}
-              >
-                <CalendarPlus className="h-[15px] w-[15px] shrink-0 opacity-85" />
-                <span>{t.calendarNewEvent}</span>
-              </button>
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  const { date, allDay, startMinutes, anchorRect } = contextMenu;
-                  setContextMenu(null);
-                  openCreateReminderDraft(date, !allDay, startMinutes, anchorRect);
-                }}
-                className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
-                  systemDark
-                    ? 'hover:bg-[#0a84ff] hover:text-white'
-                    : 'hover:bg-[#007aff] hover:text-white'
-                }`}
-              >
-                <ListTodo className="h-[15px] w-[15px] shrink-0 opacity-85" />
-                <span>{t.calendarNewReminder}</span>
-              </button>
-
-              <button
-                type="button"
-                role="menuitem"
-                disabled={!copiedEvent}
-                onClick={() => {
-                  if (!copiedEvent) return;
-                  const { date, allDay, startMinutes } = contextMenu;
-                  setContextMenu(null);
-                  pasteEventAt(date, !allDay, startMinutes);
-                }}
-                className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
-                  !copiedEvent
-                    ? systemDark
-                      ? 'text-white/30 cursor-default'
-                      : 'text-[#1d1d1f]/30 cursor-default'
-                    : systemDark
-                    ? 'hover:bg-[#0a84ff] hover:text-white cursor-pointer'
-                    : 'hover:bg-[#007aff] hover:text-white cursor-pointer'
-                }`}
-              >
-                <ClipboardPaste className="h-[15px] w-[15px] shrink-0 opacity-85" />
-                <span>{t.calendarPasteEvent}</span>
-              </button>
-            </div>
-          ) : contextMenu.kind === 'event-item' ? (
-            <div className="space-y-0.5">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  const { event, anchorRect } = contextMenu;
-                  setContextMenu(null);
-                  closeAndCommitDraft();
-                  setSelectedEventId(event.id);
-                  setEventDraft({
-                    mode: 'edit',
-                    eventId: event.id,
-                    title: event.title,
-                    calendarId: event.calendarId,
-                    allDay: event.allDay,
-                    startDate: event.startDate,
-                    endDate: event.endDate,
-                    startTime: event.startTime ?? '09:00',
-                    endTime: event.endTime ?? '10:00',
-                    repeat: event.repeat ?? 'none',
-                    notes: event.notes ?? '',
-                    anchorRect,
-                  });
-                }}
-                className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
-                  systemDark
-                    ? 'hover:bg-[#0a84ff] hover:text-white'
-                    : 'hover:bg-[#007aff] hover:text-white'
-                }`}
-              >
-                <Pencil className="h-[14px] w-[14px] shrink-0 opacity-85" />
-                <span>{t.calendarEditEvent}</span>
-              </button>
-
-              <div
-                className={`my-1 h-px ${
-                  systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'
-                }`}
-              />
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  copyEventToClipboard(contextMenu.event);
-                  setContextMenu(null);
-                }}
-                className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
-                  systemDark
-                    ? 'hover:bg-[#0a84ff] hover:text-white'
-                    : 'hover:bg-[#007aff] hover:text-white'
-                }`}
-              >
-                <Copy className="h-[14px] w-[14px] shrink-0 opacity-85" />
-                <span>{t.calendarCopyEvent}</span>
-              </button>
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  cutEventToClipboard(contextMenu.event);
-                  setContextMenu(null);
-                }}
-                className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
-                  systemDark
-                    ? 'hover:bg-[#0a84ff] hover:text-white'
-                    : 'hover:bg-[#007aff] hover:text-white'
-                }`}
-              >
-                <Scissors className="h-[14px] w-[14px] shrink-0 opacity-85" />
-                <span>{t.calendarCutEvent}</span>
-              </button>
-
-              <div
-                className={`my-1 h-px ${
-                  systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'
-                }`}
-              />
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  removeCalendarEvent(contextMenu.event.id);
-                  setSelectedEventId((curr) =>
-                    curr === contextMenu.event.id ? null : curr
-                  );
-                  setContextMenu(null);
-                }}
-                className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
-                  systemDark
-                    ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white'
-                    : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white'
-                }`}
-              >
-                <Trash2 className="h-[14px] w-[14px] shrink-0" />
-                <span>{t.calendarDeleteEvent}</span>
-              </button>
-            </div>
-          ) : contextMenu.kind === 'calendar-group' ? (
-            (() => {
-              const targetCal: CalendarGroup | undefined = calendars.find(
-                (c) => c.id === contextMenu.calendarId
-              );
-              if (!targetCal) return null;
-              return (
-                <div className="space-y-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRenamingCalId(targetCal.id);
-                      setRenamingCalValue(targetCal.name);
-                      setContextMenu(null);
-                    }}
-                    className={`flex w-full items-center rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium cursor-pointer ${
-                      systemDark
-                        ? 'hover:bg-[#0a84ff] hover:text-white'
-                        : 'hover:bg-[#007aff] hover:text-white'
-                    }`}
-                  >
-                    {t.calendarRenameCalendar}
-                  </button>
-
-                  <div className="px-2.5 py-1">
-                    <div
-                      className={`mb-1.5 text-[11px] ${
-                        systemDark ? 'text-white/48' : 'text-[#8e8e93]'
-                      }`}
-                    >
-                      {t.calendarColorLabel}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {CALENDAR_COLORS.map((col) => {
-                        const hex = systemDark ? col.darkHex : col.lightHex;
-                        const active = targetCal.color === col.id;
-                        return (
-                          <button
-                            key={col.id}
-                            type="button"
-                            onClick={() => {
-                              updateCalendar(targetCal.id, {
-                                color: col.id as CalendarColorId,
-                              });
-                              setContextMenu(null);
-                            }}
-                            style={{ backgroundColor: hex }}
-                            className={`flex h-4 w-4 items-center justify-center rounded-full transition-transform cursor-pointer ${
-                              active ? 'scale-110 ring-2 ring-offset-1 ring-white/80' : ''
-                            }`}
-                          >
-                            {active && <Check className="h-2.5 w-2.5 text-white stroke-[3]" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div
-                    className={`my-1 h-px ${
-                      systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'
-                    }`}
-                  />
-
-                  <button
-                    type="button"
-                    disabled={calendars.length <= 1}
-                    onClick={() => {
-                      removeCalendar(targetCal.id);
-                      setContextMenu(null);
-                    }}
-                    className={`flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium ${
-                      calendars.length <= 1
-                        ? 'opacity-35 cursor-default'
-                        : systemDark
-                        ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white cursor-pointer'
-                        : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white cursor-pointer'
-                    }`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>{t.calendarDeleteCalendar}</span>
-                  </button>
-                </div>
-              );
-            })()
-          ) : (
-            <div className="space-y-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdate({ weekStartsOn: 0 });
-                  setContextMenu(null);
-                }}
-                className={`flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium cursor-pointer ${
-                  systemDark
-                    ? 'hover:bg-[#0a84ff] hover:text-white'
-                    : 'hover:bg-[#007aff] hover:text-white'
-                }`}
-              >
-                <span>{t.calendarStartWeekSun}</span>
-                {weekStartsOn === 0 && <Check className="h-3.5 w-3.5" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdate({ weekStartsOn: 1 });
-                  setContextMenu(null);
-                }}
-                className={`flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium cursor-pointer ${
-                  systemDark
-                    ? 'hover:bg-[#0a84ff] hover:text-white'
-                    : 'hover:bg-[#007aff] hover:text-white'
-                }`}
-              >
-                <span>{t.calendarStartWeekMon}</span>
-                {weekStartsOn === 1 && <Check className="h-3.5 w-3.5" />}
-              </button>
-              <div
-                className={`my-1 h-px ${
-                  systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'
-                }`}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  updateCalendarPrefs({ showReminders: !calendarPrefs.showReminders });
-                  setContextMenu(null);
-                }}
-                className={`flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium cursor-pointer ${
-                  systemDark
-                    ? 'hover:bg-[#0a84ff] hover:text-white'
-                    : 'hover:bg-[#007aff] hover:text-white'
-                }`}
-              >
-                <span>{t.calendarLayerReminders}</span>
-                {calendarPrefs.showReminders && <Check className="h-3.5 w-3.5" />}
-              </button>
-              {lang === 'zh-CN' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateCalendarPrefs({ showHolidays: !calendarPrefs.showHolidays });
-                    setContextMenu(null);
-                  }}
-                  className={`flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium cursor-pointer ${
-                    systemDark
-                      ? 'hover:bg-[#0a84ff] hover:text-white'
-                      : 'hover:bg-[#007aff] hover:text-white'
-                  }`}
-                >
-                  <span>{t.calendarLayerHolidays}</span>
-                  {calendarPrefs.showHolidays && <Check className="h-3.5 w-3.5" />}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+          onCopyEvent={copyEventToClipboard}
+          onCutEvent={cutEventToClipboard}
+          onDeleteEvent={(eventId) => {
+            removeCalendarEvent(eventId);
+            setSelectedEventId((curr) => (curr === eventId ? null : curr));
+          }}
+          onStartRenameCalendar={(calendarId, name) => {
+            setRenamingCalId(calendarId);
+            setRenamingCalValue(name);
+          }}
+          onUpdateCalendarColor={(calendarId, color) => {
+            updateCalendar(calendarId, { color });
+          }}
+          onRemoveCalendar={removeCalendar}
+          onChangeWeekStartsOn={(nextStart) => onUpdate({ weekStartsOn: nextStart })}
+          onToggleRemindersLayer={() =>
+            updateCalendarPrefs({ showReminders: !calendarPrefs.showReminders })
+          }
+          onToggleHolidaysLayer={() =>
+            updateCalendarPrefs({ showHolidays: !calendarPrefs.showHolidays })
+          }
+        />
       )}
     </div>
   );

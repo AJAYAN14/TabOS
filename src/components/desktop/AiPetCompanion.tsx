@@ -1,26 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  EyeOff,
-  Image,
-  ListTodo,
-  MessageSquareText,
-  Palette,
-  Pause,
-  Play,
-  Scaling,
-  Sparkles,
-} from 'lucide-react';
-import {
   createGrokBot,
   type GrokBotInstance,
-  type GrokBotPokeKind,
   type GrokBotState,
-  type GrokBotTheme,
 } from '../../engine/grokBotEngine';
-import { getOccurrencesForDate, toDateKey } from '../../engine/calendar';
-import { isHabitScheduledToday } from '../../engine/habits';
-import { getWeatherIconKind } from '../../platform/weather';
-import type { Screen, WeatherSnapshot } from '../../types';
 import {
   AI_PET_DEFAULT_COLOR,
   AI_PET_DEFAULT_SIZE,
@@ -34,7 +17,44 @@ import { useAppStore } from '../../store/useAppStore';
 import { useToastStore } from '../../store/useToastStore';
 import { useT } from '../../i18n';
 import { prefersReducedMotion } from '../../utils/spring';
-import { LiquidSlider } from '../ui/LiquidControls';
+import {
+  APPROACH_COOLDOWN_MS,
+  BOT_VIEWBOX_SIZE,
+  CONFETTI_COLORS,
+  DRAG_THRESHOLD_PX,
+  IDLE_BORED_MS,
+  IDLE_DROWSY_MS,
+  IDLE_SLEEP_MS,
+  NOTICE_MIN_RADIUS,
+  POKE_KINDS,
+  REST_STATES,
+  STARTLE_COOLDOWN_MS,
+  STARTLE_SPEED_PX_S,
+  buildBotTheme,
+  buildRestGlanceScript,
+  clamp,
+  easeInOutSine,
+  extractLatestWeatherSnapshot,
+  formatTemplate,
+  getSafeBounds,
+  pickEdgePeekTarget,
+  pickOne,
+  pickRandomWaypoint,
+  resolveInitialPos,
+  type PetBehaviorMode,
+  type PetConfettiBurst,
+  type PetConfettiPiece,
+  type PetDanmakuItem,
+  type PetMessageEntry,
+  type RestGlanceStep,
+  type RestMoodStage,
+} from './aiPet/petTypesAndUtils';
+import { buildDynamicPetMessages } from './aiPet/petDialogue';
+import {
+  PetConfettiOverlay,
+  PetDanmakuOverlay,
+  PetQuickBar,
+} from './aiPet/PetQuickBar';
 
 export {
   AI_PET_DEFAULT_COLOR,
@@ -52,365 +72,6 @@ export interface AiPetCompanionProps {
   interactionSuppressed?: boolean;
   onOpenAssistant: (initialPrompt?: string, options?: { draftOnly?: boolean }) => void;
   onNextWallpaper: () => void;
-}
-
-interface PetDanmakuItem {
-  id: number;
-  text: string;
-  prompt?: string;
-}
-
-interface PetMessageEntry {
-  text: string;
-  prompt?: string;
-  state?: GrokBotState;
-}
-
-interface PetConfettiPiece {
-  id: number;
-  dx: number;
-  dy: number;
-  rot: number;
-  width: number;
-  height: number;
-  color: string;
-  round: boolean;
-  delayMs: number;
-}
-
-interface PetConfettiBurst {
-  id: number;
-  pieces: PetConfettiPiece[];
-}
-
-const CONFETTI_COLORS = [
-  '#ff453a',
-  '#ff9f0a',
-  '#ffd60a',
-  '#30d158',
-  '#64d2ff',
-  '#0a84ff',
-  '#bf5af2',
-  '#ff375f',
-] as const;
-
-type PetBehaviorMode =
-  | 'rest'
-  | 'arc-glide'
-  | 'hop-walk'
-  | 'orbit-play'
-  | 'edge-peek'
-  | 'peek-cursor';
-
-type RestMoodStage = 'active' | 'bored' | 'drowsy' | 'sleeping';
-
-interface RestGlanceStep {
-  at: number;
-  gaze: [number, number] | null;
-  action?: 'blink' | 'nod' | 'bounce';
-  done: boolean;
-}
-
-const BOT_VIEWBOX_SIZE = 128;
-const SAFE_MARGIN_X = 14;
-const SAFE_MARGIN_TOP = 20;
-const SAFE_MARGIN_BOTTOM = 118;
-const FALLBACK_SAFE_MARGIN_Y = 12;
-const DRAG_THRESHOLD_PX = 6;
-const NOTICE_MIN_RADIUS = 320;
-const STARTLE_SPEED_PX_S = 1350;
-const STARTLE_COOLDOWN_MS = 7000;
-const APPROACH_COOLDOWN_MS = 22000;
-const IDLE_BORED_MS = 45000;
-const IDLE_DROWSY_MS = 90000;
-const IDLE_SLEEP_MS = 140000;
-
-function hexToRgbTuple(hex: string): [number, number, number] {
-  const normalized = normalizeAiPetColor(hex).slice(1);
-  return [
-    parseInt(normalized.slice(0, 2), 16) / 255,
-    parseInt(normalized.slice(2, 4), 16) / 255,
-    parseInt(normalized.slice(4, 6), 16) / 255,
-  ];
-}
-
-function buildBotTheme(color: string): GrokBotTheme {
-  const normalized = normalizeAiPetColor(color);
-  return {
-    ink: hexToRgbTuple(normalized),
-    spot: [0, 0, 0],
-    inkPaint: normalized,
-    spotPaint: '#000000',
-    cutout: false,
-  };
-}
-
-const REST_STATES: readonly GrokBotState[] = [
-  'idle',
-  'curious',
-  'humming',
-  'playful',
-  'happy',
-  'excited',
-  'laughing',
-  'proud',
-  'shy',
-  'celebrate',
-];
-
-const POKE_KINDS: readonly GrokBotPokeKind[] = ['bounce', 'spin', 'nod'];
-
-function clamp(val: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, val));
-}
-
-function formatTemplate(
-  template: string,
-  vars: Record<string, string | number>
-): string {
-  return template.replace(/\{(\w+)\}/g, (_, key: string) =>
-    Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : ''
-  );
-}
-
-function getSafeBounds(petSize: number): {
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-} {
-  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-  const minX = SAFE_MARGIN_X;
-  const maxX = Math.max(minX, vw - petSize - SAFE_MARGIN_X);
-
-  const hasVerticalRoom = vh >= petSize + SAFE_MARGIN_TOP + SAFE_MARGIN_BOTTOM + 24;
-  const minY = hasVerticalRoom ? SAFE_MARGIN_TOP : FALLBACK_SAFE_MARGIN_Y;
-  const maxY = Math.max(
-    minY,
-    vh - petSize - (hasVerticalRoom ? SAFE_MARGIN_BOTTOM : FALLBACK_SAFE_MARGIN_Y)
-  );
-  return { minX, maxX, minY, maxY };
-}
-
-function resolveInitialPos(
-  petSize: number,
-  savedPos?: { x: number; y: number } | null
-): { x: number; y: number } {
-  const bounds = getSafeBounds(petSize);
-  if (
-    savedPos &&
-    Number.isFinite(savedPos.x) &&
-    Number.isFinite(savedPos.y)
-  ) {
-    return {
-      x: clamp(savedPos.x, bounds.minX, bounds.maxX),
-      y: clamp(savedPos.y, bounds.minY, bounds.maxY),
-    };
-  }
-  return {
-    x: clamp(bounds.maxX - 24, bounds.minX, bounds.maxX),
-    y: clamp(bounds.maxY - 16, bounds.minY, bounds.maxY),
-  };
-}
-
-function pickRandomWaypoint(
-  currentX: number,
-  currentY: number,
-  petSize: number
-): { x: number; y: number } {
-  const bounds = getSafeBounds(petSize);
-  const width = Math.max(1, bounds.maxX - bounds.minX);
-  const height = Math.max(1, bounds.maxY - bounds.minY);
-
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const tx = bounds.minX + Math.random() * width;
-    const ty = bounds.minY + Math.random() * height;
-    if (Math.hypot(tx - currentX, ty - currentY) > Math.min(200, width * 0.3)) {
-      return {
-        x: clamp(tx, bounds.minX, bounds.maxX),
-        y: clamp(ty, bounds.minY, bounds.maxY),
-      };
-    }
-  }
-
-  return {
-    x: clamp(bounds.minX + Math.random() * width, bounds.minX, bounds.maxX),
-    y: clamp(bounds.minY + Math.random() * height, bounds.minY, bounds.maxY),
-  };
-}
-
-function pickEdgePeekTarget(petSize: number): {
-  x: number;
-  y: number;
-  side: 'left' | 'right';
-} {
-  const bounds = getSafeBounds(petSize);
-  const side: 'left' | 'right' = Math.random() < 0.5 ? 'left' : 'right';
-  const insetX = 8 + Math.random() * 18;
-  const x =
-    side === 'left'
-      ? clamp(bounds.minX + insetX, bounds.minX, bounds.maxX)
-      : clamp(bounds.maxX - insetX, bounds.minX, bounds.maxX);
-  const height = Math.max(1, bounds.maxY - bounds.minY);
-  const y = clamp(bounds.minY + height * (0.16 + Math.random() * 0.64), bounds.minY, bounds.maxY);
-  return { x, y, side };
-}
-
-function easeInOutSine(u: number): number {
-  const t = clamp(u, 0, 1);
-  return 0.5 - 0.5 * Math.cos(Math.PI * t);
-}
-
-function pickOne<T>(items: readonly T[]): T {
-  return items[Math.floor(Math.random() * items.length)];
-}
-
-function buildRestGlanceScript(now: number, durationMs: number): RestGlanceStep[] {
-  if (durationMs < 2400 || Math.random() < 0.25) return [];
-  const firstDir = Math.random() < 0.5 ? -1 : 1;
-  const steps: RestGlanceStep[] = [
-    {
-      at: now + 850 + Math.random() * 450,
-      gaze: [firstDir * (0.55 + Math.random() * 0.28), (Math.random() - 0.35) * 0.35],
-      action: 'blink',
-      done: false,
-    },
-    {
-      at: now + 1950 + Math.random() * 650,
-      gaze: [-firstDir * (0.5 + Math.random() * 0.3), (Math.random() - 0.3) * 0.35],
-      done: false,
-    },
-    {
-      at: now + Math.min(durationMs - 450, 3150 + Math.random() * 650),
-      gaze: null,
-      action: Math.random() < 0.38 ? 'nod' : Math.random() < 0.22 ? 'bounce' : 'blink',
-      done: false,
-    },
-  ];
-  return steps;
-}
-
-function extractLatestWeatherSnapshot(screens: readonly Screen[]): WeatherSnapshot | null {
-  let latest: WeatherSnapshot | null = null;
-  const consider = (snap?: WeatherSnapshot | null) => {
-    if (!snap || !snap.temp) return;
-    if (!latest || (snap.updatedAt ?? 0) > (latest.updatedAt ?? 0)) {
-      latest = snap;
-    }
-  };
-  for (const screen of screens) {
-    for (const item of screen.layout) {
-      if (item.data.type === 'weather') {
-        consider(item.data.cached);
-      } else if (item.data.type === 'stack') {
-        for (const child of item.data.items) {
-          if (child.type === 'weather') {
-            consider(child.cached);
-          }
-        }
-      }
-    }
-  }
-  return latest;
-}
-
-interface WeatherInsights {
-  humidity?: number;
-  rainSoon: boolean;
-  rainInHours?: { hours: number; pop: number };
-  rainZero: boolean;
-  rainLowChance?: number;
-  uvIndex?: number;
-  aqi?: number;
-}
-
-function analyzeWeatherInsights(
-  weather: WeatherSnapshot,
-  nowMs: number,
-  isNight: boolean
-): WeatherInsights {
-  const currentKind = getWeatherIconKind(weather.icon, isNight);
-  const currentlyWet =
-    currentKind === 'rain' || currentKind === 'storm' || currentKind === 'snow';
-  const humidityRaw = Number(weather.humidity);
-  const humidity = Number.isFinite(humidityRaw) ? Math.round(humidityRaw) : undefined;
-  const uvRaw = Number(weather.uvIndex);
-  const uvIndex = Number.isFinite(uvRaw) ? Math.round(uvRaw) : undefined;
-  const aqiRaw = Number(weather.aqi);
-  const aqi = Number.isFinite(aqiRaw) ? Math.round(aqiRaw) : undefined;
-
-  let rainSoon = false;
-  let rainInHours: { hours: number; pop: number } | undefined;
-  let rainZero = false;
-  let rainLowChance: number | undefined;
-
-  if (!currentlyWet) {
-    const minutelyItems = weather.minutely?.items ?? [];
-    for (const item of minutelyItems) {
-      const fxMs = Date.parse(item.fxTime);
-      const precipVal = Number(item.precip);
-      if (
-        Number.isFinite(fxMs) &&
-        fxMs >= nowMs - 5 * 60_000 &&
-        fxMs <= nowMs + 120 * 60_000 &&
-        Number.isFinite(precipVal) &&
-        precipVal >= 0.05
-      ) {
-        rainSoon = true;
-        break;
-      }
-    }
-
-    const hourly = weather.hourly ?? [];
-    const futureHorizonMs = nowMs + 12 * 3600_000;
-    let hasFutureHourly = false;
-    let hasPopData = false;
-    let maxPop = 0;
-    let anyWetIcon = false;
-
-    for (const slot of hourly) {
-      const fxMs = Date.parse(slot.fxTime);
-      if (!Number.isFinite(fxMs) || fxMs <= nowMs || fxMs > futureHorizonMs) {
-        continue;
-      }
-      hasFutureHourly = true;
-      const slotKind = getWeatherIconKind(slot.icon, isNight);
-      const isWetSlot =
-        slotKind === 'rain' || slotKind === 'storm' || slotKind === 'snow';
-      if (isWetSlot) anyWetIcon = true;
-
-      const popVal = slot.pop !== undefined ? Number(slot.pop) : NaN;
-      if (Number.isFinite(popVal)) {
-        hasPopData = true;
-        if (popVal > maxPop) maxPop = popVal;
-      }
-
-      if (!rainInHours && ((Number.isFinite(popVal) && popVal >= 40) || isWetSlot)) {
-        const hours = Math.max(1, Math.round((fxMs - nowMs) / 3600_000));
-        const pop = Number.isFinite(popVal) ? Math.round(popVal) : 60;
-        rainInHours = { hours, pop };
-      }
-    }
-
-    if (!rainSoon && !rainInHours && hasFutureHourly) {
-      if (hasPopData && maxPop === 0 && !anyWetIcon) {
-        rainZero = true;
-      } else if (hasPopData && maxPop > 0 && maxPop < 40) {
-        rainLowChance = Math.round(maxPop);
-      }
-    }
-  }
-
-  return {
-    humidity,
-    rainSoon,
-    rainInHours,
-    rainZero,
-    rainLowChance,
-    uvIndex,
-    aqi,
-  };
 }
 
 export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
@@ -796,221 +457,16 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     };
   }, [clearDragPressTimers, clearTransientTimers]);
 
-  const dynamicMessages = useMemo<{
-    priority: PetMessageEntry[];
-    all: PetMessageEntry[];
-  }>(() => {
+  const dynamicMessages = useMemo(() => {
     void timeBucketTick;
-    const now = new Date();
-    const todayKey = toDateKey(now);
-    const topLevelTodos = todos.filter((item) => !item.parentId);
-    const pendingTopLevelTodos = topLevelTodos.filter((item) => !item.dateCompleted);
-    const scheduledTodayHabits = habits.filter((h) => isHabitScheduledToday(h, now));
-    const pendingScheduledHabits = scheduledTodayHabits.filter(
-      (h) => !(h.completedDates ?? []).includes(todayKey)
-    );
-    const todayOccurrences = getOccurrencesForDate(
-      todayKey,
-      calendarEvents ?? [],
-      calendars ?? []
-    );
-
-    const hour = now.getHours();
-    const dayOfWeek = now.getDay();
-    const isNight = hour >= 19 || hour < 6;
-    const lines = t.aiPetLines;
-    const priorityItems: PetMessageEntry[] = [];
-    const items: PetMessageEntry[] = [];
-
-    const pushBatch = (
-      target: PetMessageEntry[],
-      list: readonly string[],
-      state: GrokBotState,
-      opts?: { prompt?: string; vars?: Record<string, string | number> }
-    ) => {
-      for (const tpl of list) {
-        target.push({
-          text: opts?.vars ? formatTemplate(tpl, opts.vars) : tpl,
-          prompt: opts?.prompt,
-          state,
-        });
-      }
-    };
-
-    // 1. 日程/待办过载共情安慰 vs 清空夸夸
-    const totalLoad = pendingTopLevelTodos.length + todayOccurrences.length;
-    if (
-      todayOccurrences.length >= 4 ||
-      pendingTopLevelTodos.length >= 6 ||
-      totalLoad >= 7
-    ) {
-      pushBatch(priorityItems, lines.busyComfort, 'shy', {
-        prompt: t.aiPetPromptBusy,
-        vars: { count: totalLoad },
-      });
-    } else if (topLevelTodos.length > 0 && pendingTopLevelTodos.length === 0) {
-      pushBatch(priorityItems, lines.allTodosDone, 'celebrate');
-    }
-
-    if (scheduledTodayHabits.length > 0 && pendingScheduledHabits.length === 0) {
-      pushBatch(priorityItems, lines.allHabitsDone, 'proud');
-    }
-
-    // 2. 桌面天气小组件实时天气感知（现象 + 湿度补水 + 降水概率/小时预测 + 紫外线/AQI）
-    if (latestWeather) {
-      const tempNum = Number(latestWeather.temp);
-      const kind = getWeatherIconKind(latestWeather.icon, isNight);
-      const vars = { temp: latestWeather.temp };
-      if (kind === 'storm') {
-        pushBatch(priorityItems, lines.weatherStorm, 'shy', { vars });
-      } else if (kind === 'rain') {
-        pushBatch(priorityItems, lines.weatherRain, 'curious', { vars });
-      } else if (kind === 'snow') {
-        pushBatch(priorityItems, lines.weatherSnow, 'excited', { vars });
-      } else if (Number.isFinite(tempNum) && tempNum >= 31) {
-        pushBatch(priorityItems, lines.weatherHot, 'drowsy', { vars });
-      } else if (Number.isFinite(tempNum) && tempNum <= 7) {
-        pushBatch(priorityItems, lines.weatherCold, 'shy', { vars });
-      } else if (kind === 'sun') {
-        pushBatch(priorityItems, lines.weatherSun, 'happy', { vars });
-      } else if (kind === 'fog' || kind === 'cloud') {
-        pushBatch(priorityItems, lines.weatherCloud, 'humming', { vars });
-      }
-
-      const insights = analyzeWeatherInsights(latestWeather, now.getTime(), isNight);
-
-      if (insights.rainSoon) {
-        pushBatch(priorityItems, lines.rainSoon, 'notifying');
-      } else if (insights.rainInHours) {
-        pushBatch(priorityItems, lines.rainInHours, 'notifying', {
-          vars: {
-            hours: insights.rainInHours.hours,
-            pop: insights.rainInHours.pop,
-          },
-        });
-      } else if (insights.rainZero) {
-        pushBatch(items, lines.rainZero, 'happy');
-      } else if (insights.rainLowChance !== undefined) {
-        pushBatch(items, lines.rainLowChance, 'curious', {
-          vars: { pop: insights.rainLowChance },
-        });
-      }
-
-      if (insights.humidity !== undefined) {
-        if (insights.humidity <= 35) {
-          pushBatch(priorityItems, lines.humidityDry, 'curious', {
-            vars: { humidity: insights.humidity },
-          });
-        } else if (insights.humidity >= 80) {
-          pushBatch(items, lines.humidityHumid, 'humming', {
-            vars: { humidity: insights.humidity },
-          });
-        }
-      }
-
-      if (!isNight && insights.uvIndex !== undefined && insights.uvIndex >= 7) {
-        pushBatch(items, lines.uvHigh, 'notifying', {
-          vars: { uv: insights.uvIndex },
-        });
-      }
-
-      if (insights.aqi !== undefined && insights.aqi > 100) {
-        pushBatch(priorityItems, lines.aqiPoor, 'shy', {
-          vars: { aqi: insights.aqi },
-        });
-      }
-    }
-
-    // 3. 精细时间段问候（7 段全量多句变体池）
-    if (hour >= 5 && hour < 9) {
-      pushBatch(priorityItems, lines.morning, 'happy', {
-        prompt: t.aiPetPromptMorning,
-      });
-    } else if (hour >= 9 && hour < 11) {
-      pushBatch(priorityItems, lines.lateMorning, 'playful', {
-        prompt: t.aiPetPromptMorning,
-      });
-    } else if (hour >= 11 && hour < 14) {
-      pushBatch(priorityItems, lines.noon, 'humming');
-    } else if (hour >= 14 && hour < 17) {
-      pushBatch(priorityItems, lines.afternoon, 'playful', {
-        prompt: t.aiPetPromptAfternoon,
-      });
-    } else if (hour >= 17 && hour < 19) {
-      pushBatch(priorityItems, lines.dusk, 'excited', {
-        prompt: t.aiPetPromptEvening,
-      });
-    } else if (hour >= 19 && hour < 22) {
-      pushBatch(priorityItems, lines.evening, 'curious', {
-        prompt: t.aiPetPromptEvening,
-      });
-    } else {
-      pushBatch(priorityItems, lines.lateNight, 'drowsy');
-    }
-
-    // 4. 星期/周末彩蛋
-    if (dayOfWeek === 1) {
-      pushBatch(items, lines.monday, 'happy');
-    } else if (dayOfWeek === 5) {
-      pushBatch(items, lines.friday, 'celebrate');
-    } else if (dayOfWeek === 0 || dayOfWeek === 6) {
-      pushBatch(items, lines.weekend, 'playful');
-    }
-
-    // 5. 待办/日程/习惯温和提醒
-    if (pendingTopLevelTodos.length > 0) {
-      const topTitle = pendingTopLevelTodos[0]?.title?.trim();
-      items.push({
-        text: topTitle
-          ? formatTemplate(t.aiPetMsgTodosWithTitle, {
-              count: pendingTopLevelTodos.length,
-              title: topTitle,
-            })
-          : formatTemplate(t.aiPetMsgTodosCount, {
-              count: pendingTopLevelTodos.length,
-            }),
-        prompt: t.aiPetPromptTodos,
-        state: 'notifying',
-      });
-    }
-
-    if (todayOccurrences.length > 0) {
-      const firstEv = todayOccurrences[0].event;
-      items.push({
-        text: formatTemplate(t.aiPetMsgEvents, {
-          count: todayOccurrences.length,
-          title: firstEv.title,
-        }),
-        prompt: t.aiPetPromptEvents,
-        state: 'notifying',
-      });
-    }
-
-    if (pendingScheduledHabits.length > 0) {
-      items.push({
-        text: formatTemplate(t.aiPetMsgHabits, {
-          count: pendingScheduledHabits.length,
-        }),
-        prompt: t.aiPetPromptHabits,
-        state: 'happy',
-      });
-    }
-
-    // 6. 主动陪伴与俏皮撒娇池
-    const companionStates: readonly GrokBotState[] = [
-      'happy',
-      'playful',
-      'humming',
-      'curious',
-    ];
-    lines.companion.forEach((text, index) => {
-      items.push({
-        text,
-        state: companionStates[index % companionStates.length],
-      });
+    return buildDynamicPetMessages({
+      todos,
+      habits,
+      calendars,
+      calendarEvents,
+      latestWeather,
+      t,
     });
-
-    return { priority: priorityItems, all: [...priorityItems, ...items] };
   }, [calendarEvents, calendars, habits, latestWeather, t, timeBucketTick, todos]);
 
   const dynamicMessagesRef = useRef(dynamicMessages);
@@ -2242,116 +1698,6 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
             : 'mt-2.5'
         }`;
 
-  const renderColorEditor = () => {
-    const isCustomActive = !AI_PET_PRESET_COLORS.some(
-      (c) => c.toLowerCase() === petColor.toLowerCase()
-    );
-    const ringClass = isDark
-      ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#1c1c1e]'
-      : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-white';
-
-    return (
-      <div
-        onPointerDown={(e) => e.stopPropagation()}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-        }}
-        className={`flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.2)] backdrop-blur-2xl ${
-          isDark
-            ? 'border-white/15 bg-[#1c1c1e]/88 text-white/90'
-            : 'border-white/75 bg-white/92 text-[#1d1d1f]'
-        }`}
-      >
-        {AI_PET_PRESET_COLORS.map((color) => {
-          const active = petColor.toLowerCase() === color.toLowerCase();
-          return (
-            <button
-              key={color}
-              type="button"
-              onClick={() => updateSettings({ aiPetColor: color })}
-              aria-label={color}
-              style={{ backgroundColor: color }}
-              className={`h-[16px] w-[16px] rounded-full transition-transform active:scale-90 cursor-pointer ${
-                active
-                  ? ringClass
-                  : isDark
-                  ? 'ring-1 ring-inset ring-white/25'
-                  : 'ring-1 ring-inset ring-black/15'
-              }`}
-            />
-          );
-        })}
-        <label
-          aria-label={t.aiPetColorLabel}
-          title={petColor}
-          className={`relative flex h-[18px] w-[18px] items-center justify-center overflow-hidden rounded-full cursor-pointer transition-transform active:scale-90 ${
-            isCustomActive
-              ? ringClass
-              : isDark
-              ? 'ring-1 ring-white/20'
-              : 'ring-1 ring-black/15'
-          }`}
-          style={{
-            background:
-              'conic-gradient(#ff3b30, #ff9500, #ffcc00, #34c759, #007aff, #af52de, #ff3b30)',
-          }}
-        >
-          {isCustomActive && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none h-[9px] w-[9px] rounded-full ring-1 ring-white/85 shadow-sm"
-              style={{ backgroundColor: petColor }}
-            />
-          )}
-          <input
-            type="color"
-            value={petColor}
-            onChange={(e) =>
-              updateSettings({ aiPetColor: normalizeAiPetColor(e.target.value) })
-            }
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-          />
-        </label>
-      </div>
-    );
-  };
-
-  const renderSizeEditor = () => (
-    <div
-      onPointerDown={(e) => e.stopPropagation()}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-      className={`flex items-center gap-2.5 rounded-full border px-3.5 py-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.2)] backdrop-blur-2xl ${
-        isDark
-          ? 'border-white/15 bg-[#1c1c1e]/88 text-white/90'
-          : 'border-white/75 bg-white/92 text-[#1d1d1f]'
-      }`}
-    >
-      <span className="text-[11px] font-medium whitespace-nowrap opacity-70">
-        {t.aiPetSizeLabel}
-      </span>
-      <div className="w-24">
-        <LiquidSlider
-          min={AI_PET_MIN_SIZE}
-          max={AI_PET_MAX_SIZE}
-          step={2}
-          value={petSize}
-          onChange={(next) =>
-            updateSettings({ aiPetSize: clampAiPetSize(next) })
-          }
-          ariaLabel={t.aiPetSizeLabel}
-          dark={isDark}
-        />
-      </div>
-      <span className="w-9 text-right text-[11px] font-semibold tabular-nums">
-        {petSize}px
-      </span>
-    </div>
-  );
-
   return (
     <div
       data-ai-pet-layer="true"
@@ -2365,33 +1711,13 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         className="pointer-events-none absolute top-0 left-0 will-change-transform"
         style={{ width: petSize, height: petSize }}
       >
-        {danmakuList.length > 0 && (
-          <div
-            className={`pointer-events-none absolute flex w-max max-w-[248px] flex-col gap-1.5 transition-[margin] duration-150 ${danmakuPositionClass} ${danmakuAlignClass}`}
-          >
-            {danmakuList.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenAssistant(item.prompt);
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                }}
-                className={`ai-pet-danmaku pointer-events-auto max-w-[248px] rounded-2xl border px-3 py-1.5 text-left text-[12px] font-medium leading-[1.38] shadow-[0_10px_26px_rgba(0,0,0,0.18)] backdrop-blur-xl transition-transform duration-150 hover:scale-[1.03] active:scale-[0.98] cursor-pointer ${
-                  isDark
-                    ? 'border-white/16 bg-[#1c1c1e]/82 text-white/92 hover:bg-[#2c2c2e]/90'
-                    : 'border-white/75 bg-white/86 text-[#1d1d1f] hover:bg-white/96'
-                }`}
-              >
-                <span className="line-clamp-2">{item.text}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        <PetDanmakuOverlay
+          items={danmakuList}
+          isDark={isDark}
+          danmakuPositionClass={danmakuPositionClass}
+          danmakuAlignClass={danmakuAlignClass}
+          onOpenAssistant={(prompt) => onOpenAssistant(prompt)}
+        />
 
         <div
           ref={shadowRef}
@@ -2405,33 +1731,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
           }}
         />
 
-        {confettiBursts.length > 0 && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-visible"
-          >
-            {confettiBursts.map((burst) =>
-              burst.pieces.map((piece) => (
-                <span
-                  key={`${burst.id}-${piece.id}`}
-                  className="ai-pet-confetti-piece absolute top-1/2 left-1/2"
-                  style={
-                    {
-                      width: `${piece.width}px`,
-                      height: `${piece.height}px`,
-                      backgroundColor: piece.color,
-                      borderRadius: piece.round ? '9999px' : '2px',
-                      animationDelay: `${piece.delayMs}ms`,
-                      '--cx': `${piece.dx}px`,
-                      '--cy': `${piece.dy}px`,
-                      '--cr': `${piece.rot}deg`,
-                    } as React.CSSProperties
-                  }
-                />
-              ))
-            )}
-          </div>
-        )}
+        <PetConfettiOverlay bursts={confettiBursts} />
 
         <div
           ref={bodyTiltRef}
@@ -2466,149 +1766,35 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         </div>
 
         {showQuickBar && (
-          <div
-            onPointerEnter={() => setMenuHover(true)}
-            onPointerLeave={() => setMenuHover(false)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
+          <PetQuickBar
+            isDark={isDark}
+            t={t}
+            petColor={petColor}
+            petSize={petSize}
+            dockSide={dockSide}
+            horizontalAlign={horizontalAlign}
+            sizeEditorOpen={sizeEditorOpen}
+            colorEditorOpen={colorEditorOpen}
+            reducedMotion={reducedMotion}
+            roamPaused={roamPaused}
+            onMenuHoverChange={setMenuHover}
+            onToggleSizeEditor={() => {
+              setSizeEditorOpen((v) => !v);
+              setColorEditorOpen(false);
             }}
-            className={`ai-pet-quickbar pointer-events-auto absolute z-10 flex flex-col gap-1.5 ${
-              horizontalAlign === 'left'
-                ? 'left-0 items-start'
-                : horizontalAlign === 'right'
-                ? 'right-0 items-end'
-                : 'left-1/2 -translate-x-1/2 items-center'
-            } ${
-              dockSide === 'above' ? 'bottom-full mb-2.5' : 'top-full mt-2'
-            }`}
-          >
-            {sizeEditorOpen && dockSide === 'above' && renderSizeEditor()}
-            {colorEditorOpen && dockSide === 'above' && renderColorEditor()}
-
-            <div
-              className={`flex items-center gap-1 rounded-full border p-1 shadow-[0_12px_30px_rgba(0,0,0,0.22)] backdrop-blur-2xl ${
-                isDark
-                  ? 'border-white/15 bg-[#1c1c1e]/84 text-white/90'
-                  : 'border-white/75 bg-white/88 text-[#1d1d1f]'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => onOpenAssistant()}
-                title={t.aiPetActionChat}
-                className="inline-flex items-center gap-1 rounded-full bg-[#007aff] px-2.5 py-1 text-[11.5px] font-semibold text-white whitespace-nowrap transition hover:brightness-110 active:scale-95 cursor-pointer"
-              >
-                <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
-                <span>{t.aiPetActionChat}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleQuickTodo}
-                title={t.aiPetActionTodo}
-                aria-label={t.aiPetActionTodo}
-                className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-                  isDark ? 'hover:bg-white/12 text-white/82' : 'hover:bg-black/6 text-[#1d1d1f]/80'
-                }`}
-              >
-                <ListTodo className="h-3.5 w-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={handleQuickWallpaper}
-                title={t.aiPetActionWallpaper}
-                aria-label={t.aiPetActionWallpaper}
-                className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-                  isDark ? 'hover:bg-white/12 text-white/82' : 'hover:bg-black/6 text-[#1d1d1f]/80'
-                }`}
-              >
-                <Image className="h-3.5 w-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={handlePoke}
-                title={t.aiPetActionPoke}
-                aria-label={t.aiPetActionPoke}
-                className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-                  isDark ? 'hover:bg-white/12 text-white/82' : 'hover:bg-black/6 text-[#1d1d1f]/80'
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[#ff9f0a]" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setColorEditorOpen((v) => !v);
-                  setSizeEditorOpen(false);
-                }}
-                title={t.aiPetActionColor}
-                aria-label={t.aiPetActionColor}
-                className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-                  colorEditorOpen
-                    ? 'bg-[#007aff]/18 text-[#007aff]'
-                    : isDark
-                    ? 'hover:bg-white/12 text-white/82'
-                    : 'hover:bg-black/6 text-[#1d1d1f]/80'
-                }`}
-              >
-                <Palette className="h-3.5 w-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSizeEditorOpen((v) => !v);
-                  setColorEditorOpen(false);
-                }}
-                title={t.aiPetActionResize}
-                aria-label={t.aiPetActionResize}
-                className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-                  sizeEditorOpen
-                    ? 'bg-[#007aff]/18 text-[#007aff]'
-                    : isDark
-                    ? 'hover:bg-white/12 text-white/82'
-                    : 'hover:bg-black/6 text-[#1d1d1f]/80'
-                }`}
-              >
-                <Scaling className="h-3.5 w-3.5" />
-              </button>
-
-              {!reducedMotion && (
-                <button
-                  type="button"
-                  onClick={handleToggleRoam}
-                  title={roamPaused ? t.aiPetActionResume : t.aiPetActionPause}
-                  aria-label={roamPaused ? t.aiPetActionResume : t.aiPetActionPause}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-                    isDark ? 'hover:bg-white/12 text-white/82' : 'hover:bg-black/6 text-[#1d1d1f]/80'
-                  }`}
-                >
-                  {roamPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleHidePet}
-                title={t.aiPetActionHide}
-                aria-label={t.aiPetActionHide}
-                className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-                  isDark
-                    ? 'hover:bg-white/12 text-white/55 hover:text-white/90'
-                    : 'hover:bg-black/6 text-[#1d1d1f]/50 hover:text-[#1d1d1f]/90'
-                }`}
-              >
-                <EyeOff className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            {sizeEditorOpen && dockSide === 'below' && renderSizeEditor()}
-            {colorEditorOpen && dockSide === 'below' && renderColorEditor()}
-          </div>
+            onToggleColorEditor={() => {
+              setColorEditorOpen((v) => !v);
+              setSizeEditorOpen(false);
+            }}
+            onChangeColor={(aiPetColor) => updateSettings({ aiPetColor })}
+            onChangeSize={(aiPetSize) => updateSettings({ aiPetSize })}
+            onOpenAssistant={() => onOpenAssistant()}
+            onQuickTodo={handleQuickTodo}
+            onQuickWallpaper={handleQuickWallpaper}
+            onPoke={handlePoke}
+            onToggleRoam={handleToggleRoam}
+            onHidePet={handleHidePet}
+          />
         )}
       </div>
     </div>
