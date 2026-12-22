@@ -231,6 +231,114 @@ export const enAiPetLines: typeof zhAiPetLines = {
     'Weekend recharge~ Good food and sleeping in are top priorities.',
     'Slow, cozy weekend — doing nothing at all is still a great day.',
   ],
+  festivalNewYear: [
+    'Happy New Year! Wishing both of us a bright, smooth year ahead!',
+    'Day one of the new year booted up! Let us chase new wins at our own pace.',
+    'Cheers to a fresh year! Launching tiny New Year confetti just for you!',
+  ],
+  festivalValentine: [
+    'Happy Valentine’s Day! Plans or not, remember to treat yourself kindly today.',
+    'Sweet vibes in the air~ Dropping an invisible candy on your desktop!',
+    'Wishing you a day full of warmth and good moods!',
+  ],
+  festivalLaborDay: [
+    'Happy Labor Day! You worked hard — today is officially for recharging!',
+    'Holiday mode on! Sleep in, eat something tasty, and give work a break.',
+    'Guilt-free chilling is fully approved today — enjoy every minute~',
+  ],
+  festivalChildren: [
+    'Happy Children’s Day! Joy and curiosity never expire at any age~',
+    'Official pass to act like a kid today — grab a treat and smile!',
+    'May you always keep a spark of playfulness, just like bouncy little me!',
+  ],
+  festivalTeacher: [
+    'Happy Teachers’ Day! Grateful for everyone who lights the way with knowledge.',
+    'A great day to send a warm thank-you to a mentor who inspired you!',
+  ],
+  festivalNationalDay: [
+    'Happy National Day! Wishing you a fun, relaxing holiday break!',
+    'Golden autumn celebrations! Launching festive confetti right here on your desktop.',
+    'No-alarm holiday vibes are pure magic — enjoy your time off!',
+  ],
+  festivalChristmasEve: [
+    'Happy Christmas Eve! Hope your evening feels warm, calm, and cozy.',
+    'Jingle bells~ Winding down gently on a peaceful Christmas Eve!',
+  ],
+  festivalChristmas: [
+    'Merry Christmas! I cannot wear a Santa hat, so I am sharing extra cheer instead~',
+    'Merry Christmas! Wishing your day glows warm and bright like fairy lights.',
+    'Santa’s sleigh just zipped past your desktop — claim today’s lucky vibe!',
+  ],
+  festivalSpringEve: [
+    'Happy Chinese New Year’s Eve! Enjoy a warm, cozy reunion feast tonight.',
+    'Countdown to the new year! Clearing out old worries while keeping watch with you.',
+    'Out with the old, in with the warmth — wishing you a joyful evening!',
+  ],
+  festivalSpring: [
+    'Happy Lunar New Year! Wishing you joy, good health, and smooth sailing all year!',
+    'Cheers to the Spring Festival! May the new year bring bright days and great luck.',
+    'Fresh lunar year! Doing three lucky hops for a strong start!',
+  ],
+  festivalLantern: [
+    'Happy Lantern Festival! Time for a warm bowl of sweet glutinous rice balls.',
+    'Round moon, round tangyuan, and round little me — a 10/10 reunion combo!',
+    'Lanterns are glowing bright — wishing you a sweet, radiant year ahead!',
+  ],
+  festivalDragonBoat: [
+    'Happy Dragon Boat Festival! Are you team sweet zongzi or savory zongzi?',
+    'Wishing you peace, health, and delicious zongzi this Dragon Boat Festival!',
+    'Take a cozy breather today and treat yourself to something festive!',
+  ],
+  festivalQixi: [
+    'Happy Qixi Festival! Peek up at the night sky if the clouds clear tonight.',
+    'Starry skies and sweet vibes — wishing you a lovely day!',
+  ],
+  festivalMidAutumn: [
+    'Happy Mid-Autumn Festival! The moon will be extra bright — grab a mooncake!',
+    'Full moon and warm wishes — may your night be calm and bright.',
+    'Cozy Mid-Autumn vibes! Wrap up early and enjoy the moonlight tonight.',
+  ],
+  festivalDoubleNinth: [
+    'Happy Double Ninth Festival! Crisp autumn air is lovely for a walk or family call.',
+    'Wishing you and your loved ones lasting health and steady joy~',
+  ],
+  festivalLaba: [
+    'Happy Laba Festival! A warm bowl of Laba porridge hits the spot in chilly weather.',
+    'Laba is here — the cozy countdown to Lunar New Year has begun~',
+  ],
+  festivalLittleNewYear: [
+    'Happy Little New Year! Festive cheer is building up right around the corner.',
+    'Sweeping away old dust and welcoming bright new luck!',
+  ],
+  festivalGeneric: [
+    'Today is {name}! Wishing you a cheerful day and bright vibes.',
+    '{name} is here! Remember to enjoy a tiny pause in the spirit of the day.',
+  ],
+  termStartSpring: [
+    'Start of Spring (Lichun) today! Warmer days and fresh beginnings are on the way.',
+    'Spring energy is waking up — wishing you a smooth, thriving season!',
+  ],
+  termQingming: [
+    'Qingming today — check the weather if heading outdoors and take gentle care.',
+    'Soft spring breeze today — a calm moment outside feels refreshing.',
+  ],
+  termSummerSolstice: [
+    'Summer Solstice today — the longest daylight of the year! Stay hydrated and cool.',
+    'Longest day of the year! A tiny midday break will keep your energy steady.',
+  ],
+  termStartAutumn: [
+    'Start of Autumn (Liqiu) today! Cooler evenings are coming — stay cozy.',
+    'Hello autumn! A warm drink pairs nicely with the shifting season.',
+  ],
+  termWinterSolstice: [
+    'Happy Winter Solstice! Longest night of the year — warm dumplings or tangyuan time!',
+    'Winter Solstice vibes~ Staying right here to keep your desktop warm and cozy.',
+    'Bundle up this Winter Solstice and get plenty of cozy rest tonight!',
+  ],
+  termGeneric: [
+    'Today marks the solar term "{name}" — take good care as the season shifts.',
+    'Seasonal note: it is "{name}" today — dress comfortably and pace yourself!',
+  ],
   busyComfort: [
     '{count} things lined up today — do not overwork yourself, I am right here!',
     'Packed schedule today~ Breathe easy, we can tackle them one by one!',

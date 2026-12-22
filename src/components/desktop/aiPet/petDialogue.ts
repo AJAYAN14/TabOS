@@ -1,5 +1,5 @@
 import type { GrokBotState } from '../../../engine/grokBotEngine';
-import { getOccurrencesForDate, toDateKey } from '../../../engine/calendar';
+import { getLunarDateInfo, getOccurrencesForDate, toDateKey } from '../../../engine/calendar';
 import { isHabitScheduledToday } from '../../../engine/habits';
 import { getWeatherIconKind } from '../../../platform/weather';
 import type { CalendarEvent, CalendarGroup, HabitItem, TodoItem, WeatherSnapshot } from '../../../types';
@@ -19,6 +19,37 @@ interface BuildDynamicPetMessagesParams {
   t: LocaleMessages;
   now?: Date;
 }
+
+const SOLAR_FESTIVAL_KEYS: Record<string, keyof LocaleMessages['aiPetLines']> = {
+  元旦: 'festivalNewYear',
+  情人节: 'festivalValentine',
+  劳动节: 'festivalLaborDay',
+  儿童节: 'festivalChildren',
+  教师节: 'festivalTeacher',
+  国庆节: 'festivalNationalDay',
+  平安夜: 'festivalChristmasEve',
+  圣诞节: 'festivalChristmas',
+};
+
+const LUNAR_FESTIVAL_KEYS: Record<string, keyof LocaleMessages['aiPetLines']> = {
+  除夕: 'festivalSpringEve',
+  春节: 'festivalSpring',
+  元宵节: 'festivalLantern',
+  端午节: 'festivalDragonBoat',
+  七夕节: 'festivalQixi',
+  中秋节: 'festivalMidAutumn',
+  重阳节: 'festivalDoubleNinth',
+  腊八节: 'festivalLaba',
+  小年: 'festivalLittleNewYear',
+};
+
+const SOLAR_TERM_KEYS: Record<string, keyof LocaleMessages['aiPetLines']> = {
+  立春: 'termStartSpring',
+  清明: 'termQingming',
+  夏至: 'termSummerSolstice',
+  立秋: 'termStartAutumn',
+  冬至: 'termWinterSolstice',
+};
 
 export function buildDynamicPetMessages({
   todos,
@@ -178,7 +209,42 @@ export function buildDynamicPetMessages({
     pushBatch(priorityItems, lines.lateNight, 'drowsy');
   }
 
-  // 4. 星期/周末彩蛋
+  // 4. 节假日与二十四节气专属彩蛋（复用日历农历/节气计算）
+  const lunar = getLunarDateInfo(now);
+  if (lunar.lunarFestival) {
+    const key = LUNAR_FESTIVAL_KEYS[lunar.lunarFestival];
+    if (key) {
+      pushBatch(priorityItems, lines[key], 'celebrate', {
+        vars: lunar.lunarFestival === '春节' ? { zodiac: lunar.zodiac } : undefined,
+      });
+    } else {
+      pushBatch(priorityItems, lines.festivalGeneric, 'celebrate', {
+        vars: { name: lunar.lunarFestival },
+      });
+    }
+  }
+  if (lunar.solarFestival) {
+    const key = SOLAR_FESTIVAL_KEYS[lunar.solarFestival];
+    if (key) {
+      pushBatch(priorityItems, lines[key], 'celebrate');
+    } else {
+      pushBatch(priorityItems, lines.festivalGeneric, 'celebrate', {
+        vars: { name: lunar.solarFestival },
+      });
+    }
+  }
+  if (lunar.solarTerm) {
+    const key = SOLAR_TERM_KEYS[lunar.solarTerm];
+    if (key) {
+      pushBatch(priorityItems, lines[key], 'happy');
+    } else {
+      pushBatch(priorityItems, lines.termGeneric, 'happy', {
+        vars: { name: lunar.solarTerm },
+      });
+    }
+  }
+
+  // 5. 星期/周末彩蛋
   if (dayOfWeek === 1) {
     pushBatch(items, lines.monday, 'happy');
   } else if (dayOfWeek === 5) {
