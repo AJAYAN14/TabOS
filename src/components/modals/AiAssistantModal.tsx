@@ -1,10 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
+  Calendar,
   CheckCheck,
+  ChevronRight,
+  Clock,
+  FileText,
+  Flame,
   History,
   Loader2,
+  MessageSquare,
   MessageSquarePlus,
+  PanelLeft,
+  Search,
   Settings,
   Sparkles,
   Square,
@@ -33,6 +41,69 @@ import {
   type AiUiMessage,
 } from '../../platform/aiSessions';
 import { AiActionCard } from './AiActionCard';
+import { createGrokBot, type GrokBotInstance, type GrokBotState } from '../../engine/grokBotEngine';
+import { normalizeAiPetColor } from '../../store/slices/persistence';
+import { prefersReducedMotion } from '../../utils/spring';
+import { BOT_VIEWBOX_SIZE, buildBotTheme } from '../desktop/aiPet/petTypesAndUtils';
+
+interface GrokBotAvatarProps {
+  color: string;
+  state: GrokBotState;
+  animated: boolean;
+}
+
+const GrokBotAvatar: React.FC<GrokBotAvatarProps> = React.memo(({ color, state, animated }) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const botRef = useRef<GrokBotInstance | null>(null);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+
+    const bot = createGrokBot(host, {
+      size: BOT_VIEWBOX_SIZE,
+      zoomMul: 1.15,
+      state,
+      seed: 42,
+      follow: false,
+      gazeAlways: false,
+      compact: true,
+      staticMode: !animated,
+      reducedMotion: prefersReducedMotion() || !animated,
+      theme: buildBotTheme(color),
+      glow: null,
+      recipesUrl: './static/grok-recipes.json',
+    });
+
+    botRef.current = bot;
+    void bot.ready.then(() => {
+      const svg = bot.el;
+      if (svg) {
+        svg.style.width = '100%';
+        svg.style.height = '100%';
+      }
+    });
+
+    return () => {
+      bot.destroy();
+      if (botRef.current === bot) {
+        botRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [animated]);
+
+  useEffect(() => {
+    botRef.current?.setState(state);
+  }, [state]);
+
+  useEffect(() => {
+    botRef.current?.setTheme(buildBotTheme(color));
+  }, [color]);
+
+  return <div ref={hostRef} className="-mt-[4px] h-[30px] w-[30px] shrink-0" aria-hidden="true" />;
+});
+GrokBotAvatar.displayName = 'GrokBotAvatar';
 
 interface AiAssistantModalProps {
   open: boolean;
@@ -54,6 +125,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   const t = useT();
   const isDark = useSystemDark();
   const aiSettings = useAppStore((s) => s.settings.ai);
+  const rawPetColor = useAppStore((s) => s.settings.aiPetColor);
+  const petColor = normalizeAiPetColor(rawPetColor);
   const lang = useAppStore((s) => s.settings.lang);
   const calendars = useAppStore((s) => s.calendars);
   const todoLists = useAppStore((s) => s.todoLists);
@@ -65,14 +138,65 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   const [sending, setSending] = useState(false);
   const [statusHint, setStatusHint] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyQuery, setHistoryQuery] = useState('');
   const [sessions, setSessions] = useState<AiChatSession[]>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [openSessionReady, setOpenSessionReady] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const welcomeBotHostRef = useRef<HTMLDivElement | null>(null);
+  const welcomeBotRef = useRef<GrokBotInstance | null>(null);
   const createdAtRef = useRef<number>(Date.now());
+
+  const showWelcomeBot = open && messages.length === 0;
+
+  useEffect(() => {
+    if (!showWelcomeBot) {
+      welcomeBotRef.current?.destroy();
+      welcomeBotRef.current = null;
+      return;
+    }
+
+    const host = welcomeBotHostRef.current;
+    if (!host) return;
+
+    const bot = createGrokBot(host, {
+      size: BOT_VIEWBOX_SIZE,
+      zoomMul: 1.08,
+      state: 'idle',
+      seed: 42,
+      follow: true,
+      gazeAlways: true,
+      reducedMotion: prefersReducedMotion(),
+      theme: buildBotTheme(petColor),
+      glow: null,
+      recipesUrl: './static/grok-recipes.json',
+    });
+
+    welcomeBotRef.current = bot;
+    void bot.ready.then(() => {
+      const svg = bot.el;
+      if (svg) {
+        svg.style.width = '100%';
+        svg.style.height = '100%';
+      }
+    });
+
+    return () => {
+      bot.destroy();
+      if (welcomeBotRef.current === bot) {
+        welcomeBotRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showWelcomeBot]);
+
+  useEffect(() => {
+    welcomeBotRef.current?.setTheme(buildBotTheme(petColor));
+  }, [petColor]);
 
   const aiReady = hasUsableAiConfig(aiSettings);
 
@@ -118,6 +242,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     createdAtRef.current = Date.now();
     setMessages([]);
     setInput('');
+    setHistoryQuery('');
+    setSidebarOpen(true);
     setStatusHint('');
     setOpenSessionReady(true);
     void loadAiSessions().then(setSessions);
@@ -387,57 +513,165 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     }
   };
 
-  const quickPrompts = useMemo(
-    () => [t.aiAssistantPrompt1, t.aiAssistantPrompt2, t.aiAssistantPrompt3, t.aiAssistantPrompt4],
-    [t]
+  const quickPromptItems = useMemo(
+    () => [
+      {
+        prompt: t.aiAssistantPrompt1,
+        tag: t.aiAssistantActionCalendar,
+        icon: Calendar,
+        tone: isDark ? 'bg-blue-500/15 text-blue-300' : 'bg-[#eff6ff] text-[#2563eb]',
+      },
+      {
+        prompt: t.aiAssistantPrompt2,
+        tag: t.aiAssistantHistory,
+        icon: Clock,
+        tone: isDark ? 'bg-violet-500/15 text-violet-300' : 'bg-[#f5f3ff] text-[#7c3aed]',
+      },
+      {
+        prompt: t.aiAssistantPrompt3,
+        tag: t.aiAssistantActionNote,
+        icon: FileText,
+        tone: isDark ? 'bg-amber-500/15 text-amber-300' : 'bg-[#fffbeb] text-[#b45309]',
+      },
+      {
+        prompt: t.aiAssistantPrompt4,
+        tag: t.aiAssistantActionHabit,
+        icon: Flame,
+        tone: isDark ? 'bg-emerald-500/15 text-emerald-300' : 'bg-[#ecfdf5] text-[#059669]',
+      },
+    ],
+    [isDark, t]
   );
+
+  const filteredSessions = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase();
+    if (!q) return sessions;
+    return sessions.filter((s) => s.title.toLowerCase().includes(q));
+  }, [historyQuery, sessions]);
+
+  const currentSessionTitle = useMemo(() => {
+    if (messages.length === 0) return t.aiAssistantTitle;
+    return deriveSessionTitle(messages, t.aiAssistantNewChat);
+  }, [messages, t.aiAssistantNewChat, t.aiAssistantTitle]);
+
+  const showSidebar = isFullscreen ? sidebarOpen : historyOpen;
 
   const textPrimary = isDark ? 'text-[#f5f5f7]' : 'text-[#1d1d1f]';
   const textSecondary = isDark ? 'text-[#98989d]' : 'text-[#6e6e73]';
-  const borderClass = isDark ? 'border-white/[0.09]' : 'border-black/[0.07]';
+  const textSubtle = isDark ? 'text-white/40' : 'text-[#8e8e93]';
+  const borderClass = isDark ? 'border-white/[0.08]' : 'border-black/[0.06]';
+  const dividerClass = isDark ? 'divide-white/[0.07]' : 'divide-black/[0.06]';
+  const hoverRowClass = isDark ? 'hover:bg-white/[0.05]' : 'hover:bg-[#f7f7f8]';
+  const primaryBtnClass = isDark
+    ? 'bg-[#f5f5f7] text-[#1d1d1f] hover:opacity-90'
+    : 'bg-[#1d1d1f] text-white hover:bg-[#323234]';
   const iconBtnClass = isDark
-    ? 'hover:bg-white/[0.1] text-white/75 hover:text-white'
-    : 'hover:bg-black/[0.06] text-[#6e6e73] hover:text-[#1d1d1f]';
+    ? 'hover:bg-white/[0.08] text-white/70 hover:text-white'
+    : 'hover:bg-black/[0.05] text-[#6e6e73] hover:text-[#1d1d1f]';
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={t.aiAssistantTitle}
-      maxWidthClass={isFullscreen ? 'max-w-[94vw]' : 'max-w-[780px]'}
+      title={currentSessionTitle}
+      maxWidthClass={isFullscreen ? 'max-w-none' : 'max-w-[920px]'}
       allowFullscreen
-      onFullscreenChange={setIsFullscreen}
-      bodyClassName="!p-0 flex flex-col h-[min(76vh,680px)]"
-      headerRight={
-        <div className="flex items-center gap-1">
+      onFullscreenChange={(fs) => {
+        setIsFullscreen(fs);
+        if (fs) {
+          setSidebarOpen(true);
+        } else {
+          setHistoryOpen(false);
+        }
+      }}
+      surfaceClassName={
+        isDark
+          ? 'bg-[#161618] text-[#f5f5f7] ring-1 ring-inset ring-white/[0.09]'
+          : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08]'
+      }
+      headerClassName={
+        isDark
+          ? 'border-b border-white/[0.08] bg-[#161618]'
+          : 'border-b border-black/[0.06] bg-white'
+      }
+      bodyClassName={
+        isFullscreen
+          ? '!p-0 flex flex-col flex-1 min-h-0'
+          : '!p-0 flex flex-col !flex-none h-[min(calc(86vh-50px),780px)]'
+      }
+      headerLeftExtra={
+        isFullscreen ? (
           <button
             type="button"
-            onClick={() => setHistoryOpen((v) => !v)}
+            onClick={() => setSidebarOpen((v) => !v)}
             title={t.aiAssistantHistory}
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition cursor-pointer ${
-              historyOpen
+            className={`ml-1 flex h-7 w-7 items-center justify-center rounded-lg transition active:scale-95 cursor-pointer ${
+              sidebarOpen
                 ? isDark
-                  ? 'bg-white/[0.14] text-white'
-                  : 'bg-black/[0.08] text-[#1d1d1f]'
+                  ? 'bg-white/[0.1] text-white'
+                  : 'bg-black/[0.06] text-[#1d1d1f]'
                 : iconBtnClass
             }`}
           >
-            <History className="h-3.5 w-3.5" />
-            <span>{t.aiAssistantHistory}</span>
-            {sessions.length > 0 && (
-              <span className="rounded-full bg-[#007aff]/15 px-1.5 text-[11px] font-semibold text-[#007aff]">
-                {sessions.length}
-              </span>
-            )}
+            <PanelLeft className="h-3.5 w-3.5" />
           </button>
+        ) : undefined
+      }
+      headerCenter={
+        <div
+          title={messages.length === 0 ? undefined : currentSessionTitle}
+          className={`inline-flex min-w-0 items-center gap-1.5 ${
+            isFullscreen ? 'max-w-[520px]' : 'max-w-[240px] sm:max-w-[300px]'
+          }`}
+        >
+          {messages.length === 0 && (
+            <Sparkles className={`h-3.5 w-3.5 shrink-0 ${textSecondary}`} />
+          )}
+          <span
+            className={`truncate text-[13px] font-medium tracking-tight ${
+              messages.length === 0 ? textSecondary : textPrimary
+            }`}
+          >
+            {messages.length === 0 ? t.aiAssistantTitle : currentSessionTitle}
+          </span>
+        </div>
+      }
+      headerRight={
+        <div className="flex shrink-0 items-center gap-0.5 whitespace-nowrap">
+          {!isFullscreen && (
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((v) => !v)}
+              title={t.aiAssistantHistory}
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${
+                historyOpen
+                  ? isDark
+                    ? 'bg-white/[0.12] text-white'
+                    : 'bg-black/[0.07] text-[#1d1d1f]'
+                  : iconBtnClass
+              }`}
+            >
+              <History className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">{t.aiAssistantHistory}</span>
+              {sessions.length > 0 && (
+                <span
+                  className={`shrink-0 rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${
+                    isDark ? 'bg-white/12 text-white/85' : 'bg-black/[0.06] text-[#1d1d1f]'
+                  }`}
+                >
+                  {sessions.length}
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             type="button"
             onClick={handleNewChat}
             title={t.aiAssistantNewChat}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium transition cursor-pointer ${iconBtnClass}`}
+            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${iconBtnClass}`}
           >
-            <MessageSquarePlus className="h-3.5 w-3.5" />
+            <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden sm:inline">{t.aiAssistantNewChat}</span>
           </button>
 
@@ -445,45 +679,74 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
             type="button"
             onClick={onOpenAiSettings}
             title={t.aiSettingsTab}
-            className={`flex h-7 w-7 items-center justify-center rounded-full transition cursor-pointer ${iconBtnClass}`}
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${iconBtnClass}`}
           >
             <Settings className="h-3.5 w-3.5" />
           </button>
         </div>
       }
     >
-      <div className="relative flex flex-1 min-h-0 overflow-hidden">
-        {/* 左侧暂存历史抽屉 */}
-        {historyOpen && (
+      <div className={`relative flex flex-1 min-h-0 overflow-hidden ${isDark ? 'bg-[#161618]' : 'bg-white'}`}>
+        <div
+          aria-hidden={!showSidebar}
+          className={`shrink-0 overflow-hidden transition-[width,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            showSidebar
+              ? `w-[248px] opacity-100 border-r ${borderClass}`
+              : 'w-0 opacity-0 border-r-0 pointer-events-none'
+          }`}
+        >
           <aside
-            className={`flex w-[240px] shrink-0 flex-col border-r ${borderClass} ${
-              isDark ? 'bg-[#1c1c1e]/90' : 'bg-[#f5f5f7]/90'
-            }`}
+            className={`flex h-full w-[248px] flex-col transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+              showSidebar ? 'translate-x-0' : '-translate-x-2'
+            } ${isDark ? 'bg-[#1c1c1f]' : 'bg-[#f7f7f8]'}`}
           >
-            <div className={`flex items-center justify-between border-b px-3 py-2.5 ${borderClass}`}>
-              <span className={`text-[12px] font-semibold ${textSecondary}`}>
-                {t.aiAssistantHistory} ({sessions.length}/10)
+            <div className="p-3 pb-2">
+              <div className="relative">
+                <Search
+                  className={`pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${textSubtle}`}
+                />
+                <input
+                  type="text"
+                  value={historyQuery}
+                  onChange={(e) => setHistoryQuery(e.target.value)}
+                  placeholder={`${t.aiAssistantHistory}…`}
+                  className={`w-full rounded-lg border py-1.5 pl-8 pr-2.5 text-[12px] outline-none transition ${borderClass} ${
+                    isDark
+                      ? 'bg-white/[0.04] text-white/90 placeholder:text-white/35 focus:border-white/25'
+                      : 'bg-white text-[#1d1d1f] placeholder:text-[#8e8e93] focus:border-[#1d1d1f]/30'
+                  }`}
+                />
+              </div>
+            </div>
+
+            <div className={`flex items-center justify-between px-3.5 py-1.5 text-[11.5px] ${textSubtle}`}>
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <History className="h-3 w-3" />
+                <span>
+                  {t.aiAssistantHistory} ({sessions.length}/10)
+                </span>
               </span>
               {sessions.length > 0 && (
                 <button
                   type="button"
                   onClick={() => void handleClearHistory()}
-                  className={`text-[11.5px] font-medium transition cursor-pointer ${
-                    isDark ? 'text-white/50 hover:text-[#ff6961]' : 'text-[#8e8e93] hover:text-[#ff3b30]'
+                  title={t.aiAssistantClearHistory}
+                  className={`inline-flex items-center gap-1 rounded-md p-1 transition cursor-pointer ${
+                    isDark ? 'text-white/45 hover:text-[#ff6961]' : 'text-[#8e8e93] hover:text-[#ff3b30]'
                   }`}
                 >
-                  {t.aiAssistantClearHistory}
+                  <Trash2 className="h-3 w-3" />
                 </button>
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-2 space-y-1">
-              {sessions.length === 0 ? (
-                <p className={`px-2 py-6 text-center text-[12px] leading-relaxed ${textSecondary}`}>
+            <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-0.5">
+              {filteredSessions.length === 0 ? (
+                <p className={`px-2 py-8 text-center text-[12px] leading-relaxed ${textSecondary}`}>
                   {t.aiAssistantHistoryEmpty}
                 </p>
               ) : (
-                sessions.map((sess) => {
+                filteredSessions.map((sess) => {
                   const active = sess.id === sessionId;
                   return (
                     <div
@@ -497,19 +760,24 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                           handleSelectSession(sess);
                         }
                       }}
-                      className={`group flex items-center justify-between gap-1.5 rounded-[10px] px-2.5 py-2 text-left transition cursor-pointer ${
+                      className={`group flex items-start gap-2 rounded-[10px] px-2.5 py-2 text-left transition active:scale-[0.985] cursor-pointer ${
                         active
                           ? isDark
-                            ? 'bg-white/[0.12] text-white'
-                            : 'bg-white text-[#1d1d1f] shadow-xs'
+                            ? 'bg-white/[0.1] text-white'
+                            : 'bg-white text-[#1d1d1f] shadow-[0_1px_2px_rgba(0,0,0,0.05)] ring-1 ring-black/[0.05]'
                           : isDark
-                          ? 'text-white/75 hover:bg-white/[0.06]'
+                          ? 'text-white/72 hover:bg-white/[0.05]'
                           : 'text-[#3a3a3c] hover:bg-black/[0.04]'
                       }`}
                     >
+                      <MessageSquare
+                        className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                          active ? (isDark ? 'text-white' : 'text-[#1d1d1f]') : textSubtle
+                        }`}
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[12.5px] font-medium">{sess.title}</div>
-                        <div className={`text-[11px] ${textSecondary}`}>
+                        <div className={`mt-0.5 text-[11px] tabular-nums ${textSubtle}`}>
                           {new Date(sess.updatedAt).toLocaleString(lang, {
                             month: 'numeric',
                             day: 'numeric',
@@ -530,147 +798,203 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                 })
               )}
             </div>
-          </aside>
-        )}
 
-        {/* 主对话区 */}
-        <div className="flex flex-1 min-w-0 flex-col">
-          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-            {!aiReady && (
-              <div
-                className={`flex items-center justify-between gap-3 rounded-[14px] border px-4 py-3 ${
-                  isDark
-                    ? 'border-[#ff9f0a]/30 bg-[#ff9f0a]/10 text-[#ffd60a]'
-                    : 'border-[#ff9500]/25 bg-[#ff9500]/8 text-[#9a5700]'
-                }`}
+            <div className={`flex items-center justify-between border-t px-3.5 py-2 text-[11.5px] ${borderClass} ${textSubtle}`}>
+              <span>{t.aiAssistantShortcutHint}</span>
+              <button
+                type="button"
+                onClick={onOpenAiSettings}
+                title={t.aiSettingsTab}
+                className={`flex h-6 w-6 items-center justify-center rounded-md transition cursor-pointer ${iconBtnClass}`}
               >
-                <span className="text-[13px] font-medium">{t.translateMissingKeyTip}</span>
-                <button
-                  type="button"
-                  onClick={onOpenAiSettings}
-                  className="shrink-0 rounded-full bg-[#007aff] px-3.5 py-1 text-[12px] font-semibold text-white hover:opacity-90 cursor-pointer"
-                >
-                  {t.translateGoSettings}
-                </button>
-              </div>
-            )}
+                <Settings className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </aside>
+        </div>
 
-            {messages.length === 0 ? (
-              <div className="flex h-full flex-col items-center justify-center py-6 text-center">
+        <div className="flex flex-1 min-w-0 flex-col">
+          <div className="flex-1 overflow-y-auto px-5 py-5">
+            <div className="mx-auto flex min-h-full w-full max-w-[740px] flex-col">
+              {!aiReady && (
                 <div
-                  className={`mb-3 flex h-12 w-12 items-center justify-center rounded-[14px] ${
-                    isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]'
+                  className={`mb-4 flex items-center justify-between gap-3 rounded-[14px] border px-4 py-3 ${
+                    isDark
+                      ? 'border-[#ff9f0a]/30 bg-[#ff9f0a]/10 text-[#ffd60a]'
+                      : 'border-[#ff9500]/25 bg-[#ff9500]/8 text-[#9a5700]'
                   }`}
                 >
-                  <Sparkles className="h-6 w-6" />
-                </div>
-                <h3 className={`text-[17px] font-semibold tracking-[-0.015em] ${textPrimary}`}>
-                  {t.aiAssistantTitle}
-                </h3>
-                <p className={`mt-1 text-[13px] ${textSecondary}`}>{t.aiAssistantSubtitle}</p>
-
-                <div className="mt-5 grid w-full max-w-[540px] grid-cols-1 gap-2 sm:grid-cols-2">
-                  {quickPrompts.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      onClick={() => void handleSend(prompt)}
-                      className={`rounded-[12px] border px-3.5 py-2.5 text-left text-[12.5px] leading-snug transition cursor-pointer ${
-                        isDark
-                          ? 'border-white/[0.09] bg-white/[0.04] text-white/85 hover:bg-white/[0.09]'
-                          : 'border-black/[0.07] bg-black/[0.025] text-[#1d1d1f] hover:bg-black/[0.055]'
-                      }`}
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              messages.map((msg) => {
-                const isUser = msg.role === 'user';
-                const pendingCount =
-                  msg.actions?.filter((a) => a.status === 'pending').length ?? 0;
-
-                return (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
+                  <span className="text-[13px] font-medium">{t.translateMissingKeyTip}</span>
+                  <button
+                    type="button"
+                    onClick={onOpenAiSettings}
+                    className={`shrink-0 rounded-full px-3.5 py-1 text-[12px] font-semibold transition active:scale-[0.97] cursor-pointer ${primaryBtnClass}`}
                   >
-                    {(msg.content || msg.error || (!isUser && sending && msg === messages[messages.length - 1])) && (
-                      <div
-                        className={`max-w-[85%] rounded-[16px] px-3.5 py-2.5 text-[13.5px] leading-[1.55] whitespace-pre-wrap break-words ${
-                          isUser
-                            ? 'bg-[#007aff] text-white'
-                            : isDark
-                            ? 'bg-white/[0.08] text-white/92'
-                            : 'bg-[#f2f2f7] text-[#1d1d1f]'
-                        }`}
-                      >
-                        {msg.content || (
-                          <span className={`inline-flex items-center gap-1.5 ${textSecondary}`}>
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            <span>{statusHint || '…'}</span>
-                          </span>
-                        )}
-                        {msg.error && (
-                          <p
-                            className={`mt-1.5 text-[12.5px] ${
-                              isDark ? 'text-[#ff6961]' : 'text-[#ff3b30]'
-                            }`}
-                          >
-                            {msg.error}
-                          </p>
-                        )}
-                      </div>
-                    )}
+                    {t.translateGoSettings}
+                  </button>
+                </div>
+              )}
 
-                    {msg.actions && msg.actions.length > 0 && (
-                      <div className="mt-2.5 w-full max-w-[92%] space-y-2">
-                        {pendingCount > 1 && (
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => handleConfirmAllInMessage(msg.id)}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-[#007aff] px-3.5 py-1 text-[12px] font-semibold text-white shadow-xs transition hover:opacity-90 cursor-pointer"
-                            >
-                              <CheckCheck className="h-3.5 w-3.5" />
-                              <span>
-                                {t.aiAssistantConfirmAll} ({pendingCount})
-                              </span>
-                            </button>
-                          </div>
-                        )}
-                        {msg.actions.map((act) => (
-                          <AiActionCard
-                            key={act.id}
-                            action={act}
-                            calendars={calendars}
-                            todoLists={todoLists}
-                            isDark={isDark}
-                            onUpdate={(nextAct) => updateActionInMessage(msg.id, nextAct)}
-                            onConfirm={(actId) => handleConfirmAction(msg.id, actId)}
-                            onCancel={(actId) => handleCancelAction(msg.id, actId)}
-                          />
-                        ))}
-                      </div>
-                    )}
+              {messages.length === 0 ? (
+                <div className="mx-auto flex w-full max-w-[580px] flex-1 flex-col items-center justify-center py-6">
+                  <button
+                    type="button"
+                    onClick={() => welcomeBotRef.current?.poke('bounce')}
+                    aria-label={t.aiPetActionPoke}
+                    className="mb-3.5 flex h-14 w-14 items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
+                  >
+                    <div ref={welcomeBotHostRef} className="h-14 w-14" />
+                  </button>
+                  <h3 className={`text-[19px] font-semibold tracking-[-0.02em] text-center ${textPrimary}`}>
+                    {t.aiAssistantTitle}
+                  </h3>
+                  <p className={`mt-1.5 text-[13px] text-center ${textSecondary}`}>
+                    {t.aiAssistantSubtitle}
+                  </p>
+
+                  <div className={`mt-7 w-full divide-y border-y ${dividerClass} ${borderClass}`}>
+                    {quickPromptItems.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.prompt}
+                          type="button"
+                          onClick={() => void handleSend(item.prompt)}
+                          className={`group flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition active:scale-[0.99] cursor-pointer ${hoverRowClass}`}
+                        >
+                          <span
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${item.tone}`}
+                          >
+                            <Icon className="h-3.5 w-3.5" />
+                          </span>
+                          <span className={`min-w-0 flex-1 truncate text-[13px] ${textPrimary}`}>
+                            {item.prompt}
+                          </span>
+                          <span
+                            className={`hidden shrink-0 items-center gap-1 text-[11.5px] sm:inline-flex ${textSubtle}`}
+                          >
+                            <span>{item.tag}</span>
+                            <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
-                );
-              })
-            )}
-            <div ref={scrollEndRef} />
+                </div>
+              ) : (
+                <div className="space-y-5 pb-2">
+                  {messages.map((msg, idx) => {
+                    const isUser = msg.role === 'user';
+                    const isLatestAssistant = !isUser && idx === messages.length - 1;
+                    const botState: GrokBotState = msg.error
+                      ? 'sad'
+                      : isLatestAssistant && sending
+                      ? 'thinking'
+                      : 'idle';
+                    const pendingCount =
+                      msg.actions?.filter((a) => a.status === 'pending').length ?? 0;
+
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`flex ${isUser ? 'justify-end' : 'items-start gap-2.5'}`}
+                      >
+                        {!isUser && (
+                          <GrokBotAvatar
+                            color={petColor}
+                            state={botState}
+                            animated={isLatestAssistant}
+                          />
+                        )}
+
+                        <div className={`min-w-0 ${isUser ? 'max-w-[82%]' : 'flex-1'}`}>
+                          {(msg.content ||
+                            msg.error ||
+                            (!isUser && sending && msg === messages[messages.length - 1])) && (
+                            <div
+                              className={`text-[13.5px] leading-[22px] whitespace-pre-wrap break-words ${
+                                isUser
+                                  ? `rounded-2xl rounded-br-md px-3.5 py-2.5 ${
+                                      isDark
+                                        ? 'bg-[#f5f5f7] text-[#1d1d1f]'
+                                        : 'bg-[#1d1d1f] text-white'
+                                    }`
+                                  : textPrimary
+                              }`}
+                            >
+                              {msg.content || (
+                                <span className={`inline-flex items-center gap-1.5 ${textSecondary}`}>
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  <span>{statusHint || '…'}</span>
+                                </span>
+                              )}
+                              {msg.error && (
+                                <p
+                                  className={`mt-1.5 text-[12.5px] ${
+                                    isDark ? 'text-[#ff6961]' : 'text-[#ff3b30]'
+                                  }`}
+                                >
+                                  {msg.error}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {msg.actions && msg.actions.length > 0 && (
+                            <div className="mt-3 space-y-2.5">
+                              {pendingCount > 1 && (
+                                <div className="flex items-center justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleConfirmAllInMessage(msg.id)}
+                                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${primaryBtnClass}`}
+                                  >
+                                    <CheckCheck className="h-3.5 w-3.5" />
+                                    <span>
+                                      {t.aiAssistantConfirmAll} ({pendingCount})
+                                    </span>
+                                  </button>
+                                </div>
+                              )}
+                              <div
+                                className={`grid grid-cols-1 gap-2.5 ${
+                                  isFullscreen && msg.actions.length > 1 ? 'sm:grid-cols-2' : ''
+                                }`}
+                              >
+                                {msg.actions.map((act) => (
+                                  <AiActionCard
+                                    key={act.id}
+                                    action={act}
+                                    calendars={calendars}
+                                    todoLists={todoLists}
+                                    isDark={isDark}
+                                    onUpdate={(nextAct) => updateActionInMessage(msg.id, nextAct)}
+                                    onConfirm={(actId) => handleConfirmAction(msg.id, actId)}
+                                    onCancel={(actId) => handleCancelAction(msg.id, actId)}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <div ref={scrollEndRef} />
+            </div>
           </div>
 
-          {/* 底部输入栏 */}
-          <div className={`border-t px-4 py-3 ${borderClass}`}>
+          <div className={`shrink-0 px-5 pb-4 pt-2 ${isDark ? 'bg-[#161618]' : 'bg-white'}`}>
             <div
-              className={`flex items-end gap-2 rounded-[16px] border px-3 py-2 transition ${
+              className={`mx-auto flex max-w-[740px] items-end gap-2.5 rounded-2xl border px-3.5 py-2 transition-colors ${
                 isDark
-                  ? 'border-white/[0.12] bg-white/[0.06] focus-within:border-[#0a84ff]'
-                  : 'border-black/[0.1] bg-[#f5f5f7] focus-within:border-[#007aff] focus-within:bg-white'
+                  ? 'border-white/[0.11] bg-[#1c1c1f] focus-within:border-white/[0.28]'
+                  : 'border-black/[0.1] bg-white shadow-[0_2px_10px_rgba(0,0,0,0.03)] focus-within:border-[#1d1d1f]/35'
               }`}
             >
+              <Sparkles className={`mb-1.5 h-4 w-4 shrink-0 ${textSubtle}`} />
               <textarea
                 ref={inputRef}
                 rows={1}
@@ -695,7 +1019,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   type="button"
                   onClick={handleStop}
                   aria-label={t.aiAssistantStop}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#ff3b30] text-white transition hover:opacity-90 cursor-pointer"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#ff3b30] text-white transition hover:opacity-90 active:scale-95 cursor-pointer"
                 >
                   <Square className="h-3.5 w-3.5 fill-current" />
                 </button>
@@ -705,7 +1029,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   disabled={!input.trim()}
                   onClick={() => void handleSend()}
                   aria-label={t.aiAssistantSend}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#007aff] text-white transition hover:opacity-90 active:scale-95 disabled:opacity-35 cursor-pointer"
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-30 cursor-pointer ${primaryBtnClass}`}
                 >
                   <ArrowUp className="h-4 w-4 stroke-[2.4]" />
                 </button>

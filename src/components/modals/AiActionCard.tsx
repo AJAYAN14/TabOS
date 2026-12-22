@@ -39,12 +39,16 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
   const isFailed = action.status === 'failed';
 
   const cardBg = isDark
-    ? 'bg-white/[0.06] border-white/[0.1]'
-    : 'bg-white border-black/[0.08] shadow-[0_1px_4px_rgba(0,0,0,0.04)]';
+    ? 'bg-[#1e1e21] border-white/[0.09]'
+    : 'bg-white border-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.03)]';
 
   const inputCls = isDark
-    ? 'rounded-[8px] border border-white/12 bg-white/[0.06] px-2.5 py-1.5 text-[12.5px] text-white/95 outline-none focus:border-[#0a84ff] disabled:opacity-60'
-    : 'rounded-[8px] border border-black/10 bg-[#f7f7f9] px-2.5 py-1.5 text-[12.5px] text-[#1d1d1f] outline-none focus:border-[#007aff] focus:bg-white disabled:opacity-60';
+    ? 'rounded-[8px] border border-white/[0.09] bg-white/[0.05] px-2.5 py-1.5 text-[12.5px] text-white/95 outline-none focus:border-white/28 disabled:opacity-60'
+    : 'rounded-[8px] border border-black/[0.07] bg-[#f7f7f8] px-2.5 py-1.5 text-[12.5px] text-[#1d1d1f] outline-none focus:border-[#1d1d1f]/35 focus:bg-white disabled:opacity-60';
+
+  const confirmBtnCls = isDark
+    ? 'bg-[#f5f5f7] text-[#1d1d1f] hover:opacity-90'
+    : 'bg-[#1d1d1f] text-white hover:bg-[#323234]';
 
   const selectCls = `${inputCls} cursor-pointer`;
   const mutedText = isDark ? 'text-white/55' : 'text-[#6e6e73]';
@@ -484,7 +488,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           <button
             type="button"
             onClick={() => onConfirm(action.id)}
-            className="inline-flex items-center gap-1 rounded-full bg-[#007aff] px-3.5 py-1 text-[12px] font-semibold text-white transition hover:opacity-90 active:scale-[0.98] cursor-pointer"
+            className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${confirmBtnCls}`}
           >
             <Check className="h-3.5 w-3.5" />
             <span>{t.aiAssistantConfirm}</span>
