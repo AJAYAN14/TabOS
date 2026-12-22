@@ -1,0 +1,261 @@
+import { describe, expect, it } from 'vitest';
+import { createDefaultCalendars } from '../../../engine/calendar';
+import { rectsOverlap } from '../../../engine/grid';
+import { createDefaultTodoLists } from '../../../engine/todo';
+import { createDefaultState } from '../../../store/slices/persistence';
+import {
+  TOMBSTONE_TTL_MS,
+  attachTombstonesForCloud,
+  computeStateChecksum,
+  diffDeletedIds,
+  extractTombstonesFromRaw,
+  hydrateCloudStateForLocal,
+  isFactoryDefaultCloudState,
+  mergeTabosStates,
+  pruneRevivedTombstones,
+  pruneTombstones,
+  serializeStateForCloud,
+} from '../stateCodec';
+
+describe('stateCodec', () => {
+  it('strips sensitive local keys and transient caches before upload and restores them locally', () => {
+    const local = createDefaultState();
+    local.activeScreenId = local.screens[1]?.id ?? local.screens[0].id;
+    local.searchHistory = ['tabos', 'weather'];
+    local.settings.aiPetPosition = { x: 420, y: 260 };
+    local.settings.ai = {
+      baseUrl: 'https://api.example.com/v1',
+      apiKey: 'sk-local-secret',
+      model: 'gpt-4o-mini',
+    };
+    local.settings.background.unsplashAccessKey = 'unsplash-local-secret';
+    local.weatherCities = [
+      {
+        id: 'wc_1',
+        locationId: '101010100',
+        name: '北京',
+        cached: {
+          location: '北京',
+          temp: '22',
+          tempMax: '25',
+          tempMin: '15',
+          text: '晴',
+          icon: '100',
+          feelsLike: '21',
+          humidity: '40',
+          updatedAt: 1000,
+        },
+      },
+    ];
+    local.screens[0].layout.push(
+      {
+        id: 'w_weather_1',
+        position: { x: 0, y: 0, w: 2, h: 1 },
+        data: {
+          type: 'weather',
+          locationMode: 'custom',
+          customLocationId: '101010100',
+          apiKey: 'qweather-local-secret',
+          cached: local.weatherCities[0].cached,
+        },
+      },
+      {
+        id: 'w_rss_1',
+        position: { x: 2, y: 0, w: 2, h: 1 },
+        data: {
+          type: 'rss',
+          feedUrl: 'https://example.com/rss.xml',
+          cachedItems: [{ title: 'Item 1', link: 'https://example.com/1' }],
+          updatedAt: 2000,
+        },
+      },
+      {
+        id: 'w_cd_1',
+        position: { x: 4, y: 0, w: 1, h: 1 },
+        data: {
+          type: 'countdown',
+          mode: 'timer',
+          title: 'Focus',
+          accentColor: '#007aff',
+          durationSec: 300,
+          remainingSec: 120,
+          endTime: 99999,
+          status: 'running',
+        },
+      }
+    );
+
+    const cloud = serializeStateForCloud(local);
+    expect(cloud.activeScreenId).toBe('');
+    expect(cloud.searchHistory).toEqual([]);
+    expect(cloud.settings.aiPetPosition).toBeNull();
+    expect(cloud.settings.ai?.apiKey).toBe('');
+    expect(cloud.settings.background.unsplashAccessKey).toBe('');
+    expect(cloud.weatherCities?.[0].cached).toBeUndefined();
+
+    const cloudWeather = cloud.screens[0].layout.find((it) => it.id === 'w_weather_1');
+    expect(cloudWeather?.data.type === 'weather' ? cloudWeather.data.apiKey : undefined).toBeUndefined();
+    expect(cloudWeather?.data.type === 'weather' ? cloudWeather.data.cached : undefined).toBeUndefined();
+
+    const cloudRss = cloud.screens[0].layout.find((it) => it.id === 'w_rss_1');
+    expect(cloudRss?.data.type === 'rss' ? cloudRss.data.cachedItems : undefined).toBeUndefined();
+    expect(cloudRss?.data.type === 'rss' ? cloudRss.data.updatedAt : undefined).toBeUndefined();
+
+    const cloudCd = cloud.screens[0].layout.find((it) => it.id === 'w_cd_1');
+    expect(cloudCd?.data.type === 'countdown' ? cloudCd.data.durationSec : undefined).toBe(300);
+    expect(cloudCd?.data.type === 'countdown' ? cloudCd.data.remainingSec : undefined).toBeUndefined();
+    expect(cloudCd?.data.type === 'countdown' ? cloudCd.data.status : undefined).toBeUndefined();
+
+    const hydrated = hydrateCloudStateForLocal(cloud, local);
+    expect(hydrated?.activeScreenId).toBe(local.activeScreenId);
+    expect(hydrated?.searchHistory).toEqual(['tabos', 'weather']);
+    expect(hydrated?.settings.aiPetPosition).toEqual({ x: 420, y: 260 });
+    expect(hydrated?.settings.ai?.apiKey).toBe('sk-local-secret');
+    expect(hydrated?.settings.background.unsplashAccessKey).toBe('unsplash-local-secret');
+    expect(hydrated?.weatherCities?.[0].cached?.temp).toBe('22');
+
+    const localWeather = hydrated?.screens[0].layout.find((it) => it.id === 'w_weather_1');
+    expect(localWeather?.data.type === 'weather' ? localWeather.data.apiKey : undefined).toBe(
+      'qweather-local-secret'
+    );
+    expect(localWeather?.data.type === 'weather' ? localWeather.data.cached?.temp : undefined).toBe('22');
+
+    const localRss = hydrated?.screens[0].layout.find((it) => it.id === 'w_rss_1');
+    expect(localRss?.data.type === 'rss' ? localRss.data.cachedItems?.[0].title : undefined).toBe('Item 1');
+
+    const localCd = hydrated?.screens[0].layout.find((it) => it.id === 'w_cd_1');
+    expect(localCd?.data.type === 'countdown' ? localCd.data.remainingSec : undefined).toBe(120);
+    expect(localCd?.data.type === 'countdown' ? localCd.data.status : undefined).toBe('running');
+  });
+
+  it('produces identical checksums for transient-only changes and key order differences', () => {
+    const a = createDefaultState();
+    const b = createDefaultState();
+    b.activeScreenId = b.screens[1]?.id ?? b.screens[0].id;
+    b.searchHistory = ['hello'];
+    b.settings = {
+      ...b.settings,
+      aiPetPosition: { x: 100, y: 200 },
+      theme: a.settings.theme,
+      lang: a.settings.lang,
+    };
+    expect(computeStateChecksum(a)).toBe(computeStateChecksum(b));
+  });
+
+  it('detects zh-CN and en factory default states accurately', () => {
+    const zh = createDefaultState();
+    const en = createDefaultState();
+    en.settings = { ...en.settings, lang: 'en' };
+    en.todoLists = createDefaultTodoLists('en');
+    en.calendars = createDefaultCalendars('en');
+
+    const modified = createDefaultState();
+    modified.notes = [{ id: 'n_user', text: 'custom', dateAdded: 1 }];
+
+    expect(isFactoryDefaultCloudState(zh)).toBe(true);
+    expect(isFactoryDefaultCloudState(en)).toBe(true);
+    expect(isFactoryDefaultCloudState(modified)).toBe(false);
+  });
+
+  it('smart-merges unique notes and todos while preventing deleted items from resurrecting', () => {
+    const base = createDefaultState();
+    const defaultItemId = base.screens[0].layout[0].id;
+
+    const local = createDefaultState();
+    local.notes = [
+      { id: 'n_shared', text: 'local newer', dateAdded: 1, dateModified: 200 },
+      { id: 'n_local_only', text: 'only local', dateAdded: 2, dateModified: 2 },
+    ];
+    local.todos = [{ id: 't_local', title: 'local todo', dateAdded: 10 }];
+
+    const remote = createDefaultState();
+    remote.screens[0].layout = remote.screens[0].layout.filter((it) => it.id !== defaultItemId);
+    remote.notes = [
+      { id: 'n_shared', text: 'remote older', dateAdded: 1, dateModified: 100 },
+      { id: 'n_remote_only', text: 'only remote', dateAdded: 3, dateModified: 3 },
+    ];
+    remote.todos = [{ id: 't_remote', title: 'remote todo', dateAdded: 20 }];
+
+    const tombstones = diffDeletedIds(base, remote, 5000);
+    const remoteWithTombstones = attachTombstonesForCloud(serializeStateForCloud(remote), tombstones, 5000);
+
+    const merged = mergeTabosStates(local, remoteWithTombstones, { now: 5000 });
+    expect(merged.notes.map((n) => n.id)).toEqual(
+      expect.arrayContaining(['n_shared', 'n_local_only', 'n_remote_only'])
+    );
+    expect(merged.notes.find((n) => n.id === 'n_shared')?.text).toBe('local newer');
+    expect(merged.todos.map((t) => t.id)).toEqual(expect.arrayContaining(['t_local', 't_remote']));
+    expect(merged.screens[0].layout.some((it) => it.id === defaultItemId)).toBe(false);
+  });
+
+  it('avoids grid overlaps and creates an overflow screen when merging full screens', () => {
+    const remote = createDefaultState();
+    const fullLayout = Array.from({ length: 18 }, (_, i) => ({
+      id: `r_${i}`,
+      position: { x: i % 6, y: Math.floor(i / 6), w: 1, h: 1 },
+      data: {
+        type: 'bookmark' as const,
+        title: `R${i}`,
+        url: `https://r${i}.example.com`,
+        background: '#007aff',
+        previewType: 'text' as const,
+      },
+    }));
+    remote.screens = [{ id: 'sc_main', name: 'Main', layout: fullLayout }];
+
+    const local = createDefaultState();
+    local.screens = [
+      {
+        id: 'sc_main',
+        name: 'Main',
+        layout: [
+          {
+            id: 'l_extra',
+            position: { x: 0, y: 0, w: 1, h: 1 },
+            data: {
+              type: 'bookmark',
+              title: 'Local Extra',
+              url: 'https://local.example.com',
+              background: '#34c759',
+              previewType: 'text',
+            },
+          },
+        ],
+      },
+    ];
+
+    const merged = mergeTabosStates(local, remote);
+    expect(merged.screens.length).toBe(2);
+    for (const sc of merged.screens) {
+      for (let i = 0; i < sc.layout.length; i++) {
+        for (let j = i + 1; j < sc.layout.length; j++) {
+          expect(rectsOverlap(sc.layout[i].position, sc.layout[j].position)).toBe(false);
+        }
+      }
+    }
+    const allIds = merged.screens.flatMap((sc) => sc.layout.map((it) => it.id));
+    expect(allIds).toContain('l_extra');
+    expect(allIds).toContain('r_0');
+  });
+
+  it('prunes expired tombstones and clears tombstones for re-added items', () => {
+    const now = 1_000_000_000_000;
+    const raw = {
+      _tombstones: {
+        notes: {
+          n_expired: now - TOMBSTONE_TTL_MS - 10,
+          n_fresh: now - 1000,
+        },
+      },
+    };
+    const extracted = extractTombstonesFromRaw(raw, now);
+    expect(extracted.notes?.n_expired).toBeUndefined();
+    expect(extracted.notes?.n_fresh).toBe(now - 1000);
+
+    const state = createDefaultState();
+    state.notes = [{ id: 'n_fresh', text: 're-added', dateAdded: now }];
+    const revivedPruned = pruneRevivedTombstones(extracted, state, now);
+    expect(revivedPruned.notes).toBeUndefined();
+    expect(pruneTombstones({ notes: { n_old: now - TOMBSTONE_TTL_MS - 1 } }, now)).toEqual({});
+  });
+});

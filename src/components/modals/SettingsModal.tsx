@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Image as ImageIcon,
   LayoutGrid,
   Monitor,
@@ -12,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { useSyncStore } from '../../store/useSyncStore';
 import { WALLPAPER_PRESETS } from '../../data/presets';
 import { buildUnsplashWallpaperUrl } from '../../platform/unsplash';
 import { buildBingThumbUrl, buildBingWallpaperUrl } from '../../platform/bing';
@@ -27,9 +29,10 @@ import { WallpaperPane } from './settings/WallpaperPane';
 import { ScreenSaverPane } from './settings/ScreenSaverPane';
 import { GeneralPane } from './settings/GeneralPane';
 import { AiSettingsPane } from './settings/AiSettingsPane';
+import { AccountPane } from './settings/AccountPane';
 import type { SettingsStatusMsg } from './settings/settingsPrimitives';
 
-export type SettingsTab = 'appearance' | 'background' | 'screensaver' | 'general' | 'ai';
+export type SettingsTab = 'account' | 'appearance' | 'background' | 'screensaver' | 'general' | 'ai';
 
 interface SettingsModalProps {
   open: boolean;
@@ -62,6 +65,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const t = useT();
   const isDark = useSystemDark();
   const settings = useAppStore((s) => s.settings);
+  const syncUser = useSyncStore((s) => s.user);
+  const syncStatus = useSyncStore((s) => s.syncStatus);
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
 
@@ -73,8 +78,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [contentScrolled, setContentScrolled] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [statusMsg, setStatusMsg] = useState<SettingsStatusMsg | null>(null);
+  const [sidebarAvatarFailed, setSidebarAvatarFailed] = useState(false);
 
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setSidebarAvatarFailed(false);
+  }, [syncUser?.avatarUrl]);
 
   const surfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: getSettingsModalRadius,
@@ -210,6 +220,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         badgeClass: 'bg-gradient-to-b from-[#98989d] to-[#636366]',
       },
       {
+        id: 'account',
+        group: 1,
+        label: t.settingsNavAccount,
+        icon: <Cloud className="h-[13px] w-[13px] text-white" strokeWidth={2.2} />,
+        badgeClass: 'bg-gradient-to-b from-[#64d2ff] to-[#007aff]',
+      },
+      {
         id: 'ai',
         group: 2,
         label: t.settingsNavAi,
@@ -281,6 +298,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         tab: 'general',
         title: t.settingsDangerSection,
         keywords: `${t.settingsNavGeneral} ${t.resetDesktopLayout} ${t.resetAllData} reset factory clear 重置 清空 恢复默认`,
+      },
+      {
+        id: 'account-sync',
+        tab: 'account',
+        title: t.settingsNavAccount,
+        keywords: `${t.settingsNavAccount} account login signup google supabase sync 账号 登录 注册 同步`,
       },
       {
         id: 'ai-config',
@@ -412,27 +435,59 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 {!trimmedQuery && (
                   <div className="px-2.5 pb-2">
-                    <div
-                      className={`flex items-center gap-2.5 rounded-[12px] px-2 py-2 ${
-                        isDark ? 'bg-white/[0.045]' : 'bg-black/[0.03]'
+                    <button
+                      type="button"
+                      onClick={() => navigateToTab('account')}
+                      className={`flex w-full items-center gap-2.5 rounded-[12px] px-2 py-2 text-left transition cursor-pointer ${
+                        tab === 'account'
+                          ? isDark
+                            ? 'bg-white/[0.1] ring-1 ring-inset ring-white/[0.12]'
+                            : 'bg-black/[0.06] ring-1 ring-inset ring-black/[0.06]'
+                          : isDark
+                          ? 'bg-white/[0.045] hover:bg-white/[0.08]'
+                          : 'bg-black/[0.03] hover:bg-black/[0.055]'
                       }`}
                     >
-                      <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#5ac8fa] via-[#007aff] to-[#5856d6] text-white shadow-[0_2px_8px_rgba(0,122,255,0.32),inset_0_0.5px_0_rgba(255,255,255,0.4)]">
-                        <LayoutGrid className="h-4 w-4" strokeWidth={2.2} />
-                      </span>
+                      {syncUser?.avatarUrl && !sidebarAvatarFailed ? (
+                        <img
+                          src={syncUser.avatarUrl}
+                          alt={syncUser.displayName}
+                          referrerPolicy="no-referrer"
+                          onError={() => setSidebarAvatarFailed(true)}
+                          className="h-[34px] w-[34px] shrink-0 rounded-full object-cover ring-1 ring-black/10"
+                        />
+                      ) : (
+                        <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#5ac8fa] via-[#007aff] to-[#5856d6] text-white shadow-[0_2px_8px_rgba(0,122,255,0.32),inset_0_0.5px_0_rgba(255,255,255,0.4)]">
+                          <LayoutGrid className="h-4 w-4" strokeWidth={2.2} />
+                        </span>
+                      )}
                       <div className="min-w-0 leading-tight">
                         <div className="truncate text-[13px] font-semibold">
-                          {t.settingsProfileTitle}
+                          {syncUser ? syncUser.displayName : t.settingsProfileTitle}
                         </div>
                         <div
                           className={`mt-0.5 truncate text-[11px] ${
-                            isDark ? 'text-white/46' : 'text-[#86868b]'
+                            syncStatus === 'conflict' || syncStatus === 'error'
+                              ? isDark
+                                ? 'text-[#ffd60a]'
+                                : 'text-[#c97200]'
+                              : isDark
+                              ? 'text-white/46'
+                              : 'text-[#86868b]'
                           }`}
                         >
-                          {t.settingsProfileSubtitle}
+                          {syncUser
+                            ? syncStatus === 'conflict'
+                              ? t.accountSyncStatusConflict
+                              : syncStatus === 'syncing'
+                              ? t.accountSyncStatusSyncing
+                              : syncStatus === 'offline'
+                              ? t.accountSyncStatusOffline
+                              : t.accountProfileSignedInSub
+                            : t.settingsProfileSubtitle}
                         </div>
                       </div>
-                    </div>
+                    </button>
                   </div>
                 )}
 
@@ -617,6 +672,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onScroll={(e) => setContentScrolled(e.currentTarget.scrollTop > 4)}
                 className="flex-1 overflow-y-auto px-6 pb-6 pt-1.5 [scrollbar-width:thin]"
               >
+                {tab === 'account' && (
+                  <AccountPane isDark={isDark} onStatusMsg={setStatusMsg} />
+                )}
                 {tab === 'appearance' && <AppearancePane isDark={isDark} />}
                 {tab === 'background' && (
                   <WallpaperPane

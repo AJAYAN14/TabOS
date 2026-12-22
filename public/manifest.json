@@ -20,7 +20,8 @@
     "scripting",
     "unlimitedStorage",
     "alarms",
-    "search"
+    "search",
+    "identity"
   ],
   "optional_permissions": [
     "notifications",
@@ -30,7 +31,8 @@
     "downloads"
   ],
   "host_permissions": [
-    "https://*.bing.com/*"
+    "https://*.bing.com/*",
+    "https://*.supabase.co/*"
   ],
   "optional_host_permissions": [
     "http://*/*",

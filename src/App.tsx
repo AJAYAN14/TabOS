@@ -20,6 +20,7 @@ import {
 } from '@dnd-kit/core';
 import { Plus } from 'lucide-react';
 import { DOCK_MAX_LENGTH, useAppStore } from './store/useAppStore';
+import { initSyncBridge } from './services/sync/storeBridge';
 import { useNextWallpaper } from './hooks/useNextWallpaper';
 import {
   DND_MODIFIERS,
@@ -348,6 +349,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     hydrate();
+    void initSyncBridge();
   }, [hydrate]);
 
   useEffect(() => {

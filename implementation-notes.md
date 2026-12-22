@@ -305,3 +305,45 @@
   - 鼠标靠近拦停漫游途中、暂停漫游或标签页切后台久置再切回前台时，自动将当前坐标收敛为 `rest` 态并重置 `modeStart`，杜绝恢复后因 `u >= 1` 引发瞬移。
   - `roamPaused` 停止 rAF 循环的收敛判定同步纳入 `scaleX / scaleY` 弹簧收敛条件，保证零残留形变且静止态零空转。
 - **Deviations**：未改动 `tabos_state_v6` 持久化结构、未改动 `grokBotEngine.js` 内核与 `manifest.json`，全部升级收敛在桌宠视图控制层、多语言词典与样式动画中。
+
+
+## Cloud Sync Best-Practice Hardening
+
+- **瞬态缓存剥离与本机回填（[stateCodec.ts](file:///e:/Web/TabOS/src/services/sync/stateCodec.ts)）**：
+  - 上传云端及计算 `checksum` 前剔除敏感密钥（AI / Unsplash / 天气 `apiKey`）、可重建缓存（天气组件 `cached`、`weatherCities[].cached`、RSS `cachedItems` / `updatedAt`）、本机设备/视口瞬态（`activeScreenId`、`settings.aiPetPosition`、`searchHistory`）以及倒计时/秒表运行态（保留 `mode` / `title` / `accentColor` / `targetDate` / `durationSec`）。
+  - 拉取还原本地时自动保留本机密钥、匹配的天气/RSS 缓存、倒计时运行态、`aiPetPosition`、`searchHistory` 及仍存在的 `activeScreenId`，避免缓存闪白与假冲突。
+- **出厂默认态静默拉取与三路基准持久化（[syncEngine.ts](file:///e:/Web/TabOS/src/services/sync/syncEngine.ts)、[storeBridge.ts](file:///e:/Web/TabOS/src/services/sync/storeBridge.ts)）**：
+  - 新增 `isFactoryDefaultCloudState`（兼容 `zh-CN` / `en` 默认状态）：新设备首次登录且本地未修改时直接静默采用云端排版，不再弹出冲突卡片。
+  - 按 `userId` 将 `{ lastSyncedRevision, lastSyncedChecksum, lastSyncedAt, tombstones }` 持久化至 `auxData`（`tabos_sync_meta_v1:<userId>`），刷新或重启后准确执行三路判断（仅云端改静默拉取、仅本地改静默上传、双端改触发 `revision_conflict`）。
+- **防重叠安全合并与轻量删除墓碑 `_tombstones`（[stateCodec.ts](file:///e:/Web/TabOS/src/services/sync/stateCodec.ts)）**：
+  - 在云端 `state_json` 上增加可选 `_tombstones` 字段（同步层管理与剥离，不污染 `PersistedState` 与本地存档，按 90 天及每集合 500 条裁剪，重新添加同 ID 自动清除墓碑），彻底避免合并时已删默认图标或条目复活；无需修改 Supabase 表结构且向后兼容旧快照。
+  - `mergeScreens` 接入 `grid.ts` 的 `clampPosition` / `rectsOverlap` / `findFirstFreeSlot`：合入本地独有项发生重叠时自动寻找空闲槽位，目标屏已满则自动新建溢出屏，确保零重叠与零丢失。
+- **冲突卡片优化（[SyncConflictCard.tsx](file:///e:/Web/TabOS/src/components/modals/settings/SyncConflictCard.tsx)、[zh/settings.ts](file:///e:/Web/TabOS/src/i18n/locales/zh/settings.ts)、[en/settings.ts](file:///e:/Web/TabOS/src/i18n/locales/en/settings.ts)）**：
+  - 展示本机与云端数据量摘要（屏数 / 项数 / 待办 / 笔记 / 习惯 / 日程）；`initial_login` 场景将「使用云端排版（推荐）」设为主按钮，`revision_conflict` 场景保持「智能合并（推荐）」为主按钮。
+- **Discovered Edge Cases / Notes**：
+  - 若云端 `settings.background` 指向另一台设备的本地自定义图片 key（IndexedDB），同步层保持云端引用不被静默改写为预设壁纸，防止反向覆盖原设备配置；如需跨设备无破图回退，可在渲染层单独处理。
+- **Deviations**：未改动 `supabase/migrations/*`、`package.json`、`src/types/index.ts`、`src/App.tsx` 或任何未授权文件。
+- **验证**：`npm test`（19 文件 / 142 项通过），`npm run build`（`tsc --noEmit` + Web + MV3 background 双端构建通过，主包保留既有 Vite >500kB 分包提示）。
+
+
+## Account Profile, Avatar Upload, Email Change & Google Account Linking
+
+- **Supabase 存储桶与 RLS（[20261222000003_tabos_avatars_storage.sql](file:///e:/Web/TabOS/supabase/migrations/20261222000003_tabos_avatars_storage.sql)）**：
+  - 已在 `TabOS` 项目（`fzzkxymwcambugbxfsvj`）创建独立公开可读存储桶 `tabos_avatars`（单文件上限 `2MB`，白名单 `image/jpeg`、`image/png`、`image/webp`、`image/gif`）。
+  - 写入 / 更新 / 删除策略严格限定 `authenticated` 且首层目录 `(storage.foldername(name))[1] = (select auth.uid())::text`。
+- **身份解析、安全校验与头像处理（[types.ts](file:///e:/Web/TabOS/src/services/supabase/types.ts)、[authGuards.ts](file:///e:/Web/TabOS/src/services/supabase/authGuards.ts)、[avatarUtils.ts](file:///e:/Web/TabOS/src/services/supabase/avatarUtils.ts)）**：
+  - 改为基于 `user.identities`（以 `app_metadata.providers` 兜底）准确区分「纯 Google」、「纯邮箱」与「邮箱 + Google 双身份」三态。
+  - 用户名按 Unicode 码点校验 `1–32` 字符并归一化空白；头像上传同时校验 MIME、体积上限（2MB）及文件头魔数（拒绝伪造扩展名与 SVG），静态图通过 Canvas 居中正方形裁剪为 `256×256` WebP（逐级压缩至 ≤ 200KB，不支持时降级 JPEG/PNG），GIF 动图原样保留不压扁。
+  - 头像路径提取与删除增加 `..` 路径穿越与存储桶前缀校验，外链头像仅放行 `http:` / `https:` 协议。
+- **权威资料层与认证服务（[authService.ts](file:///e:/Web/TabOS/src/services/supabase/authService.ts)、[useSyncStore.ts](file:///e:/Web/TabOS/src/store/useSyncStore.ts)、[storeBridge.ts](file:///e:/Web/TabOS/src/services/sync/storeBridge.ts)）**：
+  - 以 `public.tabos_user_profiles` 为权威数据源，防止重新通过 Google 登录时 `user_metadata` 覆盖用户自定义的头像或用户名；同步引入单调递增 `profileLoadSeq` 与 `updateUserIfMatches` 防止切号异步写串。
+  - 上传头像采用唯一时间戳文件名写入新对象 → `upsert` 资料表（失败时立即回滚删除新文件）→ 异步清理同用户旧头像对象；恢复默认头像时先置空权威表并仅在 `user_metadata.avatar_url` 指向本桶地址时回退至 `picture`。
+  - 通过 `resolveEffectiveAvatarUrl` 固化头像优先级：仅当 `tabos_user_profiles.avatar_url` 指向 `tabos_avatars`（自定义头像）时锁定优先；其余情况优先跟随 `user_metadata.picture` / `user_metadata.avatar_url` 最新外部 Google 头像，并屏蔽 `user_metadata` 中可能残留的已删本桶地址。
+  - 服务层与 UI 层双重拦截：纯 Google 账号禁止修改邮箱与修改密码；邮箱账号与双身份账号支持修改邮箱（含 `60s` 冷却、`email_already_exists` 与 `pendingEmail` 待确认提示）与修改密码。
+  - 邮箱账号支持通过 `linkIdentity` 绑定 Google 快捷登录（兼容 Web 重定向与 Chrome MV3 扩展 `launchWebAuthFlow`）；升级 `consumeOAuthCallbackFromUrl` 捕获并透传 query / hash 回调错误（如 `identity_already_exists`、`manual_linking_disabled`）到 `useSyncStore.authCallbackError`。
+- **界面与多语言（[SyncStatusSection.tsx](file:///e:/Web/TabOS/src/components/modals/settings/SyncStatusSection.tsx)、[AuthFormSection.tsx](file:///e:/Web/TabOS/src/components/modals/settings/AuthFormSection.tsx)、[SettingsModal.tsx](file:///e:/Web/TabOS/src/components/modals/SettingsModal.tsx)、[zh/settings.ts](file:///e:/Web/TabOS/src/i18n/locales/zh/settings.ts)、[en/settings.ts](file:///e:/Web/TabOS/src/i18n/locales/en/settings.ts)）**：
+  - 支持点击头像或按钮上传、恢复默认头像、内联编辑用户名（`Enter` 保存、`Escape` 拦截防止误关弹窗）、待验证新邮箱提醒、双身份徽章、Google 绑定按钮、回调错误横幅以及侧栏/资料卡头像 `onError` 失败自动回退。
+- **待人工确认项**：
+  - 绑定 Google 账号需在 Supabase 控制台确认已开启 **Authentication → Sign In / Providers → Enable Manual Linking**（若未开启，前端会给出明确中文指引）。
+  - Supabase Security Advisors 提示 `auth_leaked_password_protection`（既有项目级配置，本次未新增安全告警）。
+- **验证**：`npm test`（19 文件 / 145 项通过）；`tabos_avatars` 桶与 4 条 RLS 策略在线核验通过；`npm run build`（`tsc --noEmit` + Web + MV3 `background.js`）通过。
