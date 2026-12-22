@@ -131,19 +131,100 @@ const FALLBACK_BEIJING_ID = '101010100';
 const FALLBACK_BEIJING_NAME = '北京';
 const FALLBACK_BEIJING_COORD = '116.41,39.90';
 
+const HIGH_ACCURACY_THRESHOLD_METERS = 2_000;
+
 function getBrowserGeolocation(): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       reject(new Error('Geolocation unavailable'));
       return;
     }
-    try {
-      navigator.geolocation.getCurrentPosition(resolve, reject, {
-        timeout: 10_000,
-        maximumAge: 600_000,
-      });
-    } catch (err) {
+
+    if (typeof navigator.geolocation.watchPosition !== 'function') {
+      try {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 8_000,
+          maximumAge: 0,
+        });
+      } catch (err) {
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
+      return;
+    }
+
+    let settled = false;
+    let bestPos: GeolocationPosition | null = null;
+    let watchId: number | null = null;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanup = () => {
+      if (watchId !== null) {
+        try {
+          navigator.geolocation.clearWatch(watchId);
+        } catch {
+          // ignore
+        }
+        watchId = null;
+      }
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+    };
+
+    const finishResolve = (pos: GeolocationPosition) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(pos);
+    };
+
+    const finishReject = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
       reject(err instanceof Error ? err : new Error(String(err)));
+    };
+
+    timerId = setTimeout(() => {
+      if (bestPos) {
+        finishResolve(bestPos);
+      } else {
+        finishReject(new Error('Geolocation timeout'));
+      }
+    }, 8_000);
+
+    try {
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : Infinity;
+          const bestAcc =
+            bestPos && Number.isFinite(bestPos.coords.accuracy)
+              ? bestPos.coords.accuracy
+              : Infinity;
+          if (!bestPos || acc < bestAcc) {
+            bestPos = pos;
+          }
+          if (acc <= HIGH_ACCURACY_THRESHOLD_METERS) {
+            finishResolve(pos);
+          }
+        },
+        (err) => {
+          if (bestPos) {
+            finishResolve(bestPos);
+          } else {
+            finishReject(err);
+          }
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 8_000,
+          maximumAge: 0,
+        }
+      );
+    } catch (err) {
+      finishReject(err);
     }
   });
 }
@@ -333,22 +414,27 @@ export async function fetchWeatherSnapshot(
       locationCoord = await resolveCityCoordById(apiHost, apiKey, locationId);
     }
   } else {
+    const hasCachedRealCoord = Boolean(config.coord && config.coord !== FALLBACK_BEIJING_COORD);
     try {
       const pos = await getBrowserGeolocation();
-      const coord = formatCoord(pos.coords.longitude, pos.coords.latitude);
-      if (coord) {
-        locationCoord = coord;
-        const resolved = await lookupCityByCoord(apiHost, apiKey, coord);
-        if (resolved) {
-          locationId = resolved.id;
-          locationName = resolved.name;
-          locationCoord = resolved.coord;
+      const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : Infinity;
+      const isLowAccuracy = acc > HIGH_ACCURACY_THRESHOLD_METERS;
+      if (!isLowAccuracy || !hasCachedRealCoord) {
+        const coord = formatCoord(pos.coords.longitude, pos.coords.latitude);
+        if (coord) {
+          locationCoord = coord;
+          const resolved = await lookupCityByCoord(apiHost, apiKey, coord);
+          if (resolved) {
+            locationId = resolved.id;
+            locationName = resolved.name;
+            locationCoord = resolved.coord;
+          }
         }
       }
     } catch {
       // Fall back to last real coordinate before defaulting to Beijing
     }
-    if (!locationId && config.coord && config.coord !== FALLBACK_BEIJING_COORD) {
+    if (!locationId && hasCachedRealCoord && config.coord) {
       const fallbackReal = await lookupCityByCoord(apiHost, apiKey, config.coord);
       if (fallbackReal) {
         locationId = fallbackReal.id;
