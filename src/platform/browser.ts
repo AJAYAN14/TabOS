@@ -858,19 +858,40 @@ export function performSearch(
   openLink(buildSearchUrl(trimmed, engine, category), 'current');
 }
 
+interface BingSuggestionPayload {
+  AS?: {
+    Results?: Array<{
+      Suggests?: Array<{
+        Txt?: string;
+      }>;
+    }>;
+  };
+}
+
 export async function fetchSearchSuggestions(query: string): Promise<string[]> {
   const q = query.trim();
-  if (!q) return [];
+  if (!q || !isExtensionEnv()) return [];
   try {
     const res = await fetch(
-      `https://suggestqueries.google.com/complete/search?client=chrome&q=${encodeURIComponent(q)}`
+      `https://api.bing.com/qsonhs.aspx?q=${encodeURIComponent(q)}`
     );
     if (!res.ok) return [];
-    const data = await res.json();
-    if (Array.isArray(data) && Array.isArray(data[1])) {
-      return data[1].slice(0, 6).map(String);
+    const data = (await res.json()) as BingSuggestionPayload;
+    const results = data?.AS?.Results;
+    if (!Array.isArray(results)) return [];
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const group of results) {
+      if (!Array.isArray(group?.Suggests)) continue;
+      for (const item of group.Suggests) {
+        const text = typeof item?.Txt === 'string' ? item.Txt.trim() : '';
+        if (!text || seen.has(text)) continue;
+        seen.add(text);
+        list.push(text);
+        if (list.length >= 6) return list;
+      }
     }
-    return [];
+    return list;
   } catch {
     return [];
   }
