@@ -53,7 +53,6 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       audio: t.audioWidget,
       calculator: t.calculatorWidget,
       rss: t.rssWidget,
-      tabs: t.tabsWidget,
       history: t.historyWidget,
       'bookmarks-folder': t.bookmarksFolderWidget,
       'screen-time': t.screenTimeWidget,

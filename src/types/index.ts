@@ -14,7 +14,6 @@ export type WidgetType =
   | 'audio'
   | 'calculator'
   | 'rss'
-  | 'tabs'
   | 'history'
   | 'bookmarks-folder'
   | 'screen-time'
@@ -394,11 +393,6 @@ export interface RssWidgetData {
   updatedAt?: number;
 }
 
-export interface TabsWidgetData {
-  type: 'tabs';
-  scope?: 'current' | 'all';
-}
-
 export interface HistoryWidgetData {
   type: 'history';
   sortBy?: 'recent' | 'frequent';
@@ -478,7 +472,6 @@ export type StackChildWidgetData =
   | AudioWidgetData
   | CalculatorWidgetData
   | RssWidgetData
-  | TabsWidgetData
   | HistoryWidgetData
   | BookmarkFolderWidgetData
   | ScreenTimeWidgetData

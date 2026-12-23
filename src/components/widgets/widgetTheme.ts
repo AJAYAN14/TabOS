@@ -232,10 +232,6 @@ const WIDGET_SIZE_MAP: Partial<Record<WidgetType, WidgetSizeOption[]>> = {
     { w: 2, h: 1, key: 'medium' },
     { w: 2, h: 2, key: 'large' },
   ],
-  tabs: [
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
-  ],
   history: [
     { w: 2, h: 1, key: 'medium' },
     { w: 2, h: 2, key: 'large' },

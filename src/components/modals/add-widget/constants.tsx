@@ -26,7 +26,6 @@ export type WidgetKey =
   | 'audio'
   | 'calculator'
   | 'rss'
-  | 'tabs'
   | 'history'
   | 'bookmarks-folder'
   | 'screen-time'
@@ -313,10 +312,6 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
         feedUrl: PRESET_RSS_FEEDS[0].url,
       },
     },
-  ],
-  tabs: [
-    { w: 2, h: 1, data: { type: 'tabs', scope: 'all' } },
-    { w: 2, h: 2, data: { type: 'tabs', scope: 'all' } },
   ],
   history: [
     { w: 2, h: 1, data: { type: 'history', sortBy: 'recent', range: 'week' } },

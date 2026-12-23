@@ -52,7 +52,6 @@ function getScreenItemLabel(item: ScreenItem): string | null {
     rss: t.rssWidget,
     shortcuts: t.shortcutsWidget,
     'screen-time': t.screenTimeWidget,
-    tabs: t.tabsWidget,
     history: t.historyWidget,
     downloads: t.downloadsWidget,
     'bookmarks-folder': t.bookmarksFolderWidget,

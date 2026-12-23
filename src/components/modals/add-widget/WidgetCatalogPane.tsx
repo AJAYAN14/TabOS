@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  AppWindow,
   ArrowLeft,
   BarChart3,
   Bookmark,
@@ -33,7 +32,6 @@ import { ShortcutsWidget } from '../../widgets/ShortcutsWidget';
 import { AudioWidget } from '../../widgets/AudioWidget';
 import { CalculatorWidget } from '../../widgets/CalculatorWidget';
 import { RssWidget } from '../../widgets/RssWidget';
-import { TabsWidget } from '../../widgets/TabsWidget';
 import { HistoryWidget } from '../../widgets/HistoryWidget';
 import { BookmarkFolderWidget } from '../../widgets/BookmarkFolderWidget';
 import { ScreenTimeWidget } from '../../widgets/ScreenTimeWidget';
@@ -185,15 +183,6 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
           heightCells={variant.h}
           preview
           onOpenModal={noop}
-        />
-      );
-    case 'tabs':
-      return (
-        <TabsWidget
-          data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
-          preview
         />
       );
     case 'history':
@@ -486,18 +475,6 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
           style={{ background: 'linear-gradient(145deg, #ff9500 0%, #ff3b30 100%)' }}
         >
           <Rss className="h-[46%] w-[46%] stroke-[2.2]" />
-        </div>
-      ),
-    },
-    {
-      key: 'tabs',
-      title: t.tabsWidget,
-      renderIcon: () => (
-        <div
-          className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
-          style={{ background: 'linear-gradient(145deg, #0a84ff 0%, #5856d6 100%)' }}
-        >
-          <AppWindow className="h-[46%] w-[46%] stroke-[2.2]" />
         </div>
       ),
     },

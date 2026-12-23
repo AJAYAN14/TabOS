@@ -139,7 +139,6 @@ import { ShortcutsWidget } from './components/widgets/ShortcutsWidget';
 import { AudioWidget } from './components/widgets/AudioWidget';
 import { CalculatorWidget } from './components/widgets/CalculatorWidget';
 import { RssWidget } from './components/widgets/RssWidget';
-import { TabsWidget } from './components/widgets/TabsWidget';
 import { BookmarkFolderWidget } from './components/widgets/BookmarkFolderWidget';
 import { DownloadsWidget } from './components/widgets/DownloadsWidget';
 import { TranslateWidget } from './components/widgets/TranslateWidget';
@@ -1508,15 +1507,6 @@ export const App: React.FC = () => {
               }}
             />
           );
-        case 'tabs':
-          return (
-            <TabsWidget
-              data={widgetData}
-              widthCells={widthCells}
-              heightCells={heightCells}
-              onUpdate={patchSelf}
-            />
-          );
         case 'history':
           return (
             <HistoryWidget
@@ -1805,7 +1795,6 @@ export const App: React.FC = () => {
       case 'calendar':
       case 'audio':
       case 'calculator':
-      case 'tabs':
       case 'history':
       case 'screen-time':
       case 'downloads':
