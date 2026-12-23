@@ -223,41 +223,130 @@ const StarCircleBadge: React.FC<{ sizeClass: string; iconClass: string; isDark: 
   </span>
 );
 
+function mixHex(hex: string, targetHex: string, ratio: number): string {
+  const c = hex.replace('#', '');
+  const t = targetHex.replace('#', '');
+  if (c.length !== 6 || t.length !== 6) return hex;
+  const r = Math.round(parseInt(c.slice(0, 2), 16) * (1 - ratio) + parseInt(t.slice(0, 2), 16) * ratio);
+  const g = Math.round(parseInt(c.slice(2, 4), 16) * (1 - ratio) + parseInt(t.slice(2, 4), 16) * ratio);
+  const b = Math.round(parseInt(c.slice(4, 6), 16) * (1 - ratio) + parseInt(t.slice(4, 6), 16) * ratio);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+interface AgendaTone {
+  bg: string;
+  text: string;
+  sub: string;
+}
+
+const LIGHT_AGENDA_TONES: Record<string, AgendaTone> = {
+  '#007aff': { bg: 'rgba(229, 241, 255, 0.92)', text: '#0051b3', sub: '#2c6ec2' },
+  '#ff3b30': { bg: 'rgba(255, 235, 233, 0.92)', text: '#b81d18', sub: '#c9403c' },
+  '#ff9500': { bg: 'rgba(255, 242, 224, 0.92)', text: '#9a4e00', sub: '#b56514' },
+  '#34c759': { bg: 'rgba(229, 248, 234, 0.92)', text: '#176d30', sub: '#2a8244' },
+  '#af52de': { bg: 'rgba(244, 233, 253, 0.94)', text: '#6e23a8', sub: '#8d4ac2' },
+  '#d99b00': { bg: 'rgba(255, 246, 214, 0.92)', text: '#7d5600', sub: '#996d0f' },
+  '#a2845e': { bg: 'rgba(242, 236, 228, 0.92)', text: '#5f462b', sub: '#785c3d' },
+};
+
+const DARK_AGENDA_TEXT_COLORS: Record<string, string> = {
+  '#0a84ff': '#a8d1ff',
+  '#ff453a': '#ffaca6',
+  '#ff9f0a': '#ffd591',
+  '#30d158': '#8ce8a4',
+  '#bf5af2': '#efd4ff',
+  '#ffd60a': '#ffea8a',
+  '#ac8e68': '#e6d0b5',
+};
+
+function getAgendaTone(colorHex: string, isDark: boolean): AgendaTone {
+  const key = colorHex.toLowerCase();
+  if (isDark) {
+    const text = DARK_AGENDA_TEXT_COLORS[key] ?? mixHex(colorHex, '#ffffff', 0.65);
+    return {
+      bg: hexWithAlpha(colorHex, 0.24),
+      text,
+      sub: mixHex(colorHex, '#e5e5ea', 0.45),
+    };
+  }
+  const preset = LIGHT_AGENDA_TONES[key];
+  if (preset) return preset;
+  return {
+    bg: hexWithAlpha(mixHex(colorHex, '#ffffff', 0.84), 0.92),
+    text: mixHex(colorHex, '#1d1d1f', 0.38),
+    sub: mixHex(colorHex, '#1d1d1f', 0.22),
+  };
+}
+
 const MacAgendaPill: React.FC<{
   entry: MacWidgetAgendaEntry;
   isDark: boolean;
   scale: 'small' | 'large';
   showRightText?: boolean;
-}> = ({ entry, isDark, scale, showRightText = false }) => {
+  showTimedRightText?: boolean;
+}> = ({ entry, isDark, scale, showRightText = false, showTimedRightText = false }) => {
   const isLarge = scale === 'large';
-  const radiusPad = isLarge
+  const pillRadiusPad = isLarge
     ? 'rounded-[2.2cqh] px-[2.4cqh] py-[1.25cqh] gap-[1.8cqh]'
     : 'rounded-[4.4cqh] px-[4.2cqh] py-[2.3cqh] gap-[3.2cqh]';
+  const timedRadiusPad = isLarge
+    ? 'rounded-[1.4cqh] pl-[1.35cqh] pr-[2.4cqh] py-[1.25cqh] gap-[1.6cqh]'
+    : 'rounded-[2.8cqh] pl-[2.6cqh] pr-[4.2cqh] py-[2.3cqh] gap-[2.8cqh]';
   const textSize = isLarge ? 'text-[3.35cqh]' : 'text-[7.4cqh]';
   const subSize = isLarge ? 'text-[3.1cqh]' : 'text-[6.6cqh]';
   const badgeBox = isLarge ? 'h-[4.6cqh] w-[4.6cqh]' : 'h-[9.6cqh] w-[9.6cqh]';
   const badgeIcon = isLarge ? 'h-[3cqh] w-[3cqh]' : 'h-[6.2cqh] w-[6.2cqh]';
+  const accentBarClass = isLarge
+    ? 'w-[0.62cqh] min-w-[2.5px]'
+    : 'w-[1.25cqh] min-w-[2.5px]';
+
+  const shouldShowRight = Boolean(entry.rightText) && (showRightText || (showTimedRightText && !entry.allDay));
 
   if (entry.kind === 'festival') {
+    const tone = getAgendaTone(isDark ? '#bf5af2' : '#af52de', isDark);
     return (
       <div
-        style={{
-          backgroundColor: isDark ? 'rgba(191, 90, 242, 0.22)' : '#f4e9fd',
-        }}
-        className={`flex items-center justify-between min-w-0 ${radiusPad}`}
+        style={{ backgroundColor: tone.bg }}
+        className={`flex items-center justify-between min-w-0 ${pillRadiusPad}`}
       >
         <div className="flex min-w-0 items-center gap-[inherit]">
           <StarCircleBadge sizeClass={badgeBox} iconClass={badgeIcon} isDark={isDark} />
           <span
-            style={{ color: isDark ? '#efd4ff' : '#6e23a8' }}
+            style={{ color: tone.text }}
             className={`truncate font-bold leading-tight ${textSize}`}
           >
             {entry.title}
           </span>
         </div>
-        {showRightText && entry.rightText && (
+        {shouldShowRight && (
           <span
-            style={{ color: isDark ? 'rgba(239, 212, 255, 0.78)' : '#8d4ac2' }}
+            style={{ color: tone.sub }}
+            className={`shrink-0 font-semibold leading-tight ${subSize}`}
+          >
+            {entry.rightText}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  const tone = getAgendaTone(entry.colorHex, isDark);
+
+  if (entry.allDay) {
+    return (
+      <div
+        style={{ backgroundColor: tone.bg }}
+        className={`flex items-center justify-between min-w-0 ${pillRadiusPad}`}
+      >
+        <span
+          style={{ color: tone.text }}
+          className={`truncate font-semibold leading-tight ${textSize}`}
+        >
+          {entry.title}
+        </span>
+        {shouldShowRight && (
+          <span
+            style={{ color: tone.sub }}
             className={`shrink-0 font-semibold leading-tight ${subSize}`}
           >
             {entry.rightText}
@@ -269,24 +358,26 @@ const MacAgendaPill: React.FC<{
 
   return (
     <div
-      style={{
-        backgroundColor: hexWithAlpha(entry.colorHex, isDark ? 0.22 : 0.13),
-        borderLeft: `2.5px solid ${entry.colorHex}`,
-      }}
-      className={`flex items-center justify-between min-w-0 ${radiusPad}`}
+      style={{ backgroundColor: tone.bg }}
+      className={`flex items-center justify-between min-w-0 ${timedRadiusPad}`}
     >
-      <span
-        className={`truncate font-semibold leading-tight ${textSize} ${
-          isDark ? 'text-white/94' : 'text-[#1d1d1f]'
-        }`}
-      >
-        {entry.title}
-      </span>
-      {showRightText && entry.rightText && (
+      <div className="flex min-w-0 items-center gap-[inherit]">
         <span
-          className={`shrink-0 tabular-nums font-medium leading-tight ${subSize} ${
-            isDark ? 'text-white/60' : 'text-[#6e6e73]'
-          }`}
+          aria-hidden="true"
+          style={{ backgroundColor: entry.colorHex }}
+          className={`shrink-0 self-stretch rounded-full ${accentBarClass}`}
+        />
+        <span
+          style={{ color: tone.text }}
+          className={`truncate font-semibold leading-tight ${textSize}`}
+        >
+          {entry.title}
+        </span>
+      </div>
+      {shouldShowRight && (
+        <span
+          style={{ color: tone.sub }}
+          className={`shrink-0 tabular-nums font-semibold leading-tight ${subSize}`}
         >
           {entry.rightText}
         </span>
@@ -534,25 +625,27 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
         className={`h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
         style={{ ...cardSurfaceStyle, containerType: 'size' }}
       >
-        <div className="grid h-full w-full grid-cols-2 gap-[4.5cqh] px-[5.2cqh] py-[4.8cqh]">
+        <div className="grid h-full w-full grid-cols-2 gap-[4.5cqh] px-[5.4cqh] py-[5cqh]">
           {/* 左栏：今日焦点与实时 5 小时刻度轴 */}
           <div className="flex min-w-0 flex-col">
-            <MacCompactDateHeader
-              date={today}
-              lunarDayTwoChars={compactLunarTwoChars}
-              weekdayTwoChars={compactWeekdayTwoChars}
-              enWeekday={shortWeekday}
-              lang={lang}
-              isDark={isDark}
-              accentRed={accentRed}
-              large
-            />
+            <div className="flex h-[10.2cqh] shrink-0 items-center">
+              <MacCompactDateHeader
+                date={today}
+                lunarDayTwoChars={compactLunarTwoChars}
+                weekdayTwoChars={compactWeekdayTwoChars}
+                enWeekday={shortWeekday}
+                lang={lang}
+                isDark={isDark}
+                accentRed={accentRed}
+                large
+              />
+            </div>
 
-            <div className="relative mt-[3.6cqh] mb-[1.2cqh] flex flex-1 min-h-0 flex-col justify-between">
+            <div className="relative mt-[3.2cqh] mb-[1.2cqh] flex flex-1 min-h-0 flex-col justify-between">
               {todayHours.map((hr, idx) => (
                 <div key={`td-hr-${idx}`} className="flex items-center gap-[1.8cqh] leading-none">
                   <span
-                    className={`w-[7.2cqh] shrink-0 text-right text-[3.1cqh] font-semibold tabular-nums ${hourTextClass}`}
+                    className={`w-[7.2cqh] shrink-0 text-right text-[3.1cqh] font-semibold leading-none tabular-nums ${hourTextClass}`}
                   >
                     {formatHourTickLabel(hr, lang)}
                   </span>
@@ -560,8 +653,8 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                 </div>
               ))}
 
-              {/* 今日窗口内时段日程块 */}
-              <div className="pointer-events-none absolute inset-y-0 left-[9cqh] right-0">
+              {/* 今日窗口内时段日程块（上下内缩半行高 1.55cqh 以对齐首末刻度线中心） */}
+              <div className="pointer-events-none absolute inset-y-[1.55cqh] left-[9cqh] right-0">
                 {todayTimedInWindow.map((ev) => {
                   const topPct = Math.max(
                     0,
@@ -597,7 +690,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                   className="absolute inset-x-0 -translate-y-1/2 flex items-center"
                 >
                   <span
-                    className="-ml-[0.8cqh] h-[1.7cqh] w-[1.7cqh] shrink-0 rounded-full"
+                    className="-ml-[0.85cqh] h-[1.7cqh] w-[1.7cqh] shrink-0 rounded-full"
                     style={{ backgroundColor: accentRed }}
                   />
                   <span className="h-[1.5px] flex-1" style={{ backgroundColor: accentRed }} />
@@ -608,27 +701,26 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
 
           {/* 右栏：明天 9时~16时 刻度轴 */}
           <div className="flex min-w-0 flex-col">
-            <div className="flex h-[10.2cqh] items-start pt-[0.6cqh]">
+            <div className="flex h-[10.2cqh] shrink-0 items-center justify-between gap-[1.6cqh] pl-[9cqh]">
               <span
-                className={`pl-[8.6cqh] text-[3.5cqh] font-semibold leading-none ${
+                className={`shrink-0 text-[3.5cqh] font-semibold leading-none ${
                   isDark ? 'text-white/60' : 'text-[#6e6e73]'
                 }`}
               >
                 {t.todoTomorrowQuick}
               </span>
+              {tomorrowAllDay.length > 0 && (
+                <div className="min-w-0 flex-1">
+                  <MacAgendaPill entry={tomorrowAllDay[0]} isDark={isDark} scale="large" />
+                </div>
+              )}
             </div>
 
-            {tomorrowAllDay.length > 0 && (
-              <div className="mb-[1.6cqh] pl-[8.6cqh]">
-                <MacAgendaPill entry={tomorrowAllDay[0]} isDark={isDark} scale="large" />
-              </div>
-            )}
-
-            <div className="relative mt-[0.4cqh] mb-[1.2cqh] flex flex-1 min-h-0 flex-col justify-between">
+            <div className="relative mt-[3.2cqh] mb-[1.2cqh] flex flex-1 min-h-0 flex-col justify-between">
               {TIMELINE_TOMORROW_HOURS.map((hr) => (
                 <div key={`tm-hr-${hr}`} className="flex items-center gap-[1.8cqh] leading-none">
                   <span
-                    className={`w-[6.8cqh] shrink-0 text-right text-[3.1cqh] font-semibold tabular-nums ${hourTextClass}`}
+                    className={`w-[7.2cqh] shrink-0 text-right text-[3.1cqh] font-semibold leading-none tabular-nums ${hourTextClass}`}
                   >
                     {formatHourTickLabel(hr, lang)}
                   </span>
@@ -636,7 +728,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                 </div>
               ))}
 
-              <div className="pointer-events-none absolute inset-y-0 left-[8.6cqh] right-0">
+              <div className="pointer-events-none absolute inset-y-[1.55cqh] left-[9cqh] right-0">
                 {tomorrowTimed.map((ev) => {
                   const span = 7 * 60;
                   const topPct = Math.max(0, ((ev.startMinutes - 9 * 60) / span) * 100);
@@ -675,12 +767,12 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
         className={`h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
         style={{ ...cardSurfaceStyle, containerType: 'size' }}
       >
-        <div className="flex h-full w-full flex-col gap-[3.8cqh] px-[5.8cqh] py-[5.2cqh] overflow-hidden">
+        <div className="flex h-full w-full flex-col gap-[3.8cqh] px-[5.4cqh] py-[5cqh] overflow-hidden">
           {/* 今日分组 */}
-          <div className="space-y-[2cqh] shrink-0">
+          <div className="space-y-[1.8cqh] shrink-0">
             <div className="flex items-center gap-[1.8cqh] leading-none min-w-0">
               <span
-                className="truncate text-[3.55cqh] font-bold"
+                className="truncate text-[3.5cqh] font-bold"
                 style={{ color: accentRed }}
               >
                 {formatFullDateWeekday(today, lang)}
@@ -689,7 +781,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                 <>
                   <span aria-hidden="true" className={`h-[3.2cqh] w-px shrink-0 ${ruleColor}`} />
                   <span
-                    className={`truncate text-[3.45cqh] font-semibold ${
+                    className={`truncate text-[3.4cqh] font-semibold ${
                       isDark ? 'text-white/52' : 'text-[#6e6e73]'
                     }`}
                   >
@@ -713,7 +805,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
               </div>
             ) : (
               <div
-                className={`text-[3.6cqh] font-medium leading-snug ${
+                className={`text-[3.5cqh] font-medium leading-snug ${
                   isDark ? 'text-white/46' : 'text-[#8e8e93]'
                 }`}
               >
@@ -737,7 +829,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                   <>
                     <span aria-hidden="true" className={`h-[3.2cqh] w-px shrink-0 ${ruleColor}`} />
                     <span
-                      className={`truncate text-[3.45cqh] font-medium ${
+                      className={`truncate text-[3.4cqh] font-medium ${
                         isDark ? 'text-white/45' : 'text-[#8e8e93]'
                       }`}
                     >
@@ -769,114 +861,116 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
     return (
       <div
         onClick={onOpenModal}
-        className={`flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} px-[2.2vmin] py-[1.9vmin] cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
-        style={cardSurfaceStyle}
+        className={`h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
+        style={{ ...cardSurfaceStyle, containerType: 'size' }}
       >
-        <div className="flex items-baseline justify-between gap-2 shrink-0">
-          <div className="flex items-baseline gap-[0.9vmin] min-w-0">
-            <span
-              className="text-[2.25vmin] font-bold tracking-tight leading-none"
-              style={{ color: accentRed }}
-            >
-              {monthLabel}
-            </span>
-            <span
-              className={`truncate text-[1.25vmin] font-semibold ${
-                isDark ? 'text-white/45' : 'text-[#8e8e93]'
-              }`}
-            >
-              {lang === 'zh-CN' ? `${year} · ${todayLunar.monthLabel}` : year}
-            </span>
-          </div>
-          {todayEventText && (
-            <span
-              className="shrink-0 rounded-full px-[0.9vmin] py-[0.2vmin] text-[1.05vmin] font-semibold"
-              style={{
-                backgroundColor: isDark ? 'rgba(255,69,58,0.18)' : 'rgba(255,59,48,0.1)',
-                color: accentRed,
-              }}
-            >
-              {todayEventText}
-            </span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-7 gap-x-[0.3vmin] pt-[0.6vmin] pb-[0.3vmin] shrink-0">
-          {weekHeaders.map((label, idx) => {
-            const isWeekendHeader =
-              weekStartsOn === 1 ? idx >= 5 : idx === 0 || idx === 6;
-            return (
-              <div
-                key={`${label}-${idx}`}
-                className={`text-center text-[1.1vmin] font-semibold ${
-                  isWeekendHeader
-                    ? isDark
-                      ? 'text-white/35'
-                      : 'text-[#aeaeb2]'
-                    : isDark
-                    ? 'text-white/60'
-                    : 'text-[#6e6e73]'
+        <div className="flex h-full w-full flex-col justify-between px-[5.4cqh] py-[5cqh]">
+          <div className="flex items-baseline justify-between gap-[2cqh] shrink-0">
+            <div className="flex items-baseline gap-[2cqh] min-w-0">
+              <span
+                className="text-[5.2cqh] font-bold tracking-tight leading-none"
+                style={{ color: accentRed }}
+              >
+                {monthLabel}
+              </span>
+              <span
+                className={`truncate text-[3cqh] font-semibold leading-none ${
+                  isDark ? 'text-white/45' : 'text-[#8e8e93]'
                 }`}
               >
-                {label}
-              </div>
-            );
-          })}
-        </div>
-
-        <div
-          className="grid flex-1 min-h-0 gap-y-[0.2vmin]"
-          style={{ gridTemplateRows: `repeat(${weeks.length}, minmax(0, 1fr))` }}
-        >
-          {weeks.map((row, rIdx) => (
-            <div key={rIdx} className="grid grid-cols-7 gap-x-[0.3vmin] items-center">
-              {row.map((cell) => {
-                const textColorClass = cell.isToday
-                  ? 'text-white font-bold'
-                  : !cell.isCurrentMonth
-                  ? isDark
-                    ? 'text-white/20'
-                    : 'text-[#c7c7cc]'
-                  : cell.isWeekend
-                  ? isDark
-                    ? 'text-white/55'
-                    : 'text-[#8e8e93]'
-                  : isDark
-                  ? 'text-white/92 font-medium'
-                  : 'text-[#1c1c1e] font-medium';
-
-                return (
-                  <div
-                    key={cell.dateKey}
-                    className="flex flex-col items-center justify-center leading-none"
-                  >
-                    <span
-                      className={`flex h-[2.7vmin] w-[2.7vmin] items-center justify-center rounded-full text-[1.4vmin] tabular-nums ${textColorClass}`}
-                      style={cell.isToday ? { backgroundColor: accentRed } : undefined}
-                    >
-                      {cell.day}
-                    </span>
-                    {lang === 'zh-CN' && (
-                      <span
-                        className={`mt-[0.15vmin] max-w-full truncate text-[0.88vmin] leading-none ${
-                          !cell.isCurrentMonth ? 'opacity-30' : ''
-                        }`}
-                        style={{
-                          color: cell.lunar.isHighlight
-                            ? accentRed
-                            : isDark
-                            ? 'rgba(255,255,255,0.4)'
-                            : '#8e8e93',
-                        }}
-                      >
-                        {cell.lunar.badgeText}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
+                {lang === 'zh-CN' ? `${year} · ${todayLunar.monthLabel}` : year}
+              </span>
             </div>
-          ))}
+            {todayEventText && (
+              <span
+                className="shrink-0 rounded-full px-[2cqh] py-[0.55cqh] text-[2.5cqh] font-semibold leading-none"
+                style={{
+                  backgroundColor: isDark ? 'rgba(255,69,58,0.18)' : 'rgba(255,59,48,0.1)',
+                  color: accentRed,
+                }}
+              >
+                {todayEventText}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-7 gap-x-[0.8cqh] pt-[2.2cqh] pb-[1cqh] shrink-0">
+            {weekHeaders.map((label, idx) => {
+              const isWeekendHeader =
+                weekStartsOn === 1 ? idx >= 5 : idx === 0 || idx === 6;
+              return (
+                <div
+                  key={`${label}-${idx}`}
+                  className={`text-center text-[2.7cqh] font-semibold leading-none ${
+                    isWeekendHeader
+                      ? isDark
+                        ? 'text-white/35'
+                        : 'text-[#aeaeb2]'
+                      : isDark
+                      ? 'text-white/60'
+                      : 'text-[#6e6e73]'
+                  }`}
+                >
+                  {label}
+                </div>
+              );
+            })}
+          </div>
+
+          <div
+            className="grid flex-1 min-h-0 gap-y-[0.5cqh]"
+            style={{ gridTemplateRows: `repeat(${weeks.length}, minmax(0, 1fr))` }}
+          >
+            {weeks.map((row, rIdx) => (
+              <div key={rIdx} className="grid grid-cols-7 gap-x-[0.8cqh] items-center">
+                {row.map((cell) => {
+                  const textColorClass = cell.isToday
+                    ? 'text-white font-bold'
+                    : !cell.isCurrentMonth
+                    ? isDark
+                      ? 'text-white/20'
+                      : 'text-[#c7c7cc]'
+                    : cell.isWeekend
+                    ? isDark
+                      ? 'text-white/55'
+                      : 'text-[#8e8e93]'
+                    : isDark
+                    ? 'text-white/92 font-medium'
+                    : 'text-[#1c1c1e] font-medium';
+
+                  return (
+                    <div
+                      key={cell.dateKey}
+                      className="flex flex-col items-center justify-center leading-none"
+                    >
+                      <span
+                        className={`flex h-[6.4cqh] w-[6.4cqh] items-center justify-center rounded-full text-[3.3cqh] tabular-nums leading-none ${textColorClass}`}
+                        style={cell.isToday ? { backgroundColor: accentRed } : undefined}
+                      >
+                        {cell.day}
+                      </span>
+                      {lang === 'zh-CN' && (
+                        <span
+                          className={`mt-[0.4cqh] max-w-full truncate text-[2.1cqh] leading-none ${
+                            !cell.isCurrentMonth ? 'opacity-30' : ''
+                          }`}
+                          style={{
+                            color: cell.lunar.isHighlight
+                              ? accentRed
+                              : isDark
+                              ? 'rgba(255,255,255,0.4)'
+                              : '#8e8e93',
+                          }}
+                        >
+                          {cell.lunar.badgeText}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     );
@@ -894,25 +988,33 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
         <div className="flex h-full w-full items-stretch justify-between gap-[7cqh] px-[10cqh] py-[9.5cqh]">
           {/* 左栏：今日紧凑头 + 今日日程或空态 */}
           <div className="flex w-[43%] shrink-0 min-w-0 flex-col">
-            <MacCompactDateHeader
-              date={today}
-              lunarDayTwoChars={compactLunarTwoChars}
-              weekdayTwoChars={compactWeekdayTwoChars}
-              enWeekday={shortWeekday}
-              lang={lang}
-              isDark={isDark}
-              accentRed={accentRed}
-            />
+            <div className="flex h-[21cqh] shrink-0 items-center">
+              <MacCompactDateHeader
+                date={today}
+                lunarDayTwoChars={compactLunarTwoChars}
+                weekdayTwoChars={compactWeekdayTwoChars}
+                enWeekday={shortWeekday}
+                lang={lang}
+                isDark={isDark}
+                accentRed={accentRed}
+              />
+            </div>
 
             {todayEntries.length > 0 ? (
-              <div className="mt-[6.5cqh] space-y-[2.6cqh] min-w-0">
+              <div className="mt-[6.5cqh] space-y-[2.8cqh] min-w-0">
                 {todayEntries.slice(0, 2).map((entry) => (
-                  <MacAgendaPill key={entry.key} entry={entry} isDark={isDark} scale="small" />
+                  <MacAgendaPill
+                    key={entry.key}
+                    entry={entry}
+                    isDark={isDark}
+                    scale="small"
+                    showTimedRightText
+                  />
                 ))}
               </div>
             ) : (
               <div
-                className={`mt-[26cqh] truncate text-[8.3cqh] font-medium leading-none ${
+                className={`mt-[6.5cqh] truncate py-[2.3cqh] text-[7.4cqh] font-medium leading-tight ${
                   isDark ? 'text-white/46' : 'text-[#8e8e93]'
                 }`}
               >
@@ -922,10 +1024,10 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
           </div>
 
           {/* 右栏：近期下一日程或节气胶囊 */}
-          <div className="flex flex-1 min-w-0 flex-col pt-[0.6cqh]">
+          <div className="flex flex-1 min-w-0 flex-col">
             {nextGroup && (
               <>
-                <div className="flex items-center gap-[3cqh] leading-none min-w-0">
+                <div className="flex h-[21cqh] shrink-0 items-center gap-[3cqh] leading-none min-w-0">
                   <span
                     className={`truncate text-[7.5cqh] font-semibold ${
                       isDark ? 'text-white/62' : 'text-[#6e6e73]'
@@ -950,9 +1052,15 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                   )}
                 </div>
 
-                <div className="mt-[4.8cqh] space-y-[2.8cqh] min-w-0">
+                <div className="mt-[6.5cqh] space-y-[2.8cqh] min-w-0">
                   {nextGroup.entries.slice(0, 2).map((entry) => (
-                    <MacAgendaPill key={entry.key} entry={entry} isDark={isDark} scale="small" />
+                    <MacAgendaPill
+                      key={entry.key}
+                      entry={entry}
+                      isDark={isDark}
+                      scale="small"
+                      showTimedRightText
+                    />
                   ))}
                 </div>
               </>
@@ -964,92 +1072,99 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
   }
 
   if (is2x1) {
+    const isSixWeeks = weeks.length >= 6;
     return (
       <div
         onClick={onOpenModal}
-        className={`flex h-full w-full items-stretch justify-between gap-[1.4vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[2vmin] py-[1.4vmin] cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
+        className={`h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
         style={{ ...cardSurfaceStyle, containerType: 'size' }}
       >
-        <div className="flex w-[42%] shrink-0 flex-col items-center justify-center gap-[3.5cqh]">
-          <div className="flex items-baseline justify-center gap-[3cqh] leading-none whitespace-nowrap">
-            <span className="text-[13cqh] font-bold" style={{ color: accentRed }}>
-              {shortWeekday}
-            </span>
-            <span
-              className={`text-[13cqh] font-bold ${
-                isDark ? 'text-white/55' : 'text-[#8e8e93]'
-              }`}
-            >
-              {lang === 'zh-CN' ? monthLabel : enShortMonth}
-            </span>
-          </div>
+        <div className="flex h-full w-full items-stretch justify-between gap-[6cqh] px-[10cqh] py-[9.5cqh]">
+          <div className="flex w-[42%] shrink-0 flex-col items-center justify-center gap-[3.5cqh]">
+            <div className="flex items-baseline justify-center gap-[3cqh] leading-none whitespace-nowrap">
+              <span className="text-[13cqh] font-bold" style={{ color: accentRed }}>
+                {shortWeekday}
+              </span>
+              <span
+                className={`text-[13cqh] font-bold ${
+                  isDark ? 'text-white/55' : 'text-[#8e8e93]'
+                }`}
+              >
+                {lang === 'zh-CN' ? monthLabel : enShortMonth}
+              </span>
+            </div>
 
-          <div className="flex items-center justify-center gap-[3.2cqh]">
-            <span className="text-[44cqh] font-bold leading-[0.86] tracking-tight tabular-nums">
-              {dayNum}
-            </span>
-            {lang === 'zh-CN' && (
-              <VerticalLunarText text={verticalLunarLabel} isDark={isDark} compact />
+            <div className="flex items-center justify-center gap-[3.2cqh]">
+              <span className="text-[44cqh] font-bold leading-[0.86] tracking-tight tabular-nums">
+                {dayNum}
+              </span>
+              {lang === 'zh-CN' && (
+                <VerticalLunarText text={verticalLunarLabel} isDark={isDark} compact />
+              )}
+            </div>
+
+            {todayEventText && (
+              <span
+                className="mt-[0.8cqh] max-w-full truncate rounded-full px-[5cqh] py-[1.2cqh] text-[7.5cqh] font-semibold leading-none"
+                style={{
+                  backgroundColor: isDark ? 'rgba(255,69,58,0.18)' : 'rgba(255,59,48,0.1)',
+                  color: accentRed,
+                }}
+              >
+                {todayEventText}
+              </span>
             )}
           </div>
 
-          {todayEventText && (
-            <span
-              className="mt-[0.8cqh] max-w-full truncate rounded-full px-[5cqh] py-[1.2cqh] text-[7.5cqh] font-semibold leading-none"
-              style={{
-                backgroundColor: isDark ? 'rgba(255,69,58,0.18)' : 'rgba(255,59,48,0.1)',
-                color: accentRed,
-              }}
+          <div className="flex flex-1 min-w-0 flex-col justify-between">
+            <div className="grid grid-cols-7 gap-x-[1cqh] pb-[1cqh] shrink-0">
+              {weekHeaders.map((label, idx) => (
+                <div
+                  key={`${label}-${idx}`}
+                  className={`text-center text-[6.2cqh] font-semibold leading-none ${
+                    isDark ? 'text-white/45' : 'text-[#8e8e93]'
+                  }`}
+                >
+                  {label}
+                </div>
+              ))}
+            </div>
+
+            <div
+              className="grid flex-1 min-h-0"
+              style={{ gridTemplateRows: `repeat(${weeks.length}, minmax(0, 1fr))` }}
             >
-              {todayEventText}
-            </span>
-          )}
-        </div>
-
-        <div className="flex flex-1 min-w-0 flex-col justify-between py-[0.1vmin]">
-          <div className="grid grid-cols-7 gap-x-[0.2vmin] shrink-0">
-            {weekHeaders.map((label, idx) => (
-              <div
-                key={`${label}-${idx}`}
-                className={`text-center text-[0.98vmin] font-semibold ${
-                  isDark ? 'text-white/45' : 'text-[#8e8e93]'
-                }`}
-              >
-                {label}
-              </div>
-            ))}
-          </div>
-
-          <div
-            className="grid flex-1 min-h-0"
-            style={{ gridTemplateRows: `repeat(${weeks.length}, minmax(0, 1fr))` }}
-          >
-            {weeks.map((row, rIdx) => (
-              <div key={rIdx} className="grid grid-cols-7 gap-x-[0.2vmin] items-center">
-                {row.map((cell) => (
-                  <div key={cell.dateKey} className="flex items-center justify-center">
-                    <span
-                      className={`flex h-[2vmin] w-[2vmin] items-center justify-center rounded-full text-[1.08vmin] tabular-nums leading-none ${
-                        cell.isToday
-                          ? 'text-white font-bold'
-                          : !cell.isCurrentMonth
-                          ? 'opacity-0 pointer-events-none'
-                          : cell.isWeekend
-                          ? isDark
-                            ? 'text-white/50'
-                            : 'text-[#8e8e93]'
-                          : isDark
-                          ? 'text-white/92 font-medium'
-                          : 'text-[#1c1c1e] font-medium'
-                      }`}
-                      style={cell.isToday ? { backgroundColor: accentRed } : undefined}
-                    >
-                      {cell.isCurrentMonth ? cell.day : ''}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ))}
+              {weeks.map((row, rIdx) => (
+                <div key={rIdx} className="grid grid-cols-7 gap-x-[1cqh] items-center">
+                  {row.map((cell) => (
+                    <div key={cell.dateKey} className="flex items-center justify-center">
+                      <span
+                        className={`flex items-center justify-center rounded-full tabular-nums leading-none ${
+                          isSixWeeks
+                            ? 'h-[10.8cqh] w-[10.8cqh] text-[6.4cqh]'
+                            : 'h-[12cqh] w-[12cqh] text-[7cqh]'
+                        } ${
+                          cell.isToday
+                            ? 'text-white font-bold'
+                            : !cell.isCurrentMonth
+                            ? 'opacity-0 pointer-events-none'
+                            : cell.isWeekend
+                            ? isDark
+                              ? 'text-white/50'
+                              : 'text-[#8e8e93]'
+                            : isDark
+                            ? 'text-white/92 font-medium'
+                            : 'text-[#1c1c1e] font-medium'
+                        }`}
+                        style={cell.isToday ? { backgroundColor: accentRed } : undefined}
+                      >
+                        {cell.isCurrentMonth ? cell.day : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -1064,7 +1179,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
         className={`h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
         style={{ ...cardSurfaceStyle, containerType: 'size' }}
       >
-        <div className="flex h-full w-full flex-col justify-between px-[9.5cqh] py-[9cqh]">
+        <div className="flex h-full w-full flex-col justify-between px-[10cqh] py-[9.5cqh]">
           <div className="flex items-center gap-[3.2cqh] leading-none shrink-0 whitespace-nowrap min-w-0">
             <span className="text-[9.2cqh] font-bold" style={{ color: accentRed }}>
               {lang === 'zh-CN' ? monthLabel : enShortMonth}
@@ -1115,10 +1230,10 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                   return (
                     <div
                       key={cell.dateKey}
-                      className="relative flex items-center justify-center"
+                      className="flex items-center justify-center"
                     >
                       <span
-                        className={`flex items-center justify-center rounded-full tabular-nums leading-none ${
+                        className={`relative flex items-center justify-center rounded-full tabular-nums leading-none ${
                           isSixWeeks
                             ? 'h-[10.8cqh] w-[10.8cqh] text-[7.8cqh]'
                             : 'h-[12.2cqh] w-[12.2cqh] text-[8.6cqh]'
@@ -1138,14 +1253,14 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                         style={cell.isToday ? { backgroundColor: accentRed } : undefined}
                       >
                         {cell.isCurrentMonth ? cell.day : ''}
+                        {isLunarFirstDay && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute bottom-[-0.4cqh] left-1/2 -translate-x-1/2 h-[1.5px] w-[6.8cqh] rounded-full"
+                            style={{ backgroundColor: accentRed }}
+                          />
+                        )}
                       </span>
-                      {isLunarFirstDay && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute bottom-[0.3cqh] h-[1.5px] w-[6.8cqh] rounded-full"
-                          style={{ backgroundColor: accentRed }}
-                        />
-                      )}
                     </div>
                   );
                 })}
@@ -1201,7 +1316,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
       className={`h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${cardSurfaceClass}`}
       style={{ ...cardSurfaceStyle, containerType: 'size' }}
     >
-      <div className="flex h-full w-full flex-col items-center justify-center gap-[4cqh] px-[6cqh] pb-[2cqh]">
+      <div className="flex h-full w-full flex-col items-center justify-center gap-[4cqh] px-[10cqh] py-[9.5cqh]">
         <div className="flex items-baseline justify-center gap-[3.2cqh] leading-none whitespace-nowrap">
           <span className="text-[14cqh] font-bold tracking-tight" style={{ color: accentRed }}>
             {shortWeekday}
