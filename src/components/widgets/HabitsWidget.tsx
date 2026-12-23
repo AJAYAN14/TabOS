@@ -1,16 +1,20 @@
-import React from 'react';
-import { Check, Plus } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { Check, ChevronRight, Plus } from 'lucide-react';
 import type { HabitItem, HabitsWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { getLocalDateKey } from '../../engine/todo';
-import { isHabitScheduledToday } from '../../engine/habits';
+import {
+  getHabitCompletionRate,
+  getHabitsSummaryStats,
+  getHabitStreak,
+  getRecentHabitDays,
+} from '../../engine/habits';
 import {
   getWidgetSurfaceStyle,
-  MAC_BLUE,
-  MAC_BLUE_DARK,
   MAC_ROUNDED_FONT,
   MAC_WIDGET_RADIUS_CLASS,
+  normalizeHexColor,
   useWidgetSurface,
 } from './widgetTheme';
 
@@ -22,64 +26,221 @@ interface HabitsWidgetProps {
   onOpenModal: () => void;
 }
 
-const PREVIEW_HABITS: HabitItem[] = [
-  {
-    id: 'preview-h1',
-    title: '晨间饮水',
-    description: '',
-    icon: './static/images/habit-icons/1.png',
-    color: '#007aff',
-    timeframe: 'day',
-    dayPeriod: 1,
-    weekDays: [],
-    monthDays: [],
-    reminders: [{ id: 'r1', hours: 8, minutes: 30 }],
-    completedDates: [getLocalDateKey()],
-    createdAt: 0,
+export const HABIT_RING_COLORS = {
+  light: {
+    done: '#ff2d55',
+    doneText: '#d91f48',
+    doneTrack: 'rgba(255, 45, 85, 0.14)',
+    week: '#34c759',
+    weekText: '#1c9b3c',
+    weekTrack: 'rgba(52, 199, 89, 0.14)',
+    streak: '#32ade6',
+    streakText: '#0c7fb5',
+    streakTrack: 'rgba(50, 173, 230, 0.16)',
   },
-  {
-    id: 'preview-h2',
-    title: '阅读 30 分钟',
-    description: '',
-    icon: './static/images/habit-icons/2.png',
-    color: '#34c759',
-    timeframe: 'day',
-    dayPeriod: 1,
-    weekDays: [],
-    monthDays: [],
-    reminders: [{ id: 'r2', hours: 21, minutes: 0 }],
-    completedDates: [],
-    createdAt: 0,
+  dark: {
+    done: '#ff375f',
+    doneText: '#ff6e8a',
+    doneTrack: 'rgba(255, 55, 95, 0.22)',
+    week: '#30d158',
+    weekText: '#56e679',
+    weekTrack: 'rgba(48, 209, 88, 0.22)',
+    streak: '#64d2ff',
+    streakText: '#82dcff',
+    streakTrack: 'rgba(100, 210, 255, 0.22)',
   },
-  {
-    id: 'preview-h3',
-    title: '户外散步',
-    description: '',
-    icon: './static/images/habit-icons/3.png',
-    color: '#ff9500',
-    timeframe: 'day',
-    dayPeriod: 1,
-    weekDays: [],
-    monthDays: [],
-    reminders: [{ id: 'r3', hours: 18, minutes: 0 }],
-    completedDates: [],
-    createdAt: 0,
-  },
-  {
-    id: 'preview-h4',
-    title: '早睡休息',
-    description: '',
-    icon: './static/images/habit-icons/4.png',
-    color: '#af52de',
-    timeframe: 'day',
-    dayPeriod: 1,
-    weekDays: [],
-    monthDays: [],
-    reminders: [{ id: 'r4', hours: 23, minutes: 0 }],
-    completedDates: [],
-    createdAt: 0,
-  },
-];
+} as const;
+
+export function hexToRgba(hex: string, alpha: number): string {
+  const safe = normalizeHexColor(hex, '#007aff').slice(1);
+  const r = parseInt(safe.slice(0, 2), 16);
+  const g = parseInt(safe.slice(2, 4), 16);
+  const b = parseInt(safe.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export const HabitTintedIcon: React.FC<{
+  src: string;
+  color: string;
+  className?: string;
+}> = ({ src, color, className = 'h-4 w-4' }) => {
+  const style: React.CSSProperties = {
+    backgroundColor: color,
+    WebkitMaskImage: `url(${src})`,
+    maskImage: `url(${src})`,
+    WebkitMaskSize: 'contain',
+    maskSize: 'contain',
+    WebkitMaskRepeat: 'no-repeat',
+    maskRepeat: 'no-repeat',
+    WebkitMaskPosition: 'center',
+    maskPosition: 'center',
+  };
+  return <span aria-hidden="true" className={`inline-block shrink-0 ${className}`} style={style} />;
+};
+
+export const HabitProgressRing: React.FC<{
+  percent: number;
+  size?: number | string;
+  strokeWidth?: number;
+  color: string;
+  trackColor: string;
+  className?: string;
+}> = ({ percent, size = 44, strokeWidth = 4, color, trackColor, className = '' }) => {
+  const clamped = Math.max(0, Math.min(100, percent));
+  const vb = 100;
+  const sw = typeof size === 'number' ? (strokeWidth / size) * vb : strokeWidth;
+  const r = (vb - sw) / 2;
+  const circumference = 2 * Math.PI * r;
+  const dashOffset = circumference * (1 - clamped / 100);
+  const dimStyle =
+    typeof size === 'number' ? { width: size, height: size } : { width: size, height: size };
+
+  return (
+    <svg
+      viewBox={`0 0 ${vb} ${vb}`}
+      style={dimStyle}
+      className={`-rotate-90 shrink-0 ${className}`}
+      aria-hidden="true"
+    >
+      <circle
+        cx={vb / 2}
+        cy={vb / 2}
+        r={r}
+        fill="none"
+        stroke={trackColor}
+        strokeWidth={sw}
+      />
+      <circle
+        cx={vb / 2}
+        cy={vb / 2}
+        r={r}
+        fill="none"
+        stroke={color}
+        strokeWidth={sw}
+        strokeLinecap="round"
+        strokeDasharray={circumference}
+        strokeDashoffset={dashOffset}
+        className="transition-[stroke-dashoffset] duration-500 ease-out"
+      />
+    </svg>
+  );
+};
+
+export const HabitTripleRings: React.FC<{
+  todayPct: number;
+  weekPct: number;
+  streakPct: number;
+  isDark: boolean;
+  size?: number | string;
+  className?: string;
+}> = ({ todayPct, weekPct, streakPct, isDark, size = 104, className = '' }) => {
+  const palette = isDark ? HABIT_RING_COLORS.dark : HABIT_RING_COLORS.light;
+  const vb = 100;
+  const sw = 10.2;
+  const gap = sw * 1.24;
+  const r1 = (vb - sw) / 2;
+  const r2 = r1 - gap;
+  const r3 = r2 - gap;
+
+  const renderArc = (radius: number, pct: number, color: string, track: string) => {
+    const clamped = Math.max(0, Math.min(100, pct));
+    const c = 2 * Math.PI * radius;
+    const offset = c * (1 - clamped / 100);
+    return (
+      <>
+        <circle cx={vb / 2} cy={vb / 2} r={radius} fill="none" stroke={track} strokeWidth={sw} />
+        <circle
+          cx={vb / 2}
+          cy={vb / 2}
+          r={radius}
+          fill="none"
+          stroke={color}
+          strokeWidth={sw}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={offset}
+          className="transition-[stroke-dashoffset] duration-500 ease-out"
+        />
+      </>
+    );
+  };
+
+  return (
+    <svg
+      viewBox={`0 0 ${vb} ${vb}`}
+      style={{ width: size, height: size }}
+      className={`-rotate-90 shrink-0 ${className}`}
+      aria-hidden="true"
+    >
+      {renderArc(r1, todayPct, palette.done, palette.doneTrack)}
+      {renderArc(r2, weekPct, palette.week, palette.weekTrack)}
+      {renderArc(r3, streakPct, palette.streak, palette.streakTrack)}
+    </svg>
+  );
+};
+
+function buildPreviewHabits(): HabitItem[] {
+  const days = getRecentHabitDays(7);
+  const d = (offsets: number[]) => offsets.map((idx) => days[idx]?.key).filter(Boolean);
+  return [
+    {
+      id: 'preview-h1',
+      title: '晨间饮水',
+      description: '起床后 500ml 温水',
+      icon: './static/images/habit-icons/1.png',
+      color: '#007aff',
+      timeframe: 'day',
+      dayPeriod: 1,
+      weekDays: [],
+      monthDays: [],
+      reminders: [{ id: 'r1', hours: 8, minutes: 0 }],
+      completedDates: d([0, 1, 2, 3, 4, 5, 6]),
+      createdAt: 0,
+    },
+    {
+      id: 'preview-h2',
+      title: '阅读 30 分钟',
+      description: '睡前远离屏幕',
+      icon: './static/images/habit-icons/2.png',
+      color: '#34c759',
+      timeframe: 'day',
+      dayPeriod: 1,
+      weekDays: [],
+      monthDays: [],
+      reminders: [{ id: 'r2', hours: 21, minutes: 30 }],
+      completedDates: d([0, 1, 3, 4, 5]),
+      createdAt: 0,
+    },
+    {
+      id: 'preview-h3',
+      title: '户外快走',
+      description: '完成日照步行活动',
+      icon: './static/images/habit-icons/3.png',
+      color: '#ff9500',
+      timeframe: 'day',
+      dayPeriod: 1,
+      weekDays: [],
+      monthDays: [],
+      reminders: [{ id: 'r3', hours: 18, minutes: 0 }],
+      completedDates: d([0, 2, 4, 5, 6]),
+      createdAt: 0,
+    },
+    {
+      id: 'preview-h4',
+      title: '早睡休息',
+      description: '开启睡眠专注模式',
+      icon: './static/images/habit-icons/4.png',
+      color: '#5856d6',
+      timeframe: 'day',
+      dayPeriod: 1,
+      weekDays: [],
+      monthDays: [],
+      reminders: [{ id: 'r4', hours: 23, minutes: 0 }],
+      completedDates: d([1, 2, 4, 5]),
+      createdAt: 0,
+    },
+  ];
+}
 
 export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
   widthCells,
@@ -88,32 +249,44 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
   onOpenModal,
 }) => {
   const t = useT();
+  const lang = useAppStore((s) => s.settings.lang);
   const habits = useAppStore((s) => s.habits);
   const editMode = useAppStore((s) => s.editMode);
   const toggleHabitCheckIn = useAppStore((s) => s.toggleHabitCheckIn);
   const surface = useWidgetSurface();
 
   const isDark = surface.isDark;
-  const accentBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
+  const isZh = lang === 'zh-CN';
+  const palette = isDark ? HABIT_RING_COLORS.dark : HABIT_RING_COLORS.light;
   const todayKey = getLocalDateKey();
 
-  const displayHabits = preview && habits.length === 0 ? PREVIEW_HABITS : habits;
+  const displayHabits = useMemo(
+    () => (preview && habits.length === 0 ? buildPreviewHabits() : habits),
+    [preview, habits]
+  );
+  const recent7 = useMemo(() => getRecentHabitDays(7, new Date(), lang), [lang]);
+  const stats = useMemo(() => getHabitsSummaryStats(displayHabits), [displayHabits]);
+  const streakPct = Math.min(100, Math.round((stats.bestStreak / 14) * 100));
+
   const is2x1 = widthCells >= 2 && heightCells === 1;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
-  const surfaceStyle: React.CSSProperties = {
+  const outerStyle: React.CSSProperties = {
     ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_ROUNDED_FONT,
+    containerType: 'size',
   };
 
   const textPrimary = isDark ? 'text-white/95' : 'text-[#1d1d1f]';
-  const textMuted = isDark ? 'text-white/50' : 'text-[#8e8e93]';
-  const subCardBg = isDark ? 'bg-white/[0.07]' : 'bg-black/[0.04]';
-  const dividerClass = isDark ? 'border-white/[0.08]' : 'border-black/[0.06]';
+  const textSecondary = isDark ? 'text-white/60' : 'text-[#6e6e73]';
+  const textTertiary = isDark ? 'text-white/40' : 'text-[#8e8e93]';
+  const subCardBg = isDark ? 'bg-white/[0.07] hover:bg-white/[0.11]' : 'bg-black/[0.04] hover:bg-black/[0.065]';
+  const dividerClass = isDark ? 'border-white/[0.09]' : 'border-black/[0.07]';
+  const trackColor = isDark ? 'rgba(255,255,255,0.13)' : 'rgba(0,0,0,0.08)';
 
-  const today = new Date();
-  const scheduledToday = displayHabits.filter((h) => isHabitScheduledToday(h, today));
-  const doneCount = scheduledToday.filter((h) => h.completedDates?.includes(todayKey)).length;
+  const handleOpen = () => {
+    if (!preview) onOpenModal();
+  };
 
   const handleCheckIn = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
@@ -121,172 +294,272 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
     toggleHabitCheckIn(id, todayKey);
   };
 
-  if (displayHabits.length === 0) {
-    return (
-      <div
-        onClick={() => {
-          if (!preview) onOpenModal();
-        }}
-        style={surfaceStyle}
-        className={`flex h-full w-full flex-col items-center justify-center gap-[0.9vmin] ${MAC_WIDGET_RADIUS_CLASS} p-[1.8vmin] cursor-pointer select-none overflow-hidden ${textPrimary}`}
-      >
-        <div
-          className={`flex h-[4.4vmin] w-[4.4vmin] items-center justify-center rounded-full ${
-            isDark ? 'bg-white/12 text-white/80' : 'bg-black/6 text-[#1d1d1f]/75'
-          }`}
-        >
-          <Plus className="h-[2.2vmin] w-[2.2vmin] stroke-[2.2]" />
-        </div>
-        <span className={`text-[1.25vmin] font-medium ${textMuted}`}>{t.newHabit}</span>
-      </div>
-    );
-  }
-
-  const renderCheckButton = (h: HabitItem, sizeClass: string) => {
+  const renderCheckCircle = (h: HabitItem, sizeStyle: React.CSSProperties) => {
     const checked = Boolean(h.completedDates?.includes(todayKey));
+    const accent = normalizeHexColor(h.color, '#007aff');
     return (
       <button
         type="button"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => handleCheckIn(e, h.id)}
         aria-label={checked ? t.habitCheckedToday : t.habitCheckIn}
-        className={`flex shrink-0 items-center justify-center rounded-full border-[1.5px] transition-all cursor-pointer ${sizeClass} ${
-          checked
-            ? 'text-white scale-95'
-            : isDark
-            ? 'border-white/28 hover:border-white/55'
-            : 'border-[#c7c7cc] hover:border-[#8e8e93]'
+        style={{
+          ...sizeStyle,
+          ...(checked
+            ? { backgroundColor: accent, boxShadow: 'none' }
+            : {
+                boxShadow: isDark
+                  ? 'inset 0 0 0 1.5px rgba(255,255,255,0.28)'
+                  : 'inset 0 0 0 1.5px rgba(0,0,0,0.20)',
+              }),
+        }}
+        className={`flex shrink-0 items-center justify-center rounded-full transition-transform duration-150 active:scale-90 cursor-pointer ${
+          checked ? 'text-white' : ''
         }`}
-        style={checked ? { backgroundColor: h.color, borderColor: h.color } : undefined}
       >
-        {checked && <Check className="h-[68%] w-[68%] stroke-[3]" />}
+        {checked && <Check className="h-[62%] w-[62%] stroke-[3]" />}
       </button>
     );
   };
 
+  if (displayHabits.length === 0) {
+    return (
+      <div
+        onClick={handleOpen}
+        style={outerStyle}
+        className={`h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none ${textPrimary}`}
+      >
+        <div
+          className="flex h-full w-full flex-col items-center justify-center"
+          style={{ padding: '10cqmin', gap: '6cqmin' }}
+        >
+          <div
+            className={`flex items-center justify-center rounded-full ${
+              isDark ? 'bg-white/12 text-white/80' : 'bg-black/[0.06] text-[#1d1d1f]/75'
+            }`}
+            style={{ width: '28cqmin', height: '28cqmin' }}
+          >
+            <Plus className="h-[48%] w-[48%] stroke-[2.2]" />
+          </div>
+          <span
+            className={`font-medium ${textSecondary}`}
+            style={{ fontSize: 'clamp(11px, 8.2cqmin, 14px)' }}
+          >
+            {t.newHabit}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   if (is2x1) {
     return (
       <div
-        onClick={() => {
-          if (!preview) onOpenModal();
-        }}
-        style={surfaceStyle}
-        className={`flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} px-[1.9vmin] py-[1.4vmin] cursor-pointer select-none overflow-hidden ${textPrimary}`}
+        onClick={handleOpen}
+        style={outerStyle}
+        className={`h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none ${textPrimary}`}
       >
-        <div className="flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[1.35vmin] font-bold tracking-tight" style={{ color: accentBlue }}>
-            {t.habitsTitle}
-          </span>
-          <span className={`text-[1.15vmin] font-semibold tabular-nums ${textMuted}`}>
-            {doneCount}/{scheduledToday.length || displayHabits.length}
-          </span>
-        </div>
+        <div
+          className="flex h-full w-full items-center"
+          style={{ padding: '8cqh 5cqw', gap: '4.5cqw' }}
+        >
+          <div className="flex shrink-0 flex-col items-center justify-center" style={{ gap: '4cqh' }}>
+            <HabitTripleRings
+              todayPct={stats.todayPct}
+              weekPct={stats.weekPct}
+              streakPct={streakPct}
+              isDark={isDark}
+              size="54cqh"
+            />
+            <div
+              className="flex items-center font-semibold tabular-nums leading-none"
+              style={{ fontSize: 'clamp(10px, 8.4cqh, 13px)', gap: '1.2cqw' }}
+            >
+              <span style={{ color: palette.doneText }}>
+                {stats.doneToday}/{stats.scheduledTotal}
+              </span>
+              <span className={textTertiary}>·</span>
+              <span style={{ color: palette.weekText }}>{stats.weekPct}%</span>
+            </div>
+          </div>
 
-        <div className="grid flex-1 min-h-0 grid-cols-2 grid-rows-2 gap-[0.8vmin] pt-[0.6vmin]">
-          {displayHabits.slice(0, 4).map((h) => {
-            const checked = Boolean(h.completedDates?.includes(todayKey));
-            return (
-              <div
-                key={h.id}
-                className={`flex items-center justify-between gap-[0.75vmin] rounded-[clamp(10px,1.45vmin,16px)] px-[0.8vmin] py-[0.45vmin] overflow-hidden ${subCardBg}`}
-              >
-                <div className="flex min-w-0 items-center gap-[0.7vmin]">
-                  <div
-                    className="flex h-[2.5vmin] w-[2.5vmin] shrink-0 items-center justify-center rounded-[0.75vmin]"
-                    style={{ backgroundColor: h.color }}
-                  >
-                    <img
-                      src={h.icon}
-                      alt=""
-                      className="h-[62%] w-[62%] object-contain brightness-0 invert"
-                    />
+          <div
+            className={`flex h-full min-w-0 flex-1 flex-col justify-center border-l ${dividerClass}`}
+            style={{ paddingLeft: '4cqw' }}
+          >
+            {displayHabits.slice(0, 3).map((h, idx) => {
+              const checked = Boolean(h.completedDates?.includes(todayKey));
+              const accent = normalizeHexColor(h.color, '#007aff');
+              return (
+                <div
+                  key={h.id}
+                  className={`flex min-w-0 items-center justify-between ${
+                    idx > 0 ? `border-t ${dividerClass}` : ''
+                  }`}
+                  style={{
+                    paddingTop: idx > 0 ? '4.5cqh' : 0,
+                    paddingBottom: idx < Math.min(2, displayHabits.length - 1) ? '4.5cqh' : 0,
+                    gap: '2.5cqw',
+                  }}
+                >
+                  <div className="flex min-w-0 items-center" style={{ gap: '2.4cqw' }}>
+                    <span
+                      className="flex shrink-0 items-center justify-center rounded-full"
+                      style={{
+                        width: '15.5cqh',
+                        height: '15.5cqh',
+                        backgroundColor: hexToRgba(accent, isDark ? 0.22 : 0.13),
+                      }}
+                    >
+                      <HabitTintedIcon src={h.icon} color={accent} className="h-[54%] w-[54%]" />
+                    </span>
+                    <span
+                      className={`truncate font-medium ${checked ? textTertiary : ''}`}
+                      style={{ fontSize: 'clamp(11px, 9.2cqh, 14px)' }}
+                    >
+                      {h.title}
+                    </span>
                   </div>
-                  <span
-                    className={`truncate text-[1.2vmin] font-medium ${
-                      checked ? 'line-through opacity-55' : ''
-                    }`}
-                  >
-                    {h.title}
-                  </span>
+                  {renderCheckCircle(h, { width: '13cqh', height: '13cqh', minWidth: 16, minHeight: 16 })}
                 </div>
-                {renderCheckButton(h, 'h-[1.7vmin] w-[1.7vmin]')}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
     );
   }
 
   if (is2x2) {
-    const targetTotal = scheduledToday.length || displayHabits.length;
-    const pct = targetTotal > 0 ? Math.round((doneCount / targetTotal) * 100) : 0;
-
     return (
       <div
-        onClick={() => {
-          if (!preview) onOpenModal();
-        }}
-        style={surfaceStyle}
-        className={`flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} p-[2.1vmin] cursor-pointer select-none overflow-hidden ${textPrimary}`}
+        onClick={handleOpen}
+        style={outerStyle}
+        className={`h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none ${textPrimary}`}
       >
-        <div className="shrink-0 space-y-[0.75vmin]">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[1.85vmin] font-bold tracking-tight" style={{ color: accentBlue }}>
-              {t.habitsTitle}
-            </span>
-            <span className={`text-[1.3vmin] font-semibold tabular-nums ${textMuted}`}>
-              {doneCount}/{targetTotal}
-            </span>
-          </div>
-          <div
-            className={`h-[0.45vmin] w-full overflow-hidden rounded-full ${
-              isDark ? 'bg-white/10' : 'bg-black/[0.07]'
-            }`}
-          >
-            <div
-              className="h-full rounded-full transition-[width] duration-300"
-              style={{ width: `${pct}%`, backgroundColor: accentBlue }}
-            />
-          </div>
-        </div>
-
-        <div className="mt-[1.2vmin] grid flex-1 min-h-0 grid-cols-2 grid-rows-2 gap-[1.2vmin]">
-          {displayHabits.slice(0, 4).map((h) => {
-            const checked = Boolean(h.completedDates?.includes(todayKey));
-            return (
-              <div
-                key={h.id}
-                className={`flex flex-col justify-between rounded-[clamp(13px,1.9vmin,20px)] p-[1.3vmin] overflow-hidden ${subCardBg}`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div
-                    className="flex h-[3.8vmin] w-[3.8vmin] items-center justify-center rounded-[1.1vmin]"
-                    style={{ backgroundColor: h.color }}
-                  >
-                    <img
-                      src={h.icon}
-                      alt=""
-                      className="h-[60%] w-[60%] object-contain brightness-0 invert"
-                    />
-                  </div>
-                  {renderCheckButton(h, 'h-[2.1vmin] w-[2.1vmin]')}
+        <div
+          className="flex h-full w-full flex-col justify-between"
+          style={{ padding: '5.5cqmin', gap: '4cqmin' }}
+        >
+          <div className="flex shrink-0 items-center justify-between">
+            <div className="flex items-center" style={{ gap: '3.6cqmin' }}>
+              <HabitTripleRings
+                todayPct={stats.todayPct}
+                weekPct={stats.weekPct}
+                streakPct={streakPct}
+                isDark={isDark}
+                size="19cqmin"
+              />
+              <div className="min-w-0">
+                <div
+                  className="font-semibold tracking-[-0.015em] leading-tight"
+                  style={{ fontSize: 'clamp(13px, 4.4cqmin, 17px)' }}
+                >
+                  {isZh ? '今日节律' : 'Daily Rhythm'}
                 </div>
-                <div className="min-w-0">
-                  <div
-                    className={`truncate text-[1.38vmin] font-semibold ${
-                      checked ? 'line-through opacity-55' : ''
-                    }`}
-                  >
-                    {h.title}
-                  </div>
-                  <div className={`truncate text-[1.08vmin] ${textMuted}`}>
-                    {checked ? t.habitCheckedToday : t.habitCheckIn}
-                  </div>
+                <div
+                  className="flex items-center font-medium tabular-nums"
+                  style={{ fontSize: 'clamp(11px, 3.3cqmin, 13px)', gap: '2.4cqmin', marginTop: '1cqmin' }}
+                >
+                  <span style={{ color: palette.doneText }}>
+                    {stats.doneToday}/{stats.scheduledTotal}
+                  </span>
+                  <span style={{ color: palette.weekText }}>{stats.weekPct}%</span>
+                  <span style={{ color: palette.streakText }}>
+                    {stats.bestStreak}
+                    {isZh ? '天' : 'd'}
+                  </span>
                 </div>
               </div>
-            );
-          })}
+            </div>
+            <ChevronRight
+              className={`shrink-0 ${textTertiary}`}
+              style={{ width: '4.5cqmin', height: '4.5cqmin' }}
+            />
+          </div>
+
+          <div
+            className="grid min-h-0 flex-1 grid-cols-2 grid-rows-2"
+            style={{ gap: '3.2cqmin' }}
+          >
+            {displayHabits.slice(0, 4).map((h) => {
+              const checked = Boolean(h.completedDates?.includes(todayKey));
+              const accent = normalizeHexColor(h.color, '#007aff');
+              const weekPct = getHabitCompletionRate(h.completedDates, recent7);
+              const streak = getHabitStreak(h.completedDates);
+              const dateSet = new Set(h.completedDates ?? []);
+
+              return (
+                <div
+                  key={h.id}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => handleCheckIn(e, h.id)}
+                  className={`flex min-h-0 flex-col justify-between transition-all duration-150 active:scale-[0.97] ${subCardBg}`}
+                  style={{
+                    borderRadius: '5.5cqmin',
+                    padding: '3.4cqmin',
+                  }}
+                >
+                  <div className="flex items-start justify-between" style={{ gap: '2cqmin' }}>
+                    <div className="relative flex shrink-0 items-center justify-center">
+                      <HabitProgressRing
+                        percent={weekPct}
+                        size="11cqmin"
+                        strokeWidth={9.5}
+                        color={accent}
+                        trackColor={trackColor}
+                      />
+                      <span className="pointer-events-none absolute flex items-center justify-center">
+                        <HabitTintedIcon src={h.icon} color={accent} className="h-[4.2cqmin] w-[4.2cqmin]" />
+                      </span>
+                    </div>
+                    {renderCheckCircle(h, {
+                      width: '5.8cqmin',
+                      height: '5.8cqmin',
+                      minWidth: 18,
+                      minHeight: 18,
+                    })}
+                  </div>
+
+                  <div className="min-w-0">
+                    <div
+                      className={`truncate font-semibold leading-snug ${checked ? 'opacity-70' : ''}`}
+                      style={{ fontSize: 'clamp(11px, 3.6cqmin, 14px)' }}
+                    >
+                      {h.title}
+                    </div>
+                    <div
+                      className="flex items-center justify-between"
+                      style={{ marginTop: '1.6cqmin', gap: '1.5cqmin' }}
+                    >
+                      <div className="flex items-center" style={{ gap: '0.9cqmin' }}>
+                        {recent7.map((d) => (
+                          <span
+                            key={d.key}
+                            className="rounded-full"
+                            style={{
+                              width: '1.55cqmin',
+                              height: '1.55cqmin',
+                              minWidth: 4,
+                              minHeight: 4,
+                              backgroundColor: dateSet.has(d.key) ? accent : trackColor,
+                            }}
+                          />
+                        ))}
+                      </div>
+                      <span
+                        className={`shrink-0 font-medium tabular-nums ${textTertiary}`}
+                        style={{ fontSize: 'clamp(10px, 2.9cqmin, 12px)' }}
+                      >
+                        {streak}
+                        {isZh ? '天' : 'd'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     );
@@ -294,54 +567,44 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
 
   return (
     <div
-      onClick={() => {
-        if (!preview) onOpenModal();
-      }}
-      style={surfaceStyle}
-      className={`flex h-full w-full flex-col justify-between ${MAC_WIDGET_RADIUS_CLASS} p-[1.6vmin] cursor-pointer select-none overflow-hidden ${textPrimary}`}
+      onClick={handleOpen}
+      style={outerStyle}
+      className={`h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none ${textPrimary}`}
     >
-      <div className="flex items-center justify-between gap-1 shrink-0">
-        <span className="truncate text-[1.38vmin] font-bold" style={{ color: accentBlue }}>
-          {t.habitsTitle}
-        </span>
-        <span className={`text-[1.25vmin] font-bold tabular-nums ${textMuted}`}>
-          {doneCount}/{scheduledToday.length || displayHabits.length}
-        </span>
-      </div>
+      <div
+        className="flex h-full w-full flex-col items-center justify-between"
+        style={{ padding: '9cqmin' }}
+      >
+        <div className="flex w-full items-center justify-between">
+          <span
+            className={`font-semibold ${textSecondary}`}
+            style={{ fontSize: 'clamp(10px, 7.6cqmin, 13px)' }}
+          >
+            {isZh ? '节律' : 'Rhythm'}
+          </span>
+          <span
+            className="font-semibold tabular-nums"
+            style={{ fontSize: 'clamp(10px, 7.6cqmin, 13px)', color: palette.doneText }}
+          >
+            {stats.todayPct}%
+          </span>
+        </div>
 
-      <div className="mt-[0.6vmin] flex-1 min-h-0 space-y-[0.55vmin] overflow-hidden">
-        {displayHabits.slice(0, 3).map((h, idx) => {
-          const checked = Boolean(h.completedDates?.includes(todayKey));
-          return (
-            <div
-              key={h.id}
-              className={`flex items-center justify-between gap-[0.65vmin] ${
-                idx > 0 ? `border-t pt-[0.5vmin] ${dividerClass}` : ''
-              }`}
-            >
-              <div className="flex min-w-0 items-center gap-[0.6vmin]">
-                <span
-                  className="flex h-[2vmin] w-[2vmin] shrink-0 items-center justify-center rounded-[0.55vmin]"
-                  style={{ backgroundColor: h.color }}
-                >
-                  <img
-                    src={h.icon}
-                    alt=""
-                    className="h-[64%] w-[64%] object-contain brightness-0 invert"
-                  />
-                </span>
-                <span
-                  className={`truncate text-[1.15vmin] font-medium ${
-                    checked ? 'line-through opacity-50' : ''
-                  }`}
-                >
-                  {h.title}
-                </span>
-              </div>
-              {renderCheckButton(h, 'h-[1.5vmin] w-[1.5vmin]')}
-            </div>
-          );
-        })}
+        <HabitTripleRings
+          todayPct={stats.todayPct}
+          weekPct={stats.weekPct}
+          streakPct={streakPct}
+          isDark={isDark}
+          size="56cqmin"
+        />
+
+        <div
+          className={`font-medium tabular-nums leading-none ${textSecondary}`}
+          style={{ fontSize: 'clamp(10px, 7.2cqmin, 12px)' }}
+        >
+          {stats.doneToday}/{stats.scheduledTotal} · {stats.bestStreak}
+          {isZh ? '天' : 'd'}
+        </div>
       </div>
     </div>
   );

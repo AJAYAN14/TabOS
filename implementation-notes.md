@@ -347,3 +347,21 @@
   - 绑定 Google 账号需在 Supabase 控制台确认已开启 **Authentication → Sign In / Providers → Enable Manual Linking**（若未开启，前端会给出明确中文指引）。
   - Supabase Security Advisors 提示 `auth_leaked_password_protection`（既有项目级配置，本次未新增安全告警）。
 - **验证**：`npm test`（19 文件 / 145 项通过）；`tabos_avatars` 桶与 4 条 RLS 策略在线核验通过；`npm run build`（`tsc --noEmit` + Web + MV3 `background.js`）通过。
+
+
+## Habits Health Rhythm Dashboard Refactor
+
+- **统计纯函数与单测（[habits.ts](file:///e:/Web/TabOS/src/engine/habits.ts)、[habits.test.ts](file:///e:/Web/TabOS/src/engine/habits.test.ts)）**：
+  - 保留既有 `isHabitScheduledToday` 调度逻辑不变，新增 `getRecentHabitDays`、`getHabitStreak`（今日未打时保留昨日连胜）、`getHabitCompletionRate`、`getHabitsSummaryStats`、`formatHabitReminderTime`、`formatHabitScheduleLabel` 纯函数并补充单元测试。
+- **小组件重构（[HabitsWidget.tsx](file:///e:/Web/TabOS/src/components/widgets/HabitsWidget.tsx)）**：
+  - 重构 `1×1`、`2×1`、`2×2` 三尺寸为「健康 · 节律看板」风格，融合三重同心圆环（今日完成 / 本周达成 / 最长连胜）与 7 天完成率迷你圆环包裹图标。
+  - 严格采用双层 `containerType: 'size'` 防塌缩结构，外层不携带任何 `cqh`/`cqw`/`cqmin` 属性；导出共享组件 `HabitTripleRings`、`HabitProgressRing`、`HabitTintedIcon`、`HABIT_RING_COLORS`、`hexToRgba` 供弹窗复用。
+- **窗口与全屏重构（[HabitsModal.tsx](file:///e:/Web/TabOS/src/components/modals/HabitsModal.tsx)）**：
+  - 保留左上角 `MacTrafficLights` 绿灯作为唯一全屏入口，不添加重复全屏按钮；保留拖拽排序（`reorderHabits`）、新建/编辑表单（按天/按周/按月与 1~10 条提醒）、图标颜色选择器及 `Escape` 逐层关闭。
+  - 主体改为左右两栏 `items-stretch` 等高对齐布局：左栏上方为「今日节律」三重圆环总览（`justify-between` 两端对齐 + 指标列右对齐消除视觉重心偏左），左栏下方为 `flex-1` 选中习惯详情卡（含备注、14 天达成率、当前连续、可点击补卡的近 14 天日历与提醒时间胶囊，底边与右侧对齐）；右栏为习惯卡片网格（窗口 2 列、全屏自适应 2~3 列），含 7 天迷你圆环、打卡圆圈与可点击补卡的 7 天短条。
+- **实测修复与交互补齐**：
+  - 修复浅色模式下图标选择器未选中纯白 PNG 图标缺少 `brightness-0` 导致不可见的问题。
+  - 修正 2×2 迷你圆环 `strokeWidth` 比例（`9.5` 适配 `viewBox=100`），修正「今日节律」卡片视觉重心偏左。
+  - 为习惯卡片新增原生风格右键上下文菜单（支持今日打卡/取消、编辑习惯、删除习惯，含视口边界防溢出与 `Escape` / 滚动 / 点击空白关闭）。
+- **Deviations**：未修改 `src/types/index.ts`、持久化键 `tabos_state_v6` 或 `store/slices/*`；直接复用既有 `toggleHabitCheckIn(id, dateKey)` 实现近 14 天补卡。
+- **验证**：`npm test`（19 文件 / 154 项通过）；`npm run build`（`tsc --noEmit` + Web + MV3 `background.js`）通过。

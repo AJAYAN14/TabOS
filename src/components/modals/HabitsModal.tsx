@@ -1,16 +1,32 @@
-import React, { useEffect, useState } from 'react';
-import { Check, Minus, Pencil, Plus } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { HabitItem, HabitReminder, HabitTimeframe } from '../../types';
 import { HABIT_COLORS, HABIT_ICONS } from '../../data/presets';
 import { useAppStore, uid } from '../../store/useAppStore';
 import { requestNotificationPermission } from '../../platform/browser';
 import { getLocalDateKey } from '../../engine/todo';
+import {
+  formatHabitReminderTime,
+  formatHabitScheduleLabel,
+  getHabitCompletionRate,
+  getHabitsSummaryStats,
+  getHabitStreak,
+  getRecentHabitDays,
+} from '../../engine/habits';
 import { useT } from '../../i18n';
 import { MacSegmentedControl, MacTrafficLights, macFieldClass } from '../ui/Modal';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
-import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+import { MAC_SYSTEM_FONT, normalizeHexColor } from '../widgets/widgetTheme';
+import {
+  HABIT_RING_COLORS,
+  HabitProgressRing,
+  HabitTintedIcon,
+  HabitTripleRings,
+  hexToRgba,
+} from '../widgets/HabitsWidget';
 
 const getHabitModalRadius = () => getViewportVminPx(3);
 
@@ -172,14 +188,24 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
   const toggleHabitCheckIn = useAppStore((s) => s.toggleHabitCheckIn);
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
+
+  const isZh = lang === 'zh-CN';
   const todayKey = getLocalDateKey();
+  const palette = systemDark ? HABIT_RING_COLORS.dark : HABIT_RING_COLORS.light;
 
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    habitId: string;
+    x: number;
+    y: number;
+  } | null>(null);
   const [draft, setDraft] = useState<HabitFormDraft | null>(null);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [errors, setErrors] = useState<{ title?: string; schedule?: string }>({});
   const [notifDenied, setNotifDenied] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+
   const surfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: getHabitModalRadius,
     enabled: open && !fullscreen,
@@ -200,6 +226,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
     if (!open) return;
     registerModal();
     setFullscreen(false);
+    setContextMenu(null);
     setDraft(null);
     setIconPickerOpen(false);
     setErrors({});
@@ -209,17 +236,59 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
 
   useEffect(() => {
     if (!open) return;
+    if (habits.length === 0) {
+      setSelectedId(null);
+    } else if (!selectedId || !habits.some((h) => h.id === selectedId)) {
+      setSelectedId(habits[0].id);
+    }
+  }, [open, habits, selectedId]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (iconPickerOpen) setIconPickerOpen(false);
+      if (contextMenu) setContextMenu(null);
+      else if (iconPickerOpen) setIconPickerOpen(false);
       else if (draft) setDraft(null);
       else requestClose();
     };
+    const onDismissMenu = () => setContextMenu(null);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, iconPickerOpen, draft, requestClose]);
+    window.addEventListener('pointerdown', onDismissMenu);
+    window.addEventListener('scroll', onDismissMenu, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onDismissMenu);
+      window.removeEventListener('scroll', onDismissMenu, true);
+    };
+  }, [open, contextMenu, iconPickerOpen, draft, requestClose]);
+
+  const recent14 = useMemo(() => getRecentHabitDays(14, new Date(), lang), [lang]);
+  const recent7 = useMemo(() => recent14.slice(7), [recent14]);
+  const stats = useMemo(() => getHabitsSummaryStats(habits), [habits]);
+  const streakPct = Math.min(100, Math.round((stats.bestStreak / 14) * 100));
 
   if (!open) return null;
+
+  const activeHabit = habits.find((h) => h.id === selectedId) ?? habits[0] ?? null;
+  const activeColor = activeHabit ? normalizeHexColor(activeHabit.color, '#007aff') : '#007aff';
+  const activeRate14 = activeHabit ? getHabitCompletionRate(activeHabit.completedDates, recent14) : 0;
+  const activeStreak = activeHabit ? getHabitStreak(activeHabit.completedDates) : 0;
+  const activeDateSet = new Set(activeHabit?.completedDates ?? []);
+  const activeDone14 = activeHabit
+    ? recent14.reduce((acc, d) => acc + (activeDateSet.has(d.key) ? 1 : 0), 0)
+    : 0;
+
+  const textSecondary = systemDark ? 'text-white/60' : 'text-[#6e6e73]';
+  const textTertiary = systemDark ? 'text-white/40' : 'text-[#8e8e93]';
+  const fillSoft = systemDark ? 'bg-white/[0.08]' : 'bg-black/[0.045]';
+  const fillSoftHover = systemDark ? 'hover:bg-white/[0.13]' : 'hover:bg-black/[0.075]';
+  const borderCls = systemDark ? 'border-white/[0.09]' : 'border-black/[0.07]';
+  const cardSurfaceCls = systemDark ? 'bg-[#1c1c1e]' : 'bg-white';
+  const cardShadow = systemDark
+    ? '0 1px 0 rgba(255,255,255,0.04), 0 0 0 0.5px rgba(255,255,255,0.08)'
+    : '0 2px 10px rgba(0,0,0,0.03), 0 0 0 0.5px rgba(0,0,0,0.055)';
+  const trackColor = systemDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.075)';
 
   const openCreate = () => {
     requestNotificationPermission().then((granted) => {
@@ -262,13 +331,13 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
     if (!draft) return;
     const nextErr: { title?: string; schedule?: string } = {};
     if (!draft.title.trim()) {
-      nextErr.title = lang === 'zh-CN' ? '请输入习惯名称' : 'Please enter habit name';
+      nextErr.title = isZh ? '请输入习惯名称' : 'Please enter habit name';
     }
     if (draft.timeframe === 'week' && draft.weekDays.length === 0) {
-      nextErr.schedule = lang === 'zh-CN' ? '请至少选择一天' : 'Select at least one weekday';
+      nextErr.schedule = isZh ? '请至少选择一天' : 'Select at least one weekday';
     }
     if (draft.timeframe === 'month' && draft.monthDays.length === 0) {
-      nextErr.schedule = lang === 'zh-CN' ? '请至少选择一个日期' : 'Select at least one day of month';
+      nextErr.schedule = isZh ? '请至少选择一个日期' : 'Select at least one day of month';
     }
     if (nextErr.title || nextErr.schedule) {
       setErrors(nextErr);
@@ -312,7 +381,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
     }
   };
 
-  const weekdays = lang === 'zh-CN' ? WEEKDAY_ZH : WEEKDAY_EN;
+  const weekdays = isZh ? WEEKDAY_ZH : WEEKDAY_EN;
 
   return (
     <div
@@ -329,283 +398,549 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
         className={`relative flex flex-col will-change-transform ${
           fullscreen
             ? 'h-screen w-screen'
-            : 'w-[min(126vmin,94vw)] h-[min(80vmin,86vh)] min-w-[min(680px,94vw)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] drop-shadow-[0_24px_64px_rgba(0,0,0,0.4)]'
+            : 'w-[min(128vmin,94vw)] h-[min(82vmin,88vh)] min-w-[min(700px,94vw)] min-h-[min(520px,88vh)] max-w-[1040px] max-h-[88vh] drop-shadow-[0_24px_64px_rgba(0,0,0,0.38)]'
         }`}
       >
         <div
           ref={surfaceRef}
           data-theme={systemDark ? 'dark' : 'light'}
           style={{ fontFamily: MAC_SYSTEM_FONT }}
-          className={`mac-modal-glass relative flex min-h-0 flex-1 flex-col backdrop-blur-2xl overflow-hidden ${
+          className={`relative flex min-h-0 flex-1 flex-col overflow-hidden ${
             systemDark
-              ? 'bg-[#1e1e22]/92 text-white ring-1 ring-inset ring-white/[0.12]'
-              : 'bg-[#f5f5f7]/92 text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07]'
+              ? 'bg-[#121214]/96 text-white ring-1 ring-inset ring-white/[0.12]'
+              : 'bg-[#f2f2f7]/96 text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08]'
           } ${fullscreen ? 'rounded-none' : 'rounded-[3vmin]'}`}
         >
-        <header
-          className={`grid grid-cols-[1fr_auto_1fr] items-center px-6 py-3.5 shrink-0 border-b ${
-            systemDark
-              ? 'border-white/[0.08] bg-[#28282c]/75'
-              : 'border-black/[0.07] bg-white/75'
-          }`}
-        >
-          <div className="flex items-center justify-start">
-            <MacTrafficLights
-              variant={systemDark ? 'dark' : 'light'}
-              onClose={requestClose}
-              onToggleFullscreen={() => setFullscreen((v) => !v)}
-              fullscreen={fullscreen}
-            />
-          </div>
-
-          <h2 className="text-[14px] font-semibold text-center">
-            {lang === 'zh-CN' ? '我的习惯' : 'My Habits'}
-          </h2>
-
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={openCreate}
-              className={`flex h-7 w-7 items-center justify-center rounded-lg text-white transition active:scale-95 cursor-pointer ${
-                systemDark ? 'bg-[#0a84ff] hover:bg-[#0071e3]' : 'bg-[#007aff] hover:bg-[#0066d6]'
-              }`}
-              aria-label="Add habit"
-            >
-              <Plus className="h-4 w-4" />
-            </button>
-          </div>
-        </header>
-
-        <div className="flex-1 overflow-y-auto px-8 py-6">
-          {habits.length === 0 ? (
-            <div
-              className={`flex h-full items-center justify-center text-sm ${
-                systemDark ? 'text-white/38' : 'text-[#8e8e93]'
-              }`}
-            >
-              {lang === 'zh-CN' ? '暂无习惯' : 'No habits yet'}
-            </div>
-          ) : (
-            <div className="grid grid-cols-4 gap-5">
-              {habits.map((h) => {
-                const checked = Boolean(h.completedDates?.includes(todayKey));
-                return (
-                  <div
-                    key={h.id}
-                    draggable
-                    onDragStart={() => setDraggingId(h.id)}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      if (draggingId && draggingId !== h.id) {
-                        reorderHabits(draggingId, h.id);
-                      }
-                    }}
-                    onDragEnd={() => setDraggingId(null)}
-                    onClick={() => openEdit(h)}
-                    className={`relative flex flex-col items-center gap-3 rounded-[18px] border p-5 transition cursor-pointer ${
-                      systemDark
-                        ? 'border-white/[0.08] bg-white/[0.06] hover:bg-white/[0.11]'
-                        : 'border-black/[0.06] bg-white hover:bg-white/95 shadow-2xs'
-                    } ${draggingId === h.id ? 'opacity-45' : ''}`}
-                  >
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleHabitCheckIn(h.id, todayKey);
-                      }}
-                      aria-label={checked ? t.habitCheckedToday : t.habitCheckIn}
-                      className={`absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full border transition active:scale-95 cursor-pointer ${
-                        checked
-                          ? 'text-white border-transparent'
-                          : systemDark
-                          ? 'border-white/25 text-transparent hover:border-white/60'
-                          : 'border-black/20 text-transparent hover:border-black/45'
-                      }`}
-                      style={checked ? { backgroundColor: h.color } : undefined}
-                    >
-                      <Check className="h-3.5 w-3.5 stroke-[2.6]" />
-                    </button>
-                    <div
-                      className="flex h-14 w-14 items-center justify-center rounded-[15px]"
-                      style={{ backgroundColor: h.color }}
-                    >
-                      <img src={h.icon} alt={h.title} className="w-1/2 h-1/2 object-contain brightness-0 invert" />
-                    </div>
-                    <span className="w-full truncate text-center text-[13px] font-medium">
-                      {h.title}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {draft && (
-          <div
-            className="absolute inset-0 z-20 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-6"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setDraft(null);
-            }}
+          <header
+            className={`grid grid-cols-[1fr_auto_1fr] items-center h-[52px] px-5 shrink-0 backdrop-blur-2xl border-b ${
+              systemDark
+                ? 'border-white/[0.08] bg-[#1c1c1e]/82'
+                : 'border-black/[0.06] bg-[#f2f2f7]/86'
+            }`}
           >
-            <form
-              onSubmit={handleSave}
-              className={`animate-fade flex max-h-full w-full max-w-[540px] flex-col rounded-[20px] border p-6 shadow-2xl overflow-hidden ${
-                systemDark
-                  ? 'border-white/12 bg-[#242428] text-white'
-                  : 'border-black/[0.08] bg-[#f5f5f7] text-[#1d1d1f]'
-              }`}
-            >
-              <div className="flex-1 overflow-y-auto space-y-4 pr-1">
-                <div className="flex items-center gap-4">
-                  <button
-                    type="button"
-                    onClick={() => setIconPickerOpen(true)}
-                    className="group relative flex h-15 w-15 shrink-0 items-center justify-center rounded-[16px] cursor-pointer overflow-hidden"
-                    style={{ backgroundColor: draft.color }}
+            <div className="flex items-center justify-start">
+              <MacTrafficLights
+                variant={systemDark ? 'dark' : 'light'}
+                onClose={requestClose}
+                onToggleFullscreen={() => setFullscreen((v) => !v)}
+                fullscreen={fullscreen}
+              />
+            </div>
+
+            <h2 className="text-[13px] font-semibold tracking-[-0.015em] text-center">
+              {t.habitsTitle}
+            </h2>
+
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={openCreate}
+                className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${fillSoft} ${fillSoftHover}`}
+                aria-label={t.newHabit}
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+          </header>
+
+          <div className="flex-1 min-h-0 overflow-y-auto p-6">
+            {habits.length === 0 ? (
+              <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-4">
+                <div
+                  className={`flex h-14 w-14 items-center justify-center rounded-full ${fillSoft} ${textSecondary}`}
+                >
+                  <Plus className="h-6 w-6" />
+                </div>
+                <p className={`text-sm ${textSecondary}`}>
+                  {isZh ? '暂无习惯' : 'No habits yet'}
+                </p>
+                <button
+                  type="button"
+                  onClick={openCreate}
+                  className={`rounded-full px-5 py-2 text-[13px] font-medium text-white transition active:scale-95 cursor-pointer ${
+                    systemDark
+                      ? 'bg-[#0a84ff] hover:bg-[#0071e3]'
+                      : 'bg-[#007aff] hover:bg-[#0066d6]'
+                  }`}
+                >
+                  {t.newHabit}
+                </button>
+              </div>
+            ) : (
+              <div
+                className={`grid gap-6 items-stretch ${
+                  fullscreen
+                    ? 'grid-cols-1 lg:grid-cols-[340px_1fr]'
+                    : 'grid-cols-1 md:grid-cols-[300px_1fr]'
+                }`}
+              >
+                <div className="flex flex-col gap-4">
+                  <section
+                    className={`rounded-[22px] p-5 shrink-0 ${cardSurfaceCls}`}
+                    style={{ boxShadow: cardShadow }}
                   >
-                    <img src={draft.icon} alt="" className="w-1/2 h-1/2 object-contain brightness-0 invert opacity-90" />
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 group-hover:opacity-100 transition">
-                      <Pencil className="h-5 w-5 text-white" />
-                    </div>
-                  </button>
-
-                  <div className="flex-1 space-y-1">
-                    <input
-                      type="text"
-                      maxLength={25}
-                      value={draft.title}
-                      onChange={(e) => {
-                        setDraft({ ...draft, title: e.target.value });
-                        setErrors((er) => ({ ...er, title: undefined }));
-                      }}
-                      placeholder={lang === 'zh-CN' ? '习惯名称（最多 25 字）' : 'Habit name (max 25 chars)'}
-                      className={`w-full px-3.5 py-2 text-[13px] ${macFieldClass(systemDark)}`}
-                    />
-                    {errors.title && (
-                      <p className={`text-xs ${systemDark ? 'text-[#ff453a]' : 'text-[#ff3b30]'}`}>
-                        {errors.title}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <textarea
-                    rows={2}
-                    value={draft.description}
-                    onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                    placeholder={lang === 'zh-CN' ? '习惯描述 / 提醒文案（选填）' : 'Description / notification message (optional)'}
-                    className={`w-full resize-none px-3.5 py-2 text-[13px] ${macFieldClass(systemDark)}`}
-                  />
-                </div>
-                {notifDenied && (
-                  <p className="rounded-xl bg-amber-500/15 px-3.5 py-2 text-xs text-amber-500">
-                    {lang === 'zh-CN'
-                      ? '浏览器通知权限未开启，提醒将无法弹出系统通知，请在浏览器设置中允许通知。'
-                      : 'Browser notification permission is denied. Enable notifications in browser settings to receive reminders.'}
-                  </p>
-                )}
-
-                <div className="space-y-3">
-                  <MacSegmentedControl<HabitTimeframe>
-                    dark={systemDark}
-                    value={draft.timeframe}
-                    onChange={(timeframe) => setDraft({ ...draft, timeframe })}
-                    options={[
-                      { id: 'day', label: lang === 'zh-CN' ? '按天' : 'Day' },
-                      { id: 'week', label: lang === 'zh-CN' ? '按周' : 'Week' },
-                      { id: 'month', label: lang === 'zh-CN' ? '按月' : 'Month' },
-                    ]}
-                  />
-
-                  {draft.timeframe === 'day' && (
-                    <div
-                      className={`flex items-center justify-between rounded-[12px] px-4 py-2.5 ${
-                        systemDark ? 'bg-white/[0.06]' : 'bg-white border border-black/[0.06]'
-                      }`}
-                    >
-                      <span className={`text-xs ${systemDark ? 'text-white/75' : 'text-[#6e6e73]'}`}>
-                        {lang === 'zh-CN' ? '每 N 天重复' : 'Repeat every N days'}
+                    <div className="mb-4 flex items-center justify-between">
+                      <h3 className="text-[15px] font-semibold tracking-[-0.015em]">
+                        {isZh ? '今日节律' : 'Daily Rhythm'}
+                      </h3>
+                      <span className={`text-xs font-medium tabular-nums ${textTertiary}`}>
+                        {isZh ? '14 天周期' : '14-day window'}
                       </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraft({ ...draft, dayPeriod: Math.max(1, draft.dayPeriod - 1) })
-                          }
-                          className={`flex h-7 w-7 items-center justify-center rounded-lg active:scale-95 cursor-pointer ${
-                            systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1d1d1f]'
-                          }`}
-                        >
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="w-8 text-center text-sm font-semibold tabular-nums">
-                          {draft.dayPeriod}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraft({ ...draft, dayPeriod: Math.min(365, draft.dayPeriod + 1) })
-                          }
-                          className={`flex h-7 w-7 items-center justify-center rounded-lg active:scale-95 cursor-pointer ${
-                            systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1d1d1f]'
-                          }`}
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                        </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4">
+                      <HabitTripleRings
+                        todayPct={stats.todayPct}
+                        weekPct={stats.weekPct}
+                        streakPct={streakPct}
+                        isDark={systemDark}
+                        size={fullscreen ? 124 : 114}
+                      />
+                      <div className="flex flex-col items-end space-y-2.5 text-right">
+                        <div>
+                          <div className={`text-xs ${textSecondary}`}>{isZh ? '完成' : 'Done'}</div>
+                          <div
+                            className="text-xl font-semibold leading-tight tabular-nums"
+                            style={{ color: palette.doneText }}
+                          >
+                            {stats.doneToday}
+                            <span className="text-sm font-normal opacity-60">
+                              /{stats.scheduledTotal}
+                            </span>
+                          </div>
+                        </div>
+                        <div>
+                          <div className={`text-xs ${textSecondary}`}>{isZh ? '本周' : 'Week'}</div>
+                          <div
+                            className="text-xl font-semibold leading-tight tabular-nums"
+                            style={{ color: palette.weekText }}
+                          >
+                            {stats.weekPct}%
+                          </div>
+                        </div>
+                        <div>
+                          <div className={`text-xs ${textSecondary}`}>
+                            {isZh ? '连胜' : 'Streak'}
+                          </div>
+                          <div
+                            className="text-xl font-semibold leading-tight tabular-nums"
+                            style={{ color: palette.streakText }}
+                          >
+                            {stats.bestStreak}{' '}
+                            <span className="text-xs font-normal opacity-75">
+                              {isZh ? '天' : 'd'}
+                            </span>
+                          </div>
+                        </div>
                       </div>
                     </div>
+                  </section>
+
+                  {activeHabit && (
+                    <section
+                      className={`flex-1 rounded-[22px] p-5 flex flex-col gap-4 ${cardSurfaceCls}`}
+                      style={{ boxShadow: cardShadow }}
+                    >
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                              style={{
+                                backgroundColor: hexToRgba(activeColor, systemDark ? 0.22 : 0.13),
+                              }}
+                            >
+                              <HabitTintedIcon
+                                src={activeHabit.icon}
+                                color={activeColor}
+                                className="h-[18px] w-[18px]"
+                              />
+                            </span>
+                            <div className="min-w-0">
+                              <div className="truncate text-[15px] font-semibold">
+                                {activeHabit.title}
+                              </div>
+                              <div className={`mt-0.5 truncate text-xs tabular-nums ${textTertiary}`}>
+                                {formatHabitScheduleLabel(activeHabit, lang)}
+                                {activeHabit.reminders.length > 0 &&
+                                  ` · ${formatHabitReminderTime(activeHabit.reminders[0], timeFormat)}`}
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openEdit(activeHabit)}
+                            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition active:scale-95 cursor-pointer ${fillSoft} ${fillSoftHover}`}
+                          >
+                            {isZh ? '编辑' : 'Edit'}
+                          </button>
+                        </div>
+
+                        {activeHabit.description && (
+                          <p className={`text-xs leading-relaxed ${textSecondary}`}>
+                            {activeHabit.description}
+                          </p>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className={`rounded-2xl p-3 ${fillSoft}`}>
+                            <div className={`text-xs ${textSecondary}`}>
+                              {isZh ? '14 天达成率' : '14-day rate'}
+                            </div>
+                            <div
+                              className="mt-1 text-xl font-semibold tabular-nums"
+                              style={{ color: activeColor }}
+                            >
+                              {activeRate14}%
+                            </div>
+                          </div>
+                          <div className={`rounded-2xl p-3 ${fillSoft}`}>
+                            <div className={`text-xs ${textSecondary}`}>
+                              {isZh ? '当前连续' : 'Current streak'}
+                            </div>
+                            <div className="mt-1 text-xl font-semibold tabular-nums">
+                              {activeStreak}{' '}
+                              <span className={`text-xs font-normal ${textSecondary}`}>
+                                {isZh ? '天' : 'd'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-auto space-y-3">
+                        <div className="space-y-2">
+                          <div className={`flex items-center justify-between text-xs ${textSecondary}`}>
+                            <span>{isZh ? '近 14 天记录' : 'Last 14 days'}</span>
+                            <span className={`tabular-nums ${textTertiary}`}>{activeDone14}/14</span>
+                          </div>
+                          <div className="grid grid-cols-7 gap-2">
+                            {recent14.map((day) => {
+                              const done = activeDateSet.has(day.key);
+                              return (
+                                <button
+                                  key={day.key}
+                                  type="button"
+                                  onClick={() => toggleHabitCheckIn(activeHabit.id, day.key)}
+                                  aria-label={day.key}
+                                  style={{
+                                    backgroundColor: done
+                                      ? hexToRgba(activeColor, systemDark ? 0.85 : 0.14)
+                                      : trackColor,
+                                    color: done
+                                      ? systemDark
+                                        ? '#ffffff'
+                                        : activeColor
+                                      : systemDark
+                                      ? 'rgba(255,255,255,0.45)'
+                                      : '#8e8e93',
+                                    boxShadow: day.isToday
+                                      ? `inset 0 0 0 1.5px ${activeColor}`
+                                      : 'none',
+                                  }}
+                                  className="aspect-square rounded-lg text-xs font-medium tabular-nums transition active:scale-90 cursor-pointer"
+                                >
+                                  {day.dayNum}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div
+                          className={`flex items-center justify-between gap-3 border-t pt-3 ${borderCls}`}
+                        >
+                          <span className={`shrink-0 text-xs ${textSecondary}`}>
+                            {isZh ? '提醒时间' : 'Reminders'}
+                          </span>
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            {activeHabit.reminders.map((rem) => (
+                              <span
+                                key={rem.id}
+                                className={`rounded-full px-2.5 py-1 text-xs font-medium tabular-nums ${fillSoft}`}
+                              >
+                                {formatHabitReminderTime(rem, timeFormat)}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-4">
+                  <div className="flex items-center justify-between px-1">
+                    <h3 className="text-[17px] font-semibold tracking-[-0.015em]">
+                      {isZh ? '全部习惯' : 'All Habits'}
+                    </h3>
+                    <span className={`text-xs tabular-nums ${textTertiary}`}>
+                      {isZh ? `${habits.length} 项` : `${habits.length} items`}
+                    </span>
+                  </div>
+
+                  <div
+                    className={`grid content-start gap-4 ${
+                      fullscreen
+                        ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3'
+                        : 'grid-cols-1 sm:grid-cols-2'
+                    }`}
+                  >
+                    {habits.map((h) => {
+                      const checked = Boolean(h.completedDates?.includes(todayKey));
+                      const accent = normalizeHexColor(h.color, '#007aff');
+                      const weekPct = getHabitCompletionRate(h.completedDates, recent7);
+                      const streak = getHabitStreak(h.completedDates);
+                      const dateSet = new Set(h.completedDates ?? []);
+                      const isSelected = activeHabit?.id === h.id;
+                      const cardRing = isSelected
+                        ? `0 0 0 2px ${hexToRgba(accent, systemDark ? 0.72 : 0.52)}, 0 6px 20px ${hexToRgba(accent, systemDark ? 0.18 : 0.10)}`
+                        : cardShadow;
+
+                      return (
+                        <div
+                          key={h.id}
+                          draggable
+                          onDragStart={() => setDraggingId(h.id)}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            if (draggingId && draggingId !== h.id) {
+                              reorderHabits(draggingId, h.id);
+                            }
+                          }}
+                          onDragEnd={() => setDraggingId(null)}
+                          onClick={() => setSelectedId(h.id)}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setSelectedId(h.id);
+                            const menuW = 168;
+                            const menuH = 132;
+                            const x = Math.min(e.clientX, window.innerWidth - menuW - 8);
+                            const y = Math.min(e.clientY, window.innerHeight - menuH - 8);
+                            setContextMenu({ habitId: h.id, x, y });
+                          }}
+                          style={{ boxShadow: cardRing }}
+                          className={`flex flex-col justify-between gap-4 rounded-[22px] p-5 transition-all duration-150 active:scale-[0.985] cursor-pointer ${cardSurfaceCls} ${
+                            draggingId === h.id ? 'opacity-45' : ''
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="relative flex shrink-0 items-center justify-center">
+                              <HabitProgressRing
+                                percent={weekPct}
+                                size={44}
+                                strokeWidth={4}
+                                color={accent}
+                                trackColor={trackColor}
+                              />
+                              <span className="pointer-events-none absolute flex items-center justify-center">
+                                <HabitTintedIcon src={h.icon} color={accent} className="h-4 w-4" />
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleHabitCheckIn(h.id, todayKey);
+                              }}
+                              aria-label={checked ? t.habitCheckedToday : t.habitCheckIn}
+                              style={
+                                checked
+                                  ? { backgroundColor: accent }
+                                  : {
+                                      boxShadow: systemDark
+                                        ? 'inset 0 0 0 1.5px rgba(255,255,255,0.28)'
+                                        : 'inset 0 0 0 1.5px rgba(0,0,0,0.20)',
+                                    }
+                              }
+                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition active:scale-90 cursor-pointer ${
+                                checked ? 'text-white' : ''
+                              }`}
+                            >
+                              {checked && <Check className="h-3.5 w-3.5 stroke-[2.8]" />}
+                            </button>
+                          </div>
+
+                          <div className="min-w-0">
+                            <div className="truncate text-[15px] font-semibold tracking-[-0.015em]">
+                              {h.title}
+                            </div>
+                            <div className={`mt-1 truncate text-xs tabular-nums ${textTertiary}`}>
+                              {h.reminders[0]
+                                ? `${formatHabitReminderTime(h.reminders[0], timeFormat)} · `
+                                : ''}
+                              {isZh ? `${streak} 天连续` : `${streak}d streak`}
+                            </div>
+                          </div>
+
+                          <div className={`flex items-center gap-1.5 border-t pt-3 ${borderCls}`}>
+                            {recent7.map((day) => (
+                              <button
+                                key={day.key}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleHabitCheckIn(h.id, day.key);
+                                }}
+                                aria-label={day.key}
+                                className="h-2 flex-1 rounded-full transition-opacity hover:opacity-80 cursor-pointer"
+                                style={{
+                                  backgroundColor: dateSet.has(day.key) ? accent : trackColor,
+                                }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {draft && (
+            <div
+              className="absolute inset-0 z-20 flex items-center justify-center bg-black/45 backdrop-blur-[3px] p-6"
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget) setDraft(null);
+              }}
+            >
+              <form
+                onSubmit={handleSave}
+                className={`animate-fade flex max-h-full w-full max-w-[540px] flex-col rounded-[22px] border p-6 shadow-2xl overflow-hidden ${
+                  systemDark
+                    ? 'border-white/12 bg-[#242428] text-white'
+                    : 'border-black/[0.08] bg-[#f2f2f7] text-[#1d1d1f]'
+                }`}
+              >
+                <div className="flex-1 overflow-y-auto space-y-4 pr-1">
+                  <div className="flex items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => setIconPickerOpen(true)}
+                      className="group relative flex h-15 w-15 shrink-0 items-center justify-center rounded-[16px] cursor-pointer overflow-hidden"
+                      style={{ backgroundColor: draft.color }}
+                    >
+                      <img
+                        src={draft.icon}
+                        alt=""
+                        className="w-1/2 h-1/2 object-contain brightness-0 invert opacity-90"
+                      />
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 group-hover:opacity-100 transition">
+                        <Pencil className="h-5 w-5 text-white" />
+                      </div>
+                    </button>
+
+                    <div className="flex-1 space-y-1">
+                      <input
+                        type="text"
+                        maxLength={25}
+                        value={draft.title}
+                        onChange={(e) => {
+                          setDraft({ ...draft, title: e.target.value });
+                          setErrors((er) => ({ ...er, title: undefined }));
+                        }}
+                        placeholder={isZh ? '习惯名称（最多 25 字）' : 'Habit name (max 25 chars)'}
+                        className={`w-full px-3.5 py-2 text-[13px] ${macFieldClass(systemDark)}`}
+                      />
+                      {errors.title && (
+                        <p className={`text-xs ${systemDark ? 'text-[#ff453a]' : 'text-[#ff3b30]'}`}>
+                          {errors.title}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <textarea
+                      rows={2}
+                      value={draft.description}
+                      onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                      placeholder={
+                        isZh
+                          ? '习惯描述 / 提醒文案（选填）'
+                          : 'Description / notification message (optional)'
+                      }
+                      className={`w-full resize-none px-3.5 py-2 text-[13px] ${macFieldClass(systemDark)}`}
+                    />
+                  </div>
+                  {notifDenied && (
+                    <p className="rounded-xl bg-amber-500/15 px-3.5 py-2 text-xs text-amber-500">
+                      {isZh
+                        ? '浏览器通知权限未开启，提醒将无法弹出系统通知，请在浏览器设置中允许通知。'
+                        : 'Browser notification permission is denied. Enable notifications in browser settings to receive reminders.'}
+                    </p>
                   )}
 
-                  {draft.timeframe === 'week' && (
-                    <div className="grid grid-cols-7 gap-1.5">
-                      {weekdays.map((lbl, idx) => {
-                        const active = draft.weekDays.includes(idx);
-                        return (
+                  <div className="space-y-3">
+                    <MacSegmentedControl<HabitTimeframe>
+                      dark={systemDark}
+                      value={draft.timeframe}
+                      onChange={(timeframe) => setDraft({ ...draft, timeframe })}
+                      options={[
+                        { id: 'day', label: isZh ? '按天' : 'Day' },
+                        { id: 'week', label: isZh ? '按周' : 'Week' },
+                        { id: 'month', label: isZh ? '按月' : 'Month' },
+                      ]}
+                    />
+
+                    {draft.timeframe === 'day' && (
+                      <div
+                        className={`flex items-center justify-between rounded-[12px] px-4 py-2.5 ${
+                          systemDark ? 'bg-white/[0.06]' : 'bg-white border border-black/[0.06]'
+                        }`}
+                      >
+                        <span className={`text-xs ${systemDark ? 'text-white/75' : 'text-[#6e6e73]'}`}>
+                          {isZh ? '每 N 天重复' : 'Repeat every N days'}
+                        </span>
+                        <div className="flex items-center gap-2">
                           <button
-                            key={idx}
                             type="button"
-                            onClick={() => {
-                              const next = active
-                                ? draft.weekDays.filter((d) => d !== idx)
-                                : [...draft.weekDays, idx].sort((a, b) => a - b);
-                              setDraft({ ...draft, weekDays: next });
-                            }}
-                            className={`h-9 rounded-[10px] text-xs font-medium transition active:scale-95 cursor-pointer ${
-                              active
-                                ? systemDark
-                                  ? 'bg-[#0a84ff] text-white'
-                                  : 'bg-[#007aff] text-white'
-                                : systemDark
-                                ? 'bg-white/[0.07] text-white/65'
-                                : 'bg-white border border-black/[0.07] text-[#3a3a3c]'
+                            onClick={() =>
+                              setDraft({ ...draft, dayPeriod: Math.max(1, draft.dayPeriod - 1) })
+                            }
+                            className={`flex h-7 w-7 items-center justify-center rounded-lg active:scale-95 cursor-pointer ${
+                              systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1d1d1f]'
                             }`}
                           >
-                            {lbl}
+                            <Minus className="h-3.5 w-3.5" />
                           </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                          <span className="w-8 text-center text-sm font-semibold tabular-nums">
+                            {draft.dayPeriod}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraft({ ...draft, dayPeriod: Math.min(365, draft.dayPeriod + 1) })
+                            }
+                            className={`flex h-7 w-7 items-center justify-center rounded-lg active:scale-95 cursor-pointer ${
+                              systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1d1d1f]'
+                            }`}
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
-                  {draft.timeframe === 'month' && (
-                    <div className="space-y-2">
+                    {draft.timeframe === 'week' && (
                       <div className="grid grid-cols-7 gap-1.5">
-                        {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => {
-                          const active = draft.monthDays.includes(day);
+                        {weekdays.map((lbl, idx) => {
+                          const active = draft.weekDays.includes(idx);
                           return (
                             <button
-                              key={day}
+                              key={idx}
                               type="button"
                               onClick={() => {
                                 const next = active
-                                  ? draft.monthDays.filter((d) => d !== day)
-                                  : [...draft.monthDays, day].sort((a, b) => a - b);
-                                setDraft({ ...draft, monthDays: next });
+                                  ? draft.weekDays.filter((d) => d !== idx)
+                                  : [...draft.weekDays, idx].sort((a, b) => a - b);
+                                setDraft({ ...draft, weekDays: next });
                               }}
-                              className={`h-8 rounded-lg text-xs tabular-nums transition active:scale-95 cursor-pointer ${
+                              className={`h-9 rounded-[10px] text-xs font-medium transition active:scale-95 cursor-pointer ${
                                 active
                                   ? systemDark
                                     ? 'bg-[#0a84ff] text-white'
@@ -615,187 +950,296 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
                                   : 'bg-white border border-black/[0.07] text-[#3a3a3c]'
                               }`}
                             >
-                              {day}
+                              {lbl}
                             </button>
                           );
                         })}
                       </div>
-                      <p className={`text-[11px] ${systemDark ? 'text-white/45' : 'text-[#8e8e93]'}`}>
-                        {lang === 'zh-CN'
-                          ? '提示：如果选择 31 日，提醒将在每个月的最后一天触发。'
-                          : 'Note: If you select the 31st, your reminder will appear on the last day of each month.'}
+                    )}
+
+                    {draft.timeframe === 'month' && (
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-7 gap-1.5">
+                          {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => {
+                            const active = draft.monthDays.includes(day);
+                            return (
+                              <button
+                                key={day}
+                                type="button"
+                                onClick={() => {
+                                  const next = active
+                                    ? draft.monthDays.filter((d) => d !== day)
+                                    : [...draft.monthDays, day].sort((a, b) => a - b);
+                                  setDraft({ ...draft, monthDays: next });
+                                }}
+                                className={`h-8 rounded-lg text-xs tabular-nums transition active:scale-95 cursor-pointer ${
+                                  active
+                                    ? systemDark
+                                      ? 'bg-[#0a84ff] text-white'
+                                      : 'bg-[#007aff] text-white'
+                                    : systemDark
+                                    ? 'bg-white/[0.07] text-white/65'
+                                    : 'bg-white border border-black/[0.07] text-[#3a3a3c]'
+                                }`}
+                              >
+                                {day}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <p className={`text-xs ${systemDark ? 'text-white/45' : 'text-[#8e8e93]'}`}>
+                          {isZh
+                            ? '提示：如果选择 31 日，提醒将在每个月的最后一天触发。'
+                            : 'Note: If you select the 31st, your reminder will appear on the last day of each month.'}
+                        </p>
+                      </div>
+                    )}
+                    {errors.schedule && (
+                      <p className={`text-xs ${systemDark ? 'text-[#ff453a]' : 'text-[#ff3b30]'}`}>
+                        {errors.schedule}
                       </p>
-                    </div>
-                  )}
-                  {errors.schedule && (
-                    <p className={`text-xs ${systemDark ? 'text-[#ff453a]' : 'text-[#ff3b30]'}`}>
-                      {errors.schedule}
-                    </p>
-                  )}
-                </div>
+                    )}
+                  </div>
 
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className={`text-xs ${systemDark ? 'text-white/75' : 'text-[#6e6e73]'}`}>
-                      {lang === 'zh-CN'
-                        ? `每日提醒次数 (${draft.reminders.length})`
-                        : `Reminders per day (${draft.reminders.length})`}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setReminderCount(-1)}
-                        className={`flex h-7 w-7 items-center justify-center rounded-lg active:scale-95 cursor-pointer ${
-                          systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1d1d1f]'
-                        }`}
-                      >
-                        <Minus className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setReminderCount(1)}
-                        className={`flex h-7 w-7 items-center justify-center rounded-lg active:scale-95 cursor-pointer ${
-                          systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1d1d1f]'
-                        }`}
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className={`text-xs ${systemDark ? 'text-white/75' : 'text-[#6e6e73]'}`}>
+                        {isZh
+                          ? `每日提醒次数 (${draft.reminders.length})`
+                          : `Reminders per day (${draft.reminders.length})`}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setReminderCount(-1)}
+                          className={`flex h-7 w-7 items-center justify-center rounded-lg active:scale-95 cursor-pointer ${
+                            systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1d1d1f]'
+                          }`}
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReminderCount(1)}
+                          className={`flex h-7 w-7 items-center justify-center rounded-lg active:scale-95 cursor-pointer ${
+                            systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1d1d1f]'
+                          }`}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {draft.reminders.map((rem) => (
+                        <ReminderTimeRow
+                          key={rem.id}
+                          reminder={rem}
+                          timeFormat={timeFormat}
+                          dark={systemDark}
+                          onChange={(updated) =>
+                            setDraft({
+                              ...draft,
+                              reminders: draft.reminders.map((r) => (r.id === rem.id ? updated : r)),
+                            })
+                          }
+                        />
+                      ))}
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {draft.reminders.map((rem) => (
-                      <ReminderTimeRow
-                        key={rem.id}
-                        reminder={rem}
-                        timeFormat={timeFormat}
-                        dark={systemDark}
-                        onChange={(updated) =>
-                          setDraft({
-                            ...draft,
-                            reminders: draft.reminders.map((r) => (r.id === rem.id ? updated : r)),
-                          })
-                        }
-                      />
-                    ))}
-                  </div>
                 </div>
-              </div>
 
-              <div
-                className={`mt-5 flex items-center justify-between border-t pt-4 shrink-0 ${
-                  systemDark ? 'border-white/[0.08]' : 'border-black/[0.07]'
-                }`}
-              >
-                <div>
-                  {draft.mode === 'edit' && draft.id && (
+                <div
+                  className={`mt-5 flex items-center justify-between border-t pt-4 shrink-0 ${
+                    systemDark ? 'border-white/[0.08]' : 'border-black/[0.07]'
+                  }`}
+                >
+                  <div>
+                    {draft.mode === 'edit' && draft.id && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          removeHabit(draft.id!);
+                          setDraft(null);
+                        }}
+                        className={`rounded-[9px] px-4 py-1.5 text-[12.5px] font-medium transition active:scale-[0.97] cursor-pointer ${
+                          systemDark
+                            ? 'bg-[#ff453a]/16 text-[#ff453a] hover:bg-[#ff453a]/25'
+                            : 'bg-[#ff3b30]/10 text-[#ff3b30] hover:bg-[#ff3b30]/18'
+                        }`}
+                      >
+                        {t.delete}
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2.5">
                     <button
                       type="button"
-                      onClick={() => {
-                        removeHabit(draft.id!);
-                        setDraft(null);
-                      }}
+                      onClick={() => setDraft(null)}
                       className={`rounded-[9px] px-4 py-1.5 text-[12.5px] font-medium transition active:scale-[0.97] cursor-pointer ${
                         systemDark
-                          ? 'bg-[#ff453a]/16 text-[#ff453a] hover:bg-[#ff453a]/25'
-                          : 'bg-[#ff3b30]/10 text-[#ff3b30] hover:bg-[#ff3b30]/18'
+                          ? 'bg-white/[0.1] text-white/85 hover:bg-white/[0.16]'
+                          : 'bg-black/[0.06] text-[#1d1d1f] hover:bg-black/[0.1]'
                       }`}
                     >
-                      {t.delete}
+                      {t.cancel}
                     </button>
-                  )}
+                    <button
+                      type="submit"
+                      disabled={draft.reminders.length === 0}
+                      className={`rounded-[9px] disabled:opacity-40 px-5 py-1.5 text-[12.5px] font-medium text-white transition active:scale-[0.97] cursor-pointer ${
+                        systemDark
+                          ? 'bg-[#0a84ff] hover:bg-[#0071e3]'
+                          : 'bg-[#007aff] hover:bg-[#0066d6]'
+                      }`}
+                    >
+                      {draft.mode === 'create'
+                        ? isZh
+                          ? '添加新习惯'
+                          : 'Add New Habit'
+                        : t.save}
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setDraft(null)}
-                    className={`rounded-[9px] px-4 py-1.5 text-[12.5px] font-medium transition active:scale-[0.97] cursor-pointer ${
-                      systemDark
-                        ? 'bg-white/[0.1] text-white/85 hover:bg-white/[0.16]'
-                        : 'bg-black/[0.06] text-[#1d1d1f] hover:bg-black/[0.1]'
-                    }`}
-                  >
-                    {t.cancel}
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={draft.reminders.length === 0}
-                    className={`rounded-[9px] disabled:opacity-40 px-5 py-1.5 text-[12.5px] font-medium text-white transition active:scale-[0.97] cursor-pointer ${
-                      systemDark ? 'bg-[#0a84ff] hover:bg-[#0071e3]' : 'bg-[#007aff] hover:bg-[#0066d6]'
-                    }`}
-                  >
-                    {draft.mode === 'create'
-                      ? lang === 'zh-CN' ? '添加新习惯' : 'Add New Habit'
-                      : t.save}
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        )}
+              </form>
+            </div>
+          )}
 
-        {draft && iconPickerOpen && (
-          <div
-            className="absolute inset-0 z-30 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-6"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setIconPickerOpen(false);
-            }}
-          >
+          {draft && iconPickerOpen && (
             <div
-              className={`animate-fade flex max-h-full w-full max-w-[500px] flex-col rounded-[20px] border p-6 space-y-4 shadow-2xl ${
-                systemDark
-                  ? 'border-white/12 bg-[#242428] text-white'
-                  : 'border-black/[0.08] bg-white text-[#1d1d1f]'
-              }`}
+              className="absolute inset-0 z-30 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-6"
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget) setIconPickerOpen(false);
+              }}
             >
-              <div className="flex items-center justify-between gap-2">
-                {HABIT_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setDraft({ ...draft, color: c })}
-                    style={{ backgroundColor: c }}
-                    className={`h-7 w-7 rounded-full transition active:scale-95 cursor-pointer ${
-                      draft.color === c
-                        ? systemDark
-                          ? 'ring-2 ring-white ring-offset-2 ring-offset-[#242428]'
-                          : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-white'
-                        : ''
-                    }`}
-                  />
-                ))}
-              </div>
-              <div className="grid max-h-[42vh] grid-cols-7 gap-2 overflow-y-auto pr-1">
-                {HABIT_ICONS.map((iconPath) => (
-                  <button
-                    key={iconPath}
-                    type="button"
-                    onClick={() => {
-                      setDraft({ ...draft, icon: iconPath });
-                      setIconPickerOpen(false);
-                    }}
-                    style={{
-                      backgroundColor:
-                        draft.icon === iconPath
-                          ? draft.color
-                          : systemDark
-                          ? 'rgba(255,255,255,0.08)'
-                          : 'rgba(0,0,0,0.05)',
-                    }}
-                    className="flex aspect-square items-center justify-center rounded-xl transition hover:opacity-90 active:scale-95 cursor-pointer"
-                  >
-                    <img
-                      src={iconPath}
-                      alt=""
-                      className={`w-1/2 h-1/2 object-contain ${
-                        draft.icon === iconPath || systemDark ? 'brightness-0 invert opacity-90' : 'opacity-70'
+              <div
+                className={`animate-fade flex max-h-full w-full max-w-[500px] flex-col rounded-[20px] border p-6 space-y-4 shadow-2xl ${
+                  systemDark
+                    ? 'border-white/12 bg-[#242428] text-white'
+                    : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  {HABIT_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setDraft({ ...draft, color: c })}
+                      style={{ backgroundColor: c }}
+                      className={`h-7 w-7 rounded-full transition active:scale-95 cursor-pointer ${
+                        draft.color === c
+                          ? systemDark
+                            ? 'ring-2 ring-white ring-offset-2 ring-offset-[#242428]'
+                            : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-white'
+                          : ''
                       }`}
                     />
-                  </button>
-                ))}
+                  ))}
+                </div>
+                <div className="grid max-h-[42vh] grid-cols-7 gap-2 overflow-y-auto pr-1">
+                  {HABIT_ICONS.map((iconPath) => (
+                    <button
+                      key={iconPath}
+                      type="button"
+                      onClick={() => {
+                        setDraft({ ...draft, icon: iconPath });
+                        setIconPickerOpen(false);
+                      }}
+                      style={{
+                        backgroundColor:
+                          draft.icon === iconPath
+                            ? draft.color
+                            : systemDark
+                            ? 'rgba(255,255,255,0.08)'
+                            : 'rgba(0,0,0,0.05)',
+                      }}
+                      className="flex aspect-square items-center justify-center rounded-xl transition hover:opacity-90 active:scale-95 cursor-pointer"
+                    >
+                      <img
+                        src={iconPath}
+                        alt=""
+                        className={`w-1/2 h-1/2 object-contain ${
+                          draft.icon === iconPath || systemDark
+                            ? 'brightness-0 invert opacity-95'
+                            : 'brightness-0 opacity-75'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
+          {contextMenu && (() => {
+            const target = habits.find((item) => item.id === contextMenu.habitId);
+            if (!target) return null;
+            const targetChecked = Boolean(target.completedDates?.includes(todayKey));
+            return createPortal(
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                onContextMenu={(e) => e.preventDefault()}
+                style={{ left: contextMenu.x, top: contextMenu.y }}
+                className={`fixed z-[10050] w-[168px] rounded-[14px] p-1.5 backdrop-blur-2xl shadow-2xl border ${
+                  systemDark
+                    ? 'border-white/12 bg-[#2c2c2e]/95 text-white'
+                    : 'border-black/[0.08] bg-white/95 text-[#1d1d1f]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleHabitCheckIn(target.id, todayKey);
+                    setContextMenu(null);
+                  }}
+                  className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-[13px] transition cursor-pointer ${
+                    systemDark ? 'hover:bg-white/[0.12]' : 'hover:bg-black/[0.06]'
+                  }`}
+                >
+                  <Check className="h-3.5 w-3.5 opacity-75" />
+                  <span>
+                    {targetChecked
+                      ? isZh
+                        ? '取消今日打卡'
+                        : 'Undo Check-in'
+                      : isZh
+                      ? '今日打卡'
+                      : 'Check In Today'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    openEdit(target);
+                    setContextMenu(null);
+                  }}
+                  className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-[13px] transition cursor-pointer ${
+                    systemDark ? 'hover:bg-white/[0.12]' : 'hover:bg-black/[0.06]'
+                  }`}
+                >
+                  <Pencil className="h-3.5 w-3.5 opacity-75" />
+                  <span>{isZh ? '编辑习惯' : 'Edit Habit'}</span>
+                </button>
+                <div
+                  className={`my-1 h-px ${systemDark ? 'bg-white/[0.10]' : 'bg-black/[0.07]'}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    removeHabit(target.id);
+                    setContextMenu(null);
+                  }}
+                  className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-[13px] transition cursor-pointer ${
+                    systemDark
+                      ? 'text-[#ff453a] hover:bg-[#ff453a]/16'
+                      : 'text-[#ff3b30] hover:bg-[#ff3b30]/10'
+                  }`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{isZh ? '删除习惯' : 'Delete Habit'}</span>
+                </button>
+              </div>,
+              document.body
+            );
+          })()}
         </div>
       </div>
     </div>
