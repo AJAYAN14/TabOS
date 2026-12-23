@@ -9,6 +9,7 @@ import type {
   DockItem,
   HabitItem,
   LoadedCustomImage,
+  NoteItem,
   PersistedState,
   SavedWeatherCity,
   Screen,
@@ -122,6 +123,8 @@ export interface WidgetsSlice {
   completeTodo: (id: string) => void;
   uncompleteTodo: (id: string) => void;
   removeTodo: (id: string) => void;
+  restoreTodos: (items: TodoItem[]) => void;
+  restoreTodoHistoryItem: (item: TodoItem) => void;
   removeTodoHistory: (id: string) => void;
   clearTodoHistory: (listId?: string) => void;
   reorderTodos: (fromId: string, toId: string) => void;
@@ -133,10 +136,12 @@ export interface WidgetsSlice {
   addNote: (text?: string) => string;
   editNote: (id: string, text: string) => void;
   removeNote: (id: string) => void;
+  restoreNotes: (items: NoteItem[]) => void;
 
-  addHabit: (habit: Omit<HabitItem, 'id' | 'createdAt'>) => void;
+  addHabit: (habit: Omit<HabitItem, 'id' | 'createdAt'>) => string;
   editHabit: (id: string, patch: Partial<HabitItem>) => void;
   removeHabit: (id: string) => void;
+  restoreHabits: (items: HabitItem[]) => void;
   reorderHabits: (fromId: string, toId: string) => void;
   toggleHabitCheckIn: (id: string, dateKey: string) => void;
 
@@ -160,6 +165,7 @@ export interface WidgetsSlice {
     patch: Partial<Omit<CalendarEvent, 'id' | 'createdAt'>>
   ) => void;
   removeCalendarEvent: (id: string) => void;
+  restoreCalendarEvents: (items: CalendarEvent[]) => void;
   importCalendarEvents: (inputs: Omit<CalendarEvent, 'id' | 'createdAt'>[]) => number;
   updateCalendarPrefs: (patch: Partial<CalendarPrefs>) => void;
 

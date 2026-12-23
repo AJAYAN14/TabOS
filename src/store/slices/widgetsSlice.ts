@@ -237,6 +237,27 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         todos: s.todos.filter((t) => t.id !== id && t.parentId !== id),
       })),
 
+    restoreTodos: (items) =>
+      commit((s) => {
+        if (!Array.isArray(items) || items.length === 0) return {};
+        const existingIds = new Set(s.todos.map((t) => t.id));
+        const toAdd = items.filter((item) => !existingIds.has(item.id));
+        if (toAdd.length === 0) return {};
+        return { todos: [...toAdd, ...s.todos] };
+      }),
+
+    restoreTodoHistoryItem: (item) =>
+      commit((s) => {
+        const nextHistory = s.todosHistory.some((h) => h.id === item.id)
+          ? s.todosHistory
+          : [item, ...s.todosHistory];
+        const nextTodos = s.todos.filter((t) => t.id !== item.id);
+        return {
+          todos: nextTodos,
+          todosHistory: nextHistory,
+        };
+      }),
+
     removeTodoHistory: (id) =>
       commit((s) => ({
         todosHistory: s.todosHistory.filter((t) => t.id !== id),
@@ -360,18 +381,31 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         notes: s.notes.filter((n) => n.id !== id),
       })),
 
-    addHabit: (habit) =>
+    restoreNotes: (items) =>
+      commit((s) => {
+        if (!Array.isArray(items) || items.length === 0) return {};
+        const existingIds = new Set(s.notes.map((n) => n.id));
+        const toAdd = items.filter((item) => !existingIds.has(item.id));
+        if (toAdd.length === 0) return {};
+        return { notes: [...toAdd, ...s.notes] };
+      }),
+
+    addHabit: (habit) => {
+      const id = uid('habit');
+      const now = Date.now();
       commit((s) => ({
         habits: [
           ...s.habits,
           {
             ...habit,
-            id: uid('habit'),
-            repeatFrom: habit.repeatFrom ?? Date.now(),
-            createdAt: Date.now(),
+            id,
+            repeatFrom: habit.repeatFrom ?? now,
+            createdAt: now,
           },
         ],
-      })),
+      }));
+      return id;
+    },
 
     editHabit: (id, patch) =>
       commit((s) => ({
@@ -382,6 +416,15 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
       commit((s) => ({
         habits: s.habits.filter((h) => h.id !== id),
       })),
+
+    restoreHabits: (items) =>
+      commit((s) => {
+        if (!Array.isArray(items) || items.length === 0) return {};
+        const existingIds = new Set(s.habits.map((h) => h.id));
+        const toAdd = items.filter((item) => !existingIds.has(item.id));
+        if (toAdd.length === 0) return {};
+        return { habits: [...s.habits, ...toAdd] };
+      }),
 
     reorderHabits: (fromId, toId) =>
       commit((s) => {
@@ -539,6 +582,15 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
       commit((s) => ({
         calendarEvents: s.calendarEvents.filter((ev) => ev.id !== id),
       })),
+
+    restoreCalendarEvents: (items) =>
+      commit((s) => {
+        if (!Array.isArray(items) || items.length === 0) return {};
+        const existingIds = new Set(s.calendarEvents.map((ev) => ev.id));
+        const toAdd = items.filter((item) => !existingIds.has(item.id));
+        if (toAdd.length === 0) return {};
+        return { calendarEvents: [...s.calendarEvents, ...toAdd] };
+      }),
 
     importCalendarEvents: (inputs) => {
       if (!Array.isArray(inputs) || inputs.length === 0) return 0;

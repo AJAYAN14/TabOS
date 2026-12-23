@@ -23,10 +23,17 @@ import { useAppStore } from '../../store/useAppStore';
 import { useToastStore } from '../../store/useToastStore';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useT } from '../../i18n';
-import { hasUsableAiConfig, type AiErrorCode } from '../../platform/ai';
+import {
+  getMissingAiConfigItems,
+  type AiErrorCode,
+  type MissingAiConfigItem,
+} from '../../platform/ai';
 import {
   executeProposedAction,
+  isDeleteProposedAction,
+  revertProposedAction,
   runAiAssistantTurn,
+  type AiActionUndoData,
   type AiProposedAction,
 } from '../../engine/aiTools';
 import {
@@ -150,6 +157,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   const welcomeBotHostRef = useRef<HTMLDivElement | null>(null);
   const welcomeBotRef = useRef<GrokBotInstance | null>(null);
   const createdAtRef = useRef<number>(Date.now());
+  const messagesRef = useRef<AiUiMessage[]>([]);
+  messagesRef.current = messages;
 
   const showWelcomeBot = open && messages.length === 0;
 
@@ -198,7 +207,23 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     welcomeBotRef.current?.setTheme(buildBotTheme(petColor));
   }, [petColor]);
 
-  const aiReady = hasUsableAiConfig(aiSettings);
+  const missingConfigItems = useMemo(
+    () => getMissingAiConfigItems(aiSettings),
+    [aiSettings]
+  );
+  const aiReady = missingConfigItems.length === 0;
+
+  const missingConfigText = useMemo(() => {
+    const labelMap: Record<MissingAiConfigItem, string> = {
+      baseUrl: t.aiAssistantConfigMissingBaseUrl,
+      invalidUrl: t.aiAssistantConfigMissingInvalidUrl,
+      model: t.aiAssistantConfigMissingModel,
+      apiKey: t.aiAssistantConfigMissingApiKey,
+    };
+    const sep = lang.startsWith('zh') ? '、' : ', ';
+    const items = missingConfigItems.map((item) => labelMap[item]).join(sep);
+    return t.aiAssistantConfigMissingDesc.replace('{items}', items);
+  }, [lang, missingConfigItems, t]);
 
   const mapError = useCallback(
     (code?: AiErrorCode, detail?: string): string => {
@@ -250,7 +275,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
 
     const timer = window.setTimeout(() => {
       const el = inputRef.current;
-      if (el) {
+      if (el && !el.disabled) {
         el.focus();
         const len = el.value.length;
         el.setSelectionRange(len, len);
@@ -290,7 +315,6 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       if (!content || sending) return;
 
       if (!aiReady) {
-        onOpenAiSettings();
         return;
       }
 
@@ -327,6 +351,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           calendarEvents: storeState.calendarEvents,
           todoLists: storeState.todoLists,
           todos: storeState.todos,
+          todosHistory: storeState.todosHistory,
           notes: storeState.notes,
           habits: storeState.habits,
           lang,
@@ -383,14 +408,16 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     onConsumeInitialPrompt?.();
     if (draftOnly || !aiReady) {
       setInput(draftOnly ? rawText : trimmed);
-      window.setTimeout(() => {
-        const el = inputRef.current;
-        if (el) {
-          el.focus();
-          const len = el.value.length;
-          el.setSelectionRange(len, len);
-        }
-      }, 130);
+      if (aiReady) {
+        window.setTimeout(() => {
+          const el = inputRef.current;
+          if (el && !el.disabled) {
+            el.focus();
+            const len = el.value.length;
+            el.setSelectionRange(len, len);
+          }
+        }, 130);
+      }
       return;
     }
     void handleSend(trimmed);
@@ -463,41 +490,81 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     });
   };
 
+  const handleUndoAction = (msgId: string, actionId: string) => {
+    const targetMsg = messagesRef.current.find((m) => m.id === msgId);
+    const targetAction = targetMsg?.actions?.find((a) => a.id === actionId);
+    if (!targetAction || targetAction.status !== 'confirmed' || !targetAction.undoData) return;
+
+    const result = revertProposedAction(targetAction.undoData, useAppStore.getState());
+    if (!result.ok) {
+      showToast({ message: result.error || t.aiAssistantFailed, variant: 'error' });
+      return;
+    }
+
+    updateActionInMessage(msgId, { ...targetAction, status: 'reverted', undoData: undefined });
+    showToast({ message: t.aiAssistantToastReverted, variant: 'default' });
+  };
+
   const handleConfirmAction = (msgId: string, actionId: string) => {
-    const targetMsg = messages.find((m) => m.id === msgId);
+    const targetMsg = messagesRef.current.find((m) => m.id === msgId);
     const targetAction = targetMsg?.actions?.find((a) => a.id === actionId);
     if (!targetAction || targetAction.status !== 'pending') return;
 
-    const result = executeProposedAction(targetAction, useAppStore.getState());
+    const result = executeProposedAction(
+      targetAction,
+      useAppStore.getState(),
+      useAppStore.getState
+    );
     const nextStatus: AiProposedAction = result.ok
-      ? { ...targetAction, status: 'confirmed', errorMessage: undefined }
+      ? {
+          ...targetAction,
+          status: 'confirmed',
+          undoData: result.undoData,
+          errorMessage: undefined,
+        }
       : { ...targetAction, status: 'failed', errorMessage: result.error };
 
     updateActionInMessage(msgId, nextStatus);
     if (result.ok) {
-      showToast({ message: t.aiAssistantToastAdded, variant: 'success' });
+      const isDelete = isDeleteProposedAction(targetAction);
+      showToast({
+        message: isDelete ? t.aiAssistantToastDeleted : t.aiAssistantToastAdded,
+        variant: 'success',
+        undoLabel: result.undoData ? t.aiAssistantUndo : undefined,
+        onUndo: result.undoData ? () => handleUndoAction(msgId, actionId) : undefined,
+      });
     }
   };
 
   const handleCancelAction = (msgId: string, actionId: string) => {
-    const targetMsg = messages.find((m) => m.id === msgId);
+    const targetMsg = messagesRef.current.find((m) => m.id === msgId);
     const targetAction = targetMsg?.actions?.find((a) => a.id === actionId);
     if (!targetAction || targetAction.status !== 'pending') return;
     updateActionInMessage(msgId, { ...targetAction, status: 'cancelled' });
   };
 
   const handleConfirmAllInMessage = (msgId: string) => {
-    const targetMsg = messages.find((m) => m.id === msgId);
+    const targetMsg = messagesRef.current.find((m) => m.id === msgId);
     if (!targetMsg?.actions?.length) return;
-    const store = useAppStore.getState();
     let successCount = 0;
+    let deleteCount = 0;
+    const undoEntries: Array<{ actionId: string; undoData: AiActionUndoData }> = [];
 
     const updatedActions = targetMsg.actions.map((act): AiProposedAction => {
       if (act.status !== 'pending') return act;
-      const res = executeProposedAction(act, store);
+      const res = executeProposedAction(act, useAppStore.getState(), useAppStore.getState);
       if (res.ok) {
         successCount += 1;
-        return { ...act, status: 'confirmed', errorMessage: undefined };
+        if (isDeleteProposedAction(act)) deleteCount += 1;
+        if (res.undoData) {
+          undoEntries.push({ actionId: act.id, undoData: res.undoData });
+        }
+        return {
+          ...act,
+          status: 'confirmed',
+          undoData: res.undoData,
+          errorMessage: undefined,
+        };
       }
       return { ...act, status: 'failed', errorMessage: res.error };
     });
@@ -509,7 +576,43 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     });
 
     if (successCount > 0) {
-      showToast({ message: `${t.aiAssistantToastAdded} (${successCount})`, variant: 'success' });
+      const baseMsg =
+        deleteCount === successCount ? t.aiAssistantToastDeleted : t.aiAssistantToastAdded;
+      showToast({
+        message: `${baseMsg} (${successCount})`,
+        variant: 'success',
+        undoLabel: undoEntries.length > 0 ? t.aiAssistantUndo : undefined,
+        onUndo:
+          undoEntries.length > 0
+            ? () => {
+                const revertedIds = new Set<string>();
+                for (let i = undoEntries.length - 1; i >= 0; i -= 1) {
+                  const entry = undoEntries[i];
+                  const res = revertProposedAction(entry.undoData, useAppStore.getState());
+                  if (res.ok) revertedIds.add(entry.actionId);
+                }
+                if (revertedIds.size > 0) {
+                  setMessages((prev) => {
+                    const next = prev.map((m) =>
+                      m.id !== msgId
+                        ? m
+                        : {
+                            ...m,
+                            actions: m.actions?.map((a) =>
+                              revertedIds.has(a.id)
+                                ? { ...a, status: 'reverted' as const, undoData: undefined }
+                                : a
+                            ),
+                          }
+                    );
+                    void persistSession(sessionId, next);
+                    return next;
+                  });
+                  showToast({ message: t.aiAssistantToastReverted, variant: 'default' });
+                }
+              }
+            : undefined,
+      });
     }
   };
 
@@ -816,25 +919,6 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         <div className="flex flex-1 min-w-0 flex-col">
           <div className="flex-1 overflow-y-auto px-5 py-5">
             <div className="mx-auto flex min-h-full w-full max-w-[740px] flex-col">
-              {!aiReady && (
-                <div
-                  className={`mb-4 flex items-center justify-between gap-3 rounded-[14px] border px-4 py-3 ${
-                    isDark
-                      ? 'border-[#ff9f0a]/30 bg-[#ff9f0a]/10 text-[#ffd60a]'
-                      : 'border-[#ff9500]/25 bg-[#ff9500]/8 text-[#9a5700]'
-                  }`}
-                >
-                  <span className="text-[13px] font-medium">{t.translateMissingKeyTip}</span>
-                  <button
-                    type="button"
-                    onClick={onOpenAiSettings}
-                    className={`shrink-0 rounded-full px-3.5 py-1 text-[12px] font-semibold transition active:scale-[0.97] cursor-pointer ${primaryBtnClass}`}
-                  >
-                    {t.translateGoSettings}
-                  </button>
-                </div>
-              )}
-
               {messages.length === 0 ? (
                 <div className="mx-auto flex w-full max-w-[580px] flex-1 flex-col items-center justify-center py-6">
                   <button
@@ -846,21 +930,41 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                     <div ref={welcomeBotHostRef} className="h-14 w-14" />
                   </button>
                   <h3 className={`text-[19px] font-semibold tracking-[-0.02em] text-center ${textPrimary}`}>
-                    {t.aiAssistantTitle}
+                    {aiReady ? t.aiAssistantTitle : t.aiAssistantConfigRequiredTitle}
                   </h3>
-                  <p className={`mt-1.5 text-[13px] text-center ${textSecondary}`}>
-                    {t.aiAssistantSubtitle}
+                  <p className={`mt-1.5 max-w-[420px] text-[13px] leading-relaxed text-center ${textSecondary}`}>
+                    {aiReady ? t.aiAssistantSubtitle : missingConfigText}
                   </p>
 
-                  <div className={`mt-7 w-full divide-y border-y ${dividerClass} ${borderClass}`}>
+                  {!aiReady && (
+                    <button
+                      type="button"
+                      onClick={onOpenAiSettings}
+                      className={`mt-5 inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-[13px] font-medium transition active:scale-[0.97] cursor-pointer ${primaryBtnClass}`}
+                    >
+                      <Settings className="h-3.5 w-3.5" />
+                      <span>{t.aiAssistantConfigGoSetup}</span>
+                    </button>
+                  )}
+
+                  <div
+                    className={`mt-7 w-full divide-y border-y ${dividerClass} ${borderClass} ${
+                      aiReady ? '' : 'opacity-45'
+                    }`}
+                  >
                     {quickPromptItems.map((item) => {
                       const Icon = item.icon;
                       return (
                         <button
                           key={item.prompt}
                           type="button"
+                          disabled={!aiReady}
                           onClick={() => void handleSend(item.prompt)}
-                          className={`group flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition active:scale-[0.99] cursor-pointer ${hoverRowClass}`}
+                          className={`group flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition ${
+                            aiReady
+                              ? `active:scale-[0.99] cursor-pointer ${hoverRowClass}`
+                              : 'cursor-not-allowed'
+                          }`}
                         >
                           <span
                             className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${item.tone}`}
@@ -874,7 +978,11 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                             className={`hidden shrink-0 items-center gap-1 text-[11.5px] sm:inline-flex ${textSubtle}`}
                           >
                             <span>{item.tag}</span>
-                            <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                            <ChevronRight
+                              className={`h-3.5 w-3.5 transition-transform ${
+                                aiReady ? 'group-hover:translate-x-0.5' : ''
+                              }`}
+                            />
                           </span>
                         </button>
                       );
@@ -883,6 +991,24 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-5 pb-2">
+                  {!aiReady && (
+                    <div
+                      className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${borderClass} ${
+                        isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'
+                      }`}
+                    >
+                      <span className={`text-[12.5px] leading-snug ${textSecondary}`}>
+                        {missingConfigText}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={onOpenAiSettings}
+                        className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${primaryBtnClass}`}
+                      >
+                        {t.aiAssistantConfigGoSetup}
+                      </button>
+                    </div>
+                  )}
                   {messages.map((msg, idx) => {
                     const isUser = msg.role === 'user';
                     const isLatestAssistant = !isUser && idx === messages.length - 1;
@@ -971,6 +1097,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                                     onUpdate={(nextAct) => updateActionInMessage(msg.id, nextAct)}
                                     onConfirm={(actId) => handleConfirmAction(msg.id, actId)}
                                     onCancel={(actId) => handleCancelAction(msg.id, actId)}
+                                    onUndo={(actId) => handleUndoAction(msg.id, actId)}
                                   />
                                 ))}
                               </div>
@@ -989,15 +1116,20 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           <div className={`shrink-0 px-5 pb-4 pt-2 ${isDark ? 'bg-[#161618]' : 'bg-white'}`}>
             <div
               className={`mx-auto flex max-w-[740px] items-end gap-2.5 rounded-2xl border px-3.5 py-2 transition-colors ${
-                isDark
-                  ? 'border-white/[0.11] bg-[#1c1c1f] focus-within:border-white/[0.28]'
-                  : 'border-black/[0.1] bg-white shadow-[0_2px_10px_rgba(0,0,0,0.03)] focus-within:border-[#1d1d1f]/35'
+                aiReady
+                  ? isDark
+                    ? 'border-white/[0.11] bg-[#1c1c1f] focus-within:border-white/[0.28]'
+                    : 'border-black/[0.1] bg-white shadow-[0_2px_10px_rgba(0,0,0,0.03)] focus-within:border-[#1d1d1f]/35'
+                  : isDark
+                  ? 'border-white/[0.07] bg-white/[0.03] opacity-65'
+                  : 'border-black/[0.06] bg-[#f7f7f8] opacity-75'
               }`}
             >
               <Sparkles className={`mb-1.5 h-4 w-4 shrink-0 ${textSubtle}`} />
               <textarea
                 ref={inputRef}
                 rows={1}
+                disabled={!aiReady}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -1006,8 +1138,10 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                     void handleSend();
                   }
                 }}
-                placeholder={aiReady ? t.aiAssistantPlaceholder : t.translateMissingKeyTip}
-                className={`max-h-[120px] flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-snug outline-none ${
+                placeholder={
+                  aiReady ? t.aiAssistantPlaceholder : t.aiAssistantConfigDisabledPlaceholder
+                }
+                className={`max-h-[120px] flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-snug outline-none disabled:cursor-not-allowed ${
                   isDark
                     ? 'text-white placeholder:text-white/38'
                     : 'text-[#1d1d1f] placeholder:text-[#8e8e93]'
@@ -1026,10 +1160,10 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
               ) : (
                 <button
                   type="button"
-                  disabled={!input.trim()}
+                  disabled={!aiReady || !input.trim()}
                   onClick={() => void handleSend()}
                   aria-label={t.aiAssistantSend}
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-30 cursor-pointer ${primaryBtnClass}`}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer ${primaryBtnClass}`}
                 >
                   <ArrowUp className="h-4 w-4 stroke-[2.4]" />
                 </button>

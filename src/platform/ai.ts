@@ -84,10 +84,17 @@ export interface AiChatMessage {
   name?: string;
 }
 
+export interface AiTokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+}
+
 export interface AiChatCompletionResult {
   ok: boolean;
   text: string;
   toolCalls: AiToolCall[];
+  usage?: AiTokenUsage;
   error?: AiErrorCode;
   detail?: string;
   statusCode?: number;
@@ -100,6 +107,16 @@ interface RawToolCallDelta {
   function?: {
     name?: string;
     arguments?: string;
+  };
+}
+
+interface RawUsagePayload {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  prompt_cache_hit_tokens?: number;
+  cache_read_input_tokens?: number;
+  prompt_tokens_details?: {
+    cached_tokens?: number;
   };
 }
 
@@ -121,6 +138,7 @@ interface ChatCompletionResponse {
       tool_calls?: RawToolCallDelta[];
     };
   }>;
+  usage?: RawUsagePayload;
   error?: {
     message?: string;
   };
@@ -148,12 +166,33 @@ export function isLocalAiEndpoint(url: string): boolean {
   }
 }
 
-export function hasUsableAiConfig(ai?: Partial<AiSettings> | null): boolean {
+export type MissingAiConfigItem = 'baseUrl' | 'invalidUrl' | 'model' | 'apiKey';
+
+export function getMissingAiConfigItems(ai?: Partial<AiSettings> | null): MissingAiConfigItem[] {
+  const missing: MissingAiConfigItem[] = [];
   const endpoint = buildChatCompletionsUrl(ai?.baseUrl ?? '');
   const model = ai?.model?.trim() ?? '';
-  if (!endpoint || !isSafeHttpLikeUrl(endpoint) || !model) return false;
-  if (isLocalAiEndpoint(endpoint)) return true;
-  return Boolean(ai?.apiKey?.trim());
+  const hasKey = Boolean(ai?.apiKey?.trim());
+
+  if (!endpoint) {
+    missing.push('baseUrl');
+  } else if (!isSafeHttpLikeUrl(endpoint)) {
+    missing.push('invalidUrl');
+  }
+
+  if (!model) {
+    missing.push('model');
+  }
+
+  if ((!endpoint || (isSafeHttpLikeUrl(endpoint) && !isLocalAiEndpoint(endpoint))) && !hasKey) {
+    missing.push('apiKey');
+  }
+
+  return missing;
+}
+
+export function hasUsableAiConfig(ai?: Partial<AiSettings> | null): boolean {
+  return getMissingAiConfigItems(ai).length === 0;
 }
 
 function extractTextPiece(
@@ -164,6 +203,48 @@ function extractTextPiece(
     return raw.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('');
   }
   return '';
+}
+
+const STREAM_INCLUDE_USAGE_HOSTS = new Set([
+  'api.openai.com',
+  'api.deepseek.com',
+  'api.siliconflow.cn',
+  'dashscope.aliyuncs.com',
+]);
+
+export function supportsStreamIncludeUsage(endpoint: string): boolean {
+  try {
+    const hostname = new URL(endpoint).hostname.toLowerCase();
+    return STREAM_INCLUDE_USAGE_HOSTS.has(hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function parseTokenUsage(raw: RawUsagePayload | undefined): AiTokenUsage | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const promptTokens =
+    typeof raw.prompt_tokens === 'number' && Number.isFinite(raw.prompt_tokens)
+      ? Math.max(0, Math.round(raw.prompt_tokens))
+      : 0;
+  const completionTokens =
+    typeof raw.completion_tokens === 'number' && Number.isFinite(raw.completion_tokens)
+      ? Math.max(0, Math.round(raw.completion_tokens))
+      : 0;
+  const rawCached =
+    raw.prompt_tokens_details?.cached_tokens ??
+    raw.prompt_cache_hit_tokens ??
+    raw.cache_read_input_tokens ??
+    0;
+  const cachedTokens =
+    typeof rawCached === 'number' && Number.isFinite(rawCached)
+      ? Math.max(0, Math.min(promptTokens || rawCached, Math.round(rawCached)))
+      : 0;
+
+  if (promptTokens === 0 && completionTokens === 0 && cachedTokens === 0) {
+    return undefined;
+  }
+  return { promptTokens, completionTokens, cachedTokens };
 }
 
 function normalizeToolCalls(
@@ -325,11 +406,12 @@ export async function requestChatCompletion(params: {
     const msg = payload.choices?.[0]?.message;
     const text = extractTextPiece(msg?.content).trim();
     const toolCalls = normalizeToolCalls(msg?.tool_calls);
+    const usage = parseTokenUsage(payload.usage);
 
     if (!text && toolCalls.length === 0) {
-      return { ok: false, text: '', toolCalls: [], error: 'empty_response' };
+      return { ok: false, text: '', toolCalls: [], usage, error: 'empty_response' };
     }
-    return { ok: true, text, toolCalls };
+    return { ok: true, text, toolCalls, usage };
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       return { ok: false, text: '', toolCalls: [], error: 'aborted' };
@@ -366,6 +448,9 @@ export async function streamChatCompletion(params: {
       stream: true,
       messages: params.messages,
     };
+    if (supportsStreamIncludeUsage(prep.endpoint)) {
+      body.stream_options = { include_usage: true };
+    }
     if (params.maxTokens) body.max_tokens = params.maxTokens;
     if (params.tools && params.tools.length > 0) {
       body.tools = params.tools;
@@ -389,11 +474,12 @@ export async function streamChatCompletion(params: {
       const msg = payload.choices?.[0]?.message;
       const text = extractTextPiece(msg?.content).trim();
       const toolCalls = normalizeToolCalls(msg?.tool_calls);
+      const usage = parseTokenUsage(payload.usage);
       if (text) params.onDelta?.(text, text);
       if (!text && toolCalls.length === 0) {
-        return { ok: false, text: '', toolCalls: [], error: 'empty_response' };
+        return { ok: false, text: '', toolCalls: [], usage, error: 'empty_response' };
       }
-      return { ok: true, text, toolCalls };
+      return { ok: true, text, toolCalls, usage };
     }
 
     if (contentType.includes('application/json')) {
@@ -401,11 +487,12 @@ export async function streamChatCompletion(params: {
       const msg = payload.choices?.[0]?.message;
       const text = extractTextPiece(msg?.content).trim();
       const toolCalls = normalizeToolCalls(msg?.tool_calls);
+      const usage = parseTokenUsage(payload.usage);
       if (text) params.onDelta?.(text, text);
       if (!text && toolCalls.length === 0) {
-        return { ok: false, text: '', toolCalls: [], error: 'empty_response' };
+        return { ok: false, text: '', toolCalls: [], usage, error: 'empty_response' };
       }
-      return { ok: true, text, toolCalls };
+      return { ok: true, text, toolCalls, usage };
     }
 
     const reader = res.body?.getReader();
@@ -416,6 +503,7 @@ export async function streamChatCompletion(params: {
     const decoder = new TextDecoder('utf-8');
     let buffer = '';
     let fullText = '';
+    let usage: AiTokenUsage | undefined;
     const toolCallMap = new Map<number, { id: string; name: string; arguments: string }>();
 
     const consumeLine = (rawLine: string) => {
@@ -426,6 +514,10 @@ export async function streamChatCompletion(params: {
 
       try {
         const parsed = JSON.parse(dataStr) as ChatCompletionResponse;
+        const parsedUsage = parseTokenUsage(parsed.usage);
+        if (parsedUsage) {
+          usage = parsedUsage;
+        }
         const choice = parsed.choices?.[0];
         if (!choice) return;
 
@@ -485,9 +577,9 @@ export async function streamChatCompletion(params: {
 
     const trimmed = fullText.trim();
     if (!trimmed && toolCalls.length === 0) {
-      return { ok: false, text: '', toolCalls: [], error: 'empty_response' };
+      return { ok: false, text: '', toolCalls: [], usage, error: 'empty_response' };
     }
-    return { ok: true, text: trimmed, toolCalls };
+    return { ok: true, text: trimmed, toolCalls, usage };
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       return { ok: false, text: '', toolCalls: [], error: 'aborted' };

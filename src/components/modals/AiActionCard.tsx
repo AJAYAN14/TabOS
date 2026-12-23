@@ -7,9 +7,11 @@ import {
   Flame,
   Flag,
   ListTodo,
+  RotateCcw,
+  Trash2,
   X,
 } from 'lucide-react';
-import type { AiProposedAction } from '../../engine/aiTools';
+import { isDeleteProposedAction, type AiProposedAction } from '../../engine/aiTools';
 import type { CalendarGroup, HabitTimeframe, TodoList, TodoPriority } from '../../types';
 import { useT } from '../../i18n';
 
@@ -21,6 +23,7 @@ interface AiActionCardProps {
   onUpdate: (next: AiProposedAction) => void;
   onConfirm: (actionId: string) => void;
   onCancel: (actionId: string) => void;
+  onUndo: (actionId: string) => void;
 }
 
 export const AiActionCard: React.FC<AiActionCardProps> = ({
@@ -31,14 +34,21 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
   onUpdate,
   onConfirm,
   onCancel,
+  onUndo,
 }) => {
   const t = useT();
   const isPending = action.status === 'pending';
   const isConfirmed = action.status === 'confirmed';
   const isCancelled = action.status === 'cancelled';
   const isFailed = action.status === 'failed';
+  const isReverted = action.status === 'reverted';
+  const isDelete = isDeleteProposedAction(action);
 
-  const cardBg = isDark
+  const cardBg = isDelete
+    ? isDark
+      ? 'bg-[#23191a] border-[#ff453a]/28'
+      : 'bg-[#fffafa] border-[#ff3b30]/22 shadow-[0_1px_3px_rgba(255,59,48,0.06)]'
+    : isDark
     ? 'bg-[#1e1e21] border-white/[0.09]'
     : 'bg-white border-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.03)]';
 
@@ -46,7 +56,9 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
     ? 'rounded-[8px] border border-white/[0.09] bg-white/[0.05] px-2.5 py-1.5 text-[12.5px] text-white/95 outline-none focus:border-white/28 disabled:opacity-60'
     : 'rounded-[8px] border border-black/[0.07] bg-[#f7f7f8] px-2.5 py-1.5 text-[12.5px] text-[#1d1d1f] outline-none focus:border-[#1d1d1f]/35 focus:bg-white disabled:opacity-60';
 
-  const confirmBtnCls = isDark
+  const confirmBtnCls = isDelete
+    ? 'bg-[#ff3b30] text-white hover:bg-[#e03127]'
+    : isDark
     ? 'bg-[#f5f5f7] text-[#1d1d1f] hover:opacity-90'
     : 'bg-[#1d1d1f] text-white hover:bg-[#323234]';
 
@@ -73,6 +85,12 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           icon: <CheckCircle2 className="h-3.5 w-3.5" />,
           badgeColor: isDark ? 'bg-[#30d158]/18 text-[#30d158]' : 'bg-[#34c759]/12 text-[#248a3d]',
         };
+      case 'uncomplete_todo':
+        return {
+          label: t.aiAssistantActionUncompleteTodo,
+          icon: <RotateCcw className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
       case 'add_note':
         return {
           label: t.aiAssistantActionNote,
@@ -89,13 +107,43 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           icon: <Flame className="h-3.5 w-3.5" />,
           badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
         };
+      case 'uncheckin_habit':
+        return {
+          label: t.aiAssistantActionUncheckinHabit,
+          icon: <RotateCcw className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/16 text-[#ffb340]' : 'bg-[#ff9500]/10 text-[#b25e00]',
+        };
+      case 'delete_todo':
+        return {
+          label: t.aiAssistantActionDeleteTodo,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'delete_habit':
+        return {
+          label: t.aiAssistantActionDeleteHabit,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'delete_note':
+        return {
+          label: t.aiAssistantActionDeleteNote,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'delete_calendar_event':
+        return {
+          label: t.aiAssistantActionDeleteCalendar,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
     }
   })();
 
   return (
     <div
       className={`rounded-[14px] border p-3 transition ${cardBg} ${
-        isCancelled ? 'opacity-55' : ''
+        isCancelled || isReverted ? 'opacity-60' : ''
       }`}
     >
       <div className="flex items-center justify-between gap-2 pb-2">
@@ -107,9 +155,35 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         </span>
 
         {isConfirmed && (
-          <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#34c759]">
-            <Check className="h-3.5 w-3.5" />
-            {t.aiAssistantConfirmed}
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1 text-[11.5px] font-semibold ${
+                isDelete ? 'text-[#ff453a]' : 'text-[#34c759]'
+              }`}
+            >
+              <Check className="h-3.5 w-3.5" />
+              {isDelete ? t.aiAssistantDeleted : t.aiAssistantConfirmed}
+            </span>
+            {action.undoData && (
+              <button
+                type="button"
+                onClick={() => onUndo(action.id)}
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                  isDark
+                    ? 'bg-white/[0.08] text-white/80 hover:bg-white/[0.15]'
+                    : 'bg-black/[0.06] text-[#1d1d1f] hover:bg-black/[0.1]'
+                }`}
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>{t.aiAssistantUndo}</span>
+              </button>
+            )}
+          </div>
+        )}
+        {isReverted && (
+          <span className={`inline-flex items-center gap-1 text-[11.5px] font-medium ${mutedText}`}>
+            <RotateCcw className="h-3 w-3" />
+            <span>{t.aiAssistantReverted}</span>
           </span>
         )}
         {isCancelled && (
@@ -447,7 +521,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         </div>
       )}
 
-      {action.kind === 'checkin_habit' && (
+      {(action.kind === 'checkin_habit' || action.kind === 'uncheckin_habit') && (
         <div className="flex items-center justify-between gap-2">
           <span
             className={`truncate text-[13px] font-medium ${
@@ -471,6 +545,106 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         </div>
       )}
 
+      {action.kind === 'uncomplete_todo' && (
+        <div
+          className={`rounded-[8px] px-2.5 py-2 text-[13px] font-medium ${
+            isDark ? 'bg-white/[0.05] text-white/90' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+          }`}
+        >
+          {action.payload.title}
+        </div>
+      )}
+
+      {action.kind === 'delete_todo' && (
+        <div className="space-y-1.5">
+          <div
+            className={`rounded-[8px] px-2.5 py-2 text-[13px] font-medium ${
+              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+            }`}
+          >
+            <div>{action.payload.title}</div>
+            {action.payload.dueDate && (
+              <div className={`mt-0.5 text-[11.5px] font-normal tabular-nums ${mutedText}`}>
+                {action.payload.dueDate}
+                {action.payload.dueTime ? ` ${action.payload.dueTime}` : ''}
+              </div>
+            )}
+          </div>
+          {isPending && (
+            <p className={`text-[11.5px] ${isDark ? 'text-[#ff857d]' : 'text-[#b42318]'}`}>
+              {action.payload.childCount && action.payload.childCount > 0
+                ? t.aiAssistantDeleteWithChildrenHint.replace(
+                    '{count}',
+                    String(action.payload.childCount)
+                  )
+                : t.aiAssistantDeleteHint}
+            </p>
+          )}
+        </div>
+      )}
+
+      {action.kind === 'delete_habit' && (
+        <div className="space-y-1.5">
+          <div
+            className={`rounded-[8px] px-2.5 py-2 text-[13px] font-medium ${
+              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+            }`}
+          >
+            {action.payload.title}
+          </div>
+          {isPending && (
+            <p className={`text-[11.5px] ${isDark ? 'text-[#ff857d]' : 'text-[#b42318]'}`}>
+              {t.aiAssistantDeleteHint}
+            </p>
+          )}
+        </div>
+      )}
+
+      {action.kind === 'delete_note' && (
+        <div className="space-y-1.5">
+          <div
+            className={`rounded-[8px] px-2.5 py-2 text-[12.5px] leading-relaxed whitespace-pre-wrap break-words ${
+              isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+            }`}
+          >
+            {action.payload.preview}
+          </div>
+          {isPending && (
+            <p className={`text-[11.5px] ${isDark ? 'text-[#ff857d]' : 'text-[#b42318]'}`}>
+              {t.aiAssistantDeleteHint}
+            </p>
+          )}
+        </div>
+      )}
+
+      {action.kind === 'delete_calendar_event' && (
+        <div className="space-y-1.5">
+          <div
+            className={`rounded-[8px] px-2.5 py-2 text-[13px] font-medium ${
+              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+            }`}
+          >
+            <div>{action.payload.title}</div>
+            <div className={`mt-0.5 text-[11.5px] font-normal tabular-nums ${mutedText}`}>
+              {action.payload.startDate}
+              {action.payload.endDate && action.payload.endDate !== action.payload.startDate
+                ? ` ~ ${action.payload.endDate}`
+                : ''}
+              {!action.payload.allDay && action.payload.startTime
+                ? ` · ${action.payload.startTime}${
+                    action.payload.endTime ? `-${action.payload.endTime}` : ''
+                  }`
+                : ` · ${t.aiAssistantAllDay}`}
+            </div>
+          </div>
+          {isPending && (
+            <p className={`text-[11.5px] ${isDark ? 'text-[#ff857d]' : 'text-[#b42318]'}`}>
+              {t.aiAssistantDeleteHint}
+            </p>
+          )}
+        </div>
+      )}
+
       {isPending && (
         <div className="mt-2.5 flex items-center justify-end gap-2">
           <button
@@ -490,8 +664,8 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             onClick={() => onConfirm(action.id)}
             className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${confirmBtnCls}`}
           >
-            <Check className="h-3.5 w-3.5" />
-            <span>{t.aiAssistantConfirm}</span>
+            {isDelete ? <Trash2 className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
+            <span>{isDelete ? t.aiAssistantConfirmDelete : t.aiAssistantConfirm}</span>
           </button>
         </div>
       )}
