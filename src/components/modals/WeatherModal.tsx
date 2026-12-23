@@ -1287,7 +1287,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
                                   key={`sun-${entry.event}-${entry.timeLabel}-${idx}`}
                                   className="flex min-w-[44px] shrink-0 flex-col items-center justify-between gap-2"
                                 >
-                                  <span className="text-[12px] font-semibold text-white/90 tabular-nums">
+                                  <span className="whitespace-nowrap text-[12px] font-semibold text-white/90 tabular-nums">
                                     {entry.timeLabel}
                                   </span>
                                   <div className="flex h-7 items-center justify-center">
@@ -1310,9 +1310,9 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
                             return (
                               <div
                                 key={`${hour.fxTime}-${idx}`}
-                                className="flex min-w-[40px] shrink-0 flex-col items-center justify-between gap-2"
+                                className="flex min-w-[44px] shrink-0 flex-col items-center justify-between gap-2"
                               >
-                                <span className="text-[12px] font-semibold text-white/88 tabular-nums">
+                                <span className="whitespace-nowrap text-[12px] font-semibold text-white/88 tabular-nums">
                                   {isNow ? t.weatherNow : formatHourlyLabel(hour.fxTime, lang)}
                                 </span>
                                 <div className="flex h-7 flex-col items-center justify-center">

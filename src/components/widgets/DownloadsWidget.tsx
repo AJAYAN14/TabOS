@@ -87,7 +87,7 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
   );
   const [loaded, setLoaded] = useState<boolean>(preview || initialSnap !== null);
   const [items, setItems] = useState<BrowserDownloadEntry[]>(
-    preview ? PREVIEW_DOWNLOADS : (initialSnap?.items ?? [])
+    preview ? PREVIEW_DOWNLOADS : (initialSnap?.items.filter((item) => item.exists !== false) ?? [])
   );
 
   const isDark = surface.isDark;

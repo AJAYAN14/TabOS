@@ -423,24 +423,27 @@ export async function queryBrowserDownloads(limit = 16): Promise<BrowserDownload
   try {
     const items = await chrome.downloads.search({
       orderBy: ['-startTime'],
-      limit,
+      limit: Math.max(limit * 3, 50),
     });
-    return items.map((item) => {
-      const normalizedPath = (item.filename || '').replace(/\\/g, '/');
-      const baseName = normalizedPath.split('/').filter(Boolean).pop() || item.url || 'download';
-      const state =
-        item.state === 'complete' || item.state === 'interrupted' ? item.state : 'in_progress';
-      return {
-        id: item.id,
-        filename: baseName,
-        url: item.url || '',
-        state,
-        bytesReceived: item.bytesReceived ?? 0,
-        totalBytes: item.totalBytes ?? 0,
-        startTime: item.startTime || '',
-        exists: item.exists,
-      };
-    });
+    return items
+      .filter((item) => item.exists !== false)
+      .slice(0, limit)
+      .map((item) => {
+        const normalizedPath = (item.filename || '').replace(/\\/g, '/');
+        const baseName = normalizedPath.split('/').filter(Boolean).pop() || item.url || 'download';
+        const state =
+          item.state === 'complete' || item.state === 'interrupted' ? item.state : 'in_progress';
+        return {
+          id: item.id,
+          filename: baseName,
+          url: item.url || '',
+          state,
+          bytesReceived: item.bytesReceived ?? 0,
+          totalBytes: item.totalBytes ?? 0,
+          startTime: item.startTime || '',
+          exists: item.exists,
+        };
+      });
   } catch {
     return [];
   }

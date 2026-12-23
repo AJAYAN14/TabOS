@@ -73,7 +73,7 @@ export function formatHourlyLabel(fxTime: string, lang: 'zh-CN' | 'en'): string 
   const match = fxTime.match(/T(\d{2}):/);
   const hour = match ? Number(match[1]) : new Date(fxTime).getHours();
   if (!Number.isFinite(hour)) return '--';
-  if (lang === 'zh-CN') return `${hour}时`;
+  if (lang === 'zh-CN') return `${String(hour).padStart(2, '0')}:00`;
   if (hour === 0) return '12AM';
   if (hour === 12) return '12PM';
   return hour > 12 ? `${hour - 12}PM` : `${hour}AM`;
@@ -840,7 +840,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                       key={`sun-2x2-${entry.event}-${entry.timeLabel}-${idx}`}
                       className="flex flex-col items-center justify-between gap-[0.42vmin]"
                     >
-                      <span className="text-[1.42vmin] font-semibold text-white/85 leading-none tabular-nums">
+                      <span className="whitespace-nowrap text-[1.42vmin] font-semibold text-white/85 leading-none tabular-nums">
                         {entry.timeLabel}
                       </span>
                       <div
@@ -867,7 +867,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                     key={hour.fxTime}
                     className="flex flex-col items-center justify-between gap-[0.42vmin]"
                   >
-                    <span className="text-[1.42vmin] font-semibold text-white/80 leading-none tabular-nums">
+                    <span className="whitespace-nowrap text-[1.42vmin] font-semibold text-white/80 leading-none tabular-nums">
                       {isNow ? t.weatherNow : formatHourlyLabel(hour.fxTime, lang)}
                     </span>
                     <div
@@ -1006,7 +1006,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                     key={`sun-2x1-${entry.event}-${entry.timeLabel}-${idx}`}
                     className="flex flex-col items-center justify-end gap-[0.3vmin]"
                   >
-                    <span className="text-[1.52vmin] font-semibold text-white/85 leading-none tabular-nums">
+                    <span className="whitespace-nowrap text-[1.52vmin] font-semibold text-white/85 leading-none tabular-nums">
                       {entry.timeLabel}
                     </span>
                     <div
@@ -1033,7 +1033,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                   key={hour.fxTime}
                   className="flex flex-col items-center justify-end gap-[0.3vmin]"
                 >
-                  <span className="text-[1.52vmin] font-semibold text-white/80 leading-none tabular-nums">
+                  <span className="whitespace-nowrap text-[1.52vmin] font-semibold text-white/80 leading-none tabular-nums">
                     {isNow ? t.weatherNow : formatHourlyLabel(hour.fxTime, lang)}
                   </span>
                   <div
@@ -1161,7 +1161,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                       key={`sun-1x1-${entry.event}-${idx}`}
                       className="flex flex-col items-center justify-between gap-[0.25vmin]"
                     >
-                      <span className="text-[1.12vmin] font-medium text-white/78 leading-none">
+                      <span className="whitespace-nowrap text-[1.12vmin] font-medium text-white/78 leading-none">
                         {entry.timeLabel}
                       </span>
                       <SunEventIcon event={entry.event} className="h-[2.5vmin] w-[2.5vmin]" />
@@ -1177,7 +1177,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
                     key={hour.fxTime}
                     className="flex flex-col items-center justify-between gap-[0.25vmin]"
                   >
-                    <span className="text-[1.12vmin] font-medium text-white/78 leading-none">
+                    <span className="whitespace-nowrap text-[1.12vmin] font-medium text-white/78 leading-none">
                       {entry.isNow ? t.weatherNow : formatHourlyLabel(hour.fxTime, lang)}
                     </span>
                     <WeatherIcon
