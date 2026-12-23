@@ -520,6 +520,21 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       }
     }
     if (!visible) {
+      const m = motionRef.current;
+      m.mode = 'rest';
+      m.targetX = m.x;
+      m.targetY = m.y;
+      m.vx = 0;
+      m.vy = 0;
+      m.tiltDeg = 0;
+      m.scaleX = 1;
+      m.scaleY = 1;
+      m.vScaleX = 0;
+      m.vScaleY = 0;
+      m.peekSide = null;
+      m.restGlances = [];
+      m.pendingPersistAfterSlide = false;
+      pointerRef.current.active = false;
       engagedRef.current = false;
       menuHoverRef.current = false;
       setEngaged(false);
@@ -816,8 +831,8 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       m.mode = 'rest';
       m.modeStart = now;
       m.modeUntil = now + durationMs;
-      m.vx *= 0.35;
-      m.vy *= 0.35;
+      m.vx = 0;
+      m.vy = 0;
       m.lastHopIndex = -1;
       m.restGlances = buildRestGlanceScript(now, durationMs);
       if (withLandingBounce) {
@@ -1108,8 +1123,8 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         const nextX = clamp(m.startX + dx * eased + perpX * arcOffset, bounds.minX, bounds.maxX);
         const nextY = clamp(m.startY + dy * eased + perpY * arcOffset, bounds.minY, bounds.maxY);
 
-        m.vx = (nextX - m.x) / dt;
-        m.vy = (nextY - m.y) / dt;
+        m.vx = clamp((nextX - m.x) / dt, -260, 260);
+        m.vy = clamp((nextY - m.y) / dt, -260, 260);
         m.x = nextX;
         m.y = nextY;
 
@@ -1190,8 +1205,8 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
           bounds.minY,
           bounds.maxY
         );
-        m.vx = (nextX - m.x) / dt;
-        m.vy = (nextY - m.y) / dt;
+        m.vx = clamp((nextX - m.x) / dt, -260, 260);
+        m.vy = clamp((nextY - m.y) / dt, -260, 260);
         m.x = nextX;
         m.y = nextY;
 
@@ -1223,8 +1238,8 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
           bounds.minY,
           bounds.maxY
         );
-        m.vx = (nextX - m.x) / dt;
-        m.vy = (nextY - m.y) / dt;
+        m.vx = clamp((nextX - m.x) / dt, -260, 260);
+        m.vy = clamp((nextY - m.y) / dt, -260, 260);
         m.x = nextX;
         m.y = nextY;
         const targetTilt = clamp(m.vx * 0.09, -12, 12);
@@ -1360,6 +1375,23 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
 
     wakePhysicsRef.current = wake;
     const initM = motionRef.current;
+    const resumeNow = performance.now();
+    lastUserActivityRef.current = resumeNow;
+    pointerRef.current.active = false;
+    initM.mode = 'rest';
+    initM.modeStart = resumeNow;
+    initM.modeUntil = resumeNow + 2600;
+    initM.targetX = initM.x;
+    initM.targetY = initM.y;
+    initM.vx = 0;
+    initM.vy = 0;
+    initM.tiltDeg = 0;
+    initM.scaleX = 1;
+    initM.scaleY = 1;
+    initM.vScaleX = 0;
+    initM.vScaleY = 0;
+    initM.peekSide = null;
+    initM.restGlances = [];
     syncAnchorPosition(initM.x, initM.y, 0, 0, 1, 1);
     wake();
 
