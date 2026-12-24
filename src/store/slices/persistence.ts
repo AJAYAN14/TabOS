@@ -202,7 +202,7 @@ export function createDefaultState(): PersistedState & {
       openCase: 'current',
       lang: 'zh-CN',
       theme: 'auto',
-      widgetStyle: 'glass',
+      widgetStyle: 'solid',
       iconStyle: 'default',
       changeLogChecked: true,
       screenSaver: {
@@ -434,11 +434,7 @@ export function migrateAndNormalizePersistedState(
         migrated.settings?.theme === 'auto'
           ? migrated.settings.theme
           : 'auto',
-      widgetStyle:
-        migrated.settings?.widgetStyle === 'solid' ||
-        migrated.settings?.widgetStyle === 'glass'
-          ? migrated.settings.widgetStyle
-          : 'glass',
+      widgetStyle: 'solid',
       iconStyle: migrated.settings?.iconStyle === 'dark' ? 'dark' : 'default',
       background: (() => {
         const mergedBg = {

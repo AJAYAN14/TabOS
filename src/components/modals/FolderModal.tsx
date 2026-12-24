@@ -199,6 +199,7 @@ export const FolderModal: React.FC<FolderModalProps> = ({
               'var(--glass-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.16) 100%))',
             backdropFilter: 'blur(34px) saturate(188%)',
             WebkitBackdropFilter: 'blur(34px) saturate(188%)',
+            boxShadow: '0 22px 54px rgba(0, 0, 0, 0.24)',
           }}
         />
         <div
@@ -348,7 +349,7 @@ export const FolderModal: React.FC<FolderModalProps> = ({
                                     right: '24%',
                                     top: '10%',
                                   }}
-                                  className="absolute z-30 flex items-center justify-center rounded-full border border-white/50 bg-[#e5e5ea]/90 text-[#3a3a3c] backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.24)] transition hover:bg-white cursor-pointer"
+                                  className="absolute z-30 flex items-center justify-center rounded-full bg-[#e5e5ea]/90 text-[#3a3a3c] backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.24)] transition hover:bg-white cursor-pointer"
                                   aria-label="Remove"
                                 >
                                   <X className="h-[54%] w-[54%] stroke-[2.6]" />

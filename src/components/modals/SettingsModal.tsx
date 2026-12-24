@@ -246,12 +246,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         keywords: `${t.settingsNavAppearance} ${t.themeModeLabel} ${t.themeModeAuto} ${t.themeModeLight} ${t.themeModeDark} theme auto light dark`,
       },
       {
-        id: 'widget-style',
-        tab: 'appearance',
-        title: t.widgetStyleLabel,
-        keywords: `${t.settingsNavAppearance} ${t.widgetStyleLabel} ${t.widgetStyleSolid} ${t.widgetStyleGlass} solid glass widget style`,
-      },
-      {
         id: 'icon-style',
         tab: 'appearance',
         title: t.iconStyleLabel,

@@ -13,7 +13,7 @@ import {
   type OriginRect,
 } from '../../utils/originRect';
 
-export type SearchSurfaceTone = 'light' | 'dark' | 'glass' | 'glass-light' | 'glass-dark';
+export type SearchSurfaceTone = 'light' | 'dark';
 
 export interface UseMacSearchMotionOptions {
   open: boolean;
@@ -121,23 +121,13 @@ function applySearchShellMaterial(
   radius: number,
   cp: number
 ): void {
-  // 外层无裁剪壳体专门承载外部投影，cp=0 时精确收敛至桌面网格项外阴影 0 12px 26px rgba(15, 23, 42, 0.16)
-  const isLightTone = tone === 'light' || tone === 'glass-light';
+  const isLightTone = tone === 'light';
   const extY = 12 + 16 * cp;
   const extBlur = 26 + 42 * cp;
-  const extR = isLightTone ? 15 : Math.round(15 * (1 - cp));
-  const extG = isLightTone ? 23 : Math.round(23 * (1 - cp));
-  const extB = isLightTone ? 42 : Math.round(42 * (1 - cp));
-  const extAlpha =
-    tone === 'dark'
-      ? 0.16 + 0.34 * cp
-      : tone === 'glass-dark'
-      ? 0.34 + 0.12 * cp
-      : tone === 'glass-light'
-      ? 0.14 + 0.08 * cp
-      : tone === 'glass'
-      ? 0.16 + 0.26 * cp
-      : 0.16 + 0.06 * cp;
+  const extR = isLightTone ? 15 : 0;
+  const extG = isLightTone ? 23 : 0;
+  const extB = isLightTone ? 42 : 0;
+  const extAlpha = isLightTone ? 0.10 + 0.08 * cp : 0.36 + 0.16 * cp;
   shellEl.style.borderRadius = `${Math.max(0, radius).toFixed(2)}px`;
   shellEl.style.boxShadow = `0 ${extY.toFixed(1)}px ${extBlur.toFixed(1)}px rgba(${extR}, ${extG}, ${extB}, ${extAlpha.toFixed(3)})`;
 
@@ -147,75 +137,20 @@ function applySearchShellMaterial(
     applyLiveSquircle(surfaceEl, radius);
   }
 
-  if (tone === 'glass-dark') {
-    targetEl.style.backgroundColor = '';
-    targetEl.style.background =
-      'var(--widget-glass-dark-bg, linear-gradient(155deg, rgba(44, 44, 48, 0.56) 0%, rgba(22, 22, 26, 0.48) 100%))';
-    const blurPx = 30 + 2 * cp;
-    const filterVal = `blur(${blurPx.toFixed(1)}px) saturate(190%)`;
-    targetEl.style.backdropFilter = filterVal;
-    (targetEl.style as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter =
-      filterVal;
-    targetEl.style.boxShadow =
-      'inset 0 1px 0.5px rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.16)';
-    return;
-  }
-
-  if (tone === 'glass-light') {
-    targetEl.style.backgroundColor = '';
-    targetEl.style.background =
-      'var(--widget-glass-light-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.48) 100%))';
-    const blurPx = 30 + 2 * cp;
-    const filterVal = `blur(${blurPx.toFixed(1)}px) saturate(190%)`;
-    targetEl.style.backdropFilter = filterVal;
-    (targetEl.style as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter =
-      filterVal;
-    targetEl.style.boxShadow =
-      'inset 0 1px 0.5px rgba(255, 255, 255, 0.84), inset 0 -1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.52)';
-    return;
-  }
-
-  if (tone === 'glass') {
-    targetEl.style.backgroundColor = '';
-    targetEl.style.background =
-      'var(--widget-glass-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.06) 46%, rgba(16, 18, 24, 0.14) 100%), rgba(24, 26, 32, 0.28))';
-    const blurPx = 28 + 4 * cp;
-    const satPct = 200 - 5 * cp;
-    const filterVal = `blur(${blurPx.toFixed(1)}px) saturate(${satPct.toFixed(0)}%)`;
-    targetEl.style.backdropFilter = filterVal;
-    (targetEl.style as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter =
-      filterVal;
-    const ringAlpha = 0.45 - 0.17 * cp;
-    targetEl.style.boxShadow = `inset 0 1px 0.5px var(--glass-highlight, rgba(255, 255, 255, 0.46)), inset 0 -1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, ${ringAlpha.toFixed(3)})`;
-    return;
-  }
-
   targetEl.style.background = '';
-  const blurPx = 26 + 6 * cp;
-  const filterVal = `blur(${blurPx.toFixed(1)}px) saturate(185%)`;
-  targetEl.style.backdropFilter = filterVal;
+  targetEl.style.backdropFilter = 'none';
   (targetEl.style as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter =
-    filterVal;
+    'none';
 
   if (tone === 'dark') {
-    const r = Math.round(28 + 2 * cp);
-    const g = Math.round(28 + 2 * cp);
-    const b = Math.round(30 + 4 * cp);
-    const bgAlpha = 0.68 + 0.16 * cp;
-    targetEl.style.backgroundColor = `rgba(${r}, ${g}, ${b}, ${bgAlpha.toFixed(3)})`;
-    // cp=0 时合成桌面本体 0.11 内环与外层 0.24 超椭圆白边（0.24 + 0.11 * 0.76 ≈ 0.324）
-    const ring = 0.324 - 0.184 * cp;
-    targetEl.style.boxShadow = `inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, ${ring.toFixed(3)})`;
+    targetEl.style.backgroundColor = '#1c1c1e';
+    targetEl.style.boxShadow =
+      'inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(255, 255, 255, 0.08)';
     return;
   }
 
-  const r = Math.round(255 - 5 * cp);
-  const g = Math.round(255 - 5 * cp);
-  const b = Math.round(255 - 3 * cp);
-  const bgAlpha = 0.72 + 0.14 * cp;
-  targetEl.style.backgroundColor = `rgba(${r}, ${g}, ${b}, ${bgAlpha.toFixed(3)})`;
-  const ring = 0.665 + 0.055 * cp;
-  targetEl.style.boxShadow = `inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 1px rgba(255, 255, 255, ${ring.toFixed(3)})`;
+  targetEl.style.backgroundColor = '#ffffff';
+  targetEl.style.boxShadow = 'inset 0 0 0 1px rgba(0, 0, 0, 0.06)';
 }
 
 const SEARCH_ENTER_RESPONSE = 0.3;
@@ -305,7 +240,13 @@ export function useMacSearchMotion({
       shellEl.style.height = `${Math.max(1, height).toFixed(2)}px`;
       const surfaceEl =
         shellEl.firstElementChild instanceof HTMLElement ? shellEl.firstElementChild : null;
-      applySearchShellMaterial(shellEl, surfaceEl, surfaceToneRef.current, radius, cp);
+      applySearchShellMaterial(
+        shellEl,
+        surfaceEl,
+        surfaceToneRef.current,
+        radius,
+        cp
+      );
     },
     []
   );

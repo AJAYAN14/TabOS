@@ -139,7 +139,6 @@ export const enProductivity: typeof zhProductivity = {
   todoWidgetAppearance: 'Appearance',
   todoAppearanceLight: 'Light',
   todoAppearanceDark: 'Dark',
-  todoAppearanceGlass: 'Glass',
   todoWidgetSource: 'Show',
   todoDefaultListName: 'Reminders',
   todoNoCompleted: 'No completed reminders',

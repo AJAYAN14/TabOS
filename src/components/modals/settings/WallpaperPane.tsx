@@ -378,6 +378,13 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
     { query: 'ocean mountain', label: t.unsplashCatOcean },
   ];
 
+  const previewBlur =
+    settings.backgroundBlur > 0
+      ? Math.min(18, settings.backgroundBlur * 0.4)
+      : 0;
+  const previewScale =
+    previewBlur > 0 ? Number((1 + previewBlur * 0.01).toFixed(4)) : 1;
+
   return (
     <div className="space-y-5">
       <SettingsGroup dark={isDark}>
@@ -392,13 +399,10 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
             <img
               src={activeBgPreviewUrl}
               alt={activeWallpaperLabel}
-              className="h-full w-full object-cover transition-[filter] duration-150"
+              className="h-full w-full object-cover transition-[filter,transform] duration-150 ease-out"
               style={{
-                filter:
-                  settings.backgroundBlur > 0
-                    ? `blur(${Math.min(18, settings.backgroundBlur * 0.4)}px)`
-                    : undefined,
-                transform: settings.backgroundBlur > 0 ? 'scale(1.08)' : undefined,
+                filter: previewBlur > 0 ? `blur(${previewBlur}px)` : undefined,
+                transform: previewBlur > 0 ? `scale(${previewScale})` : undefined,
               }}
             />
             <div className="pointer-events-none absolute inset-x-0 top-0 flex h-[12px] items-center justify-between bg-black/15 px-2 backdrop-blur-sm">

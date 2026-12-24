@@ -589,7 +589,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
                   setFromUnit(toUnit);
                   setToUnit(fromUnit);
                 }}
-                className={`absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex h-[9.5cqh] w-[9.5cqh] items-center justify-center rounded-full shadow-sm backdrop-blur-md transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] cursor-pointer ${
+                className={`absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex h-[9.5cqh] w-[9.5cqh] items-center justify-center rounded-full shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] cursor-pointer ${
                   swapRotated ? 'rotate-180' : ''
                 } ${isDark ? 'bg-[#2c2c2e] border border-white/15' : 'bg-white border border-black/10'}`}
                 style={{ color: appleBlue }}
@@ -663,7 +663,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
                   setTargetCur(baseCur);
                   if (!preview) onUpdate?.({ baseCurrency: targetCur, targetCurrency: baseCur });
                 }}
-                className={`absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex h-[9.5cqh] w-[9.5cqh] items-center justify-center rounded-full text-[#34c759] shadow-sm backdrop-blur-md transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] cursor-pointer ${
+                className={`absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex h-[9.5cqh] w-[9.5cqh] items-center justify-center rounded-full text-[#34c759] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] cursor-pointer ${
                   swapRotated ? 'rotate-180' : ''
                 } ${isDark ? 'bg-[#2c2c2e] border border-white/15' : 'bg-white border border-black/10'}`}
                 aria-label="Swap"

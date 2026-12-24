@@ -106,6 +106,7 @@ export const ImageWidget: React.FC<ImageWidgetProps> = ({
   onOpenConfig,
 }) => {
   const t = useT();
+  const surface = useWidgetSurface();
   const lang = useAppStore((s) => s.settings.lang);
   const loadedImages = useAppStore((s) => s.loadedImages);
   const editMode = useAppStore((s) => s.editMode);
@@ -194,7 +195,9 @@ export const ImageWidget: React.FC<ImageWidgetProps> = ({
           if (preview || editMode) return;
           setLightboxOpen(true);
         }}
-        className={`group relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} bg-black/20 shadow-[0_12px_30px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/20 cursor-pointer select-none`}
+        className={`group relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
+          surface.isDark ? 'bg-[#1c1c1e]' : 'bg-white'
+        } shadow-[0_12px_30px_rgba(0,0,0,0.2)] cursor-pointer select-none`}
       >
         <CroppedImageView src={src} cropData={cropData} lang={lang} />
 
@@ -207,7 +210,7 @@ export const ImageWidget: React.FC<ImageWidgetProps> = ({
               onOpenConfig();
             }}
             aria-label={t.widgetEditConfig}
-            className="absolute right-[1.1vmin] top-[1.1vmin] z-10 flex h-[3vmin] w-[3vmin] min-h-[24px] min-w-[24px] items-center justify-center rounded-full bg-black/45 text-white opacity-0 backdrop-blur-md transition-opacity group-hover:opacity-100 hover:bg-black/65 cursor-pointer"
+            className="absolute right-[1.1vmin] top-[1.1vmin] z-10 flex h-[3vmin] w-[3vmin] min-h-[24px] min-w-[24px] items-center justify-center rounded-full bg-black/62 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-black/78 cursor-pointer"
           >
             <SlidersHorizontal className="h-[1.45vmin] w-[1.45vmin] min-h-[12px] min-w-[12px]" />
           </button>
@@ -217,7 +220,7 @@ export const ImageWidget: React.FC<ImageWidgetProps> = ({
       {lightboxOpen &&
         createPortal(
           <div
-            className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/72 p-6 backdrop-blur-md animate-fade"
+            className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/82 p-6 animate-fade"
             style={{ fontFamily: MAC_SYSTEM_FONT }}
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) setLightboxOpen(false);
@@ -239,7 +242,7 @@ export const ImageWidget: React.FC<ImageWidgetProps> = ({
                     setLightboxOpen(false);
                     onOpenConfig();
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white/16 px-4 py-2 text-xs font-medium text-white backdrop-blur-md hover:bg-white/24 transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-4 py-2 text-xs font-medium text-white hover:bg-white/28 transition cursor-pointer"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
                   <span>{t.imageViewerEdit}</span>
@@ -248,7 +251,7 @@ export const ImageWidget: React.FC<ImageWidgetProps> = ({
                   type="button"
                   onClick={() => setLightboxOpen(false)}
                   aria-label={t.close}
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/16 text-white backdrop-blur-md hover:bg-white/24 transition cursor-pointer"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/18 text-white hover:bg-white/28 transition cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>

@@ -1,9 +1,8 @@
 import React from 'react';
-import type { IconStyle, ThemeMode, WidgetStyle } from '../../../types';
+import type { IconStyle, ThemeMode } from '../../../types';
 import { useAppStore } from '../../../store/useAppStore';
 import { FONT_COLOR_SWATCHES } from '../../../data/presets';
 import { useT } from '../../../i18n';
-import { MacSegmentedControl } from '../../ui/Modal';
 import {
   ColorSwatches,
   IconStyleCard,
@@ -29,7 +28,6 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
     <div className="space-y-5">
       <SettingsGroup
         title={t.settingsSectionAppearance}
-        footer={t.widgetStyleDesc}
         dark={isDark}
       >
         <div className="p-4 pb-3">
@@ -78,7 +76,7 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
                         <div className="h-2.5 w-10 rounded-full bg-white/85 shadow-sm" />
                         <div className="grid grid-cols-2 gap-1.5">
                           <div className="h-6 rounded-[6px] bg-white shadow-sm ring-1 ring-black/5" />
-                          <div className="h-6 rounded-[6px] bg-white/75 backdrop-blur-sm ring-1 ring-white/80" />
+                          <div className="h-6 rounded-[6px] bg-white shadow-sm ring-1 ring-black/5" />
                         </div>
                       </div>
                     )}
@@ -140,20 +138,6 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
             })}
           </div>
         </div>
-
-        <SettingsRow label={t.widgetStyleLabel} dark={isDark} divided>
-          <div className="w-[180px]">
-            <MacSegmentedControl<WidgetStyle>
-              dark={isDark}
-              value={settings.widgetStyle ?? 'glass'}
-              onChange={(widgetStyle) => updateSettings({ widgetStyle })}
-              options={[
-                { id: 'solid', label: t.widgetStyleSolid },
-                { id: 'glass', label: t.widgetStyleGlass },
-              ]}
-            />
-          </div>
-        </SettingsRow>
       </SettingsGroup>
 
       <SettingsGroup title={t.iconStyleLabel} dark={isDark}>

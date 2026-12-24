@@ -11,10 +11,6 @@ import {
 } from './widgetTheme';
 
 const getFolderMiniIconRadius = (w: number, h: number) => Math.min(w, h) * 0.26;
-const FOLDER_OUTER_BORDER = {
-  width: 1,
-  color: 'rgba(255, 255, 255, 0.44)',
-} as const;
 
 const FolderMiniIconTile: React.FC<{
   tileBg: string;
@@ -161,10 +157,6 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
   const folderSurfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: getAppleIconRadiusPx,
   });
-  const folderBorderRef = useSquircle<HTMLDivElement>(null, {
-    radius: getAppleIconRadiusPx,
-    border: FOLDER_OUTER_BORDER,
-  });
 
   const handleOpen = () => {
     onOpen(getElementOriginRect(iconBoxRef.current));
@@ -208,25 +200,19 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
         />
         <div
           ref={folderSurfaceRef}
-          className="relative h-full w-full overflow-hidden"
+          className="relative z-[1] h-full w-full overflow-hidden"
           style={{
             borderRadius: '25.6%',
             background:
               'var(--glass-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.22) 100%))',
             backdropFilter: 'blur(20px) saturate(180%)',
             WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-            boxShadow: 'inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, 0.45))',
             ...appearance.folderSurfaceStyle,
             padding: '15%',
           }}
         >
           <FolderMiniGridPreview items={data.items} />
         </div>
-        <div
-          ref={folderBorderRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10"
-        />
       </div>
 
       {!compact && (

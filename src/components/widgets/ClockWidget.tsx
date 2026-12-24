@@ -623,7 +623,6 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
           showDate
           locale={locale}
           theme={surface.colorScheme}
-          isGlass={surface.isGlass}
         />
       </div>
     );

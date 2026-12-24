@@ -91,7 +91,6 @@ interface FlipClockDisplayProps {
   showDate?: boolean;
   locale?: string;
   theme?: 'light' | 'dark';
-  isGlass?: boolean;
 }
 
 export const FlipClockDisplay: React.FC<FlipClockDisplayProps> = ({
@@ -102,7 +101,6 @@ export const FlipClockDisplay: React.FC<FlipClockDisplayProps> = ({
   showDate = false,
   locale = 'en-US',
   theme = 'dark',
-  isGlass = false,
 }) => {
   const isLight = theme === 'light';
   const effectiveTextColor = isLight ? '#1c1c1e' : textColor;
@@ -122,7 +120,7 @@ export const FlipClockDisplay: React.FC<FlipClockDisplayProps> = ({
 
   const containerStyle: React.CSSProperties = compact
     ? {
-        ...getWidgetSurfaceStyle({ isDark: !isLight, isGlass }),
+        ...getWidgetSurfaceStyle({ isDark: !isLight }),
         color: effectiveTextColor,
       }
     : {

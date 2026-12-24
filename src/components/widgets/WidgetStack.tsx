@@ -287,7 +287,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
         <div
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className={`absolute right-[0.75vmin] top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-[0.45vmin] rounded-full bg-black/22 px-[0.35vmin] py-[0.55vmin] backdrop-blur-md transition-opacity duration-300 ${
+          className={`absolute right-[0.75vmin] top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-[0.45vmin] rounded-full bg-black/42 px-[0.35vmin] py-[0.55vmin] transition-opacity duration-300 ${
             indicatorVisible
               ? 'opacity-100 pointer-events-auto'
               : 'opacity-0 pointer-events-none group-hover/stack:opacity-100 group-hover/stack:pointer-events-auto'

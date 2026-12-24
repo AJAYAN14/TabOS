@@ -365,3 +365,18 @@
   - 为习惯卡片新增原生风格右键上下文菜单（支持今日打卡/取消、编辑习惯、删除习惯，含视口边界防溢出与 `Escape` / 滚动 / 点击空白关闭）。
 - **Deviations**：未修改 `src/types/index.ts`、持久化键 `tabos_state_v6` 或 `store/slices/*`；直接复用既有 `toggleHabitCheckIn(id, dateKey)` 实现近 14 天补卡。
 - **验证**：`npm test`（19 文件 / 154 项通过）；`npm run build`（`tsc --noEmit` + Web + MV3 `background.js`）通过。
+
+
+## 移除全部液态玻璃与小组件毛玻璃效果
+
+- **液态玻璃彻底移除**：
+  - 删除 5 个新增文件：`src/components/ui/LiquidGlassSurface.tsx`、`src/engine/liquidGlassWebGL.ts`、`src/engine/liquidLensWebGL.ts`、`src/utils/liquidGlass.ts`、`src/utils/liquidGlass.test.ts`。
+  - 清理 `src/App.tsx`、`src/components/desktop/BackgroundLayer.tsx`、`src/components/desktop/Dock.tsx`、`src/components/desktop/ScreenGrid.tsx`、`src/components/widgets/FolderWidget.tsx`、`src/components/widgets/ClockWidget.tsx`、`src/components/widgets/FlipClockDisplay.tsx`、`src/components/modals/SearchWidgetModal.tsx`、`src/hooks/motion/useMacSearchMotion.ts`、`src/components/modals/SettingsModal.tsx`、`src/components/ui/Modal.tsx`、`src/utils/spring.ts`、`src/index.css` 中的全部液态玻璃 WebGL2 接线、`data-liquid-rim`、`--liquid-glass-*` 与相关动画/样式工具。
+  - 重写 `src/components/ui/LiquidControls.tsx`（保留 `LiquidSwitch`、`LiquidSlider` 导出签名以兼容既有调用方），移除全部 WebGL2 透镜渲染器及拖拽毛玻璃模糊效果，改为纯色开关与滑块。
+- **小组件毛玻璃彻底移除（保留 Dock 与文件夹纯净毛玻璃）**：
+  - `src/types/index.ts` 将 `WidgetStyle` 收敛为 `'solid'` 并移除 `glassTintAmount`；`src/store/slices/persistence.ts` 将默认值与旧存档归一化统一改为 `'solid'`（兼容既有 `tabos_state_v6`）。
+  - `src/components/widgets/widgetTheme.ts` 移除标准小组件毛玻璃与液态玻璃分支，所有依赖 `getWidgetSurfaceStyle` 的标准小组件统一使用深浅自适应 100% 不透明纯色表面（深色 `#1c1c1e` / 浅色 `#ffffff`）；`src/components/widgets/ImageWidget.tsx` 外层底色同步改为不透明纯色（`bg-[#1c1c1e]` / `bg-white`），防止透明图片或加载态透出壁纸。
+  - `src/components/widgets/SearchWidget.tsx`、`src/components/modals/SearchWidgetModal.tsx`、`src/hooks/motion/useMacSearchMotion.ts`、`src/components/widgets/CalculatorWidget.tsx`、`src/components/widgets/WidgetStack.tsx`、`src/components/widgets/BookmarkWidget.tsx`、`src/components/desktop/ScreenGrid.tsx`、`src/components/desktop/MobileScreenFlow.tsx` 均已移除毛玻璃 `backdrop-filter` / `backdrop-blur-*` 并切换为纯色实底。
+  - 恢复 `src/components/desktop/Dock.tsx`、`src/index.css`（`.glass-dock`）、`src/components/widgets/FolderWidget.tsx`、`src/components/modals/FolderModal.tsx` 与 `widgetTheme.ts` 中深色图标 `folderSurfaceStyle` 的原有毛玻璃效果，同时移除所有边缘发光、白色亮边描边、斜向扫光（`::before`）与鼠标跟随发光（`::after`）。
+  - `src/components/modals/settings/AppearancePane.tsx` 移除「小组件风格」分段切换与「玻璃通透度」滑块并修正浅色预览卡小块为纯白；`src/components/modals/SettingsModal.tsx`、`src/i18n/locales/zh/settings.ts`、`src/i18n/locales/en/settings.ts`、`src/i18n/locales/zh/productivity.ts`、`src/i18n/locales/en/productivity.ts` 同步清理对应词条与搜索索引；`src/engine/__tests__/todo.test.ts` 更新归一化断言为 `'solid'`。
+- **Deviations**：保留 `LiquidControls.tsx` 文件名及 `LiquidSwitch`/`LiquidSlider` 导出名称，避免波及 7 个无关设置页/桌宠调用文件；保留非小组件的通用弹窗、右键菜单、选择器与提示条原有毛玻璃及 `WeatherBackdropEffects.tsx` 中的窗面雨滴粒子动画；保留 `wallpaperLuminance.ts` 用于桌面图标/文件夹文字自适应阴影。

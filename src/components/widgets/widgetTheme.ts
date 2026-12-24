@@ -1,7 +1,6 @@
 import type React from 'react';
 import type { IconStyle, WidgetStyle, WidgetType } from '../../types';
 import { useSystemDark } from '../../hooks/useSystemDark';
-import { useAppStore } from '../../store/useAppStore';
 
 export function normalizeHexColor(
   value: unknown,
@@ -57,8 +56,6 @@ export function getIconTileAppearance(
       folderSurfaceStyle: {
         background:
           'linear-gradient(155deg, rgba(36, 38, 46, 0.78) 0%, rgba(20, 21, 26, 0.72) 100%)',
-        boxShadow:
-          'inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.10)',
       },
       getSystemButtonAppearance: () => ({
         style: {
@@ -103,53 +100,26 @@ export type ResolvedColorScheme = 'light' | 'dark';
 
 export interface ResolvedWidgetSurface {
   isDark: boolean;
-  isGlass: boolean;
   colorScheme: ResolvedColorScheme;
   style: WidgetStyle;
 }
 
-export function resolveWidgetSurface(
-  isDark: boolean,
-  style: WidgetStyle = 'glass'
-): ResolvedWidgetSurface {
+export function resolveWidgetSurface(isDark: boolean): ResolvedWidgetSurface {
   return {
     isDark,
-    isGlass: style === 'glass',
     colorScheme: isDark ? 'dark' : 'light',
-    style,
+    style: 'solid',
   };
 }
 
 export function useWidgetSurface(): ResolvedWidgetSurface {
   const isDark = useSystemDark();
-  const style = useAppStore((s) => s.settings.widgetStyle ?? 'glass');
-  return resolveWidgetSurface(isDark, style);
+  return resolveWidgetSurface(isDark);
 }
 
 export function getWidgetSurfaceStyle(
-  surface: Pick<ResolvedWidgetSurface, 'isDark' | 'isGlass'>
+  surface: Pick<ResolvedWidgetSurface, 'isDark'>
 ): React.CSSProperties {
-  if (surface.isGlass) {
-    if (surface.isDark) {
-      return {
-        background:
-          'var(--widget-glass-dark-bg, linear-gradient(155deg, rgba(44, 44, 48, 0.56) 0%, rgba(22, 22, 26, 0.48) 100%))',
-        backdropFilter: 'blur(30px) saturate(190%)',
-        WebkitBackdropFilter: 'blur(30px) saturate(190%)',
-        boxShadow:
-          '0 14px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0.5px rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.14)',
-      };
-    }
-    return {
-      background:
-        'var(--widget-glass-light-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.48) 100%))',
-      backdropFilter: 'blur(30px) saturate(190%)',
-      WebkitBackdropFilter: 'blur(30px) saturate(190%)',
-      boxShadow:
-        '0 12px 32px rgba(15, 23, 42, 0.14), inset 0 1px 0.5px rgba(255, 255, 255, 0.82), inset 0 -1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.5)',
-    };
-  }
-
   if (surface.isDark) {
     return {
       backgroundColor: '#1c1c1e',

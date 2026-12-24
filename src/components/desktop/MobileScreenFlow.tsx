@@ -51,11 +51,7 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
         >
           <div
             style={{
-              backgroundColor: systemDark
-                ? 'rgba(28, 28, 34, 0.6)'
-                : 'rgba(255, 255, 255, 0.68)',
-              backdropFilter: 'blur(24px) saturate(180%)',
-              WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+              backgroundColor: systemDark ? '#1c1c1e' : '#ffffff',
             }}
             className={`flex w-full max-w-[320px] flex-col items-center rounded-[22px] border px-6 py-6 text-center shadow-lg ${
               systemDark
@@ -174,7 +170,7 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
                         e.stopPropagation();
                         removeScreenItemWithUndo(screen.id, item.id);
                       }}
-                      className="absolute -right-1.5 -top-1.5 z-30 flex h-6 w-6 items-center justify-center rounded-full bg-white/92 text-[#1d1d1f] shadow-md ring-1 ring-black/8 backdrop-blur-md hover:bg-[#ff3b30] hover:text-white transition cursor-pointer"
+                      className="absolute -right-1.5 -top-1.5 z-30 flex h-6 w-6 items-center justify-center rounded-full bg-white text-[#1d1d1f] shadow-md ring-1 ring-black/8 hover:bg-[#ff3b30] hover:text-white transition cursor-pointer"
                       aria-label={t.delete}
                     >
                       <X className="h-3.5 w-3.5 stroke-[2.5]" />

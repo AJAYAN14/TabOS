@@ -327,10 +327,10 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
             <div
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
-              className={`animate-fade absolute left-0 bottom-full mb-[0.7vmin] z-40 min-w-[136px] rounded-[12px] p-1 backdrop-blur-2xl ${
+              className={`animate-fade absolute left-0 bottom-full mb-[0.7vmin] z-40 min-w-[136px] rounded-[12px] p-1 ${
                 isDark
-                  ? 'border border-white/15 bg-[#242426]/92 text-white shadow-[0_14px_34px_rgba(0,0,0,0.45)]'
-                  : 'border border-black/8 bg-white/92 text-[#1d1d1f] shadow-[0_12px_30px_rgba(15,23,42,0.16)]'
+                  ? 'border border-white/15 bg-[#242426] text-white shadow-[0_14px_34px_rgba(0,0,0,0.45)]'
+                  : 'border border-black/8 bg-white text-[#1d1d1f] shadow-[0_12px_30px_rgba(15,23,42,0.16)]'
               }`}
             >
               {SEARCH_ENGINES.map((eng) => {

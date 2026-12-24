@@ -10,7 +10,7 @@ import { useViewportMode } from '../../hooks/useViewportMode';
 import { getAppleIconRadiusPx, getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { BookmarkWidget } from '../widgets/BookmarkWidget';
 import { FolderWidget } from '../widgets/FolderWidget';
-import { getIconTileAppearance, getWidgetSurfaceStyle } from '../widgets/widgetTheme';
+import { getIconTileAppearance } from '../widgets/widgetTheme';
 import type { OriginRect } from '../../utils/originRect';
 import { solveAnalyticSpring } from '../../utils/spring';
 import { removeDockItemWithUndo } from '../../utils/undoableDesktop';
@@ -39,7 +39,7 @@ const DockTooltip: React.FC<{ label: string }> = ({ label }) => (
     style={{
       bottom: 'calc(var(--dock-item-size) * var(--dock-scale, 1) + 12px)',
     }}
-    className="pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 translate-y-1 opacity-0 transition-all duration-150 ease-out group-hover/dock-item:translate-y-0 group-hover/dock-item:opacity-100 whitespace-nowrap rounded-lg border border-white/18 bg-[#1d1d1f]/82 px-2.5 py-1 text-[12px] font-medium leading-tight text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.28)] backdrop-blur-xl select-none"
+    className="pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 translate-y-1 opacity-0 transition-all duration-150 ease-out group-hover/dock-item:translate-y-0 group-hover/dock-item:opacity-100 whitespace-nowrap rounded-lg bg-[#1d1d1f]/82 px-2.5 py-1 text-[12px] font-medium leading-tight text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.28)] backdrop-blur-xl select-none"
   >
     {label}
   </span>
@@ -243,13 +243,6 @@ export const Dock: React.FC<DockProps> = ({
   const dockRadius = isMobile ? 16 : getDesktopDockRadius;
   const dockSurfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: dockRadius,
-  });
-  const dockBorderRef = useSquircle<HTMLDivElement>(null, {
-    radius: dockRadius,
-    border: {
-      width: 1,
-      color: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.52)',
-    },
   });
   const addButtonSquircleRef = useSquircle<HTMLButtonElement>(null, {
     radius: getAppleIconRadiusPx,
@@ -474,7 +467,6 @@ export const Dock: React.FC<DockProps> = ({
   };
 
   const shouldHideDock = forceHidden;
-  const dockGlassSurface = getWidgetSurfaceStyle({ isDark, isGlass: true });
 
   return (
     <div
@@ -531,18 +523,15 @@ export const Dock: React.FC<DockProps> = ({
                 isMobile ? 'rounded-2xl' : 'rounded-[3.2vmin]'
               }`}
               style={{
-                ...dockGlassSurface,
+                background: isDark
+                  ? 'var(--widget-glass-dark-bg, linear-gradient(155deg, rgba(44, 44, 48, 0.56) 0%, rgba(22, 22, 26, 0.48) 100%))'
+                  : 'var(--widget-glass-light-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.48) 100%))',
+                backdropFilter: 'blur(30px) saturate(190%)',
+                WebkitBackdropFilter: 'blur(30px) saturate(190%)',
                 border: 'none',
-                boxShadow: isDark
-                  ? 'inset 0 1px 0.5px rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.06)'
-                  : 'inset 0 1px 0.5px rgba(255, 255, 255, 0.82), inset 0 -1px 0 rgba(255, 255, 255, 0.2)',
+                boxShadow: 'none',
               }}
             />
-          <div
-            ref={dockBorderRef}
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-0"
-          />
           {(dock.length > 0 || showDockInsertSlot) && (
             <div
               id="dock-items-list"

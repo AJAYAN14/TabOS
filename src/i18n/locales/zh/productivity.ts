@@ -137,7 +137,6 @@ export const zhProductivity = {
   todoWidgetAppearance: '小组件外观',
   todoAppearanceLight: '浅色',
   todoAppearanceDark: '深色',
-  todoAppearanceGlass: '毛玻璃',
   todoWidgetSource: '显示内容',
   todoDefaultListName: '提醒事项',
   todoNoCompleted: '暂无已完成事项',

@@ -344,6 +344,7 @@ export const App: React.FC = () => {
   const screenRafRef = useRef<number | null>(null);
   const screenLastTimeRef = useRef(0);
   const screenInitializedRef = useRef(false);
+  const edgePressRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const handleNextWallpaper = useNextWallpaper();
 
   useEffect(() => {
@@ -359,8 +360,6 @@ export const App: React.FC = () => {
       }
     };
   }, []);
-
-  useGlobalDesktopEffects();
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -497,6 +496,94 @@ export const App: React.FC = () => {
     },
     [activeIdx, screens, setActiveScreen, triggerScreenBounce]
   );
+
+  useGlobalDesktopEffects({
+    onEdgeBounce: triggerScreenBounce,
+    isDragging: Boolean(activeDrag || rightDrag),
+    isContextMenuOpen: Boolean(contextMenuPos || widgetContextMenu),
+  });
+
+  const handleViewportPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      edgePressRef.current = null;
+      if (
+        e.button !== 0 ||
+        viewportMode === 'mobile' ||
+        editMode ||
+        openModalCount > 0 ||
+        screensaverActive ||
+        activeDrag ||
+        rightDrag ||
+        contextMenuPos ||
+        widgetContextMenu
+      ) {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (target?.getAttribute('data-screen-background') !== 'true') return;
+      edgePressRef.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+    },
+    [
+      activeDrag,
+      contextMenuPos,
+      editMode,
+      openModalCount,
+      rightDrag,
+      screensaverActive,
+      viewportMode,
+      widgetContextMenu,
+    ]
+  );
+
+  const handleViewportPointerUp = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const start = edgePressRef.current;
+      edgePressRef.current = null;
+      if (
+        !start ||
+        start.pointerId !== e.pointerId ||
+        e.button !== 0 ||
+        viewportMode === 'mobile' ||
+        editMode ||
+        openModalCount > 0 ||
+        screensaverActive ||
+        activeDrag ||
+        rightDrag ||
+        contextMenuPos ||
+        widgetContextMenu
+      ) {
+        return;
+      }
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) >= 8) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const totalW = GRID_COLS * cellSize + (GRID_COLS - 1) * gap;
+      const gridLeft = (rect.width - totalW) / 2;
+      const gridRight = gridLeft + totalW;
+      const clickX = e.clientX - rect.left;
+      if (clickX < gridLeft - 12) {
+        handleNavigateEdge('prev');
+      } else if (clickX > gridRight + 12) {
+        handleNavigateEdge('next');
+      }
+    },
+    [
+      activeDrag,
+      cellSize,
+      contextMenuPos,
+      editMode,
+      gap,
+      handleNavigateEdge,
+      openModalCount,
+      rightDrag,
+      screensaverActive,
+      viewportMode,
+      widgetContextMenu,
+    ]
+  );
+
+  const handleViewportPointerCancel = useCallback(() => {
+    edgePressRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (prefersReducedMotion()) return;
@@ -2127,6 +2214,9 @@ export const App: React.FC = () => {
         onDragCancel={handleDragCancel}
       >
         <div
+          onPointerDown={handleViewportPointerDown}
+          onPointerUp={handleViewportPointerUp}
+          onPointerCancel={handleViewportPointerCancel}
           className={`folder-depth-layer h-full w-full overflow-hidden ${
             openFolderData && !folderClosing ? 'folder-depth-active' : ''
           }`}
@@ -2188,7 +2278,6 @@ export const App: React.FC = () => {
                       onAddWidget={() => setWidgetGalleryOpen(true)}
                       onDeleteScreen={(id) => removeScreenWithUndo(id)}
                       onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
-                      onNavigateEdge={handleNavigateEdge}
                       renderWidget={renderWidget}
                     />
                   )}

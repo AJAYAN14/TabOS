@@ -56,7 +56,7 @@ export interface FolderData {
 }
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
-export type WidgetStyle = 'solid' | 'glass';
+export type WidgetStyle = 'solid';
 
 export type ClockViewType = 'analog' | 'analog-1' | 'analog-2' | 'digital-1' | 'digital-ticks' | 'flip';
 

@@ -107,6 +107,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
       <div
         ref={setNodeRef}
         data-draggable-grid-item="true"
+        data-small-icon-item={isSmallIcon ? 'true' : undefined}
         data-item-id={item.id}
         {...attributes}
         {...listeners}
@@ -162,7 +163,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
           )}
           <div
             ref={contentSquircleRef}
-            className="relative h-full w-full rounded-[inherit]"
+            className="relative z-10 h-full w-full rounded-[inherit]"
           >
             <WidgetErrorBoundary resetKey={item.id}>
               {renderWidget(displayItem)}
@@ -213,7 +214,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
                       top: '-0.9vmin',
                     }
               }
-              className="absolute z-30 flex items-center justify-center rounded-full bg-[#e5e5ea]/90 text-[#1d1d1f] shadow-[0_3px_10px_rgba(0,0,0,0.22),inset_0_0.5px_0_rgba(255,255,255,0.65)] ring-1 ring-black/10 backdrop-blur-xl hover:bg-[#ff3b30] hover:text-white active:scale-90 transition cursor-pointer"
+              className="absolute z-30 flex items-center justify-center rounded-full bg-[#e5e5ea] text-[#1d1d1f] shadow-[0_3px_10px_rgba(0,0,0,0.22),inset_0_0.5px_0_rgba(255,255,255,0.65)] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white active:scale-90 transition cursor-pointer"
               aria-label="Remove"
             >
               <Minus className="h-[56%] w-[56%] stroke-[2.8]" />
@@ -238,7 +239,6 @@ interface ScreenGridProps {
   onAddWidget?: () => void;
   onDeleteScreen?: (screenId: string) => void;
   onOpenWidgetMenu?: (item: ScreenItem, x: number, y: number) => void;
-  onNavigateEdge?: (direction: 'prev' | 'next') => void;
   renderWidget: (item: ScreenItem) => React.ReactNode;
 }
 
@@ -255,7 +255,6 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
   onAddWidget,
   onDeleteScreen,
   onOpenWidgetMenu,
-  onNavigateEdge,
   renderWidget,
 }) => {
   const { cellSize, gap } = useGridMetrics();
@@ -284,23 +283,10 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
     onSetEditMode(true);
   }, [onSetEditMode]);
 
-  const handleBackgroundMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget || e.button !== 0 || editMode) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const gridLeft = (rect.width - totalW) / 2;
-    const gridRight = gridLeft + totalW;
-    const clickX = e.clientX - rect.left;
-    if (clickX < gridLeft - 12) {
-      onNavigateEdge?.('prev');
-    } else if (clickX > gridRight + 12) {
-      onNavigateEdge?.('next');
-    }
-  };
-
   return (
     <div
       ref={setGridDropRef}
-      onMouseDown={handleBackgroundMouseDown}
+      data-screen-background="true"
       className="relative flex h-full w-full items-center justify-center pt-[2%] pb-[7%]"
     >
       <div
@@ -316,14 +302,10 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
             <div
               onMouseDown={(e) => e.stopPropagation()}
               style={{
-                backgroundColor: systemDark
-                  ? 'rgba(28, 28, 34, 0.56)'
-                  : 'rgba(255, 255, 255, 0.62)',
-                backdropFilter: 'blur(26px) saturate(180%)',
-                WebkitBackdropFilter: 'blur(26px) saturate(180%)',
+                backgroundColor: systemDark ? '#1c1c1e' : '#ffffff',
                 boxShadow: systemDark
-                  ? '0 20px 44px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.14)'
-                  : '0 18px 40px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.72)',
+                  ? '0 20px 44px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08)'
+                  : '0 18px 40px rgba(15, 23, 42, 0.14), inset 0 0 0 1px rgba(0, 0, 0, 0.06)',
               }}
               className={`flex max-w-[340px] flex-col items-center rounded-[24px] border px-7 py-6 text-center select-none ${
                 systemDark

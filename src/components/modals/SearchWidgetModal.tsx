@@ -57,52 +57,20 @@ const MAX_LOCAL_RESULTS = 5;
 const getSearchModalRadiusPx = (): number =>
   Math.max(20, Math.min(26, getViewportVminPx(2.6)));
 
-function getSearchDropdownSurfaceStyle(tone: SearchSurfaceTone): React.CSSProperties {
-  if (tone === 'glass-dark') {
-    return {
-      background:
-        'var(--widget-glass-dark-bg, linear-gradient(155deg, rgba(44, 44, 48, 0.56) 0%, rgba(22, 22, 26, 0.48) 100%))',
-      backdropFilter: 'blur(32px) saturate(190%)',
-      WebkitBackdropFilter: 'blur(32px) saturate(190%)',
-      boxShadow:
-        '0 28px 68px rgba(0, 0, 0, 0.46), inset 0 1px 0.5px rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.16)',
-    };
-  }
-  if (tone === 'glass-light') {
-    return {
-      background:
-        'var(--widget-glass-light-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.48) 100%))',
-      backdropFilter: 'blur(32px) saturate(190%)',
-      WebkitBackdropFilter: 'blur(32px) saturate(190%)',
-      boxShadow:
-        '0 26px 64px rgba(15, 23, 42, 0.18), inset 0 1px 0.5px rgba(255, 255, 255, 0.84), inset 0 -1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.52)',
-    };
-  }
-  if (tone === 'glass') {
-    return {
-      background:
-        'var(--widget-glass-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.06) 46%, rgba(16, 18, 24, 0.14) 100%), rgba(24, 26, 32, 0.34))',
-      backdropFilter: 'blur(32px) saturate(195%)',
-      WebkitBackdropFilter: 'blur(32px) saturate(195%)',
-      boxShadow:
-        '0 28px 68px rgba(0, 0, 0, 0.44), inset 0 1px 0.5px rgba(255, 255, 255, 0.42), inset 0 -1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.24)',
-    };
-  }
+function getSearchDropdownSurfaceStyle(
+  tone: SearchSurfaceTone
+): React.CSSProperties {
   if (tone === 'dark') {
     return {
-      backgroundColor: 'rgba(30, 30, 34, 0.84)',
-      backdropFilter: 'blur(32px) saturate(185%)',
-      WebkitBackdropFilter: 'blur(32px) saturate(185%)',
+      backgroundColor: '#1c1c1e',
       boxShadow:
-        '0 28px 68px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.14)',
+        '0 28px 68px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(255, 255, 255, 0.08)',
     };
   }
   return {
-    backgroundColor: 'rgba(250, 250, 252, 0.86)',
-    backdropFilter: 'blur(32px) saturate(185%)',
-    WebkitBackdropFilter: 'blur(32px) saturate(185%)',
+    backgroundColor: '#ffffff',
     boxShadow:
-      '0 26px 64px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.86), inset 0 0 0 1px rgba(255, 255, 255, 0.72)',
+      '0 26px 64px rgba(15, 23, 42, 0.18), inset 0 0 0 1px rgba(0, 0, 0, 0.06)',
   };
 }
 
@@ -233,13 +201,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
   const queryRef = useRef('');
 
   const isDark = widgetSurface.isDark;
-  const surface: SearchSurfaceTone = widgetSurface.isGlass
-    ? isDark
-      ? 'glass-dark'
-      : 'glass-light'
-    : isDark
-    ? 'dark'
-    : 'light';
+  const surface: SearchSurfaceTone = isDark ? 'dark' : 'light';
   const isVisible = Boolean(open && data);
 
   const resolveOriginRect = useCallback(
@@ -954,10 +916,10 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
 
                   {enginesOpen && (
                     <div
-                      className={`animate-fade absolute left-0 top-full mt-2 z-30 min-w-[156px] origin-top-left rounded-[14px] p-1.5 backdrop-blur-2xl ${
+                      className={`animate-fade absolute left-0 top-full mt-2 z-30 min-w-[156px] origin-top-left rounded-[14px] p-1.5 ${
                         isDark
-                          ? 'border border-white/16 bg-[#242428]/95 text-white shadow-[0_16px_40px_rgba(0,0,0,0.48)]'
-                          : 'border border-black/8 bg-white/95 text-[#1d1d1f] shadow-[0_14px_36px_rgba(15,23,42,0.18)]'
+                          ? 'border border-white/16 bg-[#242428] text-white shadow-[0_16px_40px_rgba(0,0,0,0.48)]'
+                          : 'border border-black/8 bg-white text-[#1d1d1f] shadow-[0_14px_36px_rgba(15,23,42,0.18)]'
                       }`}
                     >
                       {SEARCH_ENGINES.map((eng) => {
@@ -1034,7 +996,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
             <div
               ref={dropdownCardRef}
               data-theme={isDark ? 'dark' : 'light'}
-              className={`mac-modal-glass max-h-[min(46vh,420px)] origin-top overflow-y-auto rounded-[24px] p-[10px] sm:p-[12px] ${
+              className={`max-h-[min(46vh,420px)] origin-top overflow-y-auto rounded-[24px] p-[10px] sm:p-[12px] ${
                 isDark ? 'text-white' : 'text-[#1d1d1f]'
               }`}
               style={dropdownSurfaceStyle}

@@ -188,7 +188,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
               e.stopPropagation();
               onEdit();
             }}
-            className={`absolute inset-0 z-20 flex items-center justify-center ${MAC_ICON_RADIUS_CLASS} bg-white/85 backdrop-blur-sm opacity-0 hover:opacity-100 transition-opacity duration-150 cursor-pointer`}
+            className={`absolute inset-0 z-20 flex items-center justify-center ${MAC_ICON_RADIUS_CLASS} bg-white/92 opacity-0 hover:opacity-100 transition-opacity duration-150 cursor-pointer`}
             aria-label="Edit bookmark"
           >
             <svg className="h-[44%] w-[44%] text-[#007aff]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">

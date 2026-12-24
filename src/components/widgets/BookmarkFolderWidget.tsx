@@ -274,7 +274,7 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
               e.stopPropagation();
             }
           }}
-          className="grid min-h-0 flex-1 grid-cols-2 gap-[0.55vmin] content-start overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="-mx-[0.5vmin] -my-[0.5vmin] grid min-h-0 flex-1 grid-cols-2 gap-[0.55vmin] px-[0.5vmin] py-[0.5vmin] content-start overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {links.map((bm) => (
             <button
@@ -285,7 +285,7 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
                 e.stopPropagation();
                 if (!preview) openLink(bm.url, openCase);
               }}
-              className={`flex items-center gap-[0.65vmin] rounded-xl px-[0.8vmin] py-[0.55vmin] text-left cursor-pointer transition ${
+              className={`relative flex items-center gap-[0.65vmin] rounded-xl px-[0.8vmin] py-[0.55vmin] text-left cursor-pointer origin-center transition-[transform,background-color] duration-200 ease-out hover:z-10 hover:scale-[1.03] active:scale-[0.985] motion-reduce:hover:scale-100 motion-reduce:active:scale-100 ${
                 isDark ? 'bg-white/8 hover:bg-white/14' : 'bg-black/4 hover:bg-black/8'
               }`}
             >

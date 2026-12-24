@@ -226,6 +226,6 @@ describe('todo engine', () => {
     expect(migrated!.todoLists.length).toBeGreaterThanOrEqual(1);
     expect(migrated!.todos).toHaveLength(1);
     expect(migrated!.settings.theme).toBe('auto');
-    expect(migrated!.settings.widgetStyle).toBe('glass');
+    expect(migrated!.settings.widgetStyle).toBe('solid');
   });
 });

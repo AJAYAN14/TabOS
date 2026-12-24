@@ -327,6 +327,8 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({ className = ''
     background.src,
   ]);
 
+  const blurScale = blur > 0 ? Number((1 + blur * 0.003).toFixed(4)) : 1;
+
   return (
     <div
       className={`fixed inset-0 -z-10 overflow-hidden ${className}`}
@@ -335,7 +337,7 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({ className = ''
       <div
         className="relative h-full w-full"
         style={{
-          transform: blur > 0 ? 'scale(1.12)' : undefined,
+          transform: blur > 0 ? `scale(${blurScale})` : undefined,
           filter: blur > 0 ? `blur(${blur}px)` : undefined,
         }}
       >
