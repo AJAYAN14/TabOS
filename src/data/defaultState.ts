@@ -21,6 +21,7 @@ export const DEFAULT_SCREENS: Screen[] = [
         data: {
           type: 'stack',
           activeIndex: 0,
+          autoRotate: true,
           items: [
             {
               type: 'weather',
@@ -45,6 +46,7 @@ export const DEFAULT_SCREENS: Screen[] = [
         data: {
           type: 'stack',
           activeIndex: 0,
+          autoRotate: true,
           items: [
             {
               type: 'calendar',
@@ -74,6 +76,7 @@ export const DEFAULT_SCREENS: Screen[] = [
         data: {
           type: 'stack',
           activeIndex: 0,
+          autoRotate: true,
           items: [
             {
               type: 'clock',

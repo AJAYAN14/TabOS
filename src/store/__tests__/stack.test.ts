@@ -179,6 +179,72 @@ describe('widget stack store actions', () => {
     }
   });
 
+  it('preserves explicit autoRotate flag during merge and child release', () => {
+    const screenId = 'test-autorotate-keep';
+    const stackItem: ScreenItem = {
+      id: 'stk-ar',
+      position: { x: 0, y: 0, w: 2, h: 1 },
+      data: {
+        type: 'stack',
+        activeIndex: 0,
+        autoRotate: false,
+        items: [
+          { type: 'weather', locationMode: 'auto' },
+          { type: 'calendar', weekStartsOn: 1 },
+        ],
+      },
+    };
+    const extra: ScreenItem = {
+      id: 'w-extra-ar',
+      position: { x: 2, y: 0, w: 2, h: 1 },
+      data: { type: 'clock', viewType: 'digital-1' },
+    };
+
+    useAppStore.setState({
+      hydrated: false,
+      activeScreenId: screenId,
+      screens: [{ id: screenId, name: 'Keep AR', layout: [stackItem, extra] }],
+    });
+
+    useAppStore.getState().mergeWidgetsIntoStack(screenId, 'w-extra-ar', 'stk-ar');
+    let stk = useAppStore.getState().screens[0].layout.find((i) => i.id === 'stk-ar');
+    expect(stk?.data.type === 'stack' && stk.data.autoRotate).toBe(false);
+
+    useAppStore.getState().releaseStackChildToScreen(screenId, 'stk-ar', 0);
+    stk = useAppStore.getState().screens[0].layout.find((i) => i.id === 'stk-ar');
+    expect(stk?.data.type === 'stack' && stk.data.autoRotate).toBe(false);
+  });
+
+  it('defaults newly merged single widgets into a stack with autoRotate enabled', () => {
+    const screenId = 'test-autorotate-default';
+    useAppStore.setState({
+      hydrated: false,
+      activeScreenId: screenId,
+      screens: [
+        {
+          id: screenId,
+          name: 'Default AR',
+          layout: [
+            {
+              id: 'w-1',
+              position: { x: 0, y: 0, w: 1, h: 1 },
+              data: { type: 'clock', viewType: 'analog' },
+            },
+            {
+              id: 'w-2',
+              position: { x: 1, y: 0, w: 1, h: 1 },
+              data: { type: 'calendar', weekStartsOn: 1 },
+            },
+          ],
+        },
+      ],
+    });
+
+    useAppStore.getState().mergeWidgetsIntoStack(screenId, 'w-2', 'w-1');
+    const stk = useAppStore.getState().screens[0].layout.find((i) => i.id === 'w-1');
+    expect(stk?.data.type === 'stack' && stk.data.autoRotate).toBe(true);
+  });
+
   it('inherits existing custom weather config on add and syncs across all weather widgets', () => {
     const screenId = 'test-weather-sync';
     useAppStore.setState({

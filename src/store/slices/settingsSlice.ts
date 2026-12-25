@@ -7,6 +7,10 @@ import {
   saveImageToDB,
 } from '../../platform/storage';
 import {
+  clearSmartRotateData,
+  hydrateSmartRotateStorage,
+} from '../../platform/smartRotateStorage';
+import {
   createDefaultState,
   flushPendingPersistAsync,
   migrateAndNormalizePersistedState,
@@ -31,8 +35,11 @@ export function createSettingsSlice(
     hydrate: async () => {
       if (get().hydrated) return;
       if (!hydratePromise) {
-        hydratePromise = loadPersistedState<PersistedState>()
-          .then((saved) => {
+        hydratePromise = Promise.all([
+          loadPersistedState<PersistedState>(),
+          hydrateSmartRotateStorage(),
+        ])
+          .then(([saved]) => {
             set({ ...normalizePersistedState(saved), hydrated: true });
           })
           .finally(() => {
@@ -160,6 +167,7 @@ export function createSettingsSlice(
       const defaults = createDefaultState();
       await clearAllImagesFromDB();
       await clearPersistedState();
+      await clearSmartRotateData();
       commit(() => defaults);
       await flushPendingPersistAsync();
     },

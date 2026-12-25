@@ -16,6 +16,18 @@ import { useAppStore } from '../../store/useAppStore';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { getMacWidgetRadiusPx, useSquircle } from '../../hooks/useSquircle';
+import { isStackAutoRotateEnabled } from '../../engine/smartRotate';
+import {
+  buildSmartRotateStoreFingerprint,
+  evaluateSmartStackFromStore,
+  formatShortTimeHHMM,
+  formatSmartRotateReasonText,
+} from '../../hooks/useSmartRotate';
+import {
+  clearStackManualPin,
+  setStackManualPin,
+  subscribeSmartRotateMeta,
+} from '../../platform/smartRotateStorage';
 import {
   getUnscaledElementOriginRect,
   type OriginRect,
@@ -35,6 +47,7 @@ import { renderWidgetLivePreview } from './add-widget/WidgetCatalogPane';
 
 interface WidgetStackModalProps {
   open: boolean;
+  stackId?: string;
   data: WidgetStackData | null;
   widthCells: number;
   heightCells: number;
@@ -314,6 +327,7 @@ function nextEntryUid(): string {
 
 export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
   open,
+  stackId,
   data,
   widthCells,
   heightCells,
@@ -339,7 +353,12 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
   );
 
   const items = data?.items ?? [];
-  const autoRotate = Boolean(data?.autoRotate);
+  const autoRotate = isStackAutoRotateEnabled(data);
+  const stackIdRef = useRef(stackId);
+  stackIdRef.current = stackId;
+  const autoRotateRef = useRef(autoRotate);
+  autoRotateRef.current = autoRotate;
+  const [smartEvalTick, setSmartEvalTick] = useState(0);
   const { cardW, cardH, containerW, containerH, slotStride, focusedScale } = useMemo(
     () =>
       computeEditorGeometry(
@@ -1130,11 +1149,26 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
 
   useEffect(() => {
     return () => {
-      if (addSheetTimerRef.current !== null) window.clearTimeout(addSheetTimerRef.current);
-      if (addSheetAnimRef.current) addSheetAnimRef.current.cancel();
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-      if (closeFallbackTimerRef.current !== null) window.clearTimeout(closeFallbackTimerRef.current);
-      if (removeCommitTimerRef.current !== null) window.clearTimeout(removeCommitTimerRef.current);
+      if (addSheetTimerRef.current !== null) {
+        window.clearTimeout(addSheetTimerRef.current);
+        addSheetTimerRef.current = null;
+      }
+      if (addSheetAnimRef.current) {
+        addSheetAnimRef.current.cancel();
+        addSheetAnimRef.current = null;
+      }
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      if (closeFallbackTimerRef.current !== null) {
+        window.clearTimeout(closeFallbackTimerRef.current);
+        closeFallbackTimerRef.current = null;
+      }
+      if (removeCommitTimerRef.current !== null) {
+        window.clearTimeout(removeCommitTimerRef.current);
+        removeCommitTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -1248,6 +1282,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         return;
       }
 
+      const prevIdx = focusedIdxRef.current;
       scrollTargetRef.current = nextTarget;
       scrollSpringRef.current.velocity = Math.max(
         -12,
@@ -1255,6 +1290,20 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       );
       focusedIdxRef.current = nextTarget;
       setFocusedIdx(nextTarget);
+      if (stackIdRef.current && autoRotateRef.current && dataRef.current) {
+        const curDecision = evaluateSmartStackFromStore(
+          stackIdRef.current,
+          { ...dataRef.current, activeIndex: prevIdx },
+          useAppStore.getState(),
+          new Date()
+        );
+        const leavingScore = curDecision.scores[prevIdx];
+        setStackManualPin(
+          stackIdRef.current,
+          new Date(),
+          leavingScore?.urgent ? leavingScore.urgentKey : undefined
+        );
+      }
       onUpdateRef.current({ activeIndex: nextTarget });
       startPhysicsLoop();
     },
@@ -1266,14 +1315,106 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       const count = entriesRef.current.length;
       if (count === 0) return;
       const safe = Math.max(0, Math.min(idx, count - 1));
+      const prevIdx = focusedIdxRef.current;
       scrollTargetRef.current = safe;
       focusedIdxRef.current = safe;
       setFocusedIdx(safe);
+      if (stackIdRef.current && autoRotateRef.current && dataRef.current && safe !== prevIdx) {
+        const curDecision = evaluateSmartStackFromStore(
+          stackIdRef.current,
+          { ...dataRef.current, activeIndex: prevIdx },
+          useAppStore.getState(),
+          new Date()
+        );
+        const leavingScore = curDecision.scores[prevIdx];
+        setStackManualPin(
+          stackIdRef.current,
+          new Date(),
+          leavingScore?.urgent ? leavingScore.urgentKey : undefined
+        );
+      }
       onUpdate({ activeIndex: safe });
       startPhysicsLoop();
     },
     [onUpdate, startPhysicsLoop]
   );
+
+  useEffect(() => {
+    if (!open || !autoRotate || items.length <= 1) return;
+    let lastFp = dataRef.current
+      ? buildSmartRotateStoreFingerprint(useAppStore.getState(), dataRef.current)
+      : '';
+    const unsubStore = useAppStore.subscribe((state) => {
+      if (!dataRef.current) return;
+      const nextFp = buildSmartRotateStoreFingerprint(state, dataRef.current);
+      if (nextFp === lastFp) return;
+      lastFp = nextFp;
+      setSmartEvalTick((n) => n + 1);
+    });
+    const unsubMeta = subscribeSmartRotateMeta(() => {
+      setSmartEvalTick((n) => n + 1);
+    });
+    const intervalId = window.setInterval(() => {
+      setSmartEvalTick((n) => n + 1);
+    }, 60_000);
+    return () => {
+      unsubStore();
+      unsubMeta();
+      window.clearInterval(intervalId);
+    };
+  }, [open, autoRotate, items.length]);
+
+  const smartDecision = useMemo(() => {
+    if (!open || !data || !autoRotate || items.length <= 1) return null;
+    void smartEvalTick;
+    return evaluateSmartStackFromStore(stackId, data, useAppStore.getState(), new Date());
+  }, [open, data, autoRotate, items.length, stackId, smartEvalTick]);
+
+  const handleToggleSmartRotate = useCallback(() => {
+    const curData = dataRef.current;
+    if (!curData) return;
+    if (autoRotateRef.current) {
+      onUpdate({ autoRotate: false });
+      return;
+    }
+    if (stackIdRef.current) {
+      clearStackManualPin(stackIdRef.current);
+    }
+    const nextDecision = evaluateSmartStackFromStore(
+      stackIdRef.current,
+      { ...curData, autoRotate: true },
+      useAppStore.getState(),
+      new Date()
+    );
+    const nextIdx = nextDecision.recommendedIndex;
+    scrollTargetRef.current = nextIdx;
+    focusedIdxRef.current = nextIdx;
+    setFocusedIdx(nextIdx);
+    setSmartEvalTick((n) => n + 1);
+    onUpdate({ autoRotate: true, activeIndex: nextIdx });
+    startPhysicsLoop();
+  }, [onUpdate, startPhysicsLoop]);
+
+  const handleResumeSmartRotate = useCallback(() => {
+    const curData = dataRef.current;
+    if (!curData) return;
+    if (stackIdRef.current) {
+      clearStackManualPin(stackIdRef.current);
+    }
+    const nextDecision = evaluateSmartStackFromStore(
+      stackIdRef.current,
+      { ...curData, autoRotate: true },
+      useAppStore.getState(),
+      new Date()
+    );
+    const nextIdx = nextDecision.recommendedIndex;
+    scrollTargetRef.current = nextIdx;
+    focusedIdxRef.current = nextIdx;
+    setFocusedIdx(nextIdx);
+    setSmartEvalTick((n) => n + 1);
+    onUpdate({ activeIndex: nextIdx });
+    startPhysicsLoop();
+  }, [onUpdate, startPhysicsLoop]);
 
   const moveItem = useCallback(
     (fromIdx: number, toIdx: number) => {
@@ -1393,6 +1534,9 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       scrollTargetRef.current = nextIdx;
       focusedIdxRef.current = nextIdx;
       setFocusedIdx(nextIdx);
+      if (stackIdRef.current && autoRotateRef.current) {
+        setStackManualPin(stackIdRef.current);
+      }
       onUpdate({
         items: nextEntries.map((e) => e.child),
         activeIndex: nextIdx,
@@ -1888,53 +2032,105 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
 
       <div
         ref={bottomBarRef}
-        className="relative z-20 flex items-start justify-center gap-16 pb-2 will-change-transform"
+        className="relative z-20 flex flex-col items-center gap-3 pb-2 will-change-transform"
       >
-        <button
-          type="button"
-          onClick={() => onUpdate({ autoRotate: !autoRotate })}
-          className="flex flex-col items-center gap-2 group cursor-pointer"
-        >
+        {autoRotate && smartDecision?.topReason && (
           <div
-            className={`flex h-13 w-13 items-center justify-center rounded-full shadow-[0_8px_22px_rgba(0,0,0,0.28)] transition active:scale-95 ${
-              autoRotate
-                ? 'bg-[#0a84ff] text-white'
-                : 'bg-white/16 text-white/82 hover:bg-white/24'
-            }`}
+            data-smart-rotate-status="true"
+            className="flex items-center gap-2 rounded-full border border-white/15 bg-black/38 px-3.5 py-1 text-[12px] font-medium text-white/88 shadow-[0_6px_18px_rgba(0,0,0,0.22)] backdrop-blur-md"
           >
-            <RefreshCw className="h-5.5 w-5.5 stroke-[2]" />
+            <span
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                smartDecision.isPinned
+                  ? 'bg-white/48'
+                  : smartDecision.topReason.urgent
+                  ? 'bg-[#0a84ff]'
+                  : 'bg-[#30d158]'
+              }`}
+            />
+            {smartDecision.isPinned &&
+            smartDecision.pinnedUntil &&
+            !smartDecision.shouldSwitch ? (
+              <>
+                <span className="text-white/76">
+                  {t.stackSmartPinnedUntil.replace(
+                    '{time}',
+                    formatShortTimeHHMM(smartDecision.pinnedUntil)
+                  )}
+                </span>
+                <span aria-hidden="true" className="text-white/30">
+                  ·
+                </span>
+                <button
+                  type="button"
+                  onClick={handleResumeSmartRotate}
+                  className="font-semibold text-[#5ab0ff] hover:text-[#8cc8ff] cursor-pointer transition"
+                >
+                  {t.stackSmartResume}
+                </button>
+              </>
+            ) : (
+              <span>
+                {t.stackSmartCurrentPrefix
+                  .replace('{name}', getWidgetLabel(smartDecision.topReason.type))
+                  .replace(
+                    '{reason}',
+                    formatSmartRotateReasonText(smartDecision.topReason, t)
+                  )}
+              </span>
+            )}
           </div>
-          <div className="text-center leading-tight">
-            <div className="text-[13px] font-semibold text-white">
-              {t.stackSmartRotate}
-            </div>
-            <div className="mt-0.5 text-[12px] text-white/70">
-              {autoRotate ? t.stackSmartRotateOn : t.stackSmartRotateOff}
-            </div>
-          </div>
-        </button>
+        )}
 
-        <button
-          type="button"
-          onClick={() => {
-            requestClose({
-              commitActive: false,
-              dissolved: true,
-              onAfterClose: () => onUnstack(),
-            });
-          }}
-          className="flex flex-col items-center gap-2 group cursor-pointer"
-        >
-          <div className="flex h-13 w-13 items-center justify-center rounded-full bg-white/16 text-white shadow-[0_8px_22px_rgba(0,0,0,0.28)] transition hover:bg-[#ff453a] active:scale-95">
-            <Ungroup className="h-5.5 w-5.5 stroke-[2]" />
-          </div>
-          <div className="text-center leading-tight">
-            <div className="text-[13px] font-semibold text-white">{t.stackUnstack}</div>
-            <div className="mt-0.5 text-[12px] text-white/70">
-              {t.stackSeparateHint}
+        <div className="flex items-start justify-center gap-16">
+          <button
+            type="button"
+            data-smart-rotate-toggle="true"
+            aria-pressed={autoRotate}
+            onClick={handleToggleSmartRotate}
+            className="flex flex-col items-center gap-2 group cursor-pointer"
+          >
+            <div
+              className={`flex h-13 w-13 items-center justify-center rounded-full shadow-[0_8px_22px_rgba(0,0,0,0.28)] transition active:scale-95 ${
+                autoRotate
+                  ? 'bg-[#0a84ff] text-white'
+                  : 'bg-white/16 text-white/82 hover:bg-white/24'
+              }`}
+            >
+              <RefreshCw className="h-5.5 w-5.5 stroke-[2]" />
             </div>
-          </div>
-        </button>
+            <div className="text-center leading-tight">
+              <div className="text-[13px] font-semibold text-white">
+                {t.stackSmartRotate}
+              </div>
+              <div className="mt-0.5 text-[12px] text-white/70">
+                {autoRotate ? t.stackSmartRotateOn : t.stackSmartRotateOff}
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              requestClose({
+                commitActive: false,
+                dissolved: true,
+                onAfterClose: () => onUnstack(),
+              });
+            }}
+            className="flex flex-col items-center gap-2 group cursor-pointer"
+          >
+            <div className="flex h-13 w-13 items-center justify-center rounded-full bg-white/16 text-white shadow-[0_8px_22px_rgba(0,0,0,0.28)] transition hover:bg-[#ff453a] active:scale-95">
+              <Ungroup className="h-5.5 w-5.5 stroke-[2]" />
+            </div>
+            <div className="text-center leading-tight">
+              <div className="text-[13px] font-semibold text-white">{t.stackUnstack}</div>
+              <div className="mt-0.5 text-[12px] text-white/70">
+                {t.stackSeparateHint}
+              </div>
+            </div>
+          </button>
+        </div>
       </div>
     </div>,
     document.body

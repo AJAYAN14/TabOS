@@ -1642,6 +1642,7 @@ export const App: React.FC = () => {
         case 'stack': {
           return (
             <WidgetStack
+              stackId={itemId}
               data={widgetData}
               widthCells={widthCells}
               heightCells={heightCells}
@@ -2571,6 +2572,7 @@ export const App: React.FC = () => {
         {liveStackData && liveStackItem && activeStackModal && (
           <WidgetStackModal
             open
+            stackId={activeStackModal.itemId}
             data={liveStackData}
             widthCells={liveStackItem.position.w}
             heightCells={liveStackItem.position.h}

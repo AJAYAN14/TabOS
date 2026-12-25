@@ -310,6 +310,7 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       data: {
         type: 'stack',
         activeIndex: 0,
+        autoRotate: true,
         items: [
           { type: 'weather', locationMode: 'auto' },
           { type: 'calendar', weekStartsOn: 1 },
@@ -323,6 +324,7 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       data: {
         type: 'stack',
         activeIndex: 0,
+        autoRotate: true,
         items: [
           { type: 'weather', locationMode: 'auto' },
           { type: 'todo', filterMode: 'smart', smartView: 'today' },
@@ -336,6 +338,7 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       data: {
         type: 'stack',
         activeIndex: 0,
+        autoRotate: true,
         items: [
           { type: 'calendar', weekStartsOn: 1 },
           { type: 'weather', locationMode: 'auto' },

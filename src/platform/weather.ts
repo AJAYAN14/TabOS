@@ -536,7 +536,9 @@ export type WeatherIconKind =
   | 'rain'
   | 'storm'
   | 'snow'
-  | 'fog';
+  | 'fog'
+  | 'haze'
+  | 'dust';
 
 export interface WeatherVisualTheme {
   kind: WeatherIconKind;
@@ -587,6 +589,8 @@ export function getWeatherIconKind(iconCode?: string, night = false): WeatherIco
   if (code === 302 || code === 303 || code === 304) return 'storm';
   if (code >= 300 && code < 400) return 'rain';
   if (code >= 400 && code < 500) return 'snow';
+  if (code === 502 || code === 511 || code === 512 || code === 513) return 'haze';
+  if (code === 503 || code === 504 || code === 507 || code === 508) return 'dust';
   if (code >= 500 && code < 600) return 'fog';
   return night ? 'partly-cloudy-night' : 'partly-cloudy';
 }
@@ -670,6 +674,24 @@ export function getWeatherTheme(
           ? 'linear-gradient(180deg, #272d36 0%, #39404b 54%, #4f5762 100%)'
           : 'linear-gradient(180deg, #637381 0%, #7c8b97 52%, #9aa7b2 100%)',
         glowColor: 'rgba(226, 232, 240, 0.14)',
+      };
+    case 'haze':
+      return {
+        kind,
+        isNight: night,
+        gradient: night
+          ? 'linear-gradient(180deg, #30291D 0%, #453A28 54%, #5D4E35 100%)'
+          : 'linear-gradient(180deg, #72613D 0%, #8E7A4E 52%, #B09866 100%)',
+        glowColor: night ? 'rgba(232, 196, 112, 0.16)' : 'rgba(245, 214, 130, 0.22)',
+      };
+    case 'dust':
+      return {
+        kind,
+        isNight: night,
+        gradient: night
+          ? 'linear-gradient(180deg, #352414 0%, #4B331C 54%, #664526 100%)'
+          : 'linear-gradient(180deg, #7E5831 0%, #A0703E 52%, #C48E52 100%)',
+        glowColor: night ? 'rgba(232, 162, 88, 0.16)' : 'rgba(255, 198, 122, 0.24)',
       };
   }
 }

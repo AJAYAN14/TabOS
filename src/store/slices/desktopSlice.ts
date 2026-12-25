@@ -446,10 +446,17 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
         const mergedItems = [...targetItems, ...draggedItems];
         if (mergedItems.length < 2) return {};
 
+        const resolvedAutoRotate =
+          target.data.type === 'stack'
+            ? (target.data.autoRotate ?? true)
+            : dragged.data.type === 'stack'
+            ? (dragged.data.autoRotate ?? true)
+            : true;
         const nextStack: WidgetStackData = {
           type: 'stack',
           items: mergedItems,
           activeIndex: Math.min(targetItems.length, mergedItems.length - 1),
+          autoRotate: resolvedAutoRotate,
         };
 
         return {
@@ -555,6 +562,7 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
               type: 'stack',
               items: remaining,
               activeIndex: nextActive,
+              autoRotate: stackItem.data.autoRotate ?? true,
             };
 
       const { w, h } = stackItem.position;

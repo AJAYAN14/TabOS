@@ -219,6 +219,32 @@ function resolveSkyPhotoLayers(kind: WeatherIconKind | undefined, isNight: boole
           delaySec: -16,
         },
       ];
+    case 'haze':
+      return [
+        {
+          src: SKY_PHOTO_PATHS.overcast,
+          opacity: isNight ? 0.24 : 0.34,
+          objectPosition: '50% 45%',
+          durationSec: 64,
+          delaySec: -18,
+          imgClassName: isNight
+            ? 'sepia-[0.85] saturate-150 brightness-75 contrast-110'
+            : 'sepia-[0.85] saturate-[1.35] brightness-95 contrast-105',
+        },
+      ];
+    case 'dust':
+      return [
+        {
+          src: SKY_PHOTO_PATHS.overcast,
+          opacity: isNight ? 0.22 : 0.28,
+          objectPosition: '50% 45%',
+          durationSec: 42,
+          delaySec: -12,
+          imgClassName: isNight
+            ? 'sepia saturate-[1.8] brightness-75 contrast-115'
+            : 'sepia saturate-[1.7] brightness-90 contrast-110',
+        },
+      ];
   }
 }
 
@@ -228,6 +254,7 @@ const WeatherSkyBackdrop: React.FC<{
 }> = ({ isNight, kind }) => {
   const layers = resolveSkyPhotoLayers(kind, isNight);
   const isBrightDaySky = !isNight && (kind === 'sun' || kind === 'partly-cloudy');
+  const isWarmTurbidSky = kind === 'haze' || kind === 'dust';
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
@@ -283,11 +310,37 @@ const WeatherSkyBackdrop: React.FC<{
         />
       )}
 
+      {kind === 'haze' && (
+        <div
+          className="weather-sky-pan absolute -left-[12%] top-[16%] h-[70%] w-[124%] blur-xl"
+          style={{
+            animationDuration: '50s',
+            background: isNight
+              ? 'radial-gradient(ellipse at 36% 48%, rgba(188, 160, 102, 0.22) 0%, transparent 66%), radial-gradient(ellipse at 72% 62%, rgba(170, 142, 88, 0.18) 0%, transparent 68%)'
+              : 'radial-gradient(ellipse at 36% 48%, rgba(232, 208, 144, 0.34) 0%, transparent 66%), radial-gradient(ellipse at 72% 62%, rgba(214, 186, 120, 0.28) 0%, transparent 68%)',
+          }}
+        />
+      )}
+
+      {kind === 'dust' && (
+        <div
+          className="weather-sky-pan absolute -left-[12%] top-[14%] h-[72%] w-[124%] blur-xl"
+          style={{
+            animationDuration: '36s',
+            background: isNight
+              ? 'radial-gradient(ellipse at 32% 46%, rgba(186, 128, 68, 0.22) 0%, transparent 66%), radial-gradient(ellipse at 74% 62%, rgba(166, 112, 56, 0.18) 0%, transparent 68%)'
+              : 'radial-gradient(ellipse at 32% 46%, rgba(236, 178, 110, 0.34) 0%, transparent 66%), radial-gradient(ellipse at 74% 62%, rgba(220, 156, 88, 0.28) 0%, transparent 68%)',
+          }}
+        />
+      )}
+
       <div
         className="absolute inset-0"
         style={{
           background: isBrightDaySky
             ? 'linear-gradient(180deg, rgba(10, 32, 72, 0.06) 0%, rgba(12, 36, 78, 0.16) 36%, rgba(10, 28, 62, 0.24) 100%)'
+            : isWarmTurbidSky
+            ? 'linear-gradient(180deg, rgba(36, 26, 10, 0.08) 0%, rgba(36, 26, 10, 0.18) 34%, rgba(36, 26, 10, 0.26) 100%)'
             : 'linear-gradient(180deg, rgba(8, 18, 34, 0.08) 0%, rgba(8, 18, 34, 0.2) 34%, rgba(8, 18, 34, 0.3) 100%)',
         }}
       />
@@ -403,6 +456,28 @@ export const WeatherBackdropEffects: React.FC<{
           style={{
             background:
               'linear-gradient(0deg, rgba(236, 242, 248, 0.22) 0%, rgba(236, 242, 248, 0.06) 52%, transparent 100%)',
+          }}
+        />
+      )}
+
+      {kind === 'haze' && (
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[56%]"
+          style={{
+            background: isNight
+              ? 'linear-gradient(0deg, rgba(178, 148, 86, 0.18) 0%, rgba(178, 148, 86, 0.04) 54%, transparent 100%)'
+              : 'linear-gradient(0deg, rgba(224, 198, 132, 0.26) 0%, rgba(224, 198, 132, 0.08) 54%, transparent 100%)',
+          }}
+        />
+      )}
+
+      {kind === 'dust' && (
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[56%]"
+          style={{
+            background: isNight
+              ? 'linear-gradient(0deg, rgba(176, 118, 62, 0.18) 0%, rgba(176, 118, 62, 0.04) 54%, transparent 100%)'
+              : 'linear-gradient(0deg, rgba(224, 162, 92, 0.28) 0%, rgba(224, 162, 92, 0.08) 54%, transparent 100%)',
           }}
         />
       )}

@@ -450,3 +450,24 @@
 - **外置右侧磨砂操作胶囊（[WidgetStackModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetStackModal.tsx)）**：
   - 移除 `StackModalCard` 右上角的 `↑`、`↓`、`↗` 三个浮动圆球，彻底解放卡片右上角内容与超椭圆圆角（卡片仅保留左上角 `−` 移除角标）。
   - 将操作收拢至玻璃滚筒舱右侧外部（分页指示圆点外侧，按 `focusedScale` 动态补偿外扩距离防贴边重叠）：上方为 `42px` 宽纯色实底连体竖向胶囊（浅色纯白 `#ffffff`、暗色纯灰 `#2c2c2e`，收拢 `↑` / `↓` 排序按钮，图标 `18px`），下方间距 `10px` 为独立 `42×42px` 纯色苹果蓝圆钮（`↗` 移出到桌面），零毛玻璃高对比呈现，悬停玻璃舱区域或键盘聚焦时平滑滑入显现（兼容仅剩 2 张移出解散退场保护）。
+
+
+## 小组件叠放「智能轮换」真实调度引擎上线
+
+- **纯算法评分与本机信号存储（[smartRotate.ts](file:///e:/Web/TabOS/src/engine/smartRotate.ts)、[smartRotateStorage.ts](file:///e:/Web/TabOS/src/platform/smartRotateStorage.ts)、[useSmartRotate.ts](file:///e:/Web/TabOS/src/hooks/useSmartRotate.ts)）**：
+  - 实现 4 层评分：实时/紧急事件（运行中或已结束计时器、当日/次日倒数日、进行中/90 分钟内日程与节日、逾期或今日高优待办、提醒窗口内或晚间未打卡习惯、降水/AQI/日出日落天气、进行中或近期完成下载、近期更新 RSS 与便签）、4 时段桶 × 工作日/周末先验分、基于 14 天半衰期指数衰减的本机交互热度学习，以及微弱顺序稳定偏置。
+  - 引入迟滞阈值（`SCORE_HYSTERESIS = 15`）、最小停留时间（`MIN_DWELL_MS = 15 分钟`）、手动翻页冷却（`MANUAL_COOLDOWN_MS = 2 小时` 或跨时段提前解除）与**同源紧急事件静音（`mutedUrgentKey`）**：新触发紧急事件可突破冷却抢占；用户主动从正在进行的紧急卡手动切走后，不再在同源状态持续期间反复抢回，但状态跃迁（如计时器 `timer_running` → `timer_done`）仍会立即突破提醒。
+  - 全部习惯统计与冷却状态独立存放于 `loadAuxData`/`saveAuxData`（`tabos_smart_rotate_signals_v1`、`tabos_smart_rotate_runtime_v1`），不升级 `tabos_state_v6` Schema、不污染云同步结构、`resetAllData` 时同步清理。
+- **默认值对齐与状态保留修复（[desktopSlice.ts](file:///e:/Web/TabOS/src/store/slices/desktopSlice.ts)、[settingsSlice.ts](file:///e:/Web/TabOS/src/store/slices/settingsSlice.ts)、[defaultState.ts](file:///e:/Web/TabOS/src/data/defaultState.ts)、[constants.tsx](file:///e:/Web/TabOS/src/components/modals/add-widget/constants.tsx)）**：
+  - 新建与未显式关闭的存量叠放统一默认开启 `autoRotate`（`isStackAutoRotateEnabled` 返回 `data?.autoRotate !== false`）；修复 `mergeWidgetsIntoStack` 与 `releaseStackChildToScreen` 重构叠放时意外丢弃 `autoRotate` 的缺陷。
+- **桌面静默调度、编辑器可解释性与 StrictMode 入场修复（[WidgetStack.tsx](file:///e:/Web/TabOS/src/components/widgets/WidgetStack.tsx)、[WidgetStackModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetStackModal.tsx)、[App.tsx](file:///e:/Web/TabOS/src/App.tsx)、[zh/widgets.ts](file:///e:/Web/TabOS/src/i18n/locales/zh/widgets.ts)、[en/widgets.ts](file:///e:/Web/TabOS/src/i18n/locales/en/widgets.ts)）**：
+  - 桌面叠放保持极简无常驻角标，仅在可见且非预览/非编辑/无弹窗态下按 `60s` 低频检查 + 业务摘要变化防抖 `800ms` 评估 + `visibilitychange` 唤醒重评，并复用现有 3D 滚筒弹簧切卡；外层舞台以 `10s` 节流采集顶层卡片交互热度。
+  - 全屏叠放编辑器底部新增克制状态胶囊，展示「当前优先：{卡片} · {原因}」或「已手动固定至 HH:mm · 恢复智能」，开启开关或点击「恢复智能」即刻清除冷却并定位推荐卡。
+  - 顺带修复 [WidgetStackModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetStackModal.tsx) 卸载清理 `useEffect` 未将 `rafRef.current` 等 5 个 ref 重置为 `null` 的问题（此前在 React `StrictMode` 开发模式下重新挂载会导致入场动画冻结在首帧）。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - 双重防抖吃掉晨间正常分差：初版 `stabilityBonus (2)` 与 `orderTieBreak (0.2/位)` 使晨间 `weather (26)` 与 `rss (10)` 分差跌至 `13.8 < 15`，已收敛为 `orderTieBreak = 0.02/位` 并将晨间 `rss` 先验设为 `6`。
+  - `todo.ts` 签名对齐：`filterTodos` 与 `isTodoDueTodayOrOverdue` 第 4/2 参数为 `todayKey: string` 与 `{ excludeSubtasks: true }`。
+  - 用户在运行中番茄钟上手动切走时的防抢回：通过 `mutedUrgentKey` 与胶囊条件 `!smartDecision.shouldSwitch` 消除 `150ms` 内抢回及文案矛盾。
+- **Deviations & Unverified**：
+  - 环境未挂载 `chrome-devtools` MCP，改为内置浏览器子代理完成主流程端到端验证（编辑器开关/重开/手动固定/恢复智能/番茄钟抢占全通过、0 条 JS 控制台错误）；最后补上的 `mutedUrgentKey` 细节已由单元测试与双端构建验证，未再次拉起浏览器复测（按用户指示及时收尾）。
+  - 按 `rules-common.md` 未执行 `git add` / `git commit` / `git push`。

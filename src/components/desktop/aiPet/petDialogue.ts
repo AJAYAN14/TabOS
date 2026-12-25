@@ -134,7 +134,7 @@ export function buildDynamicPetMessages({
       pushBatch(priorityItems, lines.weatherCold, 'shy', { vars });
     } else if (kind === 'sun') {
       pushBatch(priorityItems, lines.weatherSun, 'happy', { vars });
-    } else if (kind === 'fog' || kind === 'cloud') {
+    } else if (kind === 'fog' || kind === 'haze' || kind === 'dust' || kind === 'cloud') {
       pushBatch(priorityItems, lines.weatherCloud, 'humming', { vars });
     }
 

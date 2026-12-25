@@ -198,5 +198,38 @@ export const WeatherIcon: React.FC<{ kind: WeatherIconKind; className?: string }
           </g>
         </svg>
       );
+    case 'haze':
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+          <defs>{cloudDarkGrad}</defs>
+          <path
+            d="M11.2 21h13.6a4.4 4.4 0 0 0 .42-8.78 6.1 6.1 0 0 0-11.8-1.38A4.85 4.85 0 0 0 11.2 21Z"
+            fill={`url(#${cloudDarkId})`}
+          />
+          <g stroke="#F2DDA2" strokeWidth="2.4" strokeLinecap="round" opacity="0.92">
+            <line x1="9" y1="24.8" x2="27" y2="24.8" />
+            <line x1="11.5" y1="28.8" x2="24.5" y2="28.8" />
+          </g>
+        </svg>
+      );
+    case 'dust':
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+          <defs>{cloudDarkGrad}</defs>
+          <path
+            d="M11.2 21h13.6a4.4 4.4 0 0 0 .42-8.78 6.1 6.1 0 0 0-11.8-1.38A4.85 4.85 0 0 0 11.2 21Z"
+            fill={`url(#${cloudDarkId})`}
+          />
+          <g stroke="#F5CCA0" strokeWidth="2.3" strokeLinecap="round" opacity="0.92">
+            <line x1="8.8" y1="24.8" x2="22.8" y2="24.8" />
+            <line x1="10.8" y1="28.8" x2="21.4" y2="28.8" />
+          </g>
+          <g fill="#F5CCA0" opacity="0.92">
+            <circle cx="26.8" cy="24.8" r="1.2" />
+            <circle cx="25.2" cy="28.8" r="1.05" />
+            <circle cx="28.6" cy="27.4" r="0.9" />
+          </g>
+        </svg>
+      );
   }
 };

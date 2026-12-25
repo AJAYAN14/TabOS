@@ -1,6 +1,17 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { StackChildWidgetData, WidgetStackData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
+import { isStackAutoRotateEnabled } from '../../engine/smartRotate';
+import {
+  buildSmartRotateStoreFingerprint,
+  evaluateSmartStackFromStore,
+} from '../../hooks/useSmartRotate';
+import {
+  recordStackAutoSwitch,
+  recordStackInteraction,
+  setStackManualPin,
+  subscribeSmartRotateMeta,
+} from '../../platform/smartRotateStorage';
 import {
   prefersReducedMotion,
   smoothstep,
@@ -11,11 +22,12 @@ import { getMacWidgetRadiusPx, useSquircle } from '../../hooks/useSquircle';
 import { MAC_WIDGET_RADIUS_CLASS } from './widgetTheme';
 
 interface WidgetStackProps {
+  stackId?: string;
   data: WidgetStackData;
   widthCells: number;
   heightCells: number;
   preview?: boolean;
-  onChangeIndex: (nextIndex: number) => void;
+  onChangeIndex: (nextIndex: number, source?: 'user' | 'smart') => void;
   renderChild: (childData: StackChildWidgetData, childIndex: number) => React.ReactNode;
 }
 
@@ -156,18 +168,28 @@ const StackDrumCard: React.FC<StackDrumCardProps> = React.memo(
 );
 
 export const WidgetStack: React.FC<WidgetStackProps> = ({
+  stackId,
   data,
   preview = false,
   onChangeIndex,
   renderChild,
 }) => {
+  const hydrated = useAppStore((s) => s.hydrated);
   const editMode = useAppStore((s) => s.editMode);
   const openModalCount = useAppStore((s) => s.openModalCount);
   const items = Array.isArray(data.items) ? data.items : [];
   const count = items.length;
   const activeIdx = count > 0 ? Math.max(0, Math.min(data.activeIndex ?? 0, count - 1)) : 0;
+  const autoRotate = isStackAutoRotateEnabled(data);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const stackIdRef = useRef(stackId);
+  stackIdRef.current = stackId;
+  const autoRotateRef = useRef(autoRotate);
+  autoRotateRef.current = autoRotate;
+  const smartEvalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cardHandlesRef = useRef<
     Map<number, { cardEl: HTMLDivElement; scrimEl: HTMLDivElement }>
   >(new Map());
@@ -481,8 +503,9 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
   }, []);
 
   const stepDrumBy = useCallback(
-    (stepDelta: number) => {
+    (stepDelta: number, source: 'user' | 'smart' = 'user') => {
       if (count <= 1 || preview || stepDelta === 0) return;
+      const currentWrapped = wrapIndex(Math.round(targetVirtualRef.current), count);
       const nextTarget = Math.round(targetVirtualRef.current) + stepDelta;
       targetVirtualRef.current = nextTarget;
       // 连续快速拨动时注入温和同向初速度，使滚筒顺滑加速而不突兀跳变
@@ -492,12 +515,99 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
 
       const nextWrapped = wrapIndex(nextTarget, count);
       committedActiveRef.current = nextWrapped;
-      onChangeIndex(nextWrapped);
+      const currentStackId = stackIdRef.current;
+      if (currentStackId) {
+        if (source === 'user' && autoRotateRef.current) {
+          const latestDecision = evaluateSmartStackFromStore(
+            currentStackId,
+            { ...dataRef.current, activeIndex: currentWrapped },
+            useAppStore.getState(),
+            new Date()
+          );
+          const leavingScore = latestDecision.scores[currentWrapped];
+          setStackManualPin(
+            currentStackId,
+            new Date(),
+            leavingScore?.urgent ? leavingScore.urgentKey : undefined
+          );
+        } else if (source === 'smart') {
+          recordStackAutoSwitch(currentStackId);
+        }
+      }
+      onChangeIndex(nextWrapped, source);
       revealIndicatorTemporarily();
       startLoop();
     },
     [count, onChangeIndex, preview, revealIndicatorTemporarily, startLoop]
   );
+
+  // 智能轮换调度：仅在可见且未处于编辑/弹窗/预览态时运行，并以业务字段摘要做防抖重评
+  useEffect(() => {
+    if (preview || !hydrated || !autoRotate || count <= 1 || editMode || openModalCount > 0) {
+      return;
+    }
+
+    const evaluateAndRotate = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (!autoRotateRef.current) return;
+      const latestData = dataRef.current;
+      const len = Array.isArray(latestData.items) ? latestData.items.length : 0;
+      if (len <= 1) return;
+
+      const currentWrapped = wrapIndex(Math.round(targetVirtualRef.current), len);
+      const decision = evaluateSmartStackFromStore(
+        stackIdRef.current,
+        { ...latestData, activeIndex: currentWrapped },
+        useAppStore.getState(),
+        new Date()
+      );
+      if (decision.shouldSwitch && decision.recommendedIndex !== currentWrapped) {
+        const delta = shortestWrappedDelta(currentWrapped, decision.recommendedIndex, len);
+        stepDrumBy(delta, 'smart');
+      }
+    };
+
+    const scheduleEval = (delayMs = 800) => {
+      if (smartEvalTimerRef.current) {
+        clearTimeout(smartEvalTimerRef.current);
+      }
+      smartEvalTimerRef.current = setTimeout(() => {
+        smartEvalTimerRef.current = null;
+        evaluateAndRotate();
+      }, delayMs);
+    };
+
+    let lastFingerprint = buildSmartRotateStoreFingerprint(useAppStore.getState(), dataRef.current);
+    evaluateAndRotate();
+
+    const intervalId = window.setInterval(evaluateAndRotate, 60_000);
+    const unsubStore = useAppStore.subscribe((state) => {
+      const nextFingerprint = buildSmartRotateStoreFingerprint(state, dataRef.current);
+      if (nextFingerprint === lastFingerprint) return;
+      lastFingerprint = nextFingerprint;
+      scheduleEval(800);
+    });
+    const unsubMeta = subscribeSmartRotateMeta(() => {
+      scheduleEval(150);
+    });
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        evaluateAndRotate();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      unsubStore();
+      unsubMeta();
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (smartEvalTimerRef.current) {
+        clearTimeout(smartEvalTimerRef.current);
+        smartEvalTimerRef.current = null;
+      }
+    };
+  }, [autoRotate, count, editMode, hydrated, openModalCount, preview, stepDrumBy]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (count <= 1 || preview || editMode) return;
@@ -587,10 +697,21 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
   const displayedActiveIdx = wrapIndex(Math.round(targetVirtualRef.current), count);
   const showDots = (indicatorVisible || hovered) && !editMode;
 
+  const handleStagePointerDownCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (preview || editMode || openModalCount > 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-stack-indicator="true"]')) return;
+    const currentChild = items[displayedActiveIdx];
+    if (currentChild) {
+      recordStackInteraction(currentChild.type);
+    }
+  };
+
   return (
     <div
       ref={stageRef}
       data-widget-stack="true"
+      onPointerDownCapture={handleStagePointerDownCapture}
       onWheel={handleWheel}
       onMouseEnter={() => {
         if (editMode || preview || openModalCount > 0) return;
