@@ -50,6 +50,36 @@ describe('built-in bookmark SVG assets', () => {
         hasOuterBoxMaskPath,
         `${fileName} must not stack a full-canvas cutout path on top of a white <rect>`
       ).toBe(false);
+
+      // 防套娃：禁止在白底 <rect> 内部再缩放包裹自带圆角正方形底框的满幅 App 图标
+      const insetGroup = content.match(/<g\b[^>]*transform="translate\([^)]*\)\s*scale\([^)]*\)"[^>]*>([\s\S]*?)<\/g>/i);
+      if (insetGroup) {
+        const innerWithoutMasks = insetGroup[1].replace(/<mask\b[\s\S]*?<\/mask>/gi, '');
+        const hasSquareRoundedBgRect = [...innerWithoutMasks.matchAll(/<rect\b([^>]*)\/?>/gi)].some((m) => {
+          const attrs = m[1];
+          const fill = attrs.match(/\bfill="([^"]+)"/i)?.[1] ?? '';
+          const rx = Number(attrs.match(/\brx="([^"]+)"/i)?.[1] ?? 0);
+          const rw = Number(attrs.match(/\bwidth="([^"]+)"/i)?.[1] ?? 0);
+          const rh = Number(attrs.match(/\bheight="([^"]+)"/i)?.[1] ?? 0);
+          return (
+            rx > 0 &&
+            rw > 0 &&
+            rh > 0 &&
+            Math.abs(rw - rh) / Math.max(rw, rh) < 0.1 &&
+            fill !== '' &&
+            fill !== 'none' &&
+            !/^#fff(?:fff)?$/i.test(fill)
+          );
+        });
+        const firstSubpath = innerWithoutMasks.match(/<path\b([^>]*)\/?>/i);
+        const pFill = firstSubpath?.[1].match(/\bfill="([^"]+)"/i)?.[1] ?? '';
+        const pRule = firstSubpath?.[1].match(/\bfill-rule="evenodd"/i);
+        const isGradientRoundedTile = /^url\(#/i.test(pFill) && Boolean(pRule);
+        expect(
+          hasSquareRoundedBgRect || isGradientRoundedTile,
+          `${fileName} must not wrap a rounded App icon tile inside a white padded <rect>`
+        ).toBe(false);
+      }
     }
   });
 });
