@@ -221,6 +221,10 @@ export async function signInWithEmail(params: {
   const client = getSupabaseClient();
   if (!client) return { ok: false, code: 'not_configured' };
 
+  if (needsExternalAuthWebFlow()) {
+    return { ok: false, code: 'extension_captcha_redirect' };
+  }
+
   const retryAfterSec = getThrottleRemainingSec('sign_in');
   if (retryAfterSec > 0) {
     return { ok: false, code: 'rate_limited', retryAfterSec };
@@ -345,6 +349,10 @@ export async function requestPasswordReset(params: {
   const client = getSupabaseClient();
   if (!client) return { ok: false, code: 'not_configured' };
 
+  if (needsExternalAuthWebFlow()) {
+    return { ok: false, code: 'extension_captcha_redirect' };
+  }
+
   const retryAfterSec = getThrottleRemainingSec('reset_password');
   if (retryAfterSec > 0) {
     return { ok: false, code: 'rate_limited', retryAfterSec };
@@ -388,6 +396,10 @@ export async function resendVerificationEmail(
 ): Promise<AuthActionResult> {
   const client = getSupabaseClient();
   if (!client) return { ok: false, code: 'not_configured' };
+
+  if (needsExternalAuthWebFlow()) {
+    return { ok: false, code: 'extension_captcha_redirect' };
+  }
 
   const retryAfterSec = getThrottleRemainingSec('resend_email');
   if (retryAfterSec > 0) {

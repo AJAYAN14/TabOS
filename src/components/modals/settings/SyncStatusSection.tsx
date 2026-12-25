@@ -20,6 +20,7 @@ import {
 import type { AuthErrorCode, AuthUserSummary } from '../../../services/supabase/types';
 import { useSyncStore } from '../../../store/useSyncStore';
 import {
+  clearUserSyncMeta,
   setCloudAutoSyncEnabled,
   triggerManualSync,
 } from '../../../services/sync/storeBridge';
@@ -428,6 +429,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
 
   const handleSignOut = async (clearLocal: boolean) => {
     if (signingOut) return;
+    const targetUserId = user.id;
     setSigningOut(true);
     onStatusMsg(null);
     try {
@@ -438,6 +440,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
       }
       setAuthCallbackError(null);
       if (clearLocal) {
+        await clearUserSyncMeta(targetUserId);
         await resetAllData();
       }
       setConfirmSignOutClear(false);

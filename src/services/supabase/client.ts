@@ -1,6 +1,65 @@
 import { createClient, type SupabaseClient, type SupportedStorage } from '@supabase/supabase-js';
-import { isExtensionStorageAvailable, loadAuxData, saveAuxData } from '../../platform/storage';
+import {
+  isExtensionStorageAvailable,
+  loadAuxData,
+  removeAuxData,
+  saveAuxData,
+} from '../../platform/storage';
 import type { SupabaseRuntimeConfig } from './types';
+
+const KEEPALIVE_MAX_BODY_BYTES = 60_000;
+let unloadKeepaliveUntilMs = 0;
+
+export function armSupabaseUnloadKeepalive(durationMs = 1500): void {
+  unloadKeepaliveUntilMs = Math.max(unloadKeepaliveUntilMs, Date.now() + Math.max(0, durationMs));
+}
+
+function measureFetchBodyBytes(body: BodyInit | null | undefined): number {
+  if (body == null) return 0;
+  if (typeof body === 'string') {
+    return typeof TextEncoder !== 'undefined'
+      ? new TextEncoder().encode(body).length
+      : body.length * 2;
+  }
+  if (typeof Blob !== 'undefined' && body instanceof Blob) {
+    return body.size;
+  }
+  if (body instanceof ArrayBuffer) {
+    return body.byteLength;
+  }
+  if (ArrayBuffer.isView(body)) {
+    return body.byteLength;
+  }
+  if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
+    const str = body.toString();
+    return typeof TextEncoder !== 'undefined'
+      ? new TextEncoder().encode(str).length
+      : str.length * 2;
+  }
+  return Number.POSITIVE_INFINITY;
+}
+
+function createSafeSupabaseFetch(): typeof fetch {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    const shouldUseKeepalive =
+      Date.now() < unloadKeepaliveUntilMs &&
+      !init?.keepalive &&
+      measureFetchBodyBytes(init?.body) <= KEEPALIVE_MAX_BODY_BYTES;
+
+    if (!shouldUseKeepalive) {
+      return globalThis.fetch(input, init);
+    }
+
+    try {
+      return await globalThis.fetch(input, { ...init, keepalive: true });
+    } catch (err) {
+      if (err instanceof TypeError) {
+        return globalThis.fetch(input, init);
+      }
+      throw err;
+    }
+  };
+}
 
 function readEnvString(key: keyof ImportMetaEnv): string {
   const value = import.meta.env[key];
@@ -35,11 +94,7 @@ function createAuthStorageAdapter(): SupportedStorage {
         await saveAuxData(key, value);
       },
       removeItem: async (key: string) => {
-        try {
-          await chrome.storage.local.remove(key);
-        } catch {
-          // ignore removal errors
-        }
+        await removeAuxData(key);
       },
     };
   }
@@ -94,6 +149,9 @@ export function getSupabaseClient(): SupabaseClient | null {
       persistSession: true,
       detectSessionInUrl: false,
       flowType: 'pkce',
+    },
+    global: {
+      fetch: createSafeSupabaseFetch(),
     },
     realtime: {
       params: {

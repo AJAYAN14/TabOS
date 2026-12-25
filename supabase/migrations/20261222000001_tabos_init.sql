@@ -14,20 +14,30 @@ drop policy if exists "tabos_profiles_select_own" on public.tabos_user_profiles;
 create policy "tabos_profiles_select_own"
   on public.tabos_user_profiles
   for select
+  to authenticated
   using ((select auth.uid()) = id);
 
 drop policy if exists "tabos_profiles_insert_own" on public.tabos_user_profiles;
 create policy "tabos_profiles_insert_own"
   on public.tabos_user_profiles
   for insert
+  to authenticated
   with check ((select auth.uid()) = id);
 
 drop policy if exists "tabos_profiles_update_own" on public.tabos_user_profiles;
 create policy "tabos_profiles_update_own"
   on public.tabos_user_profiles
   for update
+  to authenticated
   using ((select auth.uid()) = id)
   with check ((select auth.uid()) = id);
+
+drop policy if exists "tabos_profiles_delete_own" on public.tabos_user_profiles;
+create policy "tabos_profiles_delete_own"
+  on public.tabos_user_profiles
+  for delete
+  to authenticated
+  using ((select auth.uid()) = id);
 
 create table if not exists public.tabos_user_states (
   user_id uuid primary key references auth.users(id) on delete cascade,
@@ -48,18 +58,21 @@ drop policy if exists "tabos_states_select_own" on public.tabos_user_states;
 create policy "tabos_states_select_own"
   on public.tabos_user_states
   for select
+  to authenticated
   using ((select auth.uid()) = user_id);
 
 drop policy if exists "tabos_states_insert_own" on public.tabos_user_states;
 create policy "tabos_states_insert_own"
   on public.tabos_user_states
   for insert
+  to authenticated
   with check ((select auth.uid()) = user_id);
 
 drop policy if exists "tabos_states_update_own" on public.tabos_user_states;
 create policy "tabos_states_update_own"
   on public.tabos_user_states
   for update
+  to authenticated
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
 
@@ -67,6 +80,7 @@ drop policy if exists "tabos_states_delete_own" on public.tabos_user_states;
 create policy "tabos_states_delete_own"
   on public.tabos_user_states
   for delete
+  to authenticated
   using ((select auth.uid()) = user_id);
 
 create or replace function public.tabos_touch_updated_at()
@@ -260,7 +274,7 @@ begin
 end;
 $$;
 
-revoke all on function public.tabos_upsert_user_state(jsonb, integer, text, text, bigint, boolean) from public;
+revoke all on function public.tabos_upsert_user_state(jsonb, integer, text, text, bigint, boolean) from public, anon;
 grant execute on function public.tabos_upsert_user_state(jsonb, integer, text, text, bigint, boolean) to authenticated;
 
 do $$

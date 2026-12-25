@@ -258,4 +258,160 @@ describe('stateCodec', () => {
     expect(revivedPruned.notes).toBeUndefined();
     expect(pruneTombstones({ notes: { n_old: now - TOMBSTONE_TTL_MS - 1 } }, now)).toEqual({});
   });
+
+  it('merges same-ID habit check-in dates and picks newer updatedAt attributes', () => {
+    const remote = createDefaultState();
+    remote.habits = [
+      {
+        id: 'h_1',
+        title: 'Early Title',
+        description: '',
+        icon: './static/images/habit-icons/1.png',
+        color: '#007aff',
+        timeframe: 'day',
+        dayPeriod: 1,
+        weekDays: [],
+        monthDays: [],
+        reminders: [],
+        completedDates: ['2026-12-20', '2026-12-21'],
+        createdAt: 100,
+        updatedAt: 150,
+      },
+    ];
+
+    const local = createDefaultState();
+    local.habits = [
+      {
+        ...remote.habits[0],
+        title: 'Updated Local Title',
+        completedDates: ['2026-12-21', '2026-12-25'],
+        updatedAt: 300,
+      },
+    ];
+
+    const merged = mergeTabosStates(local, remote);
+    expect(merged.habits).toHaveLength(1);
+    expect(merged.habits[0].title).toBe('Updated Local Title');
+    expect(merged.habits[0].completedDates).toEqual([
+      '2026-12-20',
+      '2026-12-21',
+      '2026-12-25',
+    ]);
+  });
+
+  it('merges bookmarks inside same-ID folders while honoring folderItems tombstones', () => {
+    const base = createDefaultState();
+    base.screens = [
+      {
+        id: 'sc_1',
+        name: 'Main',
+        layout: [
+          {
+            id: 'folder_1',
+            position: { x: 0, y: 0, w: 1, h: 1 },
+            data: {
+              type: 'folder',
+              title: 'Dev',
+              items: [
+                {
+                  id: 'fbm_keep',
+                  data: {
+                    type: 'bookmark',
+                    title: 'Keep',
+                    url: 'https://keep.example.com',
+                    background: '#111111',
+                    previewType: 'text',
+                  },
+                },
+                {
+                  id: 'fbm_deleted',
+                  data: {
+                    type: 'bookmark',
+                    title: 'DeleteMe',
+                    url: 'https://del.example.com',
+                    background: '#222222',
+                    previewType: 'text',
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ];
+
+    const remote = structuredClone(base);
+    if (remote.screens[0].layout[0].data.type === 'folder') {
+      remote.screens[0].layout[0].data.items = remote.screens[0].layout[0].data.items.filter(
+        (it) => it.id !== 'fbm_deleted'
+      );
+      remote.screens[0].layout[0].data.items.push({
+        id: 'fbm_remote_new',
+        data: {
+          type: 'bookmark',
+          title: 'RemoteNew',
+          url: 'https://rnew.example.com',
+          background: '#333333',
+          previewType: 'text',
+        },
+      });
+    }
+    const tombstones = diffDeletedIds(base, remote, 6000);
+    expect(tombstones.folderItems?.fbm_deleted).toBe(6000);
+
+    const local = structuredClone(base);
+    if (local.screens[0].layout[0].data.type === 'folder') {
+      local.screens[0].layout[0].data.items.push({
+        id: 'fbm_local_new',
+        data: {
+          type: 'bookmark',
+          title: 'LocalNew',
+          url: 'https://lnew.example.com',
+          background: '#444444',
+          previewType: 'text',
+        },
+      });
+    }
+
+    const remotePayload = attachTombstonesForCloud(
+      serializeStateForCloud(remote),
+      tombstones,
+      6000
+    );
+    const merged = mergeTabosStates(local, remotePayload, { now: 6000 });
+    const mergedFolder = merged.screens[0].layout[0].data;
+    expect(mergedFolder.type).toBe('folder');
+    if (mergedFolder.type === 'folder') {
+      expect(mergedFolder.items.map((it) => it.id)).toEqual([
+        'fbm_keep',
+        'fbm_remote_new',
+        'fbm_local_new',
+      ]);
+    }
+  });
+
+  it('prevents duplicate coexistence across todos and todosHistory and picks newer todo edits', () => {
+    const remote = createDefaultState();
+    remote.todos = [
+      { id: 't_edit', title: 'Old title', dateAdded: 10, updatedAt: 10 },
+      { id: 't_done_locally', title: 'Finish report', dateAdded: 20, updatedAt: 20 },
+    ];
+
+    const local = createDefaultState();
+    local.todos = [{ id: 't_edit', title: 'New local title', dateAdded: 10, updatedAt: 99 }];
+    local.todosHistory = [
+      {
+        id: 't_done_locally',
+        title: 'Finish report',
+        dateAdded: 20,
+        dateCompleted: 80,
+        updatedAt: 80,
+      },
+    ];
+
+    const merged = mergeTabosStates(local, remote);
+    expect(merged.todos.map((t) => t.id)).toEqual(['t_edit']);
+    expect(merged.todos[0].title).toBe('New local title');
+    expect(merged.todosHistory.map((h) => h.id)).toEqual(['t_done_locally']);
+  });
 });

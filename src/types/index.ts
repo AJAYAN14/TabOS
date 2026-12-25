@@ -102,6 +102,7 @@ export interface TodoList {
   color: string;
   icon: TodoListIcon;
   createdAt: number;
+  updatedAt?: number;
 }
 
 export interface TodoWidgetData {
@@ -270,6 +271,7 @@ export interface CalendarGroup {
   color: CalendarColorId;
   visible: boolean;
   createdAt: number;
+  updatedAt?: number;
 }
 
 export interface CalendarEvent {
@@ -284,6 +286,7 @@ export interface CalendarEvent {
   repeat?: CalendarRepeat;
   notes?: string;
   createdAt: number;
+  updatedAt?: number;
 }
 
 export interface CalendarPrefs {
@@ -483,6 +486,7 @@ export interface TodoItem {
   repeatAnchorDay?: number;
   dateAdded: number;
   dateCompleted?: number;
+  updatedAt?: number;
 }
 
 export interface NoteItem {
@@ -515,6 +519,7 @@ export interface HabitItem {
   reminders: HabitReminder[];
   completedDates?: string[];
   createdAt: number;
+  updatedAt?: number;
 }
 
 export type ScreenSaverStyle = 'digital' | 'flip';

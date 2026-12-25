@@ -1,10 +1,17 @@
 import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 import type { PersistedState } from '../../types';
-import { loadAuxData, saveAuxData } from '../../platform/storage';
+import {
+  STORAGE_KEY,
+  isExtensionStorageAvailable,
+  loadAuxData,
+  removeAuxData,
+  removeAuxDataByPrefix,
+  saveAuxData,
+} from '../../platform/storage';
 import { useAppStore } from '../../store/useAppStore';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useToastStore } from '../../store/useToastStore';
-import { getSupabaseClient } from '../supabase/client';
+import { armSupabaseUnloadKeepalive, getSupabaseClient } from '../supabase/client';
 import {
   consumeOAuthCallbackFromUrl,
   fetchUserProfile,
@@ -15,7 +22,11 @@ import type {
   CloudStateSnapshot,
   UpsertStateRpcResult,
 } from '../supabase/types';
-import { schedulePersist } from '../../store/slices/persistence';
+import {
+  migrateAndNormalizePersistedState,
+  schedulePersist,
+} from '../../store/slices/persistence';
+import { computeStateChecksum, extractPersistedState } from './stateCodec';
 import {
   TabosSyncEngine,
   type ConflictResolutionStrategy,
@@ -24,7 +35,16 @@ import {
 } from './syncEngine';
 
 const DEVICE_ID_STORAGE_KEY = 'tabos_sync_device_id_v1';
+const AUTO_SYNC_STORAGE_KEY = 'tabos_sync_auto_enabled_v1';
 const SYNC_META_STORAGE_PREFIX = 'tabos_sync_meta_v1:';
+
+function createTabSessionId(): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 8)
+      : `${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 6)}`;
+  return `t_${rand}`;
+}
 
 async function loadPersistedSyncMeta(userId: string): Promise<PersistedSyncMeta | null> {
   const raw = await loadAuxData<unknown>(`${SYNC_META_STORAGE_PREFIX}${userId}`);
@@ -52,6 +72,14 @@ async function loadPersistedSyncMeta(userId: string): Promise<PersistedSyncMeta 
 
 async function savePersistedSyncMeta(userId: string, meta: PersistedSyncMeta): Promise<void> {
   await saveAuxData(`${SYNC_META_STORAGE_PREFIX}${userId}`, meta);
+}
+
+export async function clearUserSyncMeta(userId?: string | null): Promise<void> {
+  if (userId && userId.trim()) {
+    await removeAuxData(`${SYNC_META_STORAGE_PREFIX}${userId.trim()}`);
+    return;
+  }
+  await removeAuxDataByPrefix(SYNC_META_STORAGE_PREFIX);
 }
 
 let engineInstance: TabosSyncEngine | null = null;
@@ -167,30 +195,36 @@ function createSupabaseTransport(): SyncTransport | null {
   };
 }
 
-function applyRemoteStateToStore(remoteState: PersistedState): void {
+function applyStateSnapshotToStore(nextState: PersistedState, shouldPersist: boolean): void {
   applyingRemoteState = true;
   try {
     useAppStore.setState({
-      version: remoteState.version,
-      screens: remoteState.screens,
-      activeScreenId: remoteState.activeScreenId,
-      dock: remoteState.dock,
-      todos: remoteState.todos,
-      todosHistory: remoteState.todosHistory,
-      todoLists: remoteState.todoLists ?? useAppStore.getState().todoLists,
-      notes: remoteState.notes,
-      habits: remoteState.habits,
-      calendars: remoteState.calendars ?? useAppStore.getState().calendars,
-      calendarEvents: remoteState.calendarEvents ?? useAppStore.getState().calendarEvents,
-      calendarPrefs: remoteState.calendarPrefs ?? useAppStore.getState().calendarPrefs,
-      searchHistory: remoteState.searchHistory ?? useAppStore.getState().searchHistory,
-      weatherCities: remoteState.weatherCities ?? useAppStore.getState().weatherCities,
-      settings: remoteState.settings,
+      version: nextState.version,
+      screens: nextState.screens,
+      activeScreenId: nextState.activeScreenId,
+      dock: nextState.dock,
+      todos: nextState.todos,
+      todosHistory: nextState.todosHistory,
+      todoLists: nextState.todoLists ?? useAppStore.getState().todoLists,
+      notes: nextState.notes,
+      habits: nextState.habits,
+      calendars: nextState.calendars ?? useAppStore.getState().calendars,
+      calendarEvents: nextState.calendarEvents ?? useAppStore.getState().calendarEvents,
+      calendarPrefs: nextState.calendarPrefs ?? useAppStore.getState().calendarPrefs,
+      searchHistory: nextState.searchHistory ?? useAppStore.getState().searchHistory,
+      weatherCities: nextState.weatherCities ?? useAppStore.getState().weatherCities,
+      settings: nextState.settings,
     });
-    schedulePersist(useAppStore.getState());
+    if (shouldPersist) {
+      schedulePersist(useAppStore.getState());
+    }
   } finally {
     applyingRemoteState = false;
   }
+}
+
+function applyRemoteStateToStore(remoteState: PersistedState): void {
+  applyStateSnapshotToStore(remoteState, true);
 }
 
 export async function initSyncBridge(): Promise<void> {
@@ -204,32 +238,19 @@ export async function initSyncBridge(): Promise<void> {
       return;
     }
 
-    const deviceId = await getOrCreateDeviceId();
+    const [deviceId, savedAutoSync] = await Promise.all([
+      getOrCreateDeviceId(),
+      loadAuxData<boolean>(AUTO_SYNC_STORAGE_KEY),
+    ]);
     useSyncStore.getState().setDeviceId(deviceId);
+    const initialAutoSync = typeof savedAutoSync === 'boolean' ? savedAutoSync : true;
+    useSyncStore.getState().setAutoSyncEnabled(initialAutoSync);
 
+    const tabSessionId = createTabSessionId();
     const engine = new TabosSyncEngine(
       transport,
       {
-        getLocalState: () => {
-          const s = useAppStore.getState();
-          return {
-            version: s.version,
-            screens: s.screens,
-            activeScreenId: s.activeScreenId,
-            dock: s.dock,
-            todos: s.todos,
-            todosHistory: s.todosHistory,
-            todoLists: s.todoLists,
-            notes: s.notes,
-            habits: s.habits,
-            calendars: s.calendars,
-            calendarEvents: s.calendarEvents,
-            calendarPrefs: s.calendarPrefs,
-            searchHistory: s.searchHistory,
-            weatherCities: s.weatherCities,
-            settings: s.settings,
-          };
-        },
+        getLocalState: () => extractPersistedState(useAppStore.getState()),
         applyRemoteState: applyRemoteStateToStore,
         onStatusChange: (status, error) => {
           useSyncStore.getState().setSyncStatus(status, error ?? null);
@@ -255,8 +276,10 @@ export async function initSyncBridge(): Promise<void> {
           useToastStore.getState().showToast({ message, variant: 'default' });
         },
       },
-      deviceId
+      deviceId,
+      tabSessionId
     );
+    engine.setAutoSyncEnabled(initialAutoSync);
     engineInstance = engine;
 
     await useAppStore.getState().hydrate();
@@ -270,7 +293,9 @@ export async function initSyncBridge(): Promise<void> {
 
     const { data: sessionData } = await client.auth.getSession();
     const initialUser = getUserSummaryFromSession(sessionData.session);
+    let boundUserId: string | null = null;
     if (initialUser) {
+      boundUserId = initialUser.id;
       useSyncStore.getState().setAuthState('signed_in', initialUser);
       void syncAuthoritativeProfile(sessionData.session);
       await engine.start(initialUser.id);
@@ -278,7 +303,7 @@ export async function initSyncBridge(): Promise<void> {
       useSyncStore.getState().setAuthState('signed_out', null);
     }
 
-    const { data: authSubscription } = client.auth.onAuthStateChange((_event, session) => {
+    const { data: authSubscription } = client.auth.onAuthStateChange((event, session) => {
       const rawNextUser = getUserSummaryFromSession(session);
       if (rawNextUser) {
         const merged = mergePreservingCustomProfile(rawNextUser);
@@ -286,8 +311,13 @@ export async function initSyncBridge(): Promise<void> {
           useSyncStore.getState().setAuthState('signed_in', merged);
         }
         void syncAuthoritativeProfile(session);
-        void engine.start(rawNextUser.id);
+        const userChanged = rawNextUser.id !== boundUserId;
+        if (userChanged || event === 'SIGNED_IN') {
+          boundUserId = rawNextUser.id;
+          void engine.start(rawNextUser.id);
+        }
       } else {
+        boundUserId = null;
         profileLoadSeq += 1;
         engine.stop();
         useSyncStore.getState().resetForSignOut();
@@ -298,7 +328,6 @@ export async function initSyncBridge(): Promise<void> {
       if (applyingRemoteState || !state.hydrated) return;
       if (
         state.screens !== prevState.screens ||
-        state.activeScreenId !== prevState.activeScreenId ||
         state.dock !== prevState.dock ||
         state.todos !== prevState.todos ||
         state.todosHistory !== prevState.todosHistory ||
@@ -308,13 +337,79 @@ export async function initSyncBridge(): Promise<void> {
         state.calendars !== prevState.calendars ||
         state.calendarEvents !== prevState.calendarEvents ||
         state.calendarPrefs !== prevState.calendarPrefs ||
-        state.searchHistory !== prevState.searchHistory ||
         state.weatherCities !== prevState.weatherCities ||
         state.settings !== prevState.settings
       ) {
         engine.scheduleUpload();
       }
     });
+
+    const handleIncomingPeerState = async (incomingRaw: unknown) => {
+      if (applyingRemoteState || !useAppStore.getState().hydrated) return;
+      const normalized = migrateAndNormalizePersistedState(incomingRaw);
+      if (!normalized) return;
+      const current = extractPersistedState(useAppStore.getState());
+      if (computeStateChecksum(normalized) === computeStateChecksum(current)) {
+        return;
+      }
+      const nextActiveScreenId = normalized.screens.some(
+        (sc) => sc.id === current.activeScreenId
+      )
+        ? current.activeScreenId
+        : normalized.activeScreenId;
+      const aligned: PersistedState = {
+        ...normalized,
+        activeScreenId: nextActiveScreenId,
+      };
+      applyStateSnapshotToStore(aligned, false);
+      const activeUid = useSyncStore.getState().user?.id;
+      const meta = activeUid ? await loadPersistedSyncMeta(activeUid) : null;
+      engine.syncFromLocalPeer(aligned, meta);
+    };
+
+    const onWebStorage = (e: StorageEvent) => {
+      if (e.key === AUTO_SYNC_STORAGE_KEY && e.newValue !== null) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (typeof parsed === 'boolean') {
+            useSyncStore.getState().setAutoSyncEnabled(parsed);
+            engine.setAutoSyncEnabled(parsed);
+          }
+        } catch {
+          // ignore malformed storage value
+        }
+        return;
+      }
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      try {
+        void handleIncomingPeerState(JSON.parse(e.newValue));
+      } catch {
+        // ignore malformed JSON
+      }
+    };
+
+    const onExtStorageChange = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string
+    ) => {
+      if (areaName !== 'local') return;
+      if (changes[AUTO_SYNC_STORAGE_KEY]?.newValue !== undefined) {
+        const nextAuto = changes[AUTO_SYNC_STORAGE_KEY].newValue;
+        if (typeof nextAuto === 'boolean') {
+          useSyncStore.getState().setAutoSyncEnabled(nextAuto);
+          engine.setAutoSyncEnabled(nextAuto);
+        }
+      }
+      if (!changes[STORAGE_KEY]?.newValue) return;
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible' &&
+        document.hasFocus()
+      ) {
+        return;
+      }
+      void handleIncomingPeerState(changes[STORAGE_KEY].newValue);
+    };
 
     const onOnline = () => {
       void engine.handleReconnect();
@@ -324,18 +419,28 @@ export async function initSyncBridge(): Promise<void> {
         useSyncStore.getState().setSyncStatus('offline', null);
       }
     };
+    const flushWithKeepalive = () => {
+      armSupabaseUnloadKeepalive(1500);
+      void engine.flushNow();
+    };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         void engine.handleReconnect();
       } else if (document.visibilityState === 'hidden') {
-        void engine.flushNow();
+        flushWithKeepalive();
       }
     };
 
     if (typeof window !== 'undefined') {
       window.addEventListener('online', onOnline);
       window.addEventListener('offline', onOffline);
+      window.addEventListener('pagehide', flushWithKeepalive);
       document.addEventListener('visibilitychange', onVisibilityChange);
+      if (isExtensionStorageAvailable() && chrome.storage?.onChanged) {
+        chrome.storage.onChanged.addListener(onExtStorageChange);
+      } else {
+        window.addEventListener('storage', onWebStorage);
+      }
     }
 
     bridgeCleanup = () => {
@@ -345,7 +450,13 @@ export async function initSyncBridge(): Promise<void> {
       if (typeof window !== 'undefined') {
         window.removeEventListener('online', onOnline);
         window.removeEventListener('offline', onOffline);
+        window.removeEventListener('pagehide', flushWithKeepalive);
         document.removeEventListener('visibilitychange', onVisibilityChange);
+        if (isExtensionStorageAvailable() && chrome.storage?.onChanged) {
+          chrome.storage.onChanged.removeListener(onExtStorageChange);
+        } else {
+          window.removeEventListener('storage', onWebStorage);
+        }
       }
     };
   })();
@@ -355,7 +466,7 @@ export async function initSyncBridge(): Promise<void> {
 
 export async function triggerManualSync(): Promise<void> {
   if (!engineInstance) return;
-  await engineInstance.flushNow();
+  await engineInstance.syncNow();
 }
 
 export async function resolvePendingSyncConflict(
@@ -367,6 +478,7 @@ export async function resolvePendingSyncConflict(
 
 export function setCloudAutoSyncEnabled(enabled: boolean): void {
   useSyncStore.getState().setAutoSyncEnabled(enabled);
+  void saveAuxData(AUTO_SYNC_STORAGE_KEY, enabled);
   engineInstance?.setAutoSyncEnabled(enabled);
 }
 

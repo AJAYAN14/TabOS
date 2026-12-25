@@ -41,6 +41,7 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
           options?.repeatAnchorDay
         );
 
+        const now = Date.now();
         const item: TodoItem = {
           id,
           title: trimmed,
@@ -53,7 +54,8 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
           priority: options?.priority ?? 'none',
           repeat,
           repeatAnchorDay,
-          dateAdded: Date.now(),
+          dateAdded: now,
+          updatedAt: now,
         };
 
         if (parentItem) {
@@ -74,11 +76,16 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
     },
 
     editTodo: (id, title, text) =>
-      commit((s) => ({
-        todos: s.todos.map((t) =>
-          t.id === id ? { ...t, title, ...(text !== undefined ? { text } : {}) } : t
-        ),
-      })),
+      commit((s) => {
+        const now = Date.now();
+        return {
+          todos: s.todos.map((t) =>
+            t.id === id
+              ? { ...t, title, ...(text !== undefined ? { text } : {}), updatedAt: now }
+              : t
+          ),
+        };
+      }),
 
     updateTodo: (id, patch) =>
       commit((s) => {
@@ -142,6 +149,7 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
           nextListId !== undefined &&
           nextListId !== target.listId;
 
+        const now = Date.now();
         return {
           todos: s.todos.map((t) => {
             if (t.id === id) {
@@ -159,10 +167,11 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
                   : undefined,
                 repeat: nextRepeat,
                 repeatAnchorDay: nextAnchorDay,
+                updatedAt: now,
               };
             }
             if (listChangedOnParent && t.parentId === id) {
-              return { ...t, listId: nextListId };
+              return { ...t, listId: nextListId, updatedAt: now };
             }
             return t;
           }),
@@ -191,6 +200,7 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
             repeat: 'none',
             repeatAnchorDay: undefined,
             dateCompleted: nowMs,
+            updatedAt: nowMs,
           };
           return {
             todos: s.todos.map((t) =>
@@ -199,6 +209,7 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
                     ...t,
                     dueDate: advanced.dueDate,
                     repeatAnchorDay: advanced.repeatAnchorDay,
+                    updatedAt: nowMs,
                   }
                 : t
             ),
@@ -211,8 +222,8 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
           : [];
         const removeIds = new Set([id, ...childTodos.map((c) => c.id)]);
         const archivedItems: TodoItem[] = [
-          { ...found, dateCompleted: nowMs },
-          ...childTodos.map((c) => ({ ...c, dateCompleted: nowMs })),
+          { ...found, dateCompleted: nowMs, updatedAt: nowMs },
+          ...childTodos.map((c) => ({ ...c, dateCompleted: nowMs, updatedAt: nowMs })),
         ];
 
         return {
@@ -228,7 +239,7 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         const { dateCompleted: _dc, ...rest } = found;
         return {
           todosHistory: s.todosHistory.filter((t) => t.id !== id),
-          todos: [rest, ...s.todos],
+          todos: [{ ...rest, updatedAt: Date.now() }, ...s.todos],
         };
       }),
 
@@ -287,12 +298,14 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
       if (!trimmed) return '';
       const id = uid('todolist');
       commit((s) => {
+        const now = Date.now();
         const nextList: TodoList = {
           id,
           name: trimmed,
           color,
           icon,
-          createdAt: Date.now(),
+          createdAt: now,
+          updatedAt: now,
         };
         return { todoLists: [...s.todoLists, nextList] };
       });
@@ -300,16 +313,20 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
     },
 
     editTodoList: (id, patch) =>
-      commit((s) => ({
-        todoLists: s.todoLists.map((l) => {
-          if (l.id !== id) return l;
-          return {
-            ...l,
-            ...patch,
-            name: patch.name !== undefined ? patch.name.trim() || l.name : l.name,
-          };
-        }),
-      })),
+      commit((s) => {
+        const now = Date.now();
+        return {
+          todoLists: s.todoLists.map((l) => {
+            if (l.id !== id) return l;
+            return {
+              ...l,
+              ...patch,
+              name: patch.name !== undefined ? patch.name.trim() || l.name : l.name,
+              updatedAt: now,
+            };
+          }),
+        };
+      }),
 
     removeTodoList: (id) =>
       commit((s) => {
@@ -317,11 +334,14 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         const remaining = s.todoLists.filter((l) => l.id !== id);
         if (remaining.length === s.todoLists.length) return {};
         const fallbackId = remaining[0].id;
+        const now = Date.now();
         return {
           todoLists: remaining,
-          todos: s.todos.map((t) => (t.listId === id ? { ...t, listId: fallbackId } : t)),
+          todos: s.todos.map((t) =>
+            t.listId === id ? { ...t, listId: fallbackId, updatedAt: now } : t
+          ),
           todosHistory: s.todosHistory.map((t) =>
-            t.listId === id ? { ...t, listId: fallbackId } : t
+            t.listId === id ? { ...t, listId: fallbackId, updatedAt: now } : t
           ),
           screens: s.screens.map((sc) => ({
             ...sc,
@@ -401,6 +421,7 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
             id,
             repeatFrom: habit.repeatFrom ?? now,
             createdAt: now,
+            updatedAt: now,
           },
         ],
       }));
@@ -408,9 +429,12 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
     },
 
     editHabit: (id, patch) =>
-      commit((s) => ({
-        habits: s.habits.map((h) => (h.id === id ? { ...h, ...patch } : h)),
-      })),
+      commit((s) => {
+        const now = Date.now();
+        return {
+          habits: s.habits.map((h) => (h.id === id ? { ...h, ...patch, updatedAt: now } : h)),
+        };
+      }),
 
     removeHabit: (id) =>
       commit((s) => ({
@@ -439,17 +463,20 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
       }),
 
     toggleHabitCheckIn: (id, dateKey) =>
-      commit((s) => ({
-        habits: s.habits.map((h) => {
-          if (h.id !== id) return h;
-          const prev = Array.isArray(h.completedDates) ? h.completedDates : [];
-          const exists = prev.includes(dateKey);
-          const next = exists
-            ? prev.filter((d) => d !== dateKey)
-            : [...prev.slice(-89), dateKey];
-          return { ...h, completedDates: next };
-        }),
-      })),
+      commit((s) => {
+        const now = Date.now();
+        return {
+          habits: s.habits.map((h) => {
+            if (h.id !== id) return h;
+            const prev = Array.isArray(h.completedDates) ? h.completedDates : [];
+            const exists = prev.includes(dateKey);
+            const next = exists
+              ? prev.filter((d) => d !== dateKey)
+              : [...prev.slice(-89), dateKey];
+            return { ...h, completedDates: next, updatedAt: now };
+          }),
+        };
+      }),
 
     addSearchHistory: (query) => {
       const trimmed = query.trim();
@@ -477,6 +504,7 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
       if (!trimmed) return '';
       const id = uid('cal');
       commit((s) => {
+        const now = Date.now();
         const chosenColor: CalendarColorId =
           color ?? CALENDAR_COLORS[s.calendars.length % CALENDAR_COLORS.length].id;
         const nextCal: CalendarGroup = {
@@ -484,7 +512,8 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
           name: trimmed,
           color: chosenColor,
           visible: true,
-          createdAt: Date.now(),
+          createdAt: now,
+          updatedAt: now,
         };
         return { calendars: [...s.calendars, nextCal] };
       });
@@ -492,16 +521,20 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
     },
 
     updateCalendar: (id, patch) =>
-      commit((s) => ({
-        calendars: s.calendars.map((c) => {
-          if (c.id !== id) return c;
-          return {
-            ...c,
-            ...patch,
-            name: patch.name !== undefined ? patch.name.trim() || c.name : c.name,
-          };
-        }),
-      })),
+      commit((s) => {
+        const now = Date.now();
+        return {
+          calendars: s.calendars.map((c) => {
+            if (c.id !== id) return c;
+            return {
+              ...c,
+              ...patch,
+              name: patch.name !== undefined ? patch.name.trim() || c.name : c.name,
+              updatedAt: now,
+            };
+          }),
+        };
+      }),
 
     removeCalendar: (id) =>
       commit((s) => {
@@ -524,6 +557,7 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
           : s.calendars[0]?.id ?? DEFAULT_CALENDAR_ID;
         const endDate =
           input.endDate && input.endDate >= input.startDate ? input.endDate : input.startDate;
+        const now = Date.now();
         const nextEvent: CalendarEvent = {
           id,
           calendarId: validCalId,
@@ -535,7 +569,8 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
           endTime: input.allDay ? undefined : input.endTime || '10:00',
           repeat: input.repeat ?? 'none',
           notes: input.notes ?? '',
-          createdAt: Date.now(),
+          createdAt: now,
+          updatedAt: now,
         };
         return { calendarEvents: [...s.calendarEvents, nextEvent] };
       });
@@ -543,25 +578,29 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
     },
 
     updateCalendarEvent: (id, patch) =>
-      commit((s) => ({
-        calendarEvents: s.calendarEvents.map((ev) => {
-          if (ev.id !== id) return ev;
-          const nextStartDate = patch.startDate ?? ev.startDate;
-          const rawEndDate = patch.endDate ?? ev.endDate;
-          const nextEndDate = rawEndDate >= nextStartDate ? rawEndDate : nextStartDate;
-          const nextAllDay = patch.allDay ?? ev.allDay;
-          return {
-            ...ev,
-            ...patch,
-            title: patch.title !== undefined ? patch.title.trim() || ev.title : ev.title,
-            startDate: nextStartDate,
-            endDate: nextEndDate,
-            allDay: nextAllDay,
-            startTime: nextAllDay ? undefined : patch.startTime ?? ev.startTime ?? '09:00',
-            endTime: nextAllDay ? undefined : patch.endTime ?? ev.endTime ?? '10:00',
-          };
-        }),
-      })),
+      commit((s) => {
+        const now = Date.now();
+        return {
+          calendarEvents: s.calendarEvents.map((ev) => {
+            if (ev.id !== id) return ev;
+            const nextStartDate = patch.startDate ?? ev.startDate;
+            const rawEndDate = patch.endDate ?? ev.endDate;
+            const nextEndDate = rawEndDate >= nextStartDate ? rawEndDate : nextStartDate;
+            const nextAllDay = patch.allDay ?? ev.allDay;
+            return {
+              ...ev,
+              ...patch,
+              title: patch.title !== undefined ? patch.title.trim() || ev.title : ev.title,
+              startDate: nextStartDate,
+              endDate: nextEndDate,
+              allDay: nextAllDay,
+              startTime: nextAllDay ? undefined : patch.startTime ?? ev.startTime ?? '09:00',
+              endTime: nextAllDay ? undefined : patch.endTime ?? ev.endTime ?? '10:00',
+              updatedAt: now,
+            };
+          }),
+        };
+      }),
 
     removeCalendarEvent: (id) =>
       commit((s) => ({
@@ -604,6 +643,7 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
             repeat: item.repeat ?? 'none',
             notes: item.notes ?? '',
             createdAt: now + i,
+            updatedAt: now + i,
           });
         }
         addedCount = created.length;

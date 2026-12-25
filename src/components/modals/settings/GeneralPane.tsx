@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Loader2, RotateCcw, Trash2 } from 'lucide-react';
 import { useAppStore } from '../../../store/useAppStore';
+import { useSyncStore } from '../../../store/useSyncStore';
 import { useToastStore } from '../../../store/useToastStore';
 import { resetDesktopLayoutWithUndo } from '../../../utils/undoableDesktop';
 import { useT } from '../../../i18n';
@@ -34,6 +35,9 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
   const exportBackupJSON = useAppStore((s) => s.exportBackupJSON);
   const importBackupJSON = useAppStore((s) => s.importBackupJSON);
   const resetAllData = useAppStore((s) => s.resetAllData);
+  const isCloudSignedIn = useSyncStore(
+    (s) => s.authStatus === 'signed_in' && Boolean(s.user)
+  );
 
   const [exportIncludeApiKey, setExportIncludeApiKey] = useState(false);
   const [pendingResetAction, setPendingResetAction] = useState<'layout' | 'all' | null>(null);
@@ -251,7 +255,9 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
           >
             <span className="flex items-center gap-1.5 font-medium">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span>{t.resetAllDataConfirm}</span>
+              <span>
+                {isCloudSignedIn ? t.resetAllDataSignedInConfirm : t.resetAllDataConfirm}
+              </span>
             </span>
             <div className="flex items-center gap-1.5">
               <button

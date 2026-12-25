@@ -2,10 +2,12 @@ import type { PersistedState } from '../../types';
 import {
   clearAllImagesFromDB,
   clearPersistedState,
+  clearWidgetSnapshots,
   getAllImagesFromDB,
   loadPersistedState,
   saveImageToDB,
 } from '../../platform/storage';
+import { clearAiSessions } from '../../platform/aiSessions';
 import {
   clearSmartRotateData,
   hydrateSmartRotateStorage,
@@ -168,6 +170,8 @@ export function createSettingsSlice(
       await clearAllImagesFromDB();
       await clearPersistedState();
       await clearSmartRotateData();
+      await clearAiSessions();
+      clearWidgetSnapshots();
       commit(() => defaults);
       await flushPendingPersistAsync();
     },

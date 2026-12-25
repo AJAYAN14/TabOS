@@ -471,3 +471,27 @@
 - **Deviations & Unverified**：
   - 环境未挂载 `chrome-devtools` MCP，改为内置浏览器子代理完成主流程端到端验证（编辑器开关/重开/手动固定/恢复智能/番茄钟抢占全通过、0 条 JS 控制台错误）；最后补上的 `mutedUrgentKey` 细节已由单元测试与双端构建验证，未再次拉起浏览器复测（按用户指示及时收尾）。
   - 按 `rules-common.md` 未执行 `git add` / `git commit` / `git push`。
+
+
+## 账号认证与云端实时同步全链路最佳实践加固
+
+- **「退出并清空」元数据残留修复与已登录重置保护（[storage.ts](file:///e:/Web/TabOS/src/platform/storage.ts)、[settingsSlice.ts](file:///e:/Web/TabOS/src/store/slices/settingsSlice.ts)、[storeBridge.ts](file:///e:/Web/TabOS/src/services/sync/storeBridge.ts)、[SyncStatusSection.tsx](file:///e:/Web/TabOS/src/components/modals/settings/SyncStatusSection.tsx)、[GeneralPane.tsx](file:///e:/Web/TabOS/src/components/modals/settings/GeneralPane.tsx)）**：
+  - 在 `storage.ts` 补齐双端统一的 `removeAuxData`、`removeAuxDataByPrefix` 与 `clearWidgetSnapshots`；`resetAllData` 同步清理 `tabos_ai_sessions_v1` 与小组件首屏快照缓存。
+  - 「退出并清空」在退出登录时显式调用 `clearUserSyncMeta(targetUserId)` 移除 `tabos_sync_meta_v1:<userId>`，根除再次登录时因残留旧基准误判“仅本机清空”而静默将云端备份覆盖为空白出厂态的漏洞。
+  - 已登录云同步状态下点击「设置 → 通用 → 恢复出厂默认」时，展示明确的本机与云端双端重置警告（`resetAllDataSignedInConfirm`）。
+- **多标签页实例隔离、启动防重入、防抖后置脏检与退避重试（[syncEngine.ts](file:///e:/Web/TabOS/src/services/sync/syncEngine.ts)、[storeBridge.ts](file:///e:/Web/TabOS/src/services/sync/storeBridge.ts)、[client.ts](file:///e:/Web/TabOS/src/services/supabase/client.ts)）**：
+  - **多标签页 `writerId` 隔离与跨页同步**：保持持久化物理 `deviceId` 不变，为每个标签页分配会话级 `tabSessionId` 组合为 `writerId`（`dev_xxx#t_yyy`）上报云端 `device_id`，使同浏览器后台标签页不再误将前台标签页的 Realtime 推送识别为自身回显而漏更内存、进而覆盖丢失数据；同时补充 Web `storage` 与扩展非聚焦页 `chrome.storage.onChanged` 的本地跨标签页状态同步。
+  - **启动防重入与事件过滤**：`TabosSyncEngine` 引入单调递增 `runSeq` 与 `inFlightStartPromise` 复用锁，`onAuthStateChange` 过滤同一登录用户的 `TOKEN_REFRESHED` / `USER_UPDATED` 事件，消除并发重入与重复 Realtime 通道泄漏。
+  - **防抖后置哈希与零假冲突**：`storeBridge.ts` 移除对纯本机字段 `activeScreenId` / `searchHistory` 的订阅；`scheduleUpload()` 改为纯轻量防抖调度，在 `flushNow()` 或收到远端推送 `handleRemoteSnapshot()` 时按需计算 `checksum` 核实真实脏状态；同时修复自身延迟/乱序回显无条件覆盖 `lastSyncedChecksum` 污染脏检基准的问题。
+  - **双向手动对账、暂停隔离、退避重试与卸载冲刷**：新增 `syncNow()` 支持手动双向拉取/上传；持久化 `tabos_sync_auto_enabled_v1` 并在关闭时同步暂停下行 Realtime 自动覆盖；对瞬时网络上传失败增加 `3s / 9s / 27s` 指数退避重试及上传期二次编辑接力；页面 `visibilitychange -> hidden` / `pagehide` 时对 `<= 60KB` 请求体按需启用带 `TypeError` 回退的 `keepalive: true` 冲刷。
+- **细粒度智能合并与跨端壁纸无闪屏回退（[stateCodec.ts](file:///e:/Web/TabOS/src/services/sync/stateCodec.ts)、[types/index.ts](file:///e:/Web/TabOS/src/types/index.ts)、[widgetsSlice.ts](file:///e:/Web/TabOS/src/store/slices/widgetsSlice.ts)、[useStoredImage.ts](file:///e:/Web/TabOS/src/hooks/useStoredImage.ts)、[BackgroundLayer.tsx](file:///e:/Web/TabOS/src/components/desktop/BackgroundLayer.tsx)、[authService.ts](file:///e:/Web/TabOS/src/services/supabase/authService.ts)）**：
+  - 保持 `tabos_state_v6`（`version: 6`）100% 向后兼容，为 `TodoItem`、`TodoList`、`HabitItem`、`CalendarEvent`、`CalendarGroup` 增量维护可选 `updatedAt`；扩展 `folderItems` 与 `shortcutItems` 子项墓碑，支持同 ID 文件夹/快捷指令/计算器/翻译历史子项合并、同 ID 习惯 `completedDates` 打卡日期去重并集，以及 `todos` 与 `todosHistory` 的完成态互斥去重。
+  - 新增 `useStoredImageState` 区分 `'loading'` 与确认不存在的 `'missing'`：`BackgroundLayer.tsx` 在本机读取 IndexedDB 期间保持底色零闪屏，仅在跨设备缺失本地自定义壁纸时平滑回退至预设壁纸；统一扩展端启用 Turnstile 时 `signInWithEmail` / `requestPasswordReset` / `resendVerificationEmail` 的前置引导守卫。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - **自身乱序回显防基准污染**：当收到 `snapshot.device_id === this.writerId` 回显但 `snapshot.checksum !== this.lastSyncedChecksum`（如连续快速编辑期间旧版本回显延迟到达）时，不再盲目覆盖 `this.lastSyncedChecksum`，避免污染后续远端快照的脏检基准。
+  - **Chromium `fetch keepalive` 64KiB 硬上限**：自定义 `fetch` 严格仅在卸载冲刷窗口（`1500ms`）且请求体 `<= 60_000` 字节时附加 `keepalive: true`，并捕获 `TypeError` 自动降级标准 `fetch`，杜绝大状态请求因超 64KiB 限额直接抛错。
+  - **扩展前台标签页防存储回显吞字**：`chrome.storage.onChanged` 会在写入标签页自身异步触发，`storeBridge.ts` 严格跳过 `visibilityState === 'visible' && document.hasFocus()` 的当前聚焦页，避免 `180ms` 延迟刷盘回显覆盖用户连续键入的新字符。
+- **Deviations**：
+  - 严格遵守 `rules-common.md` 第 8 条不擅自新增工程文件，直接将 `to authenticated`、`tabos_profiles_delete_own` 与 `revoke ... from public, anon` 同步收紧至既有初始化脚本 [20261222000001_tabos_init.sql](file:///e:/Web/TabOS/supabase/migrations/20261222000001_tabos_init.sql)，未私自向线上生产数据库执行 DDL。
+- **Questions for Review**：
+  - 如需将本地迁移脚本中收紧的 `anon` RPC 执行权限与 `to authenticated` RLS 角色范围同步应用到线上 Supabase `TabOS` 项目（`fzzkxymwcambugbxfsvj`），以及在 Supabase 控制台开启 `Leaked Password Protection`，确认后可一键同步执行。

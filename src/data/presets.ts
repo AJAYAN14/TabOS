@@ -152,7 +152,7 @@ export const PRESET_SITES: PresetSite[] = [
   { title: '斗鱼', url: 'https://www.douyu.com', background: '#FF5D23', iconBg: '#ff5d23', icon: './static/images/bookmarks/douyu.png', category: 'entertainment' },
   { title: '虎牙', url: 'https://www.huya.com', background: '#FF9600', iconBg: '#ffffff', icon: './static/images/bookmarks/huya.png', category: 'entertainment' },
   { title: 'Netflix', url: 'https://www.netflix.com', background: '#141414', iconBg: '#141414', icon: './static/images/bookmarks/netflix.svg', category: 'entertainment' },
-  { title: 'Spotify', url: 'https://open.spotify.com', background: '#1DB954', iconBg: '#1db954', icon: './static/images/bookmarks/spotify.svg', category: 'entertainment' },
+  { title: 'Spotify', url: 'https://open.spotify.com', background: '#121212', iconBg: '#121212', icon: './static/images/bookmarks/spotify.svg', category: 'entertainment' },
   { title: 'Twitch', url: 'https://www.twitch.tv', background: '#1E272E', iconBg: '#333333', icon: 'https://tiles.tabrr.com/images/b52ec4d35f1446978008da04b0f9218b.png', category: 'entertainment' },
   { title: 'Steam', url: 'https://www.steampowered.com', background: '#A3CB38', iconBg: '#171a21', icon: 'https://tiles.tabrr.com/images/672f454515b74192d65a4688f3edd0e7.png', category: 'entertainment' },
   { title: 'IMDb', url: 'https://www.imdb.com', background: '#FDA7DF', iconBg: '#f5c517', icon: 'https://tiles.tabrr.com/images/190e54b3f58ad1f7a178b23435006d8f.png', category: 'entertainment' },

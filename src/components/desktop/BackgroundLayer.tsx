@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { WALLPAPER_PRESETS } from '../../data/presets';
-import { useStoredImage } from '../../hooks/useStoredImage';
+import { useStoredImageState } from '../../hooks/useStoredImage';
 import {
   applyAdaptiveGlassTokens,
   measureWallpaperLuminance,
@@ -44,7 +44,7 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({ className = ''
   const background = useAppStore((s) => s.settings.background);
   const blur = useAppStore((s) => s.settings.backgroundBlur);
 
-  const customImageSrc = useStoredImage(
+  const { src: customImageSrc, status: customImageStatus } = useStoredImageState(
     background.type === 'custom' ? background.src : null
   );
 
@@ -53,7 +53,9 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({ className = ''
 
   const targetSrc = useMemo(() => {
     if (background.type === 'custom') {
-      return customImageSrc;
+      if (customImageSrc) return customImageSrc;
+      if (customImageStatus === 'missing') return preset.src;
+      return null;
     }
     if (background.type === 'unsplash') {
       const rawUrl =
@@ -81,6 +83,7 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({ className = ''
     background.bingMeta?.urlBase,
     background.bingMeta?.host,
     customImageSrc,
+    customImageStatus,
     preset.src,
   ]);
 

@@ -128,6 +128,46 @@ export async function saveAuxData<T>(key: string, value: T): Promise<void> {
   }
 }
 
+export async function removeAuxData(key: string): Promise<void> {
+  try {
+    if (isExtensionStorageAvailable()) {
+      await chrome.storage.local.remove(key);
+      return;
+    }
+    if (typeof localStorage === 'undefined') return;
+    localStorage.removeItem(key);
+  } catch {
+    // ignore auxiliary cache removal errors
+  }
+}
+
+export async function removeAuxDataByPrefix(prefix: string): Promise<void> {
+  if (!prefix) return;
+  try {
+    if (isExtensionStorageAvailable()) {
+      const all = await chrome.storage.local.get(null);
+      const keys = Object.keys(all ?? {}).filter((k) => k.startsWith(prefix));
+      if (keys.length > 0) {
+        await chrome.storage.local.remove(keys);
+      }
+      return;
+    }
+    if (typeof localStorage === 'undefined') return;
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(prefix)) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // ignore prefix cleanup errors
+  }
+}
+
 const WIDGET_SNAPSHOT_PREFIX = 'tabos_widget_snap_v1:';
 
 /**
@@ -158,6 +198,24 @@ export function writeWidgetSnapshot<T>(key: string, value: T): void {
     localStorage.setItem(`${WIDGET_SNAPSHOT_PREFIX}${key}`, JSON.stringify(value));
   } catch {
     // ignore private mode or storage quota errors
+  }
+}
+
+export function clearWidgetSnapshots(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(WIDGET_SNAPSHOT_PREFIX)) {
+        keys.push(k);
+      }
+    }
+    for (const k of keys) {
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // ignore storage errors
   }
 }
 

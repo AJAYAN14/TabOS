@@ -1,10 +1,14 @@
 import type {
   CountdownWidgetData,
+  DockItem,
+  FolderData,
+  HabitItem,
   PersistedState,
   RssWidgetData,
   Screen,
   ScreenItem,
   StackChildWidgetData,
+  TodoItem,
   WeatherWidgetData,
   WidgetData,
 } from '../../types';
@@ -12,6 +16,7 @@ import { createDefaultCalendars } from '../../engine/calendar';
 import { clampPosition, findFirstFreeSlot, rectsOverlap } from '../../engine/grid';
 import { createDefaultTodoLists } from '../../engine/todo';
 import {
+  DOCK_MAX_LENGTH,
   createDefaultState,
   migrateAndNormalizePersistedState,
 } from '../../store/slices/persistence';
@@ -23,6 +28,8 @@ export const TOMBSTONE_MAX_PER_COLLECTION = 500;
 export type TombstoneCollection =
   | 'screens'
   | 'screenItems'
+  | 'folderItems'
+  | 'shortcutItems'
   | 'dock'
   | 'todos'
   | 'todosHistory'
@@ -42,6 +49,8 @@ export type CloudStatePayload = PersistedState & {
 const TOMBSTONE_COLLECTIONS: readonly TombstoneCollection[] = [
   'screens',
   'screenItems',
+  'folderItems',
+  'shortcutItems',
   'dock',
   'todos',
   'todosHistory',
@@ -513,19 +522,57 @@ export function mergeTombstones(
   return pruneTombstones(merged, now);
 }
 
+function collectNestedWidgetIds(
+  data: WidgetData,
+  folderItems: Set<string>,
+  shortcutItems: Set<string>
+): void {
+  if (data.type === 'folder') {
+    for (const sub of data.items) {
+      folderItems.add(sub.id);
+    }
+    return;
+  }
+  if (data.type === 'shortcuts') {
+    for (const act of data.items) {
+      shortcutItems.add(act.id);
+    }
+    return;
+  }
+  if (data.type === 'stack') {
+    for (const child of data.items) {
+      if (child.type === 'shortcuts') {
+        for (const act of child.items) {
+          shortcutItems.add(act.id);
+        }
+      }
+    }
+  }
+}
+
 function collectStateIds(state: PersistedState): Record<TombstoneCollection, Set<string>> {
   const screens = new Set<string>();
   const screenItems = new Set<string>();
+  const folderItems = new Set<string>();
+  const shortcutItems = new Set<string>();
   for (const sc of state.screens) {
     screens.add(sc.id);
     for (const it of sc.layout) {
       screenItems.add(it.id);
+      collectNestedWidgetIds(it.data, folderItems, shortcutItems);
     }
+  }
+  const dock = new Set<string>();
+  for (const d of state.dock) {
+    dock.add(d.id);
+    collectNestedWidgetIds(d.data, folderItems, shortcutItems);
   }
   return {
     screens,
     screenItems,
-    dock: new Set(state.dock.map((it) => it.id)),
+    folderItems,
+    shortcutItems,
+    dock,
     todos: new Set(state.todos.map((it) => it.id)),
     todosHistory: new Set(state.todosHistory.map((it) => it.id)),
     todoLists: new Set((state.todoLists ?? []).map((it) => it.id)),
@@ -634,6 +681,134 @@ function mergeById<T extends { id: string }>(
   return result;
 }
 
+function normalizeFolderDataWithTombstones(
+  folder: FolderData,
+  deletedFolderItems?: Record<string, number>
+): FolderData | FolderData['items'][number]['data'] | null {
+  const items = folder.items.filter((sub) => !deletedFolderItems?.[sub.id]);
+  if (items.length === 0) return null;
+  if (items.length === 1) return { ...items[0].data };
+  return { ...folder, items: items.map((sub) => ({ ...sub, data: { ...sub.data } })) };
+}
+
+function sanitizeIncomingWidgetWithTombstones(
+  data: WidgetData,
+  tombstones: SyncTombstones
+): WidgetData | null {
+  if (data.type === 'folder') {
+    return normalizeFolderDataWithTombstones(data, tombstones.folderItems);
+  }
+  if (data.type === 'shortcuts') {
+    return {
+      ...data,
+      items: data.items.filter((act) => !tombstones.shortcutItems?.[act.id]),
+    };
+  }
+  if (data.type === 'stack') {
+    return {
+      ...data,
+      items: data.items.map((child) =>
+        child.type === 'shortcuts'
+          ? {
+              ...child,
+              items: child.items.filter((act) => !tombstones.shortcutItems?.[act.id]),
+            }
+          : child
+      ),
+    };
+  }
+  return data;
+}
+
+function mergeSameIdWidgetData(
+  remoteData: WidgetData,
+  localData: WidgetData,
+  tombstones: SyncTombstones
+): WidgetData | null {
+  if (remoteData.type === 'folder' && localData.type === 'folder') {
+    const mergedItems = mergeById(
+      remoteData.items,
+      localData.items,
+      tombstones.folderItems
+    );
+    if (mergedItems.length === 0) return null;
+    if (mergedItems.length === 1) return { ...mergedItems[0].data };
+    return { ...remoteData, items: mergedItems };
+  }
+  if (remoteData.type === 'shortcuts' && localData.type === 'shortcuts') {
+    return {
+      ...remoteData,
+      items: mergeById(remoteData.items, localData.items, tombstones.shortcutItems),
+    };
+  }
+  if (remoteData.type === 'calculator' && localData.type === 'calculator') {
+    if (!remoteData.history?.length && !localData.history?.length) return remoteData;
+    const mergedHistory = mergeById(remoteData.history ?? [], localData.history ?? [])
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, 50);
+    return { ...remoteData, history: mergedHistory };
+  }
+  if (remoteData.type === 'translate' && localData.type === 'translate') {
+    if (!remoteData.history?.length && !localData.history?.length) return remoteData;
+    const mergedHistory = mergeById(
+      remoteData.history ?? [],
+      localData.history ?? [],
+      undefined,
+      (r, l) => ({
+        ...(l.createdAt > r.createdAt ? l : r),
+        favorite: Boolean(r.favorite || l.favorite),
+      })
+    )
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, 50);
+    return { ...remoteData, history: mergedHistory };
+  }
+  return remoteData;
+}
+
+function mergeDockItems(
+  remoteDock: DockItem[],
+  localDock: DockItem[],
+  tombstones: SyncTombstones
+): DockItem[] {
+  const result: DockItem[] = [];
+  const indexById = new Map<string, number>();
+
+  for (const remoteItem of remoteDock) {
+    if (isTombstoned(tombstones, 'dock', remoteItem.id)) continue;
+    const sanitized = sanitizeIncomingWidgetWithTombstones(remoteItem.data, tombstones);
+    if (!sanitized || (sanitized.type !== 'bookmark' && sanitized.type !== 'folder')) continue;
+    indexById.set(remoteItem.id, result.length);
+    result.push({ ...remoteItem, data: sanitized });
+  }
+
+  for (const localItem of localDock) {
+    if (isTombstoned(tombstones, 'dock', localItem.id)) continue;
+    const existingIdx = indexById.get(localItem.id);
+    if (existingIdx === undefined) {
+      const sanitized = sanitizeIncomingWidgetWithTombstones(localItem.data, tombstones);
+      if (!sanitized || (sanitized.type !== 'bookmark' && sanitized.type !== 'folder')) continue;
+      indexById.set(localItem.id, result.length);
+      result.push({ ...localItem, data: sanitized });
+    } else {
+      const mergedData = mergeSameIdWidgetData(
+        result[existingIdx].data,
+        localItem.data,
+        tombstones
+      );
+      if (!mergedData || (mergedData.type !== 'bookmark' && mergedData.type !== 'folder')) {
+        result.splice(existingIdx, 1);
+        indexById.clear();
+        result.forEach((entry, idx) => indexById.set(entry.id, idx));
+      } else {
+        result[existingIdx] = { ...result[existingIdx], data: mergedData };
+      }
+    }
+  }
+
+  return result.slice(0, DOCK_MAX_LENGTH);
+}
+
 function placeItemWithoutOverlap(
   targetLayout: ScreenItem[],
   item: ScreenItem
@@ -654,62 +829,119 @@ function mergeScreens(
 ): Screen[] {
   const merged: Screen[] = [];
   const screenById = new Map<string, Screen>();
-  const seenItemIds = new Set<string>();
+  const placedItemMap = new Map<string, { screen: Screen; itemId: string }>();
   const overflowItems: Array<{ baseScreenId: string; baseName: string; item: ScreenItem }> = [];
 
   for (const sc of remoteScreens) {
     if (isTombstoned(tombstones, 'screens', sc.id)) continue;
     const layout: ScreenItem[] = [];
-    for (const item of sc.layout) {
-      if (isTombstoned(tombstones, 'screenItems', item.id) || seenItemIds.has(item.id)) continue;
-      seenItemIds.add(item.id);
+    const copy: Screen = { ...sc, layout };
+    for (const rawItem of sc.layout) {
+      if (isTombstoned(tombstones, 'screenItems', rawItem.id) || placedItemMap.has(rawItem.id)) {
+        continue;
+      }
+      const sanitizedData = sanitizeIncomingWidgetWithTombstones(rawItem.data, tombstones);
+      if (!sanitizedData) continue;
+      const item: ScreenItem = { ...rawItem, data: sanitizedData };
       const placed = placeItemWithoutOverlap(layout, item);
       if (placed) {
         layout.push(placed);
+        placedItemMap.set(placed.id, { screen: copy, itemId: placed.id });
       } else {
         overflowItems.push({ baseScreenId: sc.id, baseName: sc.name, item });
+        placedItemMap.set(item.id, { screen: copy, itemId: item.id });
       }
     }
-    const copy: Screen = { ...sc, layout };
     merged.push(copy);
     screenById.set(copy.id, copy);
   }
+
+  const mergeIntoExistingPlacedItem = (localItem: ScreenItem) => {
+    const ref = placedItemMap.get(localItem.id);
+    if (!ref) return;
+    const idx = ref.screen.layout.findIndex((it) => it.id === localItem.id);
+    if (idx !== -1) {
+      const mergedData = mergeSameIdWidgetData(
+        ref.screen.layout[idx].data,
+        localItem.data,
+        tombstones
+      );
+      if (!mergedData) {
+        ref.screen.layout.splice(idx, 1);
+      } else {
+        ref.screen.layout[idx] = { ...ref.screen.layout[idx], data: mergedData };
+      }
+      return;
+    }
+    const overflowIdx = overflowItems.findIndex((o) => o.item.id === localItem.id);
+    if (overflowIdx !== -1) {
+      const mergedData = mergeSameIdWidgetData(
+        overflowItems[overflowIdx].item.data,
+        localItem.data,
+        tombstones
+      );
+      if (!mergedData) {
+        overflowItems.splice(overflowIdx, 1);
+      } else {
+        overflowItems[overflowIdx] = {
+          ...overflowItems[overflowIdx],
+          item: { ...overflowItems[overflowIdx].item, data: mergedData },
+        };
+      }
+    }
+  };
 
   for (const localScreen of localScreens) {
     if (isTombstoned(tombstones, 'screens', localScreen.id)) continue;
     const target = screenById.get(localScreen.id);
     if (!target) {
       const layout: ScreenItem[] = [];
-      for (const item of localScreen.layout) {
-        if (isTombstoned(tombstones, 'screenItems', item.id) || seenItemIds.has(item.id)) continue;
-        seenItemIds.add(item.id);
+      const copy: Screen = { ...localScreen, layout };
+      for (const rawItem of localScreen.layout) {
+        if (isTombstoned(tombstones, 'screenItems', rawItem.id)) continue;
+        if (placedItemMap.has(rawItem.id)) {
+          mergeIntoExistingPlacedItem(rawItem);
+          continue;
+        }
+        const sanitizedData = sanitizeIncomingWidgetWithTombstones(rawItem.data, tombstones);
+        if (!sanitizedData) continue;
+        const item: ScreenItem = { ...rawItem, data: sanitizedData };
         const placed = placeItemWithoutOverlap(layout, item);
         if (placed) {
           layout.push(placed);
+          placedItemMap.set(placed.id, { screen: copy, itemId: placed.id });
         } else {
           overflowItems.push({
             baseScreenId: localScreen.id,
             baseName: localScreen.name,
             item,
           });
+          placedItemMap.set(item.id, { screen: copy, itemId: item.id });
         }
       }
       if (layout.length > 0) {
-        const copy: Screen = { ...localScreen, layout };
         merged.push(copy);
         screenById.set(copy.id, copy);
       }
       continue;
     }
 
-    for (const item of localScreen.layout) {
-      if (isTombstoned(tombstones, 'screenItems', item.id) || seenItemIds.has(item.id)) continue;
-      seenItemIds.add(item.id);
+    for (const rawItem of localScreen.layout) {
+      if (isTombstoned(tombstones, 'screenItems', rawItem.id)) continue;
+      if (placedItemMap.has(rawItem.id)) {
+        mergeIntoExistingPlacedItem(rawItem);
+        continue;
+      }
+      const sanitizedData = sanitizeIncomingWidgetWithTombstones(rawItem.data, tombstones);
+      if (!sanitizedData) continue;
+      const item: ScreenItem = { ...rawItem, data: sanitizedData };
       const placed = placeItemWithoutOverlap(target.layout, item);
       if (placed) {
         target.layout.push(placed);
+        placedItemMap.set(placed.id, { screen: target, itemId: placed.id });
       } else {
         overflowItems.push({ baseScreenId: target.id, baseName: target.name, item });
+        placedItemMap.set(item.id, { screen: target, itemId: item.id });
       }
     }
   }
@@ -755,8 +987,78 @@ function mergeScreens(
   return merged;
 }
 
+function pickNewerByTimestamp<T extends { updatedAt?: number; createdAt?: number }>(
+  remote: T,
+  local: T
+): T {
+  const rTime = remote.updatedAt ?? remote.createdAt ?? 0;
+  const lTime = local.updatedAt ?? local.createdAt ?? 0;
+  return lTime > rTime ? local : remote;
+}
+
+function pickNewerTodo(remote: TodoItem, local: TodoItem): TodoItem {
+  const rTime = remote.updatedAt ?? remote.dateCompleted ?? remote.dateAdded ?? 0;
+  const lTime = local.updatedAt ?? local.dateCompleted ?? local.dateAdded ?? 0;
+  return lTime > rTime ? local : remote;
+}
+
+function mergeHabitPair(remote: HabitItem, local: HabitItem): HabitItem {
+  const rTime = remote.updatedAt ?? remote.createdAt ?? 0;
+  const lTime = local.updatedAt ?? local.createdAt ?? 0;
+  const primary = lTime > rTime ? local : remote;
+  const rDates = Array.isArray(remote.completedDates) ? remote.completedDates : [];
+  const lDates = Array.isArray(local.completedDates) ? local.completedDates : [];
+  if (rDates.length === 0 && lDates.length === 0) {
+    return primary;
+  }
+  const mergedDates = Array.from(new Set([...rDates, ...lDates]))
+    .filter((d) => typeof d === 'string' && d.length > 0)
+    .sort()
+    .slice(-90);
+  return {
+    ...primary,
+    completedDates: mergedDates,
+  };
+}
+
+function reconcileTodosAndHistory(
+  todos: TodoItem[],
+  history: TodoItem[]
+): { todos: TodoItem[]; todosHistory: TodoItem[] } {
+  if (todos.length === 0 || history.length === 0) {
+    return { todos, todosHistory: history };
+  }
+  const historyMap = new Map<string, TodoItem>();
+  for (const item of history) {
+    historyMap.set(item.id, item);
+  }
+  const removeFromTodos = new Set<string>();
+  const removeFromHistory = new Set<string>();
+
+  for (const todo of todos) {
+    const hist = historyMap.get(todo.id);
+    if (!hist) continue;
+    const todoTime = todo.updatedAt ?? todo.dateAdded ?? 0;
+    const histTime = hist.updatedAt ?? hist.dateCompleted ?? hist.dateAdded ?? 0;
+    if (todoTime > histTime) {
+      removeFromHistory.add(todo.id);
+    } else {
+      removeFromTodos.add(todo.id);
+    }
+  }
+
+  if (removeFromTodos.size === 0 && removeFromHistory.size === 0) {
+    return { todos, todosHistory: history };
+  }
+
+  return {
+    todos: todos.filter((t) => !removeFromTodos.has(t.id)),
+    todosHistory: history.filter((h) => !removeFromHistory.has(h.id)),
+  };
+}
+
 /**
- * 智能合并本地与云端状态：按墓碑避免删除复活，桌面合入时避让网格重叠，笔记按较新修改时间取胜，本地密钥与缓存始终保留。
+ * 智能合并本地与云端状态：按墓碑避免删除复活，桌面合入时避让网格重叠，各业务实体按更新时间与集合特性合并，本地密钥与缓存始终保留。
  */
 export function mergeTabosStates(
   localRaw: PersistedState,
@@ -779,34 +1081,52 @@ export function mergeTabosStates(
     return lTime > rTime ? l : r;
   });
 
+  const rawMergedTodos = mergeById(
+    remote.todos,
+    local.todos,
+    combinedTombstones.todos,
+    pickNewerTodo
+  );
+  const rawMergedHistory = mergeById(
+    remote.todosHistory,
+    local.todosHistory,
+    combinedTombstones.todosHistory,
+    pickNewerTodo
+  );
+  const reconciledTodos = reconcileTodosAndHistory(rawMergedTodos, rawMergedHistory);
+
   const candidate: PersistedState = {
     ...remote,
     version: Math.max(local.version, remote.version),
     screens: mergeScreens(remote.screens, local.screens, combinedTombstones),
     activeScreenId: '',
-    dock: mergeById(remote.dock, local.dock, combinedTombstones.dock).slice(0, 14),
-    todos: mergeById(remote.todos, local.todos, combinedTombstones.todos),
-    todosHistory: mergeById(
-      remote.todosHistory,
-      local.todosHistory,
-      combinedTombstones.todosHistory
-    ),
+    dock: mergeDockItems(remote.dock, local.dock, combinedTombstones),
+    todos: reconciledTodos.todos,
+    todosHistory: reconciledTodos.todosHistory,
     todoLists: mergeById(
       remote.todoLists ?? [],
       local.todoLists ?? [],
-      combinedTombstones.todoLists
+      combinedTombstones.todoLists,
+      pickNewerByTimestamp
     ),
     notes: mergedNotes,
-    habits: mergeById(remote.habits, local.habits, combinedTombstones.habits),
+    habits: mergeById(
+      remote.habits,
+      local.habits,
+      combinedTombstones.habits,
+      mergeHabitPair
+    ),
     calendars: mergeById(
       remote.calendars ?? [],
       local.calendars ?? [],
-      combinedTombstones.calendars
+      combinedTombstones.calendars,
+      pickNewerByTimestamp
     ),
     calendarEvents: mergeById(
       remote.calendarEvents ?? [],
       local.calendarEvents ?? [],
-      combinedTombstones.calendarEvents
+      combinedTombstones.calendarEvents,
+      pickNewerByTimestamp
     ),
     calendarPrefs: remote.calendarPrefs ?? local.calendarPrefs,
     searchHistory: [],

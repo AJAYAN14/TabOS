@@ -43,6 +43,8 @@ function createHarness(options: {
   initialRemote: CloudStateSnapshot | null;
   initialMeta?: PersistedSyncMeta | null;
   online?: boolean;
+  deviceId?: string;
+  tabSessionId?: string;
 }) {
   let localState: PersistedState = createDefaultState();
   let remoteHandler: ((snapshot: CloudStateSnapshot) => void) | null = null;
@@ -89,6 +91,7 @@ function createHarness(options: {
       },
       onSyncSuccess: (revision) => {
         lastRevision = revision;
+        statuses.push('synced');
       },
       onConflict: (next) => {
         conflict = next;
@@ -99,7 +102,8 @@ function createHarness(options: {
       }),
       isOnline: () => options.online ?? true,
     },
-    'dev_self'
+    options.deviceId ?? 'dev_self',
+    options.tabSessionId
   );
 
   return {
@@ -244,5 +248,144 @@ describe('TabosSyncEngine', () => {
     h.emitRemote(makeSnapshot('u_1', otherState, 4, 'dev_other'));
     expect(h.getLocal().notes.map((n) => n.id)).toEqual(['n_other']);
     expect(h.getLastRevision()).toBe(4);
+  });
+
+  it('restores cloud data after sign-out-and-clear removes persisted syncMeta', async () => {
+    const cloudCustom = createDefaultState();
+    cloudCustom.notes = [{ id: 'n_cloud_safe', text: 'important cloud note', dateAdded: 100 }];
+
+    // 清除 syncMeta 且本地被重置回出厂默认后重新登录：必须拉回云端数据而非把云端覆盖为空白
+    const h = createHarness({
+      initialRemote: makeSnapshot('u_1', cloudCustom, 8, 'dev_self#t_prev'),
+      initialMeta: null,
+      deviceId: 'dev_self',
+      tabSessionId: 't_new',
+    });
+
+    await h.engine.start('u_1');
+    expect(h.transport.upsertState).not.toHaveBeenCalled();
+    expect(h.getConflict()).toBeNull();
+    expect(h.getLocal().notes.map((n) => n.id)).toEqual(['n_cloud_safe']);
+    expect(h.getLastRevision()).toBe(8);
+  });
+
+  it('applies updates from another tab on the same browser while ignoring own tab writerId', async () => {
+    const base = createDefaultState();
+    const hTabB = createHarness({
+      initialRemote: makeSnapshot('u_1', base, 1, 'dev_browser1#t_tabA'),
+      deviceId: 'dev_browser1',
+      tabSessionId: 't_tabB',
+    });
+    await hTabB.engine.start('u_1');
+
+    // Tab B 自身写入的回显 -> 忽略
+    const selfEcho = createDefaultState();
+    selfEcho.notes = [{ id: 'n_self', text: 'self echo', dateAdded: 1 }];
+    hTabB.emitRemote(makeSnapshot('u_1', selfEcho, 2, 'dev_browser1#t_tabB'));
+    expect(hTabB.getLocal().notes).toHaveLength(0);
+
+    // 同浏览器 Tab A 写入的推送 -> Tab B 必须正常应用
+    const tabAUpdate = createDefaultState();
+    tabAUpdate.notes = [{ id: 'n_tab_a', text: 'added in tab A', dateAdded: 2 }];
+    hTabB.emitRemote(makeSnapshot('u_1', tabAUpdate, 3, 'dev_browser1#t_tabA'));
+    expect(hTabB.getLocal().notes.map((n) => n.id)).toEqual(['n_tab_a']);
+    expect(hTabB.getLastRevision()).toBe(3);
+  });
+
+  it('deduplicates concurrent start() calls for the same user without double subscription', async () => {
+    const base = createDefaultState();
+    const h = createHarness({
+      initialRemote: makeSnapshot('u_1', base, 2, 'dev_other'),
+    });
+
+    await Promise.all([h.engine.start('u_1'), h.engine.start('u_1')]);
+    expect(h.transport.fetchState).toHaveBeenCalledTimes(1);
+    expect(h.transport.subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('avoids false conflicts when scheduleUpload was triggered by transient-only changes', async () => {
+    vi.useFakeTimers();
+    try {
+      const base = createDefaultState();
+      const h = createHarness({
+        initialRemote: makeSnapshot('u_1', base, 2, 'dev_other'),
+      });
+      await h.engine.start('u_1');
+
+      // 本地仅修改瞬态字段并触发防抖定时器
+      const transientOnly = structuredClone(h.getLocal());
+      transientOnly.searchHistory = ['transient query'];
+      h.setLocal(transientOnly);
+      h.engine.scheduleUpload();
+
+      // 防抖期内收到远端真实更新：因本地同步摘要未变，必须静默应用而非报冲突
+      const remoteNext = createDefaultState();
+      remoteNext.notes = [{ id: 'n_remote_live', text: 'remote update', dateAdded: 50 }];
+      h.emitRemote(makeSnapshot('u_1', remoteNext, 3, 'dev_other'));
+
+      expect(h.getConflict()).toBeNull();
+      expect(h.getLocal().notes.map((n) => n.id)).toEqual(['n_remote_live']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('pauses both outbound and inbound auto-sync when disabled and supports bidirectional syncNow()', async () => {
+    const base = createDefaultState();
+    let cloudSnap = makeSnapshot('u_1', base, 2, 'dev_other');
+    const h = createHarness({ initialRemote: cloudSnap });
+    vi.mocked(h.transport.fetchState).mockImplementation(async () => cloudSnap);
+
+    await h.engine.start('u_1');
+    h.engine.setAutoSyncEnabled(false);
+
+    // 暂停期间远端推送不会自动改写本机
+    const remoteUpdated = createDefaultState();
+    remoteUpdated.notes = [{ id: 'n_paused_remote', text: 'cloud newer', dateAdded: 99 }];
+    cloudSnap = makeSnapshot('u_1', remoteUpdated, 3, 'dev_other');
+    h.emitRemote(cloudSnap);
+    expect(h.getLocal().notes).toHaveLength(0);
+
+    // 手动点击「立即同步」执行双向对账拉取最新云端快照
+    await h.engine.syncNow();
+    expect(h.getLocal().notes.map((n) => n.id)).toEqual(['n_paused_remote']);
+    expect(h.getLastRevision()).toBe(3);
+  });
+
+  it('retries failed uploads with exponential backoff until succeeding', async () => {
+    vi.useFakeTimers();
+    try {
+      const base = createDefaultState();
+      const h = createHarness({
+        initialRemote: makeSnapshot('u_1', base, 1, 'dev_other'),
+      });
+      await h.engine.start('u_1');
+
+      let attempts = 0;
+      const origImpl = vi.mocked(h.transport.upsertState).getMockImplementation()!;
+      vi.mocked(h.transport.upsertState).mockImplementation(async (params) => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new Error('transient network failure');
+        }
+        return origImpl(params);
+      });
+
+      const edited = structuredClone(h.getLocal());
+      edited.notes = [{ id: 'n_retry', text: 'retry me', dateAdded: 77 }];
+      h.setLocal(edited);
+
+      await h.engine.flushNow();
+      expect(attempts).toBe(1);
+      expect(h.statuses.at(-1)).toBe('error');
+
+      // 推进 3000ms 触发首次指数退避重试并成功
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(attempts).toBe(2);
+      expect(h.getLastRevision()).toBe(2);
+      expect(h.statuses.at(-1)).toBe('synced');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
