@@ -14,10 +14,75 @@ interface AppearancePaneProps {
   isDark: boolean;
 }
 
+const MiniWindowScene: React.FC<{ variant: 'light' | 'dark' }> = ({ variant }) => {
+  const light = variant === 'light';
+  return (
+    <div
+      className={`relative h-full w-full p-1.5 ${
+        light ? 'bg-[#dfe3ea]' : 'bg-[#16181d]'
+      }`}
+    >
+      <div
+        className={`flex h-full w-full flex-col overflow-hidden rounded-[4px] ${
+          light
+            ? 'bg-white ring-1 ring-black/[0.08] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+            : 'bg-[#25272e] ring-1 ring-white/[0.12] shadow-[0_1px_2px_rgba(0,0,0,0.36)]'
+        }`}
+      >
+        <div
+          className={`flex h-[10px] items-center gap-1 border-b px-1.5 ${
+            light
+              ? 'border-black/[0.06] bg-[#f4f5f7]'
+              : 'border-white/[0.07] bg-[#2d2f37]'
+          }`}
+        >
+          <span className="h-[3.5px] w-[3.5px] rounded-full bg-[#ff5f57]" />
+          <span className="h-[3.5px] w-[3.5px] rounded-full bg-[#febc2e]" />
+          <span className="h-[3.5px] w-[3.5px] rounded-full bg-[#28c840]" />
+        </div>
+        <div className="flex flex-1">
+          <div
+            className={`w-[28%] border-r p-1 space-y-1 ${
+              light
+                ? 'border-black/[0.05] bg-[#f2f3f5]'
+                : 'border-white/[0.06] bg-[#1f2127]'
+            }`}
+          >
+            <div className="h-[3px] w-full rounded-full bg-[#007aff]/80" />
+            <div
+              className={`h-[3px] w-[75%] rounded-full ${
+                light ? 'bg-black/15' : 'bg-white/20'
+              }`}
+            />
+          </div>
+          <div className="flex-1 p-1.5 space-y-1">
+            <div
+              className={`h-[5px] w-[70%] rounded-[2px] ${
+                light ? 'bg-black/[0.07]' : 'bg-white/[0.12]'
+              }`}
+            />
+            <div
+              className={`h-[5px] w-full rounded-[2px] ${
+                light ? 'bg-black/[0.05]' : 'bg-white/[0.08]'
+              }`}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
   const t = useT();
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
+
+  const themeOptions: Array<{ id: ThemeMode; label: string }> = [
+    { id: 'auto', label: t.themeModeAuto },
+    { id: 'light', label: t.themeModeLight },
+    { id: 'dark', label: t.themeModeDark },
+  ];
 
   const iconStyles: Array<{ id: IconStyle; label: string }> = [
     { id: 'default', label: t.iconStyleDefault },
@@ -25,110 +90,66 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
   ];
 
   return (
-    <div className="space-y-5">
-      <SettingsGroup
-        title={t.settingsSectionAppearance}
-        dark={isDark}
-      >
-        <div className="p-4 pb-3">
+    <div className="min-w-0 space-y-5">
+      <SettingsGroup title={t.settingsSectionAppearance} dark={isDark}>
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-4 px-3.5 py-3">
           <div
-            className={`mb-2.5 text-[12px] font-medium ${
-              isDark ? 'text-white/70' : 'text-[#3a3a3c]'
+            className={`pt-1 text-[13px] ${
+              isDark ? 'text-white/92' : 'text-[#1d1d1f]'
             }`}
           >
             {t.themeModeLabel}
           </div>
-          <div className="grid grid-cols-3 gap-3.5">
-            {(
-              [
-                { id: 'auto', label: t.themeModeAuto },
-                { id: 'light', label: t.themeModeLight },
-                { id: 'dark', label: t.themeModeDark },
-              ] as Array<{ id: ThemeMode; label: string }>
-            ).map((opt) => {
+
+          <div className="flex flex-wrap items-center gap-3">
+            {themeOptions.map((opt) => {
               const active = (settings.theme ?? 'auto') === opt.id;
               return (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => updateSettings({ theme: opt.id })}
-                  className="group flex flex-col items-center gap-2 text-center cursor-pointer"
+                  className="group flex w-[84px] flex-col items-center gap-1.5 text-center cursor-pointer"
                 >
                   <div
-                    className={`relative aspect-[16/10] w-full overflow-hidden rounded-[11px] transition ${
+                    className={`relative h-[54px] w-full overflow-hidden rounded-[8px] transition ${
                       active
                         ? isDark
-                          ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#222227]'
-                          : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-[#f4f5f7]'
+                          ? 'ring-2 ring-[#0a84ff] ring-offset-1 ring-offset-[#222328]'
+                          : 'ring-2 ring-[#007aff] ring-offset-1 ring-offset-white'
                         : isDark
-                        ? 'ring-1 ring-inset ring-white/14 group-hover:ring-white/28'
-                        : 'ring-1 ring-inset ring-black/10 group-hover:ring-black/22'
+                        ? 'ring-1 ring-inset ring-white/14 group-hover:ring-white/26'
+                        : 'ring-1 ring-inset ring-black/10 group-hover:ring-black/20'
                     }`}
                   >
-                    {opt.id === 'light' && (
-                      <div
-                        className="h-full w-full p-2.5 flex flex-col justify-between"
-                        style={{
-                          background:
-                            'linear-gradient(145deg, #dceeff 0%, #e9e4ff 55%, #fde7f3 100%)',
-                        }}
-                      >
-                        <div className="h-2.5 w-10 rounded-full bg-white/85 shadow-sm" />
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <div className="h-6 rounded-[6px] bg-white shadow-sm ring-1 ring-black/5" />
-                          <div className="h-6 rounded-[6px] bg-white shadow-sm ring-1 ring-black/5" />
-                        </div>
-                      </div>
-                    )}
-                    {opt.id === 'dark' && (
-                      <div
-                        className="h-full w-full p-2.5 flex flex-col justify-between"
-                        style={{
-                          background:
-                            'linear-gradient(145deg, #1b2234 0%, #241b35 55%, #16181f 100%)',
-                        }}
-                      >
-                        <div className="h-2.5 w-10 rounded-full bg-white/20" />
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <div className="h-6 rounded-[6px] bg-[#1c1c1e] ring-1 ring-white/12" />
-                          <div className="h-6 rounded-[6px] bg-white/12 ring-1 ring-white/15" />
-                        </div>
-                      </div>
-                    )}
+                    {opt.id === 'light' && <MiniWindowScene variant="light" />}
+                    {opt.id === 'dark' && <MiniWindowScene variant="dark" />}
                     {opt.id === 'auto' && (
-                      <div className="grid h-full w-full grid-cols-2">
+                      <div className="relative h-full w-full">
                         <div
-                          className="h-full w-full p-2 flex flex-col justify-between"
-                          style={{
-                            background:
-                              'linear-gradient(160deg, #dceeff 0%, #ede9fe 100%)',
-                          }}
+                          className="absolute inset-0"
+                          style={{ clipPath: 'inset(0 50% 0 0)' }}
                         >
-                          <div className="h-2 w-6 rounded-full bg-white/85" />
-                          <div className="h-6 rounded-[5px] bg-white shadow-sm ring-1 ring-black/5" />
+                          <MiniWindowScene variant="light" />
                         </div>
                         <div
-                          className="h-full w-full p-2 flex flex-col justify-between"
-                          style={{
-                            background:
-                              'linear-gradient(160deg, #1e2436 0%, #15171e 100%)',
-                          }}
+                          className="absolute inset-0"
+                          style={{ clipPath: 'inset(0 0 0 50%)' }}
                         >
-                          <div className="h-2 w-6 rounded-full bg-white/20" />
-                          <div className="h-6 rounded-[5px] bg-[#1c1c1e] ring-1 ring-white/12" />
+                          <MiniWindowScene variant="dark" />
                         </div>
                       </div>
                     )}
                   </div>
                   <span
-                    className={`text-[12px] font-medium transition-colors ${
+                    className={`text-[11.5px] font-medium transition-colors ${
                       active
                         ? isDark
                           ? 'text-[#0a84ff]'
                           : 'text-[#007aff]'
                         : isDark
-                        ? 'text-white/75 group-hover:text-white/95'
-                        : 'text-[#3a3a3c] group-hover:text-[#1d1d1f]'
+                        ? 'text-white/70 group-hover:text-white/92'
+                        : 'text-[#48484a] group-hover:text-[#1d1d1f]'
                     }`}
                   >
                     {opt.label}
@@ -138,20 +159,32 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
             })}
           </div>
         </div>
-      </SettingsGroup>
 
-      <SettingsGroup title={t.iconStyleLabel} dark={isDark}>
-        <div className="grid max-w-[276px] grid-cols-2 gap-3.5 p-4">
-          {iconStyles.map((item) => (
-            <IconStyleCard
-              key={item.id}
-              id={item.id}
-              label={item.label}
-              active={(settings.iconStyle ?? 'default') === item.id}
-              dark={isDark}
-              onSelect={() => updateSettings({ iconStyle: item.id })}
-            />
-          ))}
+        <div
+          className={`relative flex min-w-0 flex-wrap items-start justify-between gap-4 px-3.5 py-3 before:pointer-events-none before:absolute before:top-0 before:left-3.5 before:right-3.5 before:h-px ${
+            isDark ? 'before:bg-white/[0.075]' : 'before:bg-black/[0.06]'
+          }`}
+        >
+          <div
+            className={`pt-1 text-[13px] ${
+              isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+            }`}
+          >
+            {t.iconStyleLabel}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {iconStyles.map((item) => (
+              <IconStyleCard
+                key={item.id}
+                id={item.id}
+                label={item.label}
+                active={(settings.iconStyle ?? 'default') === item.id}
+                dark={isDark}
+                onSelect={() => updateSettings({ iconStyle: item.id })}
+              />
+            ))}
+          </div>
         </div>
       </SettingsGroup>
 

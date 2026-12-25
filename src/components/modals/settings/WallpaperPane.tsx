@@ -4,9 +4,8 @@ import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
-  RefreshCw,
+  Loader2,
   Search,
-  Upload,
 } from 'lucide-react';
 import type {
   BingPhotoMeta,
@@ -41,13 +40,14 @@ import {
   scheduleNextBingPhotoPreload,
 } from '../../../platform/bing';
 import { useT } from '../../../i18n';
-import { MacSegmentedControl, macFieldClass } from '../../ui/Modal';
+import { MacSegmentedControl } from '../../ui/Modal';
 import { LiquidSlider } from '../../ui/LiquidControls';
 import { MacSelect } from '../../ui/MacPickers';
 import {
   SettingsGroup,
   SettingsRow,
   getSettingsButtonClasses,
+  getSettingsFieldClass,
   type SettingsStatusMsg,
 } from './settingsPrimitives';
 
@@ -86,6 +86,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
   const [bingError, setBingError] = useState<string | null>(null);
 
   const { primaryBtnClass, secondaryBtnClass, selectedThumbRing } = getSettingsButtonClasses(isDark);
+  const fieldClass = getSettingsFieldClass(isDark);
 
   const mapUnsplashError = useCallback(
     (err: unknown): string => {
@@ -206,7 +207,6 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
   const handleWallpaperUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    onStatusMsg(null);
     try {
       const dataUrl = await compressImageFile(file, 1920, 0.85);
       const id = uid('bg');
@@ -385,15 +385,17 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
   const previewScale =
     previewBlur > 0 ? Number((1 + previewBlur * 0.01).toFixed(4)) : 1;
 
+  const activeOnlineLoading = onlineWallpaperSource === 'bing' ? bingLoading : unsplashLoading;
+
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <SettingsGroup dark={isDark}>
-        <div className="flex flex-col gap-5 p-4 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-col gap-4 p-3.5 sm:flex-row sm:items-center">
           <div
-            className={`relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded-[12px] sm:w-[228px] ${
+            className={`relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded-[9px] sm:w-[204px] ${
               isDark
-                ? 'bg-black/40 ring-1 ring-white/16 shadow-[0_8px_22px_rgba(0,0,0,0.4)]'
-                : 'bg-black/10 ring-1 ring-black/12 shadow-[0_8px_22px_rgba(15,23,42,0.14)]'
+                ? 'bg-black/40 ring-1 ring-white/14 shadow-[0_4px_14px_rgba(0,0,0,0.34)]'
+                : 'bg-black/10 ring-1 ring-black/10 shadow-[0_4px_14px_rgba(15,23,42,0.10)]'
             }`}
           >
             <img
@@ -405,28 +407,23 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                 transform: previewBlur > 0 ? `scale(${previewScale})` : undefined,
               }}
             />
-            <div className="pointer-events-none absolute inset-x-0 top-0 flex h-[12px] items-center justify-between bg-black/15 px-2 backdrop-blur-sm">
-              <span className="h-[3px] w-6 rounded-full bg-white/75" />
-              <span className="h-[3px] w-4 rounded-full bg-white/70" />
+            <div className="pointer-events-none absolute inset-x-0 top-0 flex h-[10px] items-center justify-between bg-black/18 px-2">
+              <span className="h-[2.5px] w-5 rounded-full bg-white/70" />
+              <span className="h-[2.5px] w-3.5 rounded-full bg-white/65" />
             </div>
-            <div className="pointer-events-none absolute bottom-1.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/35 px-2 py-0.5 ring-1 ring-white/45 backdrop-blur-md">
-              <span className="h-2 w-2 rounded-[3px] bg-[#007aff]" />
-              <span className="h-2 w-2 rounded-[3px] bg-[#34c759]" />
-              <span className="h-2 w-2 rounded-[3px] bg-[#ff9500]" />
-              <span className="h-2 w-2 rounded-[3px] bg-[#ff3b30]" />
-            </div>
+            <div className="pointer-events-none absolute bottom-1.5 left-1/2 h-[8px] w-[48px] -translate-x-1/2 rounded-[3px] bg-white/38 ring-1 ring-white/40 backdrop-blur-sm" />
           </div>
 
-          <div className="flex min-w-0 flex-1 flex-col gap-3.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="truncate text-[14px] font-semibold">
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <div className="flex min-w-0 items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13.5px] font-semibold">
                   {activeWallpaperLabel}
                 </div>
                 {activeUnsplashMeta && activeAttribution ? (
                   <div
-                    className={`mt-0.5 flex flex-wrap items-center gap-1 text-[11.5px] ${
-                      isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                    className={`mt-0.5 flex min-w-0 flex-wrap items-center gap-1 text-[11.5px] ${
+                      isDark ? 'text-white/52' : 'text-[#6e6e73]'
                     }`}
                   >
                     <span>{t.unsplashPhotoBy}</span>
@@ -434,7 +431,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                       href={activeAttribution.photographerHref}
                       target="_blank"
                       rel="noreferrer"
-                      className={`inline-flex items-center gap-0.5 font-medium hover:underline ${
+                      className={`inline-flex max-w-full items-center gap-0.5 font-medium hover:underline ${
                         isDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
                       }`}
                     >
@@ -455,8 +452,8 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                   </div>
                 ) : activeBingMeta && activeBingHref ? (
                   <div
-                    className={`mt-0.5 flex flex-wrap items-center gap-1 text-[11.5px] ${
-                      isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                    className={`mt-0.5 flex min-w-0 flex-wrap items-center gap-1 text-[11.5px] ${
+                      isDark ? 'text-white/52' : 'text-[#6e6e73]'
                     }`}
                   >
                     <a
@@ -476,7 +473,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                 ) : (
                   <div
                     className={`mt-0.5 text-[11.5px] ${
-                      isDark ? 'text-white/48' : 'text-[#86868b]'
+                      isDark ? 'text-white/46' : 'text-[#86868b]'
                     }`}
                   >
                     {t.settingsSectionCurrentWallpaper}
@@ -497,14 +494,14 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
               )}
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <div className="flex items-center justify-between text-[12.5px]">
-                <span className={isDark ? 'text-white/80' : 'text-[#3a3a3c]'}>
+                <span className={isDark ? 'text-white/86' : 'text-[#1d1d1f]'}>
                   {t.wallpaperBlur}
                 </span>
                 <span
-                  className={`font-medium tabular-nums ${
-                    isDark ? 'text-white/60' : 'text-[#6e6e73]'
+                  className={`text-[12px] tabular-nums ${
+                    isDark ? 'text-white/55' : 'text-[#6e6e73]'
                   }`}
                 >
                   {settings.backgroundBlur}
@@ -529,10 +526,53 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
         title={t.wallpaperOnlineSectionTitle}
         dark={isDark}
         trailing={
+          <button
+            type="button"
+            onClick={() =>
+              void (
+                onlineWallpaperSource === 'bing'
+                  ? loadBingBatch(true, true)
+                  : loadUnsplashBatch(settings.background.unsplashQuery ?? '', true)
+              )
+            }
+            disabled={activeOnlineLoading}
+            className={`inline-flex items-center gap-1 text-[11.5px] font-medium transition-colors disabled:opacity-45 cursor-pointer ${
+              isDark
+                ? 'text-[#0a84ff] hover:text-[#409cff]'
+                : 'text-[#007aff] hover:text-[#0062cc]'
+            }`}
+          >
+            {activeOnlineLoading && <Loader2 className="h-3 w-3 animate-spin" />}
+            <span>
+              {onlineWallpaperSource === 'bing'
+                ? t.bingRefreshBatch
+                : t.unsplashRefreshBatch}
+            </span>
+          </button>
+        }
+      >
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
+          <div className="w-[216px] max-w-full">
+            <MacSegmentedControl<'unsplash' | 'bing'>
+              dark={isDark}
+              value={onlineWallpaperSource}
+              onChange={(source) => {
+                setOnlineWallpaperSource(source);
+                if (source === 'bing') {
+                  void ensureBingHostPermission();
+                }
+              }}
+              options={[
+                { id: 'unsplash', label: t.wallpaperSourceUnsplash },
+                { id: 'bing', label: t.wallpaperSourceBing },
+              ]}
+            />
+          </div>
+
           <div className="flex items-center gap-2">
             <span
-              className={`text-[11.5px] ${
-                isDark ? 'text-white/50' : 'text-[#6e6e73]'
+              className={`text-[12px] ${
+                isDark ? 'text-white/58' : 'text-[#6e6e73]'
               }`}
             >
               {t.unsplashChangeFreq}
@@ -560,70 +600,17 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
               ]}
               ariaLabel={t.unsplashChangeFreq}
               dark={isDark}
-              size="xs"
+              size="sm"
               variant="bordered"
             />
-            <button
-              type="button"
-              onClick={() =>
-                void (
-                  onlineWallpaperSource === 'bing'
-                    ? loadBingBatch(true, true)
-                    : loadUnsplashBatch(settings.background.unsplashQuery ?? '', true)
-                )
-              }
-              disabled={onlineWallpaperSource === 'bing' ? bingLoading : unsplashLoading}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-[3px] text-[11.5px] font-medium transition disabled:opacity-50 cursor-pointer ${
-                isDark
-                  ? 'bg-white/[0.1] text-white/88 ring-1 ring-inset ring-white/[0.12] hover:bg-white/[0.16]'
-                  : 'bg-white/90 text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08] hover:bg-white'
-              }`}
-            >
-              <RefreshCw
-                className={`h-3 w-3 ${
-                  (onlineWallpaperSource === 'bing' ? bingLoading : unsplashLoading)
-                    ? 'animate-spin'
-                    : ''
-                }`}
-              />
-              <span>
-                {onlineWallpaperSource === 'bing'
-                  ? t.bingRefreshBatch
-                  : t.unsplashRefreshBatch}
-              </span>
-            </button>
           </div>
-        }
-      >
-        <div className="space-y-3.5 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="w-[230px]">
-              <MacSegmentedControl<'unsplash' | 'bing'>
-                dark={isDark}
-                value={onlineWallpaperSource}
-                onChange={(source) => {
-                  setOnlineWallpaperSource(source);
-                  if (source === 'bing') {
-                    void ensureBingHostPermission();
-                  }
-                }}
-                options={[
-                  { id: 'unsplash', label: t.wallpaperSourceUnsplash },
-                  { id: 'bing', label: t.wallpaperSourceBing },
-                ]}
-              />
-            </div>
-            {onlineWallpaperSource === 'bing' && (
-              <span
-                className={`text-[11.5px] ${
-                  isDark ? 'text-white/48' : 'text-[#86868b]'
-                }`}
-              >
-                {t.bingAutoRegionHint}
-              </span>
-            )}
-          </div>
+        </div>
 
+        <div
+          className={`relative min-w-0 space-y-3 p-3.5 before:pointer-events-none before:absolute before:top-0 before:left-3.5 before:right-3.5 before:h-px ${
+            isDark ? 'before:bg-white/[0.075]' : 'before:bg-black/[0.06]'
+          }`}
+        >
           {onlineWallpaperSource === 'unsplash' ? (
             <>
               <div className="flex flex-wrap gap-1.5">
@@ -634,14 +621,14 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                       key={cat.query || 'featured'}
                       type="button"
                       onClick={() => void handleSelectUnsplashCategory(cat.query)}
-                      className={`rounded-full px-3 py-1 text-[11.5px] font-medium transition cursor-pointer ${
+                      className={`rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
                         active
                           ? isDark
-                            ? 'bg-[#0a84ff] text-white shadow-[0_1px_5px_rgba(10,132,255,0.35)]'
-                            : 'bg-[#007aff] text-white shadow-[0_1px_5px_rgba(0,122,255,0.28)]'
+                            ? 'bg-white/[0.16] text-white'
+                            : 'bg-black/[0.09] text-[#1d1d1f]'
                           : isDark
-                          ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
-                          : 'bg-black/[0.05] text-[#3a3a3c] hover:bg-black/[0.09]'
+                          ? 'bg-white/[0.05] text-white/68 hover:bg-white/[0.10] hover:text-white/90'
+                          : 'bg-black/[0.035] text-[#48484a] hover:bg-black/[0.065] hover:text-[#1d1d1f]'
                       }`}
                     >
                       {cat.label}
@@ -650,10 +637,10 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                 })}
               </div>
 
-              <form onSubmit={handleSearchUnsplash} className="flex items-center gap-2">
-                <div className="relative flex-1">
+              <form onSubmit={handleSearchUnsplash} className="flex min-w-0 items-center gap-2">
+                <div className="relative min-w-0 flex-1">
                   <Search
-                    className={`pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${
+                    className={`pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${
                       isDark ? 'text-white/40' : 'text-[#86868b]'
                     }`}
                   />
@@ -662,7 +649,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                     value={unsplashQueryDraft}
                     onChange={(e) => setUnsplashQueryDraft(e.target.value)}
                     placeholder={t.unsplashSearchPlaceholder}
-                    className={`w-full !rounded-full py-1.5 pl-8 pr-3.5 text-[12.5px] ${macFieldClass(isDark)}`}
+                    className={`h-[28px] w-full pl-8 pr-2.5 ${fieldClass}`}
                   />
                 </div>
                 <button
@@ -676,10 +663,10 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
 
               {unsplashError && (
                 <div
-                  className={`rounded-[10px] px-3 py-2 text-[12px] ${
+                  className={`rounded-[8px] px-3 py-2 text-[12px] break-words ${
                     isDark
-                      ? 'bg-[#ff9f0a]/14 text-[#ffd60a] ring-1 ring-[#ff9f0a]/25'
-                      : 'bg-[#ff9500]/10 text-[#b25000] ring-1 ring-[#ff9500]/25'
+                      ? 'bg-[#ff9f0a]/12 text-[#ffd60a] ring-1 ring-[#ff9f0a]/24'
+                      : 'bg-[#ff9500]/[0.08] text-[#8f5300] ring-1 ring-[#ff9500]/22'
                   }`}
                 >
                   {unsplashError}
@@ -695,7 +682,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                   {t.unsplashLoading}
                 </div>
               ) : (
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-3 gap-2.5">
                   {unsplashPhotos.map((photo) => {
                     const active =
                       settings.background.type === 'unsplash' &&
@@ -706,28 +693,28 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                         key={photo.id}
                         type="button"
                         onClick={() => applyUnsplashPhoto(photo)}
-                        className={`group relative aspect-[16/10] overflow-hidden rounded-[12px] cursor-pointer transition ${
-                          isDark ? 'bg-white/[0.06]' : 'bg-black/[0.06]'
+                        className={`group relative aspect-[16/10] overflow-hidden rounded-[8px] cursor-pointer transition ${
+                          isDark ? 'bg-white/[0.06]' : 'bg-black/[0.05]'
                         } ${active ? selectedThumbRing : ''}`}
                       >
                         <img
                           src={buildUnsplashThumbUrl(photo)}
                           alt={photo.alt ?? photo.photographerName}
                           loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          className="h-full w-full object-cover"
                         />
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent px-2.5 py-1.5 text-left opacity-0 transition-opacity group-hover:opacity-100">
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent px-2 py-1 text-left opacity-0 transition-opacity group-hover:opacity-100">
                           <span className="block truncate text-[10.5px] font-medium text-white">
                             {photo.photographerName}
                           </span>
                         </div>
                         {active && (
                           <span
-                            className={`absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full text-white shadow ${
+                            className={`absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
                               isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
                             }`}
                           >
-                            <Check className="h-3 w-3 stroke-[3]" />
+                            <Check className="h-2.5 w-2.5 stroke-[3]" />
                           </span>
                         )}
                       </button>
@@ -744,9 +731,9 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowUnsplashKeyConfig((prev) => !prev)}
-                  className={`flex items-center gap-1 text-[11.5px] font-medium transition cursor-pointer ${
+                  className={`flex items-center gap-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
                     isDark
-                      ? 'text-white/55 hover:text-white/85'
+                      ? 'text-white/52 hover:text-white/85'
                       : 'text-[#6e6e73] hover:text-[#1d1d1f]'
                   }`}
                 >
@@ -760,14 +747,14 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                 {showUnsplashKeyConfig && (
                   <form
                     onSubmit={handleSaveUnsplashKey}
-                    className="mt-2.5 flex items-center gap-2"
+                    className="mt-2 flex min-w-0 items-center gap-2"
                   >
                     <input
                       type="password"
                       value={unsplashKeyDraft}
                       onChange={(e) => setUnsplashKeyDraft(e.target.value)}
                       placeholder={t.unsplashKeyPlaceholder}
-                      className={`flex-1 !rounded-full px-3.5 py-1.5 text-[12.5px] ${macFieldClass(isDark)}`}
+                      className={`h-[28px] min-w-0 flex-1 ${fieldClass}`}
                     />
                     <button type="submit" className={primaryBtnClass}>
                       {t.save}
@@ -778,12 +765,20 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
             </>
           ) : (
             <>
+              <div
+                className={`text-[11.5px] ${
+                  isDark ? 'text-white/48' : 'text-[#6e6e73]'
+                }`}
+              >
+                {t.bingAutoRegionHint}
+              </div>
+
               {bingError && (
                 <div
-                  className={`rounded-[10px] px-3 py-2 text-[12px] ${
+                  className={`rounded-[8px] px-3 py-2 text-[12px] break-words ${
                     isDark
-                      ? 'bg-[#ff9f0a]/14 text-[#ffd60a] ring-1 ring-[#ff9f0a]/25'
-                      : 'bg-[#ff9500]/10 text-[#b25000] ring-1 ring-[#ff9500]/25'
+                      ? 'bg-[#ff9f0a]/12 text-[#ffd60a] ring-1 ring-[#ff9f0a]/24'
+                      : 'bg-[#ff9500]/[0.08] text-[#8f5300] ring-1 ring-[#ff9500]/22'
                   }`}
                 >
                   {bingError}
@@ -799,7 +794,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                   {t.bingLoading}
                 </div>
               ) : (
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-3 gap-2.5">
                   {bingPhotos.map((photo) => {
                     const active =
                       settings.background.type === 'bing' &&
@@ -811,33 +806,33 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                         key={photo.id}
                         type="button"
                         onClick={() => applyBingPhoto(photo)}
-                        className={`group relative aspect-[16/10] overflow-hidden rounded-[12px] cursor-pointer transition ${
-                          isDark ? 'bg-white/[0.06]' : 'bg-black/[0.06]'
+                        className={`group relative aspect-[16/10] overflow-hidden rounded-[8px] cursor-pointer transition ${
+                          isDark ? 'bg-white/[0.06]' : 'bg-black/[0.05]'
                         } ${active ? selectedThumbRing : ''}`}
                       >
                         <img
                           src={buildBingThumbUrl(photo)}
                           alt={photo.title}
                           loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          className="h-full w-full object-cover"
                         />
                         {dateLabel && (
-                          <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-medium text-white/95 backdrop-blur-sm">
+                          <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-[4px] bg-black/50 px-1.5 py-0.5 text-[10px] font-medium text-white/95 tabular-nums">
                             {dateLabel}
                           </span>
                         )}
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/20 to-transparent px-2.5 py-1.5 text-left opacity-0 transition-opacity group-hover:opacity-100">
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 via-black/20 to-transparent px-2 py-1 text-left opacity-0 transition-opacity group-hover:opacity-100">
                           <span className="block truncate text-[10.5px] font-medium text-white">
                             {photo.title}
                           </span>
                         </div>
                         {active && (
                           <span
-                            className={`absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full text-white shadow ${
+                            className={`absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
                               isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
                             }`}
                           >
-                            <Check className="h-3 w-3 stroke-[3]" />
+                            <Check className="h-2.5 w-2.5 stroke-[3]" />
                           </span>
                         )}
                       </button>
@@ -851,10 +846,10 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
       </SettingsGroup>
 
       <SettingsGroup title={t.unsplashPresetSectionTitle} dark={isDark}>
-        <div className="grid grid-cols-3 gap-3 p-4">
+        <div className="grid grid-cols-3 gap-2.5 p-3.5">
           {settings.background.type === 'custom' && customBgSrc && (
             <div
-              className={`relative aspect-[16/10] overflow-hidden rounded-[12px] ${selectedThumbRing}`}
+              className={`relative aspect-[16/10] overflow-hidden rounded-[8px] ${selectedThumbRing}`}
             >
               <img
                 src={customBgSrc}
@@ -862,11 +857,11 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                 className="h-full w-full object-cover"
               />
               <span
-                className={`absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full text-white shadow ${
+                className={`absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
                   isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
                 }`}
               >
-                <Check className="h-3 w-3 stroke-[3]" />
+                <Check className="h-2.5 w-2.5 stroke-[3]" />
               </span>
             </div>
           )}
@@ -887,7 +882,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                     },
                   })
                 }
-                className={`group relative aspect-[16/10] overflow-hidden rounded-[12px] cursor-pointer transition ${
+                className={`group relative aspect-[16/10] overflow-hidden rounded-[8px] cursor-pointer transition ${
                   active ? selectedThumbRing : ''
                 }`}
               >
@@ -896,7 +891,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                   alt={wp.nameEn}
                   loading="lazy"
                   decoding="async"
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  className="h-full w-full object-cover"
                   style={{
                     imageRendering: 'auto',
                     backfaceVisibility: 'hidden',
@@ -905,11 +900,11 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                 />
                 {active && (
                   <span
-                    className={`absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full text-white shadow ${
+                    className={`absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
                       isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
                     }`}
                   >
-                    <Check className="h-3 w-3 stroke-[3]" />
+                    <Check className="h-2.5 w-2.5 stroke-[3]" />
                   </span>
                 )}
               </button>
@@ -921,7 +916,6 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
       <SettingsGroup title={t.settingsSectionCustomWallpaper} dark={isDark}>
         <SettingsRow label={t.uploadWallpaper} dark={isDark}>
           <label className={secondaryBtnClass}>
-            <Upload className="h-3.5 w-3.5" />
             <span>{t.settingsSelectFile}</span>
             <input
               type="file"

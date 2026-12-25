@@ -42,16 +42,16 @@ export const ScreenSaverPane: React.FC<ScreenSaverPaneProps> = ({
   const { selectedThumbRing } = getSettingsButtonClasses(isDark);
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <SettingsGroup title={t.screenSaverStyle} dark={isDark}>
-        <div className="grid grid-cols-2 gap-4 p-4">
+        <div className="grid grid-cols-2 gap-3.5 p-3.5">
           <button
             type="button"
             onClick={() => updateScreenSaverSettings({ style: 'digital' })}
-            className="group flex flex-col items-center gap-2 text-center cursor-pointer"
+            className="group flex flex-col items-center gap-1.5 text-center cursor-pointer"
           >
             <div
-              className={`relative aspect-[16/10] w-full overflow-hidden rounded-[12px] transition ${
+              className={`relative aspect-[16/10] w-full overflow-hidden rounded-[9px] transition ${
                 settings.screenSaver.style === 'digital'
                   ? selectedThumbRing
                   : isDark
@@ -67,7 +67,7 @@ export const ScreenSaverPane: React.FC<ScreenSaverPaneProps> = ({
                 }}
               >
                 <span
-                  className="text-[28px] font-thin leading-none tracking-tight"
+                  className="text-[26px] font-thin leading-none tracking-tight tabular-nums"
                   style={{ fontFamily: '"Barlow", sans-serif' }}
                 >
                   {liveDigitalPreview}
@@ -75,11 +75,11 @@ export const ScreenSaverPane: React.FC<ScreenSaverPaneProps> = ({
               </div>
               {settings.screenSaver.style === 'digital' && (
                 <span
-                  className={`absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full text-white shadow ${
+                  className={`absolute right-2 top-2 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
                     isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
                   }`}
                 >
-                  <Check className="h-3 w-3 stroke-[3]" />
+                  <Check className="h-2.5 w-2.5 stroke-[3]" />
                 </span>
               )}
             </div>
@@ -91,7 +91,7 @@ export const ScreenSaverPane: React.FC<ScreenSaverPaneProps> = ({
                     : 'text-[#007aff]'
                   : isDark
                   ? 'text-white/70'
-                  : 'text-[#6e6e73]'
+                  : 'text-[#48484a]'
               }`}
             >
               {t.settingsScreenSaverDigital}
@@ -101,10 +101,10 @@ export const ScreenSaverPane: React.FC<ScreenSaverPaneProps> = ({
           <button
             type="button"
             onClick={() => updateScreenSaverSettings({ style: 'flip' })}
-            className="group flex flex-col items-center gap-2 text-center cursor-pointer"
+            className="group flex flex-col items-center gap-1.5 text-center cursor-pointer"
           >
             <div
-              className={`relative aspect-[16/10] w-full overflow-hidden rounded-[12px] bg-black transition ${
+              className={`relative aspect-[16/10] w-full overflow-hidden rounded-[9px] bg-[#111214] transition ${
                 settings.screenSaver.style === 'flip'
                   ? selectedThumbRing
                   : isDark
@@ -112,7 +112,7 @@ export const ScreenSaverPane: React.FC<ScreenSaverPaneProps> = ({
                   : 'ring-1 ring-black/10'
               }`}
             >
-              <div className="flex h-full w-full scale-[0.55] items-center justify-center">
+              <div className="flex h-full w-full scale-[0.52] items-center justify-center">
                 <FlipClockDisplay
                   now={now}
                   timeFormat={settings.timeFormat}
@@ -122,11 +122,11 @@ export const ScreenSaverPane: React.FC<ScreenSaverPaneProps> = ({
               </div>
               {settings.screenSaver.style === 'flip' && (
                 <span
-                  className={`absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full text-white shadow ${
+                  className={`absolute right-2 top-2 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
                     isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
                   }`}
                 >
-                  <Check className="h-3 w-3 stroke-[3]" />
+                  <Check className="h-2.5 w-2.5 stroke-[3]" />
                 </span>
               )}
             </div>
@@ -138,7 +138,7 @@ export const ScreenSaverPane: React.FC<ScreenSaverPaneProps> = ({
                     : 'text-[#007aff]'
                   : isDark
                   ? 'text-white/70'
-                  : 'text-[#6e6e73]'
+                  : 'text-[#48484a]'
               }`}
             >
               {t.settingsScreenSaverFlip}

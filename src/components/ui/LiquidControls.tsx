@@ -97,7 +97,7 @@ export const LiquidSwitch: React.FC<LiquidSwitchProps> = ({
     const dx = e.clientX - pointerDownXRef.current;
     if (Math.abs(dx) > 3) movedRef.current = true;
     const rect = trackRef.current.getBoundingClientRect();
-    const travel = Math.max(1, rect.width - 24);
+    const travel = Math.max(1, rect.width - 18);
     const base = checked ? 1 : 0;
     const clamped = Math.min(1, Math.max(0, base + dx / travel));
     stateRef.current.value = clamped;
@@ -123,11 +123,11 @@ export const LiquidSwitch: React.FC<LiquidSwitchProps> = ({
   const isOn = ratio >= 0.5;
   const trackBg = isOn
     ? dark
-      ? '#30d158'
-      : '#34c759'
+      ? '#0a84ff'
+      : '#007aff'
     : dark
-    ? '#3a3a3c'
-    : '#e5e5ea';
+    ? 'rgba(255, 255, 255, 0.18)'
+    : 'rgba(0, 0, 0, 0.12)';
 
   return (
     <button
@@ -148,21 +148,25 @@ export const LiquidSwitch: React.FC<LiquidSwitchProps> = ({
         }
       }}
       style={{
-        width: 44,
-        height: 26,
+        width: 34,
+        height: 20,
         backgroundColor: trackBg,
       }}
-      className={`relative inline-flex shrink-0 items-center rounded-full p-[2px] transition-colors duration-200 select-none touch-none ${
-        disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
-      }`}
+      className={`relative inline-flex shrink-0 items-center rounded-full p-[2px] transition-colors duration-150 select-none touch-none ${
+        !isOn
+          ? dark
+            ? 'ring-1 ring-inset ring-white/[0.08]'
+            : 'ring-1 ring-inset ring-black/[0.06]'
+          : ''
+      } ${disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'}`}
     >
       <span
         style={{
-          width: 22,
-          height: 22,
-          transform: `translate3d(${(ratio * 18).toFixed(2)}px, 0, 0)`,
+          width: 16,
+          height: 16,
+          transform: `translate3d(${(ratio * 14).toFixed(2)}px, 0, 0)`,
         }}
-        className="pointer-events-none block rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.22)]"
+        className="pointer-events-none block rounded-full bg-white shadow-[0_1px_2.5px_rgba(0,0,0,0.24),0_0.5px_0.5px_rgba(0,0,0,0.12)]"
       />
     </button>
   );

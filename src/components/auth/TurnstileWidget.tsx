@@ -156,15 +156,15 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
   if (isExt) {
     return (
       <div
-        className={`flex items-start gap-2.5 rounded-[12px] px-3 py-2.5 text-[12px] ${
+        className={`flex w-full max-w-full min-w-0 items-start gap-2.5 overflow-hidden rounded-[9px] px-3 py-2.5 text-[12px] ${
           isDark
-            ? 'bg-[#ff9f0a]/12 text-[#ffd60a] ring-1 ring-inset ring-[#ff9f0a]/25'
-            : 'bg-[#ff9500]/10 text-[#9a5b00] ring-1 ring-inset ring-[#ff9500]/22'
+            ? 'bg-[#ff9f0a]/12 text-[#ffd60a] ring-1 ring-inset ring-[#ff9f0a]/24'
+            : 'bg-[#ff9500]/[0.09] text-[#8f5300] ring-1 ring-inset ring-[#ff9500]/22'
         }`}
       >
         <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <div className="min-w-0 space-y-1.5">
-          <p className="leading-snug">{t.accountExtCaptchaHint}</p>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p className="leading-relaxed break-words">{t.accountExtCaptchaHint}</p>
           {config.authWebUrl && (
             <button
               type="button"
@@ -172,7 +172,7 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
               className="inline-flex items-center gap-1 font-medium underline underline-offset-2 cursor-pointer"
             >
               <span>{t.accountOpenWebAuthBtn}</span>
-              <ExternalLink className="h-3 w-3" />
+              <ExternalLink className="h-3 w-3 shrink-0" />
             </button>
           )}
         </div>
@@ -181,10 +181,13 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
   }
 
   return (
-    <div className="space-y-1.5">
-      <div ref={containerRef} className="min-h-[65px]" />
+    <div className="w-full max-w-full min-w-0 overflow-hidden space-y-1.5">
+      <div
+        ref={containerRef}
+        className="w-full max-w-full overflow-hidden rounded-[6px] min-h-[65px] [&_iframe]:max-w-full"
+      />
       {loadFailed && (
-        <p className={`text-[11.5px] ${isDark ? 'text-[#ff6961]' : 'text-[#d70015]'}`}>
+        <p className={`text-[11.5px] break-words ${isDark ? 'text-[#ff6961]' : 'text-[#d70015]'}`}>
           {t.accountCaptchaLoadError}
         </p>
       )}

@@ -150,6 +150,146 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
   onToggleRoam,
   onHidePet,
 }) => {
+  const haloSize = Math.round(Math.max(petSize * 1.18, 92));
+  const arcBaseRadius = Math.max(70, Math.round(petSize / 2 + 32));
+  const arcSideRadius = Math.max(76, Math.round(petSize / 2 + 36));
+  const isCentered = horizontalAlign === 'center';
+  const orbitRadius = isCentered ? arcBaseRadius : arcSideRadius;
+
+  const leftAngles = reducedMotion ? [-160, 160] : [-146, 180, 146];
+  const rightAngles = [-34, 0, 34];
+
+  type ArcActionItem = {
+    id: string;
+    label: string;
+    icon: React.ReactNode;
+    onClick: () => void;
+    active?: boolean;
+    accentClass?: string;
+    showColorDot?: boolean;
+    delayMs: number;
+    angleDeg: number;
+    tooltipSide: 'left' | 'right';
+  };
+
+  const rawLeftActions = [
+    {
+      id: 'todo',
+      label: t.aiPetActionTodo,
+      icon: <ListTodo className="h-4 w-4" />,
+      onClick: onQuickTodo,
+      delayMs: 0,
+    },
+    {
+      id: 'wallpaper',
+      label: t.aiPetActionWallpaper,
+      icon: <Image className="h-4 w-4" />,
+      onClick: onQuickWallpaper,
+      delayMs: 32,
+    },
+    ...(!reducedMotion
+      ? [
+          {
+            id: 'roam',
+            label: roamPaused ? t.aiPetActionResume : t.aiPetActionPause,
+            icon: roamPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />,
+            onClick: onToggleRoam,
+            delayMs: 64,
+          },
+        ]
+      : []),
+  ];
+
+  const rawRightActions = [
+    {
+      id: 'poke',
+      label: t.aiPetActionPoke,
+      icon: <Sparkles className="h-4 w-4" />,
+      onClick: onPoke,
+      accentClass: 'text-[#ff9f0a]',
+      delayMs: 0,
+    },
+    {
+      id: 'color',
+      label: t.aiPetActionColor,
+      icon: <Palette className="h-4 w-4" />,
+      onClick: onToggleColorEditor,
+      active: colorEditorOpen,
+      showColorDot: true,
+      delayMs: 32,
+    },
+    {
+      id: 'resize',
+      label: t.aiPetActionResize,
+      icon: <Scaling className="h-4 w-4" />,
+      onClick: onToggleSizeEditor,
+      active: sizeEditorOpen,
+      delayMs: 64,
+    },
+  ];
+
+  const distributeFanAngles = (count: number, startDeg: number, endDeg: number): number[] => {
+    if (count <= 1) return [(startDeg + endDeg) / 2];
+    const step = (endDeg - startDeg) / (count - 1);
+    return Array.from({ length: count }, (_, idx) => startDeg + step * idx);
+  };
+
+  let arcItems: ArcActionItem[];
+  if (isCentered) {
+    arcItems = [
+      ...rawLeftActions.map((item, idx) => ({
+        ...item,
+        angleDeg: leftAngles[idx] ?? 180,
+        tooltipSide: 'left' as const,
+      })),
+      ...rawRightActions.map((item, idx) => ({
+        ...item,
+        angleDeg: rightAngles[idx] ?? 0,
+        tooltipSide: 'right' as const,
+      })),
+    ];
+  } else {
+    const combined = [
+      rawRightActions[0],
+      rawLeftActions[0],
+      rawLeftActions[1],
+      rawRightActions[1],
+      rawRightActions[2],
+      ...(rawLeftActions[2] ? [rawLeftActions[2]] : []),
+    ];
+    const fanAngles =
+      horizontalAlign === 'left'
+        ? distributeFanAngles(combined.length, -76, 76)
+        : distributeFanAngles(combined.length, -104, -256);
+    arcItems = combined.map((item, idx) => ({
+      ...item,
+      angleDeg: fanAngles[idx],
+      delayMs: idx * 28,
+      tooltipSide: horizontalAlign === 'left' ? 'right' : 'left',
+    }));
+  }
+
+  const maxVerticalArcExtent = arcItems.reduce((max, item) => {
+    const rad = (item.angleDeg * Math.PI) / 180;
+    const edge =
+      dockSide === 'below'
+        ? Math.sin(rad) * orbitRadius + 17
+        : -Math.sin(rad) * orbitRadius + 17;
+    return Math.max(max, Math.round(edge));
+  }, 0);
+
+  const anchorOffsetFromCenter = isCentered
+    ? Math.max(Math.round(petSize / 2) + 16, maxVerticalArcExtent + 6)
+    : Math.round(petSize / 2) + 14;
+
+  const glassSurfaceClass = isDark
+    ? 'border-white/18 bg-[#1c1c1e]/88 text-white/92 shadow-[0_12px_28px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.1)]'
+    : 'border-white/85 bg-white/90 text-[#1d1d1f] shadow-[0_10px_24px_rgba(15,23,42,0.2),inset_0_1px_0_rgba(255,255,255,0.88)]';
+
+  const tooltipClass = isDark
+    ? 'border-white/15 bg-[#1c1c1e]/92 text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.36)]'
+    : 'border-white/80 bg-[#1d1d1f]/88 text-white shadow-[0_6px_18px_rgba(15,23,42,0.24)]';
+
   const renderColorEditor = () => {
     const isCustomActive = !AI_PET_PRESET_COLORS.some(
       (c) => c.toLowerCase() === petColor.toLowerCase()
@@ -160,16 +300,15 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
 
     return (
       <div
+        data-theme={isDark ? 'dark' : 'light'}
+        onPointerEnter={() => onMenuHoverChange(true)}
+        onPointerLeave={() => onMenuHoverChange(false)}
         onPointerDown={(e) => e.stopPropagation()}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
         }}
-        className={`flex items-center gap-2 rounded-full border px-3 py-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.2)] backdrop-blur-2xl ${
-          isDark
-            ? 'border-white/15 bg-[#1c1c1e]/88 text-white/90'
-            : 'border-white/75 bg-white/92 text-[#1d1d1f]'
-        }`}
+        className={`ai-pet-arc-glass ai-pet-subpanel pointer-events-auto flex items-center gap-2 rounded-full border px-3 py-1.5 backdrop-blur-xl ${glassSurfaceClass}`}
       >
         {AI_PET_PRESET_COLORS.map((color) => {
           const active = petColor.toLowerCase() === color.toLowerCase();
@@ -180,7 +319,7 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
               onClick={() => onChangeColor(color)}
               aria-label={color}
               style={{ backgroundColor: color }}
-              className={`h-[16px] w-[16px] rounded-full transition-transform active:scale-90 cursor-pointer ${
+              className={`h-[16px] w-[16px] rounded-full transition-transform hover:scale-110 active:scale-90 cursor-pointer ${
                 active
                   ? ringClass
                   : isDark
@@ -193,7 +332,7 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
         <label
           aria-label={t.aiPetColorLabel}
           title={petColor}
-          className={`relative flex h-[18px] w-[18px] items-center justify-center overflow-hidden rounded-full cursor-pointer transition-transform active:scale-90 ${
+          className={`relative flex h-[18px] w-[18px] items-center justify-center overflow-hidden rounded-full cursor-pointer transition-transform hover:scale-110 active:scale-90 ${
             isCustomActive
               ? ringClass
               : isDark
@@ -225,18 +364,17 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
 
   const renderSizeEditor = () => (
     <div
+      data-theme={isDark ? 'dark' : 'light'}
+      onPointerEnter={() => onMenuHoverChange(true)}
+      onPointerLeave={() => onMenuHoverChange(false)}
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
       }}
-      className={`flex items-center gap-2.5 rounded-full border px-3.5 py-1.5 shadow-[0_10px_24px_rgba(0,0,0,0.2)] backdrop-blur-2xl ${
-        isDark
-          ? 'border-white/15 bg-[#1c1c1e]/88 text-white/90'
-          : 'border-white/75 bg-white/92 text-[#1d1d1f]'
-      }`}
+      className={`ai-pet-arc-glass ai-pet-subpanel pointer-events-auto flex items-center gap-2.5 rounded-full border px-3.5 py-1.5 backdrop-blur-xl ${glassSurfaceClass}`}
     >
-      <span className="text-[11px] font-medium whitespace-nowrap opacity-70">
+      <span className="text-[11px] font-medium whitespace-nowrap opacity-75">
         {t.aiPetSizeLabel}
       </span>
       <div className="w-24">
@@ -256,141 +394,141 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
     </div>
   );
 
+  const anchorAlignClass =
+    horizontalAlign === 'left'
+      ? 'left-0 items-start'
+      : horizontalAlign === 'right'
+      ? 'right-0 items-end'
+      : 'left-1/2 -translate-x-1/2 items-center';
+
   return (
     <div
-      onPointerEnter={() => onMenuHoverChange(true)}
-      onPointerLeave={() => onMenuHoverChange(false)}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
       }}
-      className={`ai-pet-quickbar pointer-events-auto absolute z-10 flex flex-col gap-1.5 ${
-        horizontalAlign === 'left'
-          ? 'left-0 items-start'
-          : horizontalAlign === 'right'
-          ? 'right-0 items-end'
-          : 'left-1/2 -translate-x-1/2 items-center'
-      } ${dockSide === 'above' ? 'bottom-full mb-2.5' : 'top-full mt-2'}`}
+      className="pointer-events-none absolute inset-0 z-10 overflow-visible"
     >
-      {sizeEditorOpen && dockSide === 'above' && renderSizeEditor()}
-      {colorEditorOpen && dockSide === 'above' && renderColorEditor()}
+      <span
+        aria-hidden="true"
+        className={`ai-pet-arc-halo pointer-events-none absolute left-1/2 top-1/2 rounded-full border ${
+          isDark
+            ? 'border-white/32 bg-white/8'
+            : 'border-white/75 bg-white/24'
+        }`}
+        style={{
+          width: `${haloSize}px`,
+          height: `${haloSize}px`,
+        }}
+      />
+
+      {arcItems.map((item) => {
+        const rad = (item.angleDeg * Math.PI) / 180;
+        const tx = Math.round(Math.cos(rad) * orbitRadius);
+        const ty = Math.round(Math.sin(rad) * orbitRadius);
+
+        return (
+          <div
+            key={item.id}
+            style={
+              {
+                left: `calc(50% + ${tx}px)`,
+                top: `calc(50% + ${ty}px)`,
+                animationDelay: `${item.delayMs}ms`,
+                '--arc-from-x': `${-tx}px`,
+                '--arc-from-y': `${-ty}px`,
+              } as React.CSSProperties
+            }
+            onPointerEnter={() => onMenuHoverChange(true)}
+            onPointerLeave={() => onMenuHoverChange(false)}
+            className="ai-pet-arc-item group/arc-btn pointer-events-auto absolute"
+          >
+            <button
+              type="button"
+              data-theme={isDark ? 'dark' : 'light'}
+              onClick={item.onClick}
+              title={item.label}
+              aria-label={item.label}
+              className={`ai-pet-arc-glass relative flex h-[34px] w-[34px] items-center justify-center rounded-full border backdrop-blur-xl transition-[transform,background-color,box-shadow,border-color] duration-150 ease-out hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] cursor-pointer ${glassSurfaceClass} ${
+                item.active
+                  ? isDark
+                    ? 'border-[#0a84ff]/70 text-[#0a84ff] ring-2 ring-[#0a84ff]/45'
+                    : 'border-[#007aff]/65 text-[#007aff] ring-2 ring-[#007aff]/35'
+                  : item.accentClass ?? ''
+              }`}
+            >
+              {item.icon}
+              {item.showColorDot && (
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -bottom-0.5 -right-0.5 h-[10px] w-[10px] rounded-full ring-[1.5px] ${
+                    isDark ? 'ring-[#1c1c1e]' : 'ring-white'
+                  }`}
+                  style={{ backgroundColor: petColor }}
+                />
+              )}
+            </button>
+
+            <span
+              role="tooltip"
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg border px-2 py-0.5 text-[11px] font-medium leading-tight opacity-0 transition-opacity duration-150 group-hover/arc-btn:opacity-100 group-focus-within/arc-btn:opacity-100 backdrop-blur-md ${tooltipClass} ${
+                item.tooltipSide === 'left' ? 'right-full mr-2' : 'left-full ml-2'
+              }`}
+            >
+              {item.label}
+            </span>
+          </div>
+        );
+      })}
 
       <div
-        className={`flex items-center gap-1 rounded-full border p-1 shadow-[0_12px_30px_rgba(0,0,0,0.22)] backdrop-blur-2xl ${
-          isDark
-            ? 'border-white/15 bg-[#1c1c1e]/84 text-white/90'
-            : 'border-white/75 bg-white/88 text-[#1d1d1f]'
-        }`}
+        className={`pointer-events-none absolute flex flex-col gap-2 ${anchorAlignClass}`}
+        style={
+          dockSide === 'above'
+            ? { bottom: `calc(50% + ${anchorOffsetFromCenter}px)` }
+            : { top: `calc(50% + ${anchorOffsetFromCenter}px)` }
+        }
       >
-        <button
-          type="button"
-          onClick={onOpenAssistant}
-          title={t.aiPetActionChat}
-          className="inline-flex items-center gap-1 rounded-full bg-[#007aff] px-2.5 py-1 text-[11.5px] font-semibold text-white whitespace-nowrap transition hover:brightness-110 active:scale-95 cursor-pointer"
-        >
-          <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
-          <span>{t.aiPetActionChat}</span>
-        </button>
+        {sizeEditorOpen && dockSide === 'above' && renderSizeEditor()}
+        {colorEditorOpen && dockSide === 'above' && renderColorEditor()}
 
-        <button
-          type="button"
-          onClick={onQuickTodo}
-          title={t.aiPetActionTodo}
-          aria-label={t.aiPetActionTodo}
-          className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-            isDark ? 'hover:bg-white/12 text-white/82' : 'hover:bg-black/6 text-[#1d1d1f]/80'
-          }`}
+        <div
+          onPointerEnter={() => onMenuHoverChange(true)}
+          onPointerLeave={() => onMenuHoverChange(false)}
+          style={
+            {
+              '--cta-from-y': dockSide === 'above' ? '10px' : '-10px',
+              animationDelay: '24ms',
+            } as React.CSSProperties
+          }
+          className="ai-pet-arc-cta pointer-events-auto flex items-center gap-1.5"
         >
-          <ListTodo className="h-3.5 w-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onQuickWallpaper}
-          title={t.aiPetActionWallpaper}
-          aria-label={t.aiPetActionWallpaper}
-          className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-            isDark ? 'hover:bg-white/12 text-white/82' : 'hover:bg-black/6 text-[#1d1d1f]/80'
-          }`}
-        >
-          <Image className="h-3.5 w-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onPoke}
-          title={t.aiPetActionPoke}
-          aria-label={t.aiPetActionPoke}
-          className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-            isDark ? 'hover:bg-white/12 text-white/82' : 'hover:bg-black/6 text-[#1d1d1f]/80'
-          }`}
-        >
-          <Sparkles className="h-3.5 w-3.5 text-[#ff9f0a]" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleColorEditor}
-          title={t.aiPetActionColor}
-          aria-label={t.aiPetActionColor}
-          className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-            colorEditorOpen
-              ? 'bg-[#007aff]/18 text-[#007aff]'
-              : isDark
-              ? 'hover:bg-white/12 text-white/82'
-              : 'hover:bg-black/6 text-[#1d1d1f]/80'
-          }`}
-        >
-          <Palette className="h-3.5 w-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleSizeEditor}
-          title={t.aiPetActionResize}
-          aria-label={t.aiPetActionResize}
-          className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-            sizeEditorOpen
-              ? 'bg-[#007aff]/18 text-[#007aff]'
-              : isDark
-              ? 'hover:bg-white/12 text-white/82'
-              : 'hover:bg-black/6 text-[#1d1d1f]/80'
-          }`}
-        >
-          <Scaling className="h-3.5 w-3.5" />
-        </button>
-
-        {!reducedMotion && (
           <button
             type="button"
-            onClick={onToggleRoam}
-            title={roamPaused ? t.aiPetActionResume : t.aiPetActionPause}
-            aria-label={roamPaused ? t.aiPetActionResume : t.aiPetActionPause}
-            className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-              isDark ? 'hover:bg-white/12 text-white/82' : 'hover:bg-black/6 text-[#1d1d1f]/80'
-            }`}
+            onClick={onOpenAssistant}
+            title={t.aiPetActionChat}
+            className="inline-flex h-[32px] items-center gap-1.5 rounded-full bg-[#007aff] px-3.5 text-[12px] font-semibold text-white whitespace-nowrap shadow-[0_10px_24px_rgba(0,122,255,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-[transform,filter] duration-150 ease-out hover:brightness-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/85 focus-visible:ring-offset-2 focus-visible:ring-offset-[#007aff] cursor-pointer"
           >
-            {roamPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+            <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
+            <span>{t.aiPetActionChat}</span>
           </button>
-        )}
 
-        <button
-          type="button"
-          onClick={onHidePet}
-          title={t.aiPetActionHide}
-          aria-label={t.aiPetActionHide}
-          className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
-            isDark
-              ? 'hover:bg-white/12 text-white/55 hover:text-white/90'
-              : 'hover:bg-black/6 text-[#1d1d1f]/50 hover:text-[#1d1d1f]/90'
-          }`}
-        >
-          <EyeOff className="h-3.5 w-3.5" />
-        </button>
+          <button
+            type="button"
+            data-theme={isDark ? 'dark' : 'light'}
+            onClick={onHidePet}
+            title={t.aiPetActionHide}
+            aria-label={t.aiPetActionHide}
+            className={`ai-pet-arc-glass flex h-[30px] w-[30px] items-center justify-center rounded-full border backdrop-blur-xl transition-[transform,opacity,background-color] duration-150 ease-out opacity-85 hover:opacity-100 hover:scale-108 active:scale-95 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] cursor-pointer ${glassSurfaceClass}`}
+          >
+            <EyeOff className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {sizeEditorOpen && dockSide === 'below' && renderSizeEditor()}
+        {colorEditorOpen && dockSide === 'below' && renderColorEditor()}
       </div>
-
-      {sizeEditorOpen && dockSide === 'below' && renderSizeEditor()}
-      {colorEditorOpen && dockSide === 'below' && renderColorEditor()}
     </div>
   );
 };

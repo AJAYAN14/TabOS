@@ -495,3 +495,20 @@
   - 严格遵守 `rules-common.md` 第 8 条不擅自新增工程文件，直接将 `to authenticated`、`tabos_profiles_delete_own` 与 `revoke ... from public, anon` 同步收紧至既有初始化脚本 [20261222000001_tabos_init.sql](file:///e:/Web/TabOS/supabase/migrations/20261222000001_tabos_init.sql)，未私自向线上生产数据库执行 DDL。
 - **Questions for Review**：
   - 如需将本地迁移脚本中收紧的 `anon` RPC 执行权限与 `to authenticated` RLS 角色范围同步应用到线上 Supabase `TabOS` 项目（`fzzkxymwcambugbxfsvj`），以及在 Supabase 控制台开启 `Leaked Password Protection`，确认后可一键同步执行。
+
+
+## 设置界面右侧溢出修复与 macOS 原生系统设置对齐精修
+
+- **溢出裁切与重复报错根因修复**：
+  - [SettingsModal.tsx](file:///e:/Web/TabOS/src/components/modals/SettingsModal.tsx)：在顶层横向 Flex 容器补齐 `min-w-0 w-full overflow-hidden`，在 `<main>`、滚动区及内层阅读宽度容器（`max-w-[536px]`）补齐 `min-w-0 overflow-x-hidden`，彻底根除长状态文案将窗口右侧撑爆裁切的故障；同时移除顶栏右上角易挤占布局的红/绿状态药丸，统一桥接至 `useToastStore.getState().showToast(...)`。
+  - [AuthFormSection.tsx](file:///e:/Web/TabOS/src/components/modals/settings/AuthFormSection.tsx) 与 [TurnstileWidget.tsx](file:///e:/Web/TabOS/src/components/auth/TurnstileWidget.tsx)：消除同一报错同时渲染红框与顶栏胶囊的重复反馈；扩展环境且启用 Turnstile 时保留邮箱/密码输入行并置灰禁用，仅保留单条内联引导说明与「使用 Google 账号继续」可用入口；为 Turnstile 挂载容器补充 `max-w-full overflow-hidden` 与 `[&_iframe]:max-w-full`。
+- **对齐 macOS 系统设置并去除 AI 模板痕迹**：
+  - [SettingsModal.tsx](file:///e:/Web/TabOS/src/components/modals/SettingsModal.tsx)：合并重复的侧栏账户入口（仅保留顶部账户资料卡作为唯一入口，选中时整卡实心系统蓝高亮）；移除侧栏分组分割横线改用 `mt-3` 留白；将 `Sparkles` 图标替换为克制的 `Cpu`，去除所有侧栏图标渐变与蓝色外发光阴影，微调窗口比例（`800×620`）与浅/深色表面层级。
+  - [LiquidControls.tsx](file:///e:/Web/TabOS/src/components/ui/LiquidControls.tsx) 与 [settingsPrimitives.tsx](file:///e:/Web/TabOS/src/components/modals/settings/settingsPrimitives.tsx)：将 `LiquidSwitch` 收敛为桌面紧凑尺寸 `34×20px` 系统蓝开关；统一 `SettingsGroup`（`11px` 圆角）、`SettingsRow`（`min-h-[42px]`）与桌面按钮体系（`28px` 高、`7px` 圆角，无彩色发光外阴影），新增 `getSettingsFieldClass` 与次/实心危险按钮样式。
+  - [AppearancePane.tsx](file:///e:/Web/TabOS/src/components/modals/settings/AppearancePane.tsx)、[WallpaperPane.tsx](file:///e:/Web/TabOS/src/components/modals/settings/WallpaperPane.tsx)、[ScreenSaverPane.tsx](file:///e:/Web/TabOS/src/components/modals/settings/ScreenSaverPane.tsx)、[GeneralPane.tsx](file:///e:/Web/TabOS/src/components/modals/settings/GeneralPane.tsx)、[AiSettingsPane.tsx](file:///e:/Web/TabOS/src/components/modals/settings/AiSettingsPane.tsx)、[SyncStatusSection.tsx](file:///e:/Web/TabOS/src/components/modals/settings/SyncStatusSection.tsx) 与 [SyncConflictCard.tsx](file:///e:/Web/TabOS/src/components/modals/settings/SyncConflictCard.tsx)：移除糖果粉紫渐变示意块改用写实迷你窗口示意；合并「主题色」与「图标风格」至同组；将墙纸标题栏频率选择收纳进首行；移除 AI 页悬空说明文字并重构为单行对齐的内嵌左右键值输入行（`w-[148px] whitespace-nowrap` 防止中英标签换行）；统一全设置页控件圆角与 `tabular-nums`，精简重复图标。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - 实机截图验收中发现 [AiSettingsPane.tsx](file:///e:/Web/TabOS/src/components/modals/settings/AiSettingsPane.tsx) 初版 `w-[104px]` 导致 `接口地址（Base URL）` 与 `模型名称（Model）` 标签折成两行，已放宽至 `w-[148px] whitespace-nowrap`。
+  - 实机检查中注意到内置无头浏览器（`webview_browser`）渲染深色/窄屏模式下的 Cloudflare Turnstile 跨域 iframe 时会出现短暂黑色底框合成伪影（属第三方跨域 iframe 与软件渲染叠加行为），且该沙盒不支持注入 `window.chrome` 模拟扩展运行态。
+- **Deviations**：严格未修改 `src/i18n/*`、`src/services/*`、`tabos_state_v6` 持久化结构、`package.json` 及 `public/manifest.json`；未新增或删除工程文件。
+- **Verification**：`npm.cmd test -- --run`（21 文件 / 219 项通过），`npm.cmd run build`（`tsc --noEmit` + Web + MV3 `background.js` 通过）；浏览器子代理完成 `1280×820` 浅色/深色与 `820×680` 窄屏实机边界测量（全 6 面板右侧溢出 `0px`、侧栏单账户入口、无分割线、紧凑 `34×20px` 蓝开关核验通过）。
+

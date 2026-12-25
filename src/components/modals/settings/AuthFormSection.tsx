@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, Loader2, MailCheck, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import {
   EMAIL_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
@@ -7,6 +7,7 @@ import {
   getThrottleRemainingSec,
 } from '../../../services/supabase/authGuards';
 import {
+  needsExternalAuthWebFlow,
   requestPasswordReset,
   resendVerificationEmail,
   signInWithEmail,
@@ -17,6 +18,7 @@ import type { AuthErrorCode } from '../../../services/supabase/types';
 import { useSyncStore } from '../../../store/useSyncStore';
 import { TurnstileWidget } from '../../auth/TurnstileWidget';
 import { useT } from '../../../i18n';
+import { MacSegmentedControl } from '../../ui/Modal';
 import {
   SettingsGroup,
   getSettingsButtonClasses,
@@ -31,7 +33,7 @@ interface AuthFormSectionProps {
 }
 
 const GoogleGlyph: React.FC = () => (
-  <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" aria-hidden="true">
     <path
       fill="#4285F4"
       d="M21.8 12.23c0-.72-.06-1.42-.19-2.09H12v3.95h5.5a4.7 4.7 0 0 1-2.04 3.08v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.5Z"
@@ -75,14 +77,15 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
   );
 
   const formOpenedAtRef = useRef(Date.now());
+  const extCaptchaRestricted = needsExternalAuthWebFlow();
+  const emailInputsDisabled = extCaptchaRestricted || submitting || oauthLoading;
 
   useEffect(() => {
     formOpenedAtRef.current = Date.now();
     setInlineNotice(null);
-    onStatusMsg(null);
     const scope = mode === 'login' ? 'sign_in' : mode === 'signup' ? 'sign_up' : 'reset_password';
     setCooldownSec(getThrottleRemainingSec(scope));
-  }, [mode, onStatusMsg]);
+  }, [mode]);
 
   useEffect(() => {
     if (cooldownSec <= 0) return;
@@ -149,18 +152,21 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
     return 'bg-[#34c759]';
   };
 
-  const inputClass = `w-full rounded-[10px] px-3 py-2 text-[13px] outline-none transition ${
+  const inlineFieldClass = `w-full min-w-0 bg-transparent py-1 text-[13px] outline-none disabled:cursor-not-allowed ${
     isDark
-      ? 'bg-white/[0.08] text-white/92 placeholder:text-white/36 ring-1 ring-inset ring-white/[0.1] focus:bg-white/[0.12] focus:ring-[#0a84ff]/70'
-      : 'bg-black/[0.04] text-[#1d1d1f] placeholder:text-[#86868b] ring-1 ring-inset ring-black/[0.06] focus:bg-white focus:ring-[#007aff]/65'
+      ? 'text-white/92 placeholder:text-white/32 disabled:text-white/38'
+      : 'text-[#1d1d1f] placeholder:text-[#86868b] disabled:text-[#86868b]'
+  }`;
+
+  const dividerClass = `relative before:pointer-events-none before:absolute before:top-0 before:left-3.5 before:right-3.5 before:h-px ${
+    isDark ? 'before:bg-white/[0.075]' : 'before:bg-black/[0.06]'
   }`;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || oauthLoading) return;
+    if (extCaptchaRestricted || submitting || oauthLoading) return;
     setInlineNotice(null);
     setAuthCallbackError(null);
-    onStatusMsg(null);
     setSubmitting(true);
 
     try {
@@ -185,9 +191,10 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
         if (result.code === 'email_not_confirmed') {
           setPendingVerifyEmail(email.trim().toLowerCase());
         }
-        const text = result.message || mapErrorText(result.code, result.retryAfterSec);
-        setInlineNotice({ type: 'err', text });
-        onStatusMsg({ type: 'err', text });
+        if (result.code !== 'extension_captcha_redirect') {
+          const text = result.message || mapErrorText(result.code, result.retryAfterSec);
+          setInlineNotice({ type: 'err', text });
+        }
         setCaptchaResetKey((k) => k + 1);
         return;
       }
@@ -199,16 +206,16 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
         if (result.needsEmailConfirmation) {
           setPendingVerifyEmail(email.trim().toLowerCase());
           setCooldownSec(60);
+          setInlineNotice({ type: 'ok', text });
+        } else {
+          onStatusMsg({ type: 'ok', text });
         }
         setPassword('');
         setConfirmPassword('');
-        setInlineNotice({ type: 'ok', text });
-        onStatusMsg({ type: 'ok', text });
         setCaptchaResetKey((k) => k + 1);
       } else if (mode === 'reset') {
         setCooldownSec(60);
         setInlineNotice({ type: 'ok', text: t.accountResetSent });
-        onStatusMsg({ type: 'ok', text: t.accountResetSent });
         setCaptchaResetKey((k) => k + 1);
       } else {
         setPassword('');
@@ -223,14 +230,12 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
     if (oauthLoading || submitting) return;
     setInlineNotice(null);
     setAuthCallbackError(null);
-    onStatusMsg(null);
     setOauthLoading(true);
     try {
       const result = await signInWithGoogle();
       if (!result.ok) {
         const text = result.message || mapErrorText(result.code, result.retryAfterSec);
         setInlineNotice({ type: 'err', text });
-        onStatusMsg({ type: 'err', text });
       }
     } finally {
       setOauthLoading(false);
@@ -238,19 +243,17 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
   };
 
   const handleResendVerification = async () => {
-    if (!pendingVerifyEmail || resending || cooldownSec > 0) return;
+    if (!pendingVerifyEmail || extCaptchaRestricted || resending || cooldownSec > 0) return;
     setResending(true);
     try {
       const res = await resendVerificationEmail(pendingVerifyEmail, captchaToken);
       if (res.ok) {
         setCooldownSec(60);
         setInlineNotice({ type: 'ok', text: t.accountResendSuccess });
-        onStatusMsg({ type: 'ok', text: t.accountResendSuccess });
       } else {
         if (res.retryAfterSec) setCooldownSec(res.retryAfterSec);
         const text = mapErrorText(res.code, res.retryAfterSec);
         setInlineNotice({ type: 'err', text });
-        onStatusMsg({ type: 'err', text });
       }
     } finally {
       setResending(false);
@@ -258,121 +261,93 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
   };
 
   return (
-    <div className="space-y-4">
+    <form onSubmit={(e) => void handleSubmit(e)} className="min-w-0 space-y-4" noValidate>
+      <div className="sr-only" aria-hidden="true">
+        <label htmlFor="tabos-auth-website">Website</label>
+        <input
+          id="tabos-auth-website"
+          name="website"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          value={honeypot}
+          onChange={(e) => setHoneypot(e.target.value)}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2.5 px-1">
+        <div className="w-[248px] max-w-full">
+          <MacSegmentedControl<AuthMode>
+            dark={isDark}
+            value={mode}
+            onChange={setMode}
+            options={[
+              { id: 'login', label: t.accountTabLogin },
+              { id: 'signup', label: t.accountTabSignup },
+              { id: 'reset', label: t.accountTabReset },
+            ]}
+          />
+        </div>
+
+        {mode !== 'reset' && (
+          <button
+            type="button"
+            disabled={oauthLoading || submitting}
+            onClick={() => void handleGoogleLogin()}
+            className={secondaryBtnClass}
+          >
+            {oauthLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GoogleGlyph />}
+            <span>{t.accountContinueWithGoogle}</span>
+          </button>
+        )}
+      </div>
+
       <SettingsGroup
         title={t.accountAuthSectionTitle}
         dark={isDark}
-        footer={
-          <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 opacity-75" />
-            <span>{t.accountPrivacyFooter}</span>
-          </span>
-        }
+        footer={t.accountPrivacyFooter}
       >
-        <div className="p-4 space-y-4">
-          <div
-            className={`inline-flex rounded-full p-0.5 ${
-              isDark ? 'bg-white/[0.07]' : 'bg-black/[0.05]'
-            }`}
-          >
-            {(['login', 'signup', 'reset'] as const).map((item) => {
-              const active = mode === item;
-              const label =
-                item === 'login'
-                  ? t.accountTabLogin
-                  : item === 'signup'
-                  ? t.accountTabSignup
-                  : t.accountTabReset;
-              return (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setMode(item)}
-                  className={`rounded-full px-3.5 py-1 text-[12px] font-medium transition cursor-pointer ${
-                    active
-                      ? isDark
-                        ? 'bg-[#0a84ff] text-white shadow-sm'
-                        : 'bg-white text-[#1d1d1f] shadow-sm'
-                      : isDark
-                      ? 'text-white/62 hover:text-white/90'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
+        <div className={extCaptchaRestricted ? 'opacity-60' : ''}>
+          <div className="flex min-h-[42px] min-w-0 items-center gap-3 px-3.5 py-1.5">
+            <label
+              htmlFor="tabos-auth-email"
+              className={`w-[84px] shrink-0 text-[13px] ${
+                isDark ? 'text-white/88' : 'text-[#1d1d1f]'
+              }`}
+            >
+              {t.accountEmailLabel}
+            </label>
+            <input
+              id="tabos-auth-email"
+              type="email"
+              required
+              disabled={emailInputsDisabled}
+              maxLength={EMAIL_MAX_LENGTH}
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={t.accountEmailPlaceholder}
+              className={inlineFieldClass}
+            />
           </div>
 
           {mode !== 'reset' && (
-            <>
-              <button
-                type="button"
-                disabled={oauthLoading || submitting}
-                onClick={() => void handleGoogleLogin()}
-                className={`${secondaryBtnClass} w-full h-9`}
-              >
-                {oauthLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GoogleGlyph />}
-                <span>{t.accountContinueWithGoogle}</span>
-              </button>
-
-              <div className="relative flex items-center gap-3">
-                <span className={`h-px flex-1 ${isDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'}`} />
-                <span className={`text-[11px] ${isDark ? 'text-white/40' : 'text-[#86868b]'}`}>
-                  {t.accountOrEmailDivider}
-                </span>
-                <span className={`h-px flex-1 ${isDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'}`} />
-              </div>
-            </>
-          )}
-
-          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3" noValidate>
-            <div className="sr-only" aria-hidden="true">
-              <label htmlFor="tabos-auth-website">Website</label>
-              <input
-                id="tabos-auth-website"
-                name="website"
-                type="text"
-                tabIndex={-1}
-                autoComplete="off"
-                value={honeypot}
-                onChange={(e) => setHoneypot(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label
-                htmlFor="tabos-auth-email"
-                className={`block text-[12px] font-medium ${isDark ? 'text-white/75' : 'text-[#3a3a3c]'}`}
-              >
-                {t.accountEmailLabel}
-              </label>
-              <input
-                id="tabos-auth-email"
-                type="email"
-                required
-                maxLength={EMAIL_MAX_LENGTH}
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={t.accountEmailPlaceholder}
-                className={inputClass}
-              />
-            </div>
-
-            {mode !== 'reset' && (
-              <div className="space-y-1">
+            <div className={dividerClass}>
+              <div className="flex min-h-[42px] min-w-0 items-center gap-3 px-3.5 py-1.5">
                 <label
                   htmlFor="tabos-auth-password"
-                  className={`block text-[12px] font-medium ${isDark ? 'text-white/75' : 'text-[#3a3a3c]'}`}
+                  className={`w-[84px] shrink-0 text-[13px] ${
+                    isDark ? 'text-white/88' : 'text-[#1d1d1f]'
+                  }`}
                 >
                   {t.accountPasswordLabel}
                 </label>
-                <div className="relative">
+                <div className="relative flex min-w-0 flex-1 items-center">
                   <input
                     id="tabos-auth-password"
                     type={showPassword ? 'text' : 'password'}
                     required
+                    disabled={emailInputsDisabled}
                     maxLength={PASSWORD_MAX_LENGTH}
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                     value={password}
@@ -380,108 +355,150 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
                     placeholder={
                       mode === 'signup' ? t.accountPasswordRuleHint : t.accountPasswordPlaceholder
                     }
-                    className={`${inputClass} pr-9`}
+                    className={`${inlineFieldClass} pr-7`}
                   />
                   <button
                     type="button"
+                    disabled={emailInputsDisabled}
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? t.accountHidePassword : t.accountShowPassword}
-                    className={`absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer ${
-                      isDark ? 'text-white/48 hover:text-white/82' : 'text-[#86868b] hover:text-[#1d1d1f]'
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                      isDark
+                        ? 'text-white/46 hover:bg-white/[0.08] hover:text-white/82'
+                        : 'text-[#86868b] hover:bg-black/[0.05] hover:text-[#1d1d1f]'
                     }`}
                   >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showPassword ? (
+                      <EyeOff className="h-3.5 w-3.5" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" />
+                    )}
                   </button>
                 </div>
+              </div>
 
-                {mode === 'signup' && password.length > 0 && (
-                  <div className="pt-1 space-y-1">
-                    <div className="flex gap-1">
-                      {[0, 1, 2, 3].map((idx) => (
-                        <span
-                          key={idx}
-                          className={`h-1 flex-1 rounded-full transition-colors ${strengthBarColor(idx)}`}
-                        />
-                      ))}
-                    </div>
-                    <p className={`text-[11px] ${isDark ? 'text-white/52' : 'text-[#6e6e73]'}`}>
-                      {t.accountPasswordStrengthPrefix}
-                      {strengthLabel} · {t.accountPasswordRuleHint}
-                    </p>
+              {mode === 'signup' && password.length > 0 && !extCaptchaRestricted && (
+                <div className="space-y-1 px-3.5 pb-2.5 pl-[110px]">
+                  <div className="flex gap-1">
+                    {[0, 1, 2, 3].map((idx) => (
+                      <span
+                        key={idx}
+                        className={`h-[3px] flex-1 rounded-full transition-colors ${strengthBarColor(
+                          idx
+                        )}`}
+                      />
+                    ))}
                   </div>
-                )}
-              </div>
-            )}
+                  <p className={`text-[11px] ${isDark ? 'text-white/48' : 'text-[#6e6e73]'}`}>
+                    {t.accountPasswordStrengthPrefix}
+                    {strengthLabel} · {t.accountPasswordRuleHint}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
 
-            {mode === 'signup' && (
-              <div className="space-y-1">
-                <label
-                  htmlFor="tabos-auth-confirm-password"
-                  className={`block text-[12px] font-medium ${isDark ? 'text-white/75' : 'text-[#3a3a3c]'}`}
-                >
-                  {t.accountConfirmPasswordLabel}
-                </label>
-                <input
-                  id="tabos-auth-confirm-password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  maxLength={PASSWORD_MAX_LENGTH}
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder={t.accountConfirmPasswordPlaceholder}
-                  className={inputClass}
-                />
-              </div>
-            )}
-
-            <TurnstileWidget
-              isDark={isDark}
-              resetKey={captchaResetKey}
-              onTokenChange={setCaptchaToken}
-            />
-
-            {authCallbackError && !inlineNotice && (
-              <div
-                role="alert"
-                className={`flex items-start justify-between gap-2 rounded-[10px] px-3 py-2 text-[12px] leading-snug ${
-                  isDark
-                    ? 'bg-[#ff453a]/14 text-[#ff6961] ring-1 ring-inset ring-[#ff453a]/28'
-                    : 'bg-[#ff3b30]/9 text-[#c41411] ring-1 ring-inset ring-[#ff3b30]/22'
+          {mode === 'signup' && (
+            <div
+              className={`${dividerClass} flex min-h-[42px] min-w-0 items-center gap-3 px-3.5 py-1.5`}
+            >
+              <label
+                htmlFor="tabos-auth-confirm-password"
+                className={`w-[84px] shrink-0 text-[13px] ${
+                  isDark ? 'text-white/88' : 'text-[#1d1d1f]'
                 }`}
               >
-                <span>{mapErrorText(authCallbackError.code)}</span>
+                {t.accountConfirmPasswordLabel}
+              </label>
+              <input
+                id="tabos-auth-confirm-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                disabled={emailInputsDisabled}
+                maxLength={PASSWORD_MAX_LENGTH}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder={t.accountConfirmPasswordPlaceholder}
+                className={inlineFieldClass}
+              />
+            </div>
+          )}
+        </div>
+
+        <div className={`${dividerClass} space-y-2.5 px-3.5 py-2.5`}>
+          <TurnstileWidget
+            isDark={isDark}
+            resetKey={captchaResetKey}
+            onTokenChange={setCaptchaToken}
+          />
+
+          {authCallbackError && !inlineNotice && (
+            <div
+              role="alert"
+              className={`flex min-w-0 items-start justify-between gap-2 rounded-[8px] px-3 py-2 text-[12px] leading-snug ${
+                isDark
+                  ? 'bg-[#ff453a]/14 text-[#ff6961] ring-1 ring-inset ring-[#ff453a]/26'
+                  : 'bg-[#ff3b30]/[0.08] text-[#c41411] ring-1 ring-inset ring-[#ff3b30]/20'
+              }`}
+            >
+              <span className="min-w-0 break-words">{mapErrorText(authCallbackError.code)}</span>
+              <button
+                type="button"
+                onClick={() => setAuthCallbackError(null)}
+                className="shrink-0 text-[11px] font-medium underline opacity-85 hover:opacity-100 cursor-pointer"
+              >
+                {t.accountDismissNotice}
+              </button>
+            </div>
+          )}
+
+          {inlineNotice && (
+            <div
+              role="alert"
+              className={`min-w-0 rounded-[8px] px-3 py-2 text-[12px] leading-snug break-words ${
+                inlineNotice.type === 'ok'
+                  ? isDark
+                    ? 'bg-[#30d158]/14 text-[#63e685] ring-1 ring-inset ring-[#30d158]/26'
+                    : 'bg-[#34c759]/10 text-[#1e8e3e] ring-1 ring-inset ring-[#34c759]/22'
+                  : isDark
+                  ? 'bg-[#ff453a]/14 text-[#ff6961] ring-1 ring-inset ring-[#ff453a]/26'
+                  : 'bg-[#ff3b30]/[0.08] text-[#c41411] ring-1 ring-inset ring-[#ff3b30]/20'
+              }`}
+            >
+              {inlineNotice.text}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {pendingVerifyEmail && !extCaptchaRestricted ? (
+              <div
+                className={`flex min-w-0 flex-wrap items-center gap-1.5 text-[11.5px] ${
+                  isDark ? 'text-white/62' : 'text-[#6e6e73]'
+                }`}
+              >
+                <span>{t.accountVerifyPendingHint}</span>
                 <button
                   type="button"
-                  onClick={() => setAuthCallbackError(null)}
-                  className="shrink-0 text-[11px] font-medium underline opacity-85 hover:opacity-100 cursor-pointer"
+                  disabled={resending || cooldownSec > 0}
+                  onClick={() => void handleResendVerification()}
+                  className={`font-medium hover:underline disabled:opacity-45 cursor-pointer ${
+                    isDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
+                  }`}
                 >
-                  {t.accountDismissNotice}
+                  {cooldownSec > 0
+                    ? `${t.accountResendBtn} (${cooldownSec}s)`
+                    : t.accountResendBtn}
                 </button>
               </div>
-            )}
-
-            {inlineNotice && (
-              <div
-                role="alert"
-                className={`rounded-[10px] px-3 py-2 text-[12px] leading-snug ${
-                  inlineNotice.type === 'ok'
-                    ? isDark
-                      ? 'bg-[#30d158]/14 text-[#63e685] ring-1 ring-inset ring-[#30d158]/28'
-                      : 'bg-[#34c759]/10 text-[#1e8e3e] ring-1 ring-inset ring-[#34c759]/24'
-                    : isDark
-                    ? 'bg-[#ff453a]/14 text-[#ff6961] ring-1 ring-inset ring-[#ff453a]/28'
-                    : 'bg-[#ff3b30]/9 text-[#c41411] ring-1 ring-inset ring-[#ff3b30]/22'
-                }`}
-              >
-                {inlineNotice.text}
-              </div>
+            ) : (
+              <span />
             )}
 
             <button
               type="submit"
-              disabled={submitting || oauthLoading || cooldownSec > 0}
-              className={`${primaryBtnClass} w-full h-9`}
+              disabled={emailInputsDisabled || cooldownSec > 0}
+              className={primaryBtnClass}
             >
               {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>
@@ -494,32 +511,9 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
                   : t.accountResetBtn}
               </span>
             </button>
-          </form>
-
-          {pendingVerifyEmail && (
-            <div
-              className={`flex flex-wrap items-center justify-between gap-2 rounded-[10px] px-3 py-2 text-[12px] ${
-                isDark ? 'bg-white/[0.05] text-white/75' : 'bg-black/[0.035] text-[#48484a]'
-              }`}
-            >
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <MailCheck className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{t.accountVerifyPendingHint}</span>
-              </span>
-              <button
-                type="button"
-                disabled={resending || cooldownSec > 0}
-                onClick={() => void handleResendVerification()}
-                className="font-medium text-[#0a84ff] disabled:opacity-45 cursor-pointer"
-              >
-                {cooldownSec > 0
-                  ? `${t.accountResendBtn} (${cooldownSec}s)`
-                  : t.accountResendBtn}
-              </button>
-            </div>
-          )}
+          </div>
         </div>
       </SettingsGroup>
-    </div>
+    </form>
   );
 };

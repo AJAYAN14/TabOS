@@ -1,22 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Camera,
-  Check,
-  CheckCircle2,
-  CloudOff,
-  KeyRound,
-  Link2,
-  Loader2,
-  LogOut,
-  Mail,
-  MailCheck,
-  Pencil,
-  RefreshCw,
-  RotateCcw,
-  UserCheck,
-  WifiOff,
-  X,
-} from 'lucide-react';
+import { Camera, Loader2, Pencil } from 'lucide-react';
 import type { AuthErrorCode, AuthUserSummary } from '../../../services/supabase/types';
 import { useSyncStore } from '../../../store/useSyncStore';
 import {
@@ -47,6 +30,7 @@ import {
   SettingsGroup,
   SettingsRow,
   getSettingsButtonClasses,
+  getSettingsFieldClass,
   type SettingsStatusMsg,
 } from './settingsPrimitives';
 import { SyncConflictCard } from './SyncConflictCard';
@@ -158,7 +142,13 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
     return () => window.clearTimeout(timer);
   }, [emailCooldownSec]);
 
-  const { primaryBtnClass, secondaryBtnClass } = getSettingsButtonClasses(isDark);
+  const {
+    primaryBtnClass,
+    secondaryBtnClass,
+    destructiveSubtleBtnClass,
+    destructiveSolidBtnClass,
+  } = getSettingsButtonClasses(isDark);
+  const inputClass = `w-full ${getSettingsFieldClass(isDark)}`;
 
   const isPureGoogle = user.hasGoogleIdentity && !user.hasEmailIdentity;
   const isDualIdentity = user.hasEmailIdentity && user.hasGoogleIdentity;
@@ -220,31 +210,31 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
       case 'synced':
         return {
           label: t.accountSyncStatusSynced,
-          icon: <CheckCircle2 className="h-3.5 w-3.5 text-[#34c759]" />,
-          colorClass: isDark ? 'text-[#63e685]' : 'text-[#1e8e3e]',
+          dotClass: 'bg-[#34c759]',
+          colorClass: isDark ? 'text-white/85' : 'text-[#1d1d1f]',
         };
       case 'syncing':
         return {
           label: t.accountSyncStatusSyncing,
-          icon: <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0a84ff]" />,
-          colorClass: isDark ? 'text-[#64d2ff]' : 'text-[#007aff]',
+          dotClass: 'bg-[#007aff]',
+          colorClass: isDark ? 'text-white/85' : 'text-[#1d1d1f]',
         };
       case 'offline':
         return {
           label: t.accountSyncStatusOffline,
-          icon: <WifiOff className="h-3.5 w-3.5 text-[#ff9f0a]" />,
+          dotClass: 'bg-[#ff9f0a]',
           colorClass: isDark ? 'text-[#ffd60a]' : 'text-[#9a5b00]',
         };
       case 'conflict':
         return {
           label: t.accountSyncStatusConflict,
-          icon: <CloudOff className="h-3.5 w-3.5 text-[#ff9f0a]" />,
+          dotClass: 'bg-[#ff9f0a]',
           colorClass: isDark ? 'text-[#ffd60a]' : 'text-[#9a5b00]',
         };
       case 'disabled':
         return {
           label: t.accountSyncStatusDisabled,
-          icon: <CloudOff className="h-3.5 w-3.5 opacity-60" />,
+          dotClass: isDark ? 'bg-white/35' : 'bg-black/30',
           colorClass: isDark ? 'text-white/55' : 'text-[#6e6e73]',
         };
       case 'error':
@@ -253,13 +243,13 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
             syncError === 'payload_too_large'
               ? t.accountSyncErrorTooLarge
               : t.accountSyncStatusError,
-          icon: <CloudOff className="h-3.5 w-3.5 text-[#ff453a]" />,
+          dotClass: 'bg-[#ff3b30]',
           colorClass: isDark ? 'text-[#ff6961]' : 'text-[#d70015]',
         };
       default:
         return {
           label: t.accountSyncStatusIdle,
-          icon: <UserCheck className="h-3.5 w-3.5 opacity-70" />,
+          dotClass: isDark ? 'bg-white/45' : 'bg-black/35',
           colorClass: isDark ? 'text-white/70' : 'text-[#48484a]',
         };
     }
@@ -272,7 +262,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
 
     const targetUserId = user.id;
     setUploadingAvatar(true);
-    onStatusMsg(null);
     try {
       const res = await uploadAccountAvatar(file);
       if (!mountedRef.current || useSyncStore.getState().user?.id !== targetUserId) return;
@@ -296,7 +285,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
     if (removingAvatar || uploadingAvatar || !user.isCustomAvatar) return;
     const targetUserId = user.id;
     setRemovingAvatar(true);
-    onStatusMsg(null);
     try {
       const res = await removeAccountAvatar();
       if (!mountedRef.current || useSyncStore.getState().user?.id !== targetUserId) return;
@@ -329,7 +317,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
 
     const targetUserId = user.id;
     setSavingName(true);
-    onStatusMsg(null);
     try {
       const res = await updateAccountDisplayName(nameDraft);
       if (!mountedRef.current || useSyncStore.getState().user?.id !== targetUserId) return;
@@ -355,7 +342,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
 
     const targetUserId = user.id;
     setUpdatingEmail(true);
-    onStatusMsg(null);
     try {
       const res = await updateAccountEmail(newEmail);
       if (!mountedRef.current || useSyncStore.getState().user?.id !== targetUserId) return;
@@ -388,7 +374,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
     const targetUserId = user.id;
     setLinkingGoogle(true);
     setAuthCallbackError(null);
-    onStatusMsg(null);
     try {
       const res = await linkGoogleAccount();
       if (!mountedRef.current || useSyncStore.getState().user?.id !== targetUserId) return;
@@ -416,7 +401,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
   const handleManualSync = async () => {
     if (syncingNow) return;
     setSyncingNow(true);
-    onStatusMsg(null);
     try {
       await triggerManualSync();
       onStatusMsg({ type: 'ok', text: t.accountSyncTriggered });
@@ -431,7 +415,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
     if (signingOut) return;
     const targetUserId = user.id;
     setSigningOut(true);
-    onStatusMsg(null);
     try {
       const res = await signOutAccount();
       if (!res.ok) {
@@ -456,7 +439,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
     e.preventDefault();
     if (updatingPassword || isPureGoogle) return;
     setUpdatingPassword(true);
-    onStatusMsg(null);
     try {
       const res = await updateAccountPassword(newPassword, confirmPassword);
       if (!res.ok) {
@@ -475,11 +457,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
   };
 
   const initials = Array.from(user.displayName || user.email || 'T')[0]?.toUpperCase() || 'T';
-  const inputClass = `w-full rounded-[10px] px-3 py-1.5 text-[12.5px] outline-none transition ${
-    isDark
-      ? 'bg-white/[0.08] text-white/92 placeholder:text-white/36 ring-1 ring-inset ring-white/[0.1] focus:ring-[#0a84ff]/70'
-      : 'bg-black/[0.04] text-[#1d1d1f] placeholder:text-[#86868b] ring-1 ring-inset ring-black/[0.06] focus:bg-white focus:ring-[#007aff]/65'
-  }`;
 
   const inlineEscapeHandler = (onCancel: () => void) => (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -492,19 +469,25 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
 
   const avatarBusy = uploadingAvatar || removingAvatar;
   const showAvatarImage = Boolean(user.avatarUrl) && !avatarLoadFailed;
+  const identitySubtitle = [
+    user.hasEmailIdentity ? t.accountEmailBadge : null,
+    user.hasGoogleIdentity ? (isDualIdentity ? t.accountGoogleLinkedBadge : 'Google') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       {authCallbackError && (
         <div
           role="alert"
-          className={`flex items-start justify-between gap-2 rounded-[12px] px-3.5 py-2.5 text-[12px] leading-snug ${
+          className={`flex min-w-0 items-start justify-between gap-2 rounded-[9px] px-3.5 py-2.5 text-[12px] leading-snug ${
             isDark
-              ? 'bg-[#ff453a]/14 text-[#ff6961] ring-1 ring-inset ring-[#ff453a]/28'
-              : 'bg-[#ff3b30]/9 text-[#c41411] ring-1 ring-inset ring-[#ff3b30]/22'
+              ? 'bg-[#ff453a]/14 text-[#ff6961] ring-1 ring-inset ring-[#ff453a]/26'
+              : 'bg-[#ff3b30]/[0.08] text-[#c41411] ring-1 ring-inset ring-[#ff3b30]/20'
           }`}
         >
-          <span>{mapErrorText(authCallbackError.code)}</span>
+          <span className="min-w-0 break-words">{mapErrorText(authCallbackError.code)}</span>
           <button
             type="button"
             onClick={() => setAuthCallbackError(null)}
@@ -516,8 +499,8 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
       )}
 
       <SettingsGroup title={t.accountProfileSection} dark={isDark} footer={t.accountAvatarHint}>
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex min-w-0 flex-1 items-center gap-3.5">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 px-3.5 py-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <input
               ref={avatarInputRef}
               type="file"
@@ -542,13 +525,19 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
                   className="h-full w-full object-cover ring-1 ring-black/10"
                 />
               ) : (
-                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#5ac8fa] via-[#007aff] to-[#5856d6] text-[17px] font-semibold text-white">
+                <div
+                  className={`flex h-full w-full items-center justify-center text-[17px] font-semibold text-white ${
+                    isDark ? 'bg-[#636366]' : 'bg-[#8e8e93]'
+                  }`}
+                >
                   {initials}
                 </div>
               )}
               <span
                 className={`absolute inset-0 flex items-center justify-center bg-black/45 text-white transition-opacity ${
-                  avatarBusy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+                  avatarBusy
+                    ? 'opacity-100'
+                    : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
                 }`}
               >
                 {avatarBusy ? (
@@ -563,7 +552,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
               {editingName ? (
                 <form
                   onSubmit={(e) => void handleSaveDisplayName(e)}
-                  className="flex items-center gap-1.5"
+                  className="flex min-w-0 items-center gap-1.5"
                 >
                   <input
                     ref={nameInputRef}
@@ -581,14 +570,9 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
                   <button
                     type="submit"
                     disabled={savingName}
-                    aria-label={t.accountDisplayNameSaveBtn}
-                    className={`${primaryBtnClass} h-7 shrink-0 px-2.5 text-[11.5px]`}
+                    className={primaryBtnClass}
                   >
-                    {savingName ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Check className="h-3.5 w-3.5" />
-                    )}
+                    {savingName && <Loader2 className="h-3 w-3 animate-spin" />}
                     <span>{t.accountDisplayNameSaveBtn}</span>
                   </button>
                   <button
@@ -598,19 +582,14 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
                       setEditingName(false);
                       setNameDraft(user.displayName);
                     }}
-                    aria-label={t.cancel}
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
-                      isDark
-                        ? 'text-white/60 hover:bg-white/[0.1] hover:text-white/90'
-                        : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
-                    }`}
+                    className={secondaryBtnClass}
                   >
-                    <X className="h-3.5 w-3.5" />
+                    {t.cancel}
                   </button>
                 </form>
               ) : (
-                <div className="flex items-center gap-1.5">
-                  <div className="truncate text-[14.5px] font-semibold">{user.displayName}</div>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <div className="truncate text-[14px] font-semibold">{user.displayName}</div>
                   <button
                     type="button"
                     onClick={() => {
@@ -619,10 +598,10 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
                     }}
                     aria-label={t.accountDisplayNameEditBtn}
                     title={t.accountDisplayNameEditBtn}
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] transition-colors cursor-pointer ${
                       isDark
-                        ? 'text-white/50 hover:bg-white/[0.1] hover:text-white/90'
-                        : 'text-[#86868b] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                        ? 'text-white/46 hover:bg-white/[0.08] hover:text-white/88'
+                        : 'text-[#86868b] hover:bg-black/[0.05] hover:text-[#1d1d1f]'
                     }`}
                   >
                     <Pencil className="h-3 w-3" />
@@ -630,27 +609,15 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
                 </div>
               )}
 
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                {user.hasEmailIdentity && (
-                  <span
-                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
-                      isDark ? 'bg-white/[0.08] text-white/75' : 'bg-black/[0.05] text-[#48484a]'
-                    }`}
-                  >
-                    {t.accountEmailBadge}
-                  </span>
-                )}
-                {user.hasGoogleIdentity && (
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
-                      isDark ? 'bg-white/[0.08] text-white/82' : 'bg-black/[0.05] text-[#3a3a3c]'
-                    }`}
-                  >
-                    <GoogleGlyph />
-                    <span>{isDualIdentity ? t.accountGoogleLinkedBadge : 'Google'}</span>
-                  </span>
-                )}
-              </div>
+              {identitySubtitle && (
+                <div
+                  className={`mt-0.5 truncate text-[11.5px] ${
+                    isDark ? 'text-white/48' : 'text-[#6e6e73]'
+                  }`}
+                >
+                  {identitySubtitle}
+                </div>
+              )}
             </div>
           </div>
 
@@ -659,13 +626,9 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
               type="button"
               disabled={avatarBusy}
               onClick={() => avatarInputRef.current?.click()}
-              className={`${secondaryBtnClass} h-8 px-3 text-[12px]`}
+              className={secondaryBtnClass}
             >
-              {uploadingAvatar ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Camera className="h-3.5 w-3.5" />
-              )}
+              {uploadingAvatar && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>{uploadingAvatar ? t.accountAvatarUploading : t.accountAvatarUploadBtn}</span>
             </button>
             {user.isCustomAvatar && (
@@ -673,18 +636,9 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
                 type="button"
                 disabled={avatarBusy}
                 onClick={() => void handleRemoveAvatar()}
-                title={t.accountAvatarRemoveBtn}
-                className={`inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium transition cursor-pointer disabled:opacity-45 ${
-                  isDark
-                    ? 'text-white/62 hover:bg-white/[0.08] hover:text-white/90'
-                    : 'text-[#6e6e73] hover:bg-black/[0.055] hover:text-[#1d1d1f]'
-                }`}
+                className={secondaryBtnClass}
               >
-                {removingAvatar ? (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                ) : (
-                  <RotateCcw className="h-3 w-3" />
-                )}
+                {removingAvatar && <Loader2 className="h-3 w-3 animate-spin" />}
                 <span>{t.accountAvatarRemoveBtn}</span>
               </button>
             )}
@@ -703,8 +657,12 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
           dark={isDark}
           divided
         >
-          <div className="flex items-center gap-2">
-            <span className={`max-w-[190px] truncate text-[12.5px] ${isDark ? 'text-white/75' : 'text-[#48484a]'}`}>
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className={`max-w-[190px] truncate text-[12.5px] ${
+                isDark ? 'text-white/68' : 'text-[#6e6e73]'
+              }`}
+            >
               {user.email}
             </span>
             {user.hasEmailIdentity && (
@@ -714,10 +672,9 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
                   setEmailOpen((v) => !v);
                   setNewEmail('');
                 }}
-                className={`${secondaryBtnClass} h-7 px-2.5 text-[11.5px]`}
+                className={secondaryBtnClass}
               >
-                <Mail className="h-3 w-3" />
-                <span>{emailOpen ? t.cancel : t.accountChangeEmailBtn}</span>
+                {emailOpen ? t.cancel : t.accountChangeEmailBtn}
               </button>
             )}
           </div>
@@ -725,23 +682,20 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
 
         {user.pendingEmail && (
           <div
-            className={`flex items-start gap-2 border-t px-4 py-2 text-[11.5px] ${
+            className={`border-t px-3.5 py-2 text-[11.5px] break-all ${
               isDark
                 ? 'border-white/[0.08] bg-[#ff9f0a]/12 text-[#ffd60a]'
-                : 'border-black/[0.06] bg-[#ff9f0a]/10 text-[#9a5b00]'
+                : 'border-black/[0.06] bg-[#ff9500]/[0.08] text-[#8f5300]'
             }`}
           >
-            <MailCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span className="break-all">
-              {t.accountPendingEmailHint.replace('{email}', user.pendingEmail)}
-            </span>
+            {t.accountPendingEmailHint.replace('{email}', user.pendingEmail)}
           </div>
         )}
 
         {user.hasEmailIdentity && emailOpen && (
           <form
             onSubmit={(e) => void handleUpdateEmail(e)}
-            className={`space-y-2 border-t px-4 py-3 ${
+            className={`space-y-2 border-t px-3.5 py-3 ${
               isDark ? 'border-white/[0.08]' : 'border-black/[0.06]'
             }`}
           >
@@ -785,8 +739,12 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
         footer={t.accountSyncPrivacyNote}
       >
         <SettingsRow label={t.accountSyncStatusLabel} dark={isDark}>
-          <span className={`inline-flex items-center gap-1.5 text-[12.5px] font-medium ${statusMeta.colorClass}`}>
-            {statusMeta.icon}
+          <span className={`inline-flex items-center gap-1.5 text-[12.5px] ${statusMeta.colorClass}`}>
+            {syncStatus === 'syncing' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0a84ff]" />
+            ) : (
+              <span className={`h-2 w-2 shrink-0 rounded-full ${statusMeta.dotClass}`} />
+            )}
             <span>{statusMeta.label}</span>
           </span>
         </SettingsRow>
@@ -812,7 +770,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
           dark={isDark}
           divided
         >
-          <span className={`text-[12px] ${isDark ? 'text-white/58' : 'text-[#6e6e73]'}`}>
+          <span className={`text-[12px] tabular-nums ${isDark ? 'text-white/58' : 'text-[#6e6e73]'}`}>
             {formattedLastSync}
           </span>
         </SettingsRow>
@@ -822,12 +780,10 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
             type="button"
             disabled={syncingNow || syncStatus === 'syncing' || Boolean(pendingConflict)}
             onClick={() => void handleManualSync()}
-            className={primaryBtnClass}
+            className={secondaryBtnClass}
           >
-            {syncingNow || syncStatus === 'syncing' ? (
+            {(syncingNow || syncStatus === 'syncing') && (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="h-3.5 w-3.5" />
             )}
             <span>{t.accountSyncNowBtn}</span>
           </button>
@@ -849,12 +805,11 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
           >
             {user.hasGoogleIdentity ? (
               <span
-                className={`inline-flex items-center gap-1.5 text-[12.5px] font-medium ${
-                  isDark ? 'text-[#63e685]' : 'text-[#1e8e3e]'
+                className={`text-[12.5px] ${
+                  isDark ? 'text-white/58' : 'text-[#6e6e73]'
                 }`}
               >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>{t.accountLinkGoogleLinkedText}</span>
+                {t.accountLinkGoogleLinkedText}
               </span>
             ) : (
               <button
@@ -863,12 +818,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
                 onClick={() => void handleLinkGoogle()}
                 className={secondaryBtnClass}
               >
-                {linkingGoogle ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Link2 className="h-3.5 w-3.5 opacity-70" />
-                )}
-                <GoogleGlyph />
+                {linkingGoogle ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GoogleGlyph />}
                 <span>{t.accountLinkGoogleBtn}</span>
               </button>
             )}
@@ -883,15 +833,14 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
                 onClick={() => setPasswordOpen((v) => !v)}
                 className={secondaryBtnClass}
               >
-                <KeyRound className="h-3.5 w-3.5" />
-                <span>{passwordOpen ? t.cancel : t.accountChangePasswordBtn}</span>
+                {passwordOpen ? t.cancel : t.accountChangePasswordBtn}
               </button>
             </SettingsRow>
 
             {passwordOpen && (
               <form
                 onSubmit={(e) => void handleUpdatePassword(e)}
-                className={`space-y-2.5 border-t px-4 py-3 ${
+                className={`space-y-2 border-t px-3.5 py-3 ${
                   isDark ? 'border-white/[0.08]' : 'border-black/[0.06]'
                 }`}
               >
@@ -927,25 +876,20 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
         )}
 
         <SettingsRow label={t.accountSignOutLabel} dark={isDark} divided={user.hasEmailIdentity}>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               disabled={signingOut}
               onClick={() => void handleSignOut(false)}
               className={secondaryBtnClass}
             >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>{t.accountSignOutKeepBtn}</span>
+              {t.accountSignOutKeepBtn}
             </button>
             <button
               type="button"
               disabled={signingOut}
               onClick={() => setConfirmSignOutClear((v) => !v)}
-              className={`inline-flex h-8 items-center rounded-full px-3 text-[12px] font-medium transition cursor-pointer ${
-                isDark
-                  ? 'bg-[#ff453a]/16 text-[#ff6961] hover:bg-[#ff453a]/26'
-                  : 'bg-[#ff3b30]/10 text-[#d70015] hover:bg-[#ff3b30]/18'
-              }`}
+              className={destructiveSubtleBtnClass}
             >
               {t.accountSignOutClearBtn}
             </button>
@@ -954,14 +898,14 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
 
         {confirmSignOutClear && (
           <div
-            className={`flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 text-[12px] ${
+            className={`flex flex-wrap items-center justify-between gap-2 border-t px-3.5 py-2.5 text-[12px] ${
               isDark
                 ? 'border-white/[0.08] bg-[#ff453a]/12 text-[#ff6961]'
-                : 'border-black/[0.06] bg-[#ff3b30]/8 text-[#c41411]'
+                : 'border-black/[0.06] bg-[#ff3b30]/[0.07] text-[#c41411]'
             }`}
           >
-            <span>{t.accountSignOutClearConfirm}</span>
-            <div className="flex items-center gap-2">
+            <span className="min-w-0 break-words">{t.accountSignOutClearConfirm}</span>
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setConfirmSignOutClear(false)}
@@ -973,7 +917,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
                 type="button"
                 disabled={signingOut}
                 onClick={() => void handleSignOut(true)}
-                className="inline-flex h-8 items-center gap-1 rounded-full bg-[#ff3b30] px-3 text-[12px] font-medium text-white cursor-pointer"
+                className={destructiveSolidBtnClass}
               >
                 {signingOut && <Loader2 className="h-3 w-3 animate-spin" />}
                 <span>{t.confirmAction}</span>

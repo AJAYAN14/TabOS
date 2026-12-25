@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Loader2, RotateCcw, Trash2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useAppStore } from '../../../store/useAppStore';
 import { useSyncStore } from '../../../store/useSyncStore';
 import { useToastStore } from '../../../store/useToastStore';
@@ -43,7 +43,12 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
   const [pendingResetAction, setPendingResetAction] = useState<'layout' | 'all' | null>(null);
   const [resettingAll, setResettingAll] = useState(false);
 
-  const { primaryBtnClass, secondaryBtnClass } = getSettingsButtonClasses(isDark);
+  const {
+    primaryBtnClass,
+    secondaryBtnClass,
+    destructiveSubtleBtnClass,
+    destructiveSolidBtnClass,
+  } = getSettingsButtonClasses(isDark);
 
   const handleExport = async () => {
     const json = await exportBackupJSON({
@@ -67,7 +72,6 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    onStatusMsg(null);
     try {
       const text = await file.text();
       const ok = await importBackupJSON(text);
@@ -105,7 +109,7 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <SettingsGroup title={t.settingsTimeAndLinksSection} dark={isDark}>
         <SettingsRow label={t.timeFormat} dark={isDark}>
           <MacSelect<12 | 24>
@@ -185,24 +189,20 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
             }
             className={secondaryBtnClass}
           >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>{t.resetDesktopLayoutBtn}</span>
+            {t.resetDesktopLayoutBtn}
           </button>
         </SettingsRow>
 
         {pendingResetAction === 'layout' && (
           <div
-            className={`flex flex-wrap items-center justify-between gap-2.5 border-t px-4 py-3 text-[12px] ${
+            className={`flex flex-wrap items-center justify-between gap-2.5 border-t px-3.5 py-2.5 text-[12px] ${
               isDark
                 ? 'border-white/[0.08] bg-[#ff9f0a]/10 text-[#ffd60a]'
-                : 'border-black/[0.06] bg-[#ff9500]/8 text-[#9a5b00]'
+                : 'border-black/[0.06] bg-[#ff9500]/[0.07] text-[#8f5300]'
             }`}
           >
-            <span className="flex items-center gap-1.5 font-medium">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span>{t.resetDesktopLayoutConfirm}</span>
-            </span>
-            <div className="flex items-center gap-1.5">
+            <span className="min-w-0 break-words">{t.resetDesktopLayoutConfirm}</span>
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setPendingResetAction(null)}
@@ -213,11 +213,7 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmResetLayout}
-                className={`inline-flex h-7 items-center gap-1 rounded-[8px] px-3 text-[12px] font-semibold text-white transition active:scale-[0.97] cursor-pointer ${
-                  isDark
-                    ? 'bg-[#ff9f0a] text-black hover:bg-[#ffb340]'
-                    : 'bg-[#ff9500] hover:bg-[#e08600]'
-                }`}
+                className={primaryBtnClass}
               >
                 {t.confirmAction}
               </button>
@@ -234,32 +230,24 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
           <button
             type="button"
             onClick={() => setPendingResetAction((cur) => (cur === 'all' ? null : 'all'))}
-            className={`inline-flex h-7 items-center gap-1.5 rounded-[8px] px-3 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${
-              isDark
-                ? 'bg-[#ff453a]/16 text-[#ff6961] hover:bg-[#ff453a]/26'
-                : 'bg-[#ff3b30]/10 text-[#d70015] hover:bg-[#ff3b30]/18'
-            }`}
+            className={destructiveSubtleBtnClass}
           >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>{t.resetAllDataBtn}</span>
+            {t.resetAllDataBtn}
           </button>
         </SettingsRow>
 
         {pendingResetAction === 'all' && (
           <div
-            className={`flex flex-wrap items-center justify-between gap-2.5 border-t px-4 py-3 text-[12px] ${
+            className={`flex flex-wrap items-center justify-between gap-2.5 border-t px-3.5 py-2.5 text-[12px] ${
               isDark
-                ? 'border-white/[0.08] bg-[#ff453a]/14 text-[#ff6961]'
-                : 'border-black/[0.06] bg-[#ff3b30]/8 text-[#c41411]'
+                ? 'border-white/[0.08] bg-[#ff453a]/12 text-[#ff6961]'
+                : 'border-black/[0.06] bg-[#ff3b30]/[0.07] text-[#c41411]'
             }`}
           >
-            <span className="flex items-center gap-1.5 font-medium">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span>
-                {isCloudSignedIn ? t.resetAllDataSignedInConfirm : t.resetAllDataConfirm}
-              </span>
+            <span className="min-w-0 break-words">
+              {isCloudSignedIn ? t.resetAllDataSignedInConfirm : t.resetAllDataConfirm}
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 disabled={resettingAll}
@@ -272,11 +260,7 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
                 type="button"
                 disabled={resettingAll}
                 onClick={() => void handleConfirmResetAll()}
-                className={`inline-flex h-7 items-center gap-1 rounded-[8px] px-3 text-[12px] font-semibold text-white transition active:scale-[0.97] cursor-pointer disabled:opacity-55 ${
-                  isDark
-                    ? 'bg-[#ff453a] hover:bg-[#ff5e54]'
-                    : 'bg-[#ff3b30] hover:bg-[#e02d23]'
-                }`}
+                className={destructiveSolidBtnClass}
               >
                 {resettingAll && <Loader2 className="h-3 w-3 animate-spin" />}
                 <span>{t.confirmAction}</span>

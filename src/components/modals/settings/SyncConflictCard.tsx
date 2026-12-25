@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, CloudDownload, CloudUpload, GitMerge, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import type { PersistedState } from '../../../types';
 import type { SyncConflictPayload } from '../../../services/supabase/types';
 import { resolvePendingSyncConflict } from '../../../services/sync/storeBridge';
@@ -75,57 +75,52 @@ export const SyncConflictCard: React.FC<SyncConflictCardProps> = ({ conflict, is
       .replace('{habits}', String(stats.habits))
       .replace('{events}', String(stats.events));
 
-  const pillClass = isDark
-    ? 'rounded-[10px] bg-black/22 px-3 py-2 text-[11.5px] leading-relaxed ring-1 ring-inset ring-white/[0.08]'
-    : 'rounded-[10px] bg-white/70 px-3 py-2 text-[11.5px] leading-relaxed ring-1 ring-inset ring-black/[0.06]';
+  const boxClass = isDark
+    ? 'min-w-0 rounded-[8px] bg-black/22 px-3 py-2 text-[11.5px] leading-relaxed ring-1 ring-inset ring-white/[0.08]'
+    : 'min-w-0 rounded-[8px] bg-white/80 px-3 py-2 text-[11.5px] leading-relaxed ring-1 ring-inset ring-black/[0.06]';
 
   return (
     <div
-      className={`rounded-[14px] p-4 space-y-3 ${
+      className={`min-w-0 rounded-[11px] p-3.5 space-y-3 ${
         isDark
-          ? 'bg-[#ff9f0a]/12 ring-1 ring-inset ring-[#ff9f0a]/30 text-white/92'
-          : 'bg-[#ff9500]/9 ring-1 ring-inset ring-[#ff9500]/28 text-[#1d1d1f]'
+          ? 'bg-[#ff9f0a]/10 ring-1 ring-inset ring-[#ff9f0a]/26 text-white/92'
+          : 'bg-[#ff9500]/[0.07] ring-1 ring-inset ring-[#ff9500]/24 text-[#1d1d1f]'
       }`}
     >
-      <div className="flex items-start gap-2.5">
-        <AlertTriangle
-          className={`mt-0.5 h-4 w-4 shrink-0 ${isDark ? 'text-[#ffd60a]' : 'text-[#c97200]'}`}
-        />
-        <div className="min-w-0 space-y-1">
-          <div className="text-[13px] font-semibold">
-            {isInitialLogin ? t.accountConflictInitialTitle : t.accountConflictRevisionTitle}
-          </div>
-          <p className={`text-[12px] leading-relaxed ${isDark ? 'text-white/70' : 'text-[#555559]'}`}>
-            {isInitialLogin ? t.accountConflictInitialDesc : t.accountConflictRevisionDesc}
-          </p>
-          <p className={`text-[11px] ${isDark ? 'text-white/48' : 'text-[#6e6e73]'}`}>
-            {t.accountConflictMeta
-              .replace('{rev}', String(conflict.remoteSnapshot.revision))
-              .replace('{time}', remoteTimeLabel)}
-          </p>
+      <div className="min-w-0 space-y-1">
+        <div className="text-[13px] font-semibold">
+          {isInitialLogin ? t.accountConflictInitialTitle : t.accountConflictRevisionTitle}
         </div>
+        <p className={`text-[12px] leading-relaxed break-words ${isDark ? 'text-white/68' : 'text-[#555559]'}`}>
+          {isInitialLogin ? t.accountConflictInitialDesc : t.accountConflictRevisionDesc}
+        </p>
+        <p className={`text-[11px] tabular-nums ${isDark ? 'text-white/46' : 'text-[#6e6e73]'}`}>
+          {t.accountConflictMeta
+            .replace('{rev}', String(conflict.remoteSnapshot.revision))
+            .replace('{time}', remoteTimeLabel)}
+        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <div className={pillClass}>
-          <div className={`font-semibold ${isDark ? 'text-white/85' : 'text-[#1d1d1f]'}`}>
+        <div className={boxClass}>
+          <div className={`font-semibold ${isDark ? 'text-white/86' : 'text-[#1d1d1f]'}`}>
             {t.accountConflictLocalLabel}
           </div>
-          <div className={isDark ? 'text-white/62' : 'text-[#6e6e73]'}>
+          <div className={`break-words tabular-nums ${isDark ? 'text-white/60' : 'text-[#6e6e73]'}`}>
             {formatSummary(localStats)}
           </div>
         </div>
-        <div className={pillClass}>
-          <div className={`font-semibold ${isDark ? 'text-white/85' : 'text-[#1d1d1f]'}`}>
+        <div className={boxClass}>
+          <div className={`font-semibold ${isDark ? 'text-white/86' : 'text-[#1d1d1f]'}`}>
             {t.accountConflictRemoteLabel}
           </div>
-          <div className={isDark ? 'text-white/62' : 'text-[#6e6e73]'}>
+          <div className={`break-words tabular-nums ${isDark ? 'text-white/60' : 'text-[#6e6e73]'}`}>
             {formatSummary(remoteStats)}
           </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         {isInitialLogin ? (
           <>
             <button
@@ -134,11 +129,7 @@ export const SyncConflictCard: React.FC<SyncConflictCardProps> = ({ conflict, is
               onClick={() => void handleResolve('use_remote')}
               className={primaryBtnClass}
             >
-              {resolving === 'use_remote' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <CloudDownload className="h-3.5 w-3.5" />
-              )}
+              {resolving === 'use_remote' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>{t.accountConflictUseRemoteRecommendedBtn}</span>
             </button>
 
@@ -148,11 +139,7 @@ export const SyncConflictCard: React.FC<SyncConflictCardProps> = ({ conflict, is
               onClick={() => void handleResolve('merge')}
               className={secondaryBtnClass}
             >
-              {resolving === 'merge' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <GitMerge className="h-3.5 w-3.5" />
-              )}
+              {resolving === 'merge' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>{t.accountConflictMergePlainBtn}</span>
             </button>
           </>
@@ -164,11 +151,7 @@ export const SyncConflictCard: React.FC<SyncConflictCardProps> = ({ conflict, is
               onClick={() => void handleResolve('merge')}
               className={primaryBtnClass}
             >
-              {resolving === 'merge' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <GitMerge className="h-3.5 w-3.5" />
-              )}
+              {resolving === 'merge' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>{t.accountConflictMergeBtn}</span>
             </button>
 
@@ -178,11 +161,7 @@ export const SyncConflictCard: React.FC<SyncConflictCardProps> = ({ conflict, is
               onClick={() => void handleResolve('use_remote')}
               className={secondaryBtnClass}
             >
-              {resolving === 'use_remote' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <CloudDownload className="h-3.5 w-3.5" />
-              )}
+              {resolving === 'use_remote' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>{t.accountConflictUseRemoteBtn}</span>
             </button>
           </>
@@ -194,11 +173,7 @@ export const SyncConflictCard: React.FC<SyncConflictCardProps> = ({ conflict, is
           onClick={() => void handleResolve('use_local')}
           className={secondaryBtnClass}
         >
-          {resolving === 'use_local' ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <CloudUpload className="h-3.5 w-3.5" />
-          )}
+          {resolving === 'use_local' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           <span>{t.accountConflictUseLocalBtn}</span>
         </button>
       </div>
