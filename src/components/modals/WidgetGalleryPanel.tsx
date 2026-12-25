@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, Search, X } from 'lucide-react';
-import { GRID_COLS, GRID_ROWS } from '../../engine/grid';
+import { ChevronLeft, LayoutGrid, Plus, Search, X } from 'lucide-react';
+import { GRID_COLS, GRID_ROWS, resolveGridInsert } from '../../engine/grid';
+import type { ScreenItem } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useSystemDark } from '../../hooks/useSystemDark';
@@ -10,7 +11,11 @@ import { useT } from '../../i18n';
 import { prefersReducedMotion, sampleAnalyticSpring, smoothstep } from '../../utils/spring';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import { WIDGET_VARIANTS, type WidgetKey, type WidgetSlideVariant } from './add-widget/constants';
-import { renderWidgetLivePreview } from './add-widget/WidgetCatalogPane';
+import {
+  WidgetAppIcon,
+  renderWidgetLivePreview,
+  resolveWidgetVariantStyleLabel,
+} from './add-widget/WidgetCatalogPane';
 
 interface GalleryWidgetMeta {
   key: WidgetKey;
@@ -27,9 +32,7 @@ const GALLERY_WIDGET_LIST: GalleryWidgetMeta[] = [
   { key: 'habits', keywords: 'habit checkin streak 习惯 打卡' },
   { key: 'search', keywords: 'search spotlight web 搜索 聚光灯' },
   { key: 'shortcuts', keywords: 'shortcut quick action 快捷 指令' },
-  { key: 'image', keywords: 'image photo picture 图片 照片 相册' },
   { key: 'calculator', keywords: 'calculator currency 计算器 汇率' },
-  { key: 'audio', keywords: 'audio sound noise rain 白噪音 音频 雨声' },
   { key: 'rss', keywords: 'rss feed news 订阅 资讯 新闻' },
   { key: 'translate', keywords: 'translate language dict 翻译 译文 英语 中文' },
   { key: 'ai', keywords: 'ai assistant chat command 助手 对话 指令 日程 待办 便签 习惯' },
@@ -50,6 +53,7 @@ interface DragState {
   y: number;
   active: boolean;
   targetCell: { x: number; y: number } | null;
+  canFitOnActiveScreen: boolean;
   gridRect: DOMRect | null;
 }
 
@@ -57,6 +61,7 @@ interface WidgetGalleryPanelProps {
   open: boolean;
   onClose: () => void;
   onOpenBookmarksModal: () => void;
+  onPreviewDropLayout?: (preview: ScreenItem[] | null) => void;
 }
 
 function sanitizeVariantData(variant: WidgetSlideVariant) {
@@ -105,10 +110,12 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
   open,
   onClose,
   onOpenBookmarksModal,
+  onPreviewDropLayout,
 }) => {
   const t = useT();
   const systemDark = useSystemDark();
   const lang = useAppStore((s) => s.settings.lang);
+  const screens = useAppStore((s) => s.screens);
   const activeScreenId = useAppStore((s) => s.activeScreenId);
   const addItemToActiveScreen = useAppStore((s) => s.addItemToActiveScreen);
   const { cellSize, gap } = useGridMetrics();
@@ -138,8 +145,11 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
   const dragRef = useRef<DragState | null>(null);
   const suppressClickRef = useRef(false);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
+  const lastPreviewCellKeyRef = useRef<string | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onPreviewDropRef = useRef(onPreviewDropLayout);
+  onPreviewDropRef.current = onPreviewDropLayout;
 
   const glassShellRef = useSquircle<HTMLDivElement>(null, {
     radius: 26,
@@ -326,6 +336,10 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
     return () => {
       clearPanelMotion();
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (lastPreviewCellKeyRef.current !== null) {
+        lastPreviewCellKeyRef.current = null;
+        onPreviewDropRef.current?.(null);
+      }
     };
   }, [clearPanelMotion]);
 
@@ -344,13 +358,11 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
       clock: t.clockWidget,
       search: t.searchWidget,
       notepad: t.notepadWidget,
-      image: t.imageWidget,
       todo: t.todoWidget,
       habits: t.habitsWidget,
       countdown: t.countdownWidget,
       weather: t.weatherWidget,
       shortcuts: t.shortcutsWidget,
-      audio: t.audioWidget,
       calculator: t.calculatorWidget,
       rss: t.rssWidget,
       translate: t.translateWidget,
@@ -428,9 +440,17 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
         y: e.clientY,
         active: false,
         targetCell: null,
+        canFitOnActiveScreen: true,
         gridRect: null,
       };
       dragRef.current = initial;
+
+      const clearGridPreview = () => {
+        if (lastPreviewCellKeyRef.current !== null) {
+          lastPreviewCellKeyRef.current = null;
+          onPreviewDropRef.current?.(null);
+        }
+      };
 
       const handleMove = (ev: PointerEvent) => {
         const current = dragRef.current;
@@ -445,12 +465,48 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
           current.variant.w,
           current.variant.h
         );
+
+        let canFitOnActiveScreen = current.canFitOnActiveScreen;
+        if (targetCell) {
+          const cellKey = `${activeScreenId}:${targetCell.x}:${targetCell.y}:${current.variant.w}x${current.variant.h}`;
+          if (lastPreviewCellKeyRef.current !== cellKey) {
+            lastPreviewCellKeyRef.current = cellKey;
+            const activeScreen =
+              screens.find((sc) => sc.id === activeScreenId) ?? screens[0];
+            const inserted = activeScreen
+              ? resolveGridInsert(activeScreen.layout, {
+                  id: '__gallery_drop_preview__',
+                  position: {
+                    x: targetCell.x,
+                    y: targetCell.y,
+                    w: current.variant.w,
+                    h: current.variant.h,
+                  },
+                  data: sanitizeVariantData(current.variant),
+                })
+              : null;
+            if (inserted) {
+              canFitOnActiveScreen = true;
+              onPreviewDropRef.current?.(
+                inserted.filter((it) => it.id !== '__gallery_drop_preview__')
+              );
+            } else {
+              canFitOnActiveScreen = false;
+              onPreviewDropRef.current?.(null);
+            }
+          }
+        } else {
+          canFitOnActiveScreen = true;
+          clearGridPreview();
+        }
+
         const next: DragState = {
           ...current,
           x: ev.clientX,
           y: ev.clientY,
           active: true,
           targetCell,
+          canFitOnActiveScreen,
           gridRect,
         };
         dragRef.current = next;
@@ -465,6 +521,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
         window.removeEventListener('pointercancel', handleUp);
         dragRef.current = null;
         setDragState(null);
+        clearGridPreview();
 
         if (current.active) {
           suppressClickRef.current = true;
@@ -487,7 +544,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
       window.addEventListener('pointerup', handleUp);
       window.addEventListener('pointercancel', handleUp);
     },
-    [addItemToActiveScreen, computeDropCell, showAddedHint]
+    [activeScreenId, addItemToActiveScreen, computeDropCell, screens, showAddedHint]
   );
 
   const handleCardAdd = useCallback(
@@ -502,9 +559,9 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
   if (!rendered) return null;
 
   const sizeLabel = (w: number, h: number) => {
-    if (w >= 2 && h >= 2) return lang === 'zh-CN' ? '大' : 'Large';
-    if (w >= 2) return lang === 'zh-CN' ? '中' : 'Medium';
-    return lang === 'zh-CN' ? '小' : 'Small';
+    if (w >= 2 && h >= 2) return t.widgetSizeBadgeLarge;
+    if (w >= 2) return t.widgetSizeBadgeMedium;
+    return t.widgetSizeBadgeSmall;
   };
 
   const step = cellSize + gap;
@@ -540,7 +597,11 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
       {ghostStyle && dragState && (
         <div
           style={ghostStyle}
-          className="pointer-events-none rounded-[22px] border border-[#007aff]/70 bg-[#007aff]/14 backdrop-blur-md transition-[left,top,width,height] duration-150"
+          className={`pointer-events-none rounded-[22px] border backdrop-blur-md transition-[left,top,width,height] duration-150 ${
+            dragState.canFitOnActiveScreen
+              ? 'border-[#007aff]/70 bg-[#007aff]/14'
+              : 'border-[#ff9f0a]/75 bg-[#ff9f0a]/14'
+          }`}
         />
       )}
 
@@ -644,7 +705,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                     setSearchQuery('');
                     if (scrollAreaRef.current) scrollAreaRef.current.scrollTop = 0;
                   }}
-                  className={`flex w-full items-center rounded-[7px] px-2.5 h-[28px] text-left text-[12.5px] font-medium transition-colors cursor-pointer ${
+                  className={`flex w-full items-center gap-2 rounded-[7px] px-2 h-[29px] text-left text-[12.5px] font-medium transition-colors cursor-pointer ${
                     !focusedWidget && !searchQuery.trim()
                       ? systemDark
                         ? 'bg-white/[0.14] text-white'
@@ -654,10 +715,17 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                       : 'text-[#3a3a3c] hover:bg-black/[0.045]'
                   }`}
                 >
+                  <span
+                    className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] ${
+                      systemDark ? 'bg-white/14 text-white' : 'bg-[#007aff] text-white'
+                    }`}
+                  >
+                    <LayoutGrid className="h-3 w-3" />
+                  </span>
                   <span className="truncate">{t.widgetGalleryAll}</span>
                 </button>
 
-                <div className={`my-2 border-t ${dividerColor}`} />
+                <div className={`my-1.5 border-t ${dividerColor}`} />
 
                 {GALLERY_WIDGET_LIST.map((meta) => {
                   const active = focusedWidget === meta.key && !searchQuery.trim();
@@ -670,16 +738,19 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                         setSearchQuery('');
                         if (scrollAreaRef.current) scrollAreaRef.current.scrollTop = 0;
                       }}
-                      className={`flex w-full items-center rounded-[7px] px-2.5 h-[27px] text-left text-[12.5px] transition-colors cursor-pointer ${
+                      className={`flex w-full items-center gap-2 rounded-[7px] px-2 h-[28px] text-left text-[12.5px] transition-colors cursor-pointer ${
                         active
                           ? systemDark
                             ? 'bg-white/[0.14] text-white font-medium'
                             : 'bg-black/[0.08] text-[#1d1d1f] font-medium'
                           : systemDark
-                          ? 'text-white/64 hover:bg-white/[0.06] hover:text-white/88'
+                          ? 'text-white/68 hover:bg-white/[0.06] hover:text-white/90'
                           : 'text-[#48484a] hover:bg-black/[0.04] hover:text-[#1d1d1f]'
                       }`}
                     >
+                      <span className="h-[18px] w-[18px] shrink-0 overflow-hidden rounded-[5px] shadow-2xs">
+                        <WidgetAppIcon widgetKey={meta.key} lang={lang} compact />
+                      </span>
                       <span className="truncate">{widgetTitleMap[meta.key]}</span>
                     </button>
                   );
@@ -768,20 +839,23 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                     return (
                       <div key={meta.key} className="space-y-3">
                         {!showAllVariants && (
-                          <div className="flex items-baseline justify-between">
+                          <div className="flex items-center justify-between">
                             <button
                               type="button"
                               onClick={() => {
                                 setFocusedWidget(meta.key);
                                 setSearchQuery('');
                               }}
-                              className={`text-[13px] font-medium cursor-pointer transition-colors ${
+                              className={`inline-flex items-center gap-2 text-[13px] font-semibold cursor-pointer transition-colors ${
                                 systemDark
-                                  ? 'text-white/86 hover:text-white'
-                                  : 'text-[#1d1d1f]/86 hover:text-[#1d1d1f]'
+                                  ? 'text-white/88 hover:text-white'
+                                  : 'text-[#1d1d1f]/88 hover:text-[#1d1d1f]'
                               }`}
                             >
-                              {title}
+                              <span className="h-[18px] w-[18px] shrink-0 overflow-hidden rounded-[5px] shadow-2xs">
+                                <WidgetAppIcon widgetKey={meta.key} lang={lang} compact />
+                              </span>
+                              <span>{title}</span>
                             </button>
                             {allVariants.length > variants.length && (
                               <button
@@ -792,13 +866,14 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                                 }}
                                 className={`text-[11.5px] tabular-nums cursor-pointer transition-colors ${
                                   systemDark
-                                    ? 'text-white/45 hover:text-white/75'
+                                    ? 'text-white/48 hover:text-white/80'
                                     : 'text-[#8e8e93] hover:text-[#3a3a3c]'
                                 }`}
                               >
-                                {lang === 'zh-CN'
-                                  ? `${allVariants.length} 种样式`
-                                  : `${allVariants.length} styles`}
+                                {t.widgetGalleryStylesCount.replace(
+                                  '{count}',
+                                  String(allVariants.length)
+                                )}
                               </button>
                             )}
                           </div>
@@ -812,13 +887,19 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                             const naturalH =
                               variant.h * cellSize + (variant.h - 1) * gap;
                             const scale = Math.min(boxW / naturalW, boxH / naturalH);
+                            const variantStyleName = showAllVariants
+                              ? resolveWidgetVariantStyleLabel(variant, t)
+                              : null;
+                            const badgeCaption = variantStyleName
+                              ? `${variantStyleName} · ${sizeLabel(variant.w, variant.h)}`
+                              : sizeLabel(variant.w, variant.h);
 
                             return (
                               <div
                                 key={`${meta.key}-${variant.w}x${variant.h}-${idx}`}
                                 role="button"
                                 tabIndex={0}
-                                aria-label={`${title} · ${sizeLabel(variant.w, variant.h)}`}
+                                aria-label={`${title} · ${badgeCaption}`}
                                 onPointerDown={(e) => handleCardPointerDown(e, variant, title)}
                                 onClick={() => handleCardAdd(variant, title)}
                                 onKeyDown={(e) => {
@@ -844,13 +925,19 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                                   >
                                     {renderWidgetLivePreview(variant)}
                                   </div>
+                                  <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute -left-1.5 -top-1.5 z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[#34c759] text-white shadow-[0_3px_8px_rgba(0,0,0,0.26)] ring-1 ring-white/40 opacity-0 scale-75 transition-all duration-150 group-hover:opacity-100 group-hover:scale-100 group-focus-visible:opacity-100 group-focus-visible:scale-100"
+                                  >
+                                    <Plus className="h-3.5 w-3.5 stroke-[2.8]" />
+                                  </span>
                                 </div>
                                 <span
-                                  className={`text-[11.5px] font-normal leading-none ${
-                                    systemDark ? 'text-white/52' : 'text-[#6e6e73]'
+                                  className={`max-w-[164px] truncate text-[11.5px] font-medium leading-none ${
+                                    systemDark ? 'text-white/58' : 'text-[#6e6e73]'
                                   }`}
                                 >
-                                  {sizeLabel(variant.w, variant.h)}
+                                  {badgeCaption}
                                 </span>
                               </div>
                             );

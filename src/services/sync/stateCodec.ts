@@ -277,7 +277,6 @@ export function extractPersistedState(source: PersistedState): PersistedState {
     calendars: source.calendars,
     calendarEvents: source.calendarEvents,
     calendarPrefs: source.calendarPrefs,
-    loadedImages: source.loadedImages,
     searchHistory: source.searchHistory,
     weatherCities: source.weatherCities,
     settings: source.settings,
@@ -810,7 +809,6 @@ export function mergeTabosStates(
       combinedTombstones.calendarEvents
     ),
     calendarPrefs: remote.calendarPrefs ?? local.calendarPrefs,
-    loadedImages: mergeById(remote.loadedImages, local.loadedImages),
     searchHistory: [],
     weatherCities: mergeById(
       remote.weatherCities ?? [],

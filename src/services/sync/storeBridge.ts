@@ -183,7 +183,6 @@ function applyRemoteStateToStore(remoteState: PersistedState): void {
       calendars: remoteState.calendars ?? useAppStore.getState().calendars,
       calendarEvents: remoteState.calendarEvents ?? useAppStore.getState().calendarEvents,
       calendarPrefs: remoteState.calendarPrefs ?? useAppStore.getState().calendarPrefs,
-      loadedImages: remoteState.loadedImages,
       searchHistory: remoteState.searchHistory ?? useAppStore.getState().searchHistory,
       weatherCities: remoteState.weatherCities ?? useAppStore.getState().weatherCities,
       settings: remoteState.settings,
@@ -226,7 +225,6 @@ export async function initSyncBridge(): Promise<void> {
             calendars: s.calendars,
             calendarEvents: s.calendarEvents,
             calendarPrefs: s.calendarPrefs,
-            loadedImages: s.loadedImages,
             searchHistory: s.searchHistory,
             weatherCities: s.weatherCities,
             settings: s.settings,
@@ -310,7 +308,6 @@ export async function initSyncBridge(): Promise<void> {
         state.calendars !== prevState.calendars ||
         state.calendarEvents !== prevState.calendarEvents ||
         state.calendarPrefs !== prevState.calendarPrefs ||
-        state.loadedImages !== prevState.loadedImages ||
         state.searchHistory !== prevState.searchHistory ||
         state.weatherCities !== prevState.weatherCities ||
         state.settings !== prevState.settings

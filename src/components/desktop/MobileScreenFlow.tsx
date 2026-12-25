@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { LayoutGrid, Plus, Trash2, X } from 'lucide-react';
+import { LayoutGrid, Minus, Plus, Trash2 } from 'lucide-react';
 import type { Screen, ScreenItem } from '../../types';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
@@ -16,7 +16,16 @@ interface MobileScreenFlowProps {
   onAddWidget?: () => void;
   onDeleteScreen?: (screenId: string) => void;
   onOpenWidgetMenu?: (item: ScreenItem, x: number, y: number) => void;
+  onEditWidget?: (item: ScreenItem) => void;
   renderWidget: (item: ScreenItem) => React.ReactNode;
+}
+
+function computeMobileJiggleDelay(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i += 1) {
+    h = (h * 31 + id.charCodeAt(i)) | 0;
+  }
+  return `${-((Math.abs(h) % 11) * 0.025).toFixed(3)}s`;
 }
 
 export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
@@ -29,6 +38,7 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
     onAddWidget,
     onDeleteScreen,
     onOpenWidgetMenu,
+    onEditWidget,
     renderWidget,
   }) => {
     const t = useT();
@@ -122,9 +132,23 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
                 : 'h-[136px]'
               : 'aspect-square';
 
+            const jiggleClass = isSmallIcon
+              ? 'edit-jiggle-bookmark'
+              : isWide && isTall
+              ? 'edit-jiggle-widget-lg'
+              : isWide
+              ? 'edit-jiggle-widget'
+              : 'edit-jiggle-widget-sm';
+
             return (
               <div
                 key={item.id}
+                onClick={(e) => {
+                  if (!editMode || isSmallIcon || !onEditWidget) return;
+                  const target = e.target as HTMLElement | null;
+                  if (target?.closest('[data-widget-editmode-button]')) return;
+                  onEditWidget(item);
+                }}
                 onContextMenu={(e) => {
                   if (isSmallIcon) {
                     const target = e.target as HTMLElement | null;
@@ -138,7 +162,7 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
                   }
                   e.preventDefault();
                   e.stopPropagation();
-                  if (!editMode && onOpenWidgetMenu) {
+                  if (onOpenWidgetMenu) {
                     onOpenWidgetMenu(item, e.clientX, e.clientY);
                   } else {
                     onSetEditMode(true);
@@ -146,20 +170,21 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
                 }}
                 className={`relative ${MAC_WIDGET_RADIUS_CLASS} ${spanClass} ${heightClass} ${
                   hiddenItemId === item.id ? 'opacity-0 pointer-events-none' : ''
-                }`}
+                } ${editMode && !isSmallIcon ? 'cursor-pointer' : ''}`}
               >
                 <div
+                  style={
+                    editMode ? { animationDelay: computeMobileJiggleDelay(item.id) } : undefined
+                  }
                   className={`relative h-full w-full rounded-[inherit] ${
-                    editMode
-                      ? isSmallIcon
-                        ? 'edit-jiggle-bookmark'
-                        : 'edit-jiggle-widget'
-                      : ''
+                    editMode ? jiggleClass : ''
                   }`}
                 >
-                  <WidgetErrorBoundary resetKey={item.id}>
-                    {renderWidget(item)}
-                  </WidgetErrorBoundary>
+                  <div className={`h-full w-full ${editMode && !isSmallIcon ? 'pointer-events-none' : ''}`}>
+                    <WidgetErrorBoundary resetKey={item.id}>
+                      {renderWidget(item)}
+                    </WidgetErrorBoundary>
+                  </div>
 
                   {editMode && (
                     <button
@@ -170,10 +195,14 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
                         e.stopPropagation();
                         removeScreenItemWithUndo(screen.id, item.id);
                       }}
-                      className="absolute -right-1.5 -top-1.5 z-30 flex h-6 w-6 items-center justify-center rounded-full bg-white text-[#1d1d1f] shadow-md ring-1 ring-black/8 hover:bg-[#ff3b30] hover:text-white transition cursor-pointer"
-                      aria-label={t.delete}
+                      className={`absolute -left-2 -top-2 z-30 flex h-[24px] w-[24px] items-center justify-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.24),inset_0_0.5px_0_rgba(255,255,255,0.5)] transition active:scale-90 cursor-pointer ${
+                        systemDark
+                          ? 'bg-[#3a3a3c] text-white/92 ring-1 ring-white/18 hover:bg-[#ff453a] hover:text-white'
+                          : 'bg-[#e5e5ea] text-[#1d1d1f] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white'
+                      }`}
+                      aria-label={t.widgetRemove}
                     >
-                      <X className="h-3.5 w-3.5 stroke-[2.5]" />
+                      <Minus className="h-3.5 w-3.5 stroke-[2.8]" />
                     </button>
                   )}
                 </div>

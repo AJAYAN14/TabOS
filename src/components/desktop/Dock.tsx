@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { useDndContext, useDraggable, useDroppable } from '@dnd-kit/core';
-import { Plus, X } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import { DOCK_MAX_LENGTH, useAppStore } from '../../store/useAppStore';
 import type { DockItem } from '../../types';
 import { useT } from '../../i18n';
@@ -75,6 +75,7 @@ interface DockProps {
 interface DraggableDockTileProps {
   item: DockItem;
   editMode: boolean;
+  isDark: boolean;
   showTooltip: boolean;
   hiddenFolder?: boolean;
   revealingFolder?: boolean;
@@ -88,9 +89,18 @@ interface DraggableDockTileProps {
   onRegisterContent: (key: string, el: HTMLElement | null) => void;
 }
 
+function computeDockJiggleDelay(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i += 1) {
+    h = (h * 31 + id.charCodeAt(i)) | 0;
+  }
+  return `${-((Math.abs(h) % 11) * 0.025).toFixed(3)}s`;
+}
+
 const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
   item,
   editMode,
+  isDark,
   showTooltip,
   hiddenFolder = false,
   revealingFolder = false,
@@ -133,6 +143,7 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
   const dragStyle: React.CSSProperties = {
     opacity: isDragging ? 0 : 1,
     pointerEvents: isDragging ? 'none' : undefined,
+    animationDelay: editMode && !isDragging ? computeDockJiggleDelay(item.id) : undefined,
     transform:
       !isDragging && shiftSteps !== 0
         ? `translateX(calc(var(--dock-step) * ${shiftSteps}))`
@@ -196,16 +207,14 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
             e.stopPropagation();
             onRemove(item.id);
           }}
-          style={{
-            width: '2.4vmin',
-            height: '2.4vmin',
-            right: '-0.7vmin',
-            top: '-0.7vmin',
-          }}
-          className="absolute z-30 flex items-center justify-center rounded-full bg-white/92 text-[#1d1d1f] shadow ring-1 ring-black/8 hover:bg-[#ff3b30] hover:text-white transition cursor-pointer"
+          className={`absolute -left-1.5 -top-1.5 z-30 flex h-[20px] w-[20px] items-center justify-center rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.24),inset_0_0.5px_0_rgba(255,255,255,0.5)] transition active:scale-90 cursor-pointer ${
+            isDark
+              ? 'bg-[#3a3a3c] text-white/92 ring-1 ring-white/18 hover:bg-[#ff453a] hover:text-white'
+              : 'bg-[#e5e5ea] text-[#1d1d1f] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white'
+          }`}
           aria-label="Remove from Dock"
         >
-          <X className="h-[55%] w-[55%] stroke-[2.8]" />
+          <Minus className="h-3 w-3 stroke-[2.8]" />
         </button>
       )}
     </div>
@@ -587,6 +596,7 @@ export const Dock: React.FC<DockProps> = ({
                     <DraggableDockTile
                       item={item}
                       editMode={editMode}
+                      isDark={isDark}
                       showTooltip={canMagnify}
                       hiddenFolder={hiddenFolderId === item.id && !folderClosing}
                       revealingFolder={hiddenFolderId === item.id && folderClosing}

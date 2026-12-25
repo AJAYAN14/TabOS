@@ -35,18 +35,38 @@ export function MacSegmentedControl<T extends string>({
   dark = false,
   className = '',
 }: MacSegmentedControlProps<T>) {
+  const count = Math.max(1, options.length);
+  const activeIdx = Math.max(
+    0,
+    options.findIndex((opt) => opt.id === value)
+  );
+
   return (
     <div
       role="radiogroup"
-      className={`grid gap-0.5 rounded-[9px] p-[3px] select-none ${
+      className={`relative grid rounded-[9px] p-[2.5px] select-none ${
         dark
-          ? 'bg-white/[0.09] shadow-[inset_0_0.5px_1px_rgba(0,0,0,0.35)]'
+          ? 'bg-white/[0.10] shadow-[inset_0_0.5px_1px_rgba(0,0,0,0.38)]'
           : 'bg-black/[0.065] shadow-[inset_0_0.5px_1px_rgba(0,0,0,0.06)]'
       } ${className}`}
-      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+      style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
     >
-      {options.map((opt) => {
-        const active = opt.id === value;
+      <div
+        aria-hidden="true"
+        style={{
+          width: `calc((100% - 5px) / ${count})`,
+          transform: `translate3d(${activeIdx * 100}%, 0, 0)`,
+          transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+        className={`pointer-events-none absolute top-[2.5px] bottom-[2.5px] left-[2.5px] rounded-[7px] ${
+          dark
+            ? 'bg-[#636366] shadow-[0_1px_3px_rgba(0,0,0,0.38),inset_0_0.5px_0_rgba(255,255,255,0.20)]'
+            : 'bg-white shadow-[0_1px_3px_rgba(0,0,0,0.13),0_0.5px_1px_rgba(0,0,0,0.06)]'
+        }`}
+      />
+      {options.map((opt, idx) => {
+        const active = idx === activeIdx;
+        const showLeftDivider = idx > 0 && idx !== activeIdx && idx - 1 !== activeIdx;
         return (
           <button
             key={opt.id}
@@ -54,16 +74,24 @@ export function MacSegmentedControl<T extends string>({
             role="radio"
             aria-checked={active}
             onClick={() => onChange(opt.id)}
-            className={`inline-flex items-center justify-center gap-1 rounded-[7px] px-2 py-[5px] text-[12px] font-medium transition-all duration-150 cursor-pointer active:scale-[0.98] ${
+            className={`relative z-10 inline-flex items-center justify-center gap-1 rounded-[7px] px-2 py-[5px] text-[12px] font-medium transition-colors duration-150 cursor-pointer active:scale-[0.98] ${
               active
                 ? dark
-                  ? 'bg-[#636366] text-white shadow-[0_1px_3px_rgba(0,0,0,0.35),inset_0_0.5px_0_rgba(255,255,255,0.18)]'
-                  : 'bg-white text-[#1d1d1f] shadow-[0_1px_3px_rgba(0,0,0,0.12),0_0.5px_1px_rgba(0,0,0,0.06)]'
+                  ? 'text-white'
+                  : 'text-[#1d1d1f]'
                 : dark
-                ? 'text-white/62 hover:text-white/88'
+                ? 'text-white/64 hover:text-white/90'
                 : 'text-[#6e6e73] hover:text-[#1d1d1f]'
             }`}
           >
+            {showLeftDivider && (
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 h-3 w-px ${
+                  dark ? 'bg-white/14' : 'bg-black/12'
+                }`}
+              />
+            )}
             {opt.icon}
             <span className="truncate">{opt.label}</span>
           </button>

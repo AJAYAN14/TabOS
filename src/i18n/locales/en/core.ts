@@ -26,7 +26,6 @@ export const enCore: typeof zhCore = {
   enterFullscreen: 'Enter Full Screen',
   exitFullscreen: 'Exit Full Screen',
   editBookmark: 'Edit Bookmark',
-  cropImageTitle: 'Crop Image',
   title: 'Name',
   url: 'URL',
   color: 'Background',

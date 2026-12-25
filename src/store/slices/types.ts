@@ -8,7 +8,6 @@ import type {
   CalendarPrefs,
   DockItem,
   HabitItem,
-  LoadedCustomImage,
   NoteItem,
   PersistedState,
   SavedWeatherCity,
@@ -144,10 +143,6 @@ export interface WidgetsSlice {
   restoreHabits: (items: HabitItem[]) => void;
   reorderHabits: (fromId: string, toId: string) => void;
   toggleHabitCheckIn: (id: string, dateKey: string) => void;
-
-  addLoadedImage: (img: LoadedCustomImage) => void;
-  editLoadedImage: (id: string, patch: Partial<LoadedCustomImage>) => void;
-  removeLoadedImage: (id: string) => void;
 
   addSearchHistory: (query: string) => void;
   removeSearchHistory: (query: string) => void;

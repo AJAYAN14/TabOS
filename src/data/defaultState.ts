@@ -1,4 +1,5 @@
 import type { DockItem, NoteItem, Screen } from '../types';
+import { PRESET_RSS_FEEDS } from '../platform/rss';
 
 export const DEFAULT_SCREENS: Screen[] = [
   {
@@ -18,24 +19,74 @@ export const DEFAULT_SCREENS: Screen[] = [
         id: 'wE8aThEr2x1Dft',
         position: { x: 2, y: 0, w: 2, h: 1 },
         data: {
-          type: 'weather',
-          locationMode: 'auto',
+          type: 'stack',
+          activeIndex: 0,
+          items: [
+            {
+              type: 'weather',
+              locationMode: 'auto',
+            },
+            {
+              type: 'rss',
+              title: PRESET_RSS_FEEDS[0].titleZh,
+              feedUrl: PRESET_RSS_FEEDS[0].url,
+            },
+            {
+              type: 'history',
+              sortBy: 'recent',
+              range: 'week',
+            },
+          ],
         },
       },
       {
         id: 'cA1eNdAr1x1Dft',
         position: { x: 4, y: 0, w: 1, h: 1 },
         data: {
-          type: 'calendar',
-          weekStartsOn: 1,
+          type: 'stack',
+          activeIndex: 0,
+          items: [
+            {
+              type: 'calendar',
+              weekStartsOn: 1,
+            },
+            {
+              type: 'todo',
+              filterMode: 'smart',
+              smartView: 'today',
+            },
+            {
+              type: 'countdown',
+              mode: 'timer',
+              title: '专注番茄钟',
+              accentColor: '#34c759',
+              durationSec: 1500,
+              remainingSec: 1500,
+              endTime: null,
+              status: 'idle',
+            },
+          ],
         },
       },
       {
         id: '5f6fT3cGx7MsD8',
         position: { x: 5, y: 0, w: 1, h: 1 },
         data: {
-          type: 'clock',
-          viewType: 'digital-ticks',
+          type: 'stack',
+          activeIndex: 0,
+          items: [
+            {
+              type: 'clock',
+              viewType: 'digital-ticks',
+            },
+            {
+              type: 'notepad',
+              viewType: 'open',
+            },
+            {
+              type: 'screen-time',
+            },
+          ],
         },
       },
       {
@@ -196,6 +247,18 @@ export const DEFAULT_SCREENS: Screen[] = [
               },
             },
             {
+              id: 'xMiSh0pMall001',
+              data: {
+                type: 'bookmark',
+                title: '小米商城',
+                url: 'https://www.mi.com/shop',
+                background: '#FF6A00',
+                iconBg: '#ff6a00',
+                icon: './static/images/bookmarks/xiaomi.svg',
+                previewType: 'icon',
+              },
+            },
+            {
               id: 'm29n56OU57wWNe',
               data: {
                 type: 'bookmark',
@@ -239,11 +302,11 @@ export const DEFAULT_SCREENS: Screen[] = [
         position: { x: 1, y: 2, w: 1, h: 1 },
         data: {
           type: 'bookmark',
-          title: '支付宝',
-          url: 'https://www.alipay.com',
-          background: '#1677FF',
-          iconBg: '#1677ff',
-          icon: './static/images/bookmarks/alipay.svg',
+          title: '智联招聘',
+          url: 'https://www.zhaopin.com',
+          background: '#0033FF',
+          iconBg: '#0033FF',
+          icon: './static/images/bookmarks/zhaopin.svg',
           previewType: 'icon',
         },
       },
@@ -475,15 +538,15 @@ export const DEFAULT_SCREENS: Screen[] = [
         },
       },
       {
-        id: 'kN5wPi4Ev7r1K6',
+        id: 'kUaiSh0uApp001',
         position: { h: 1, w: 1, x: 1, y: 2 },
         data: {
           type: 'bookmark',
-          title: '美团',
-          url: 'https://www.meituan.com',
-          background: '#FFD000',
-          iconBg: '#ffd000',
-          icon: './static/images/bookmarks/meituan.png',
+          title: '快手',
+          url: 'https://www.kuaishou.com',
+          background: '#FF6734',
+          iconBg: '#ff6734',
+          icon: './static/images/bookmarks/kuaishou.svg',
           previewType: 'icon',
         },
       },
@@ -527,16 +590,85 @@ export const DEFAULT_SCREENS: Screen[] = [
         },
       },
       {
-        id: 'WTN6Okdsl7RhzI',
+        id: 'aIFoLdEr000001',
         position: { h: 1, w: 1, x: 5, y: 2 },
         data: {
-          type: 'bookmark',
-          title: '飞书',
-          url: 'https://www.feishu.cn',
-          background: '#3370FF',
-          iconBg: '#ffffff',
-          icon: './static/images/bookmarks/feishu.png',
-          previewType: 'icon',
+          type: 'folder',
+          title: 'AI',
+          items: [
+            {
+              id: 'qWeNStUdI0001',
+              data: {
+                type: 'bookmark',
+                title: 'Qwen Studio',
+                url: 'https://chat.qwen.ai/',
+                background: '#082DFF',
+                iconBg: '#082dff',
+                icon: './static/images/bookmarks/qwen.svg',
+                previewType: 'icon',
+              },
+            },
+            {
+              id: 'qWeNChat000002',
+              data: {
+                type: 'bookmark',
+                title: '千问',
+                url: 'https://www.qianwen.com/',
+                background: '#082DFF',
+                iconBg: '#082dff',
+                icon: './static/images/bookmarks/qwen.svg',
+                previewType: 'icon',
+              },
+            },
+            {
+              id: 'kImIAiApp00003',
+              data: {
+                type: 'bookmark',
+                title: 'Kimi',
+                url: 'https://www.kimi.com/',
+                background: '#000000',
+                iconBg: '#000000',
+                icon: './static/images/bookmarks/kimi.svg',
+                previewType: 'icon',
+              },
+            },
+            {
+              id: 'dEePsEeK000004',
+              data: {
+                type: 'bookmark',
+                title: 'DeepSeek',
+                url: 'https://chat.deepseek.com/',
+                background: '#FFFFFF',
+                iconBg: '#ffffff',
+                icon: './static/images/bookmarks/deepseek.svg',
+                previewType: 'icon',
+              },
+            },
+            {
+              id: 'xMiMoAiApp0005',
+              data: {
+                type: 'bookmark',
+                title: '小米MiMo',
+                url: 'https://mimo.mi.com/',
+                background: '#FF6A00',
+                iconBg: '#ff6a00',
+                icon: './static/images/bookmarks/xiaomi.svg',
+                previewType: 'icon',
+              },
+            },
+            {
+              id: 'gAiStUdIo00006',
+              data: {
+                type: 'bookmark',
+                title: 'Google AI Studio',
+                url: 'https://aistudio.google.com/',
+                background: '#FFFFFF',
+                iconBg: '#ffffff',
+                icon: './static/images/bookmarks/google-ai-studio.svg',
+                previewType: 'icon',
+              },
+            },
+          ],
         },
       },
     ],
@@ -797,11 +929,11 @@ export const DEFAULT_DOCK_ITEMS: DockItem[] = [
     id: '7368Li3zH7SZUQ',
     data: {
       type: 'bookmark',
-      title: '腾讯视频',
-      url: 'https://v.qq.com',
-      background: '#FF6E00',
+      title: 'YouTube',
+      url: 'https://www.youtube.com',
+      background: '#FFFFFF',
       iconBg: '#ffffff',
-      icon: './static/images/bookmarks/vqq.webp',
+      icon: './static/images/bookmarks/youtube.svg',
       previewType: 'icon',
     },
   },

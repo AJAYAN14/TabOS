@@ -187,7 +187,6 @@ export function createDefaultState(): PersistedState & {
     calendars: createDefaultCalendars('zh-CN'),
     calendarEvents: [],
     calendarPrefs: { showHolidays: true, showReminders: true },
-    loadedImages: [],
     searchHistory: [],
     weatherCities: [],
     settings: {
@@ -242,7 +241,6 @@ function buildPersistPayload(state: AppStore): PersistedState {
     calendars: state.calendars,
     calendarEvents: state.calendarEvents,
     calendarPrefs: state.calendarPrefs,
-    loadedImages: state.loadedImages,
     searchHistory: state.searchHistory,
     weatherCities: state.weatherCities,
     settings: state.settings,
@@ -379,7 +377,18 @@ export function migrateAndNormalizePersistedState(
     layout: Array.isArray(sc.layout)
       ? sc.layout
           .filter((it) => (it.data as { type?: string })?.type !== 'chatgpt')
-          .map((it) => ({ ...it, data: normalizeWidgetIconBg(it.data) }))
+          .map((it) => {
+            const normalizedData = normalizeWidgetIconBg(it.data);
+            if (
+              normalizedData.type === 'countdown' &&
+              it.position &&
+              it.position.w >= 2 &&
+              it.position.h >= 2
+            ) {
+              return { ...it, position: { ...it.position, w: 2, h: 1 }, data: normalizedData };
+            }
+            return { ...it, data: normalizedData };
+          })
       : [],
   }));
   const validActiveId = sanitizedScreens.some((sc) => sc.id === migrated.activeScreenId)
@@ -422,7 +431,6 @@ export function migrateAndNormalizePersistedState(
     calendars: normalizedCalendars,
     calendarEvents: normalizedCalendarEvents,
     calendarPrefs: normalizedCalendarPrefs,
-    loadedImages: Array.isArray(migrated.loadedImages) ? migrated.loadedImages : [],
     searchHistory: normalizeSearchHistory(migrated.searchHistory),
     weatherCities: normalizeWeatherCities(migrated.weatherCities),
     settings: {
@@ -502,7 +510,7 @@ export function normalizePersistedState(
 }
 
 function collectReferencedMediaIds(
-  state: Pick<PersistedState, 'screens' | 'dock' | 'loadedImages' | 'settings'>
+  state: Pick<PersistedState, 'screens' | 'dock' | 'settings'>
 ): Set<string> {
   const ids = new Set<string>();
   const addIfStored = (id?: string | null) => {
@@ -513,10 +521,6 @@ function collectReferencedMediaIds(
     addIfStored(state.settings.background.src);
   }
 
-  for (const img of state.loadedImages) {
-    addIfStored(img.imageId);
-  }
-
   for (const sc of state.screens) {
     for (const item of sc.layout) {
       if (item.data.type === 'bookmark') {
@@ -524,14 +528,6 @@ function collectReferencedMediaIds(
       } else if (item.data.type === 'folder') {
         for (const sub of item.data.items) {
           addIfStored(sub.data.previewImageId);
-        }
-      } else if (item.data.type === 'image') {
-        addIfStored(item.data.imageId);
-      } else if (item.data.type === 'stack' && Array.isArray(item.data.items)) {
-        for (const sub of item.data.items) {
-          if (sub.type === 'image') {
-            addIfStored(sub.imageId);
-          }
         }
       }
     }

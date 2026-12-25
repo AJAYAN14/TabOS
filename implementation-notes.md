@@ -380,3 +380,55 @@
   - 恢复 `src/components/desktop/Dock.tsx`、`src/index.css`（`.glass-dock`）、`src/components/widgets/FolderWidget.tsx`、`src/components/modals/FolderModal.tsx` 与 `widgetTheme.ts` 中深色图标 `folderSurfaceStyle` 的原有毛玻璃效果，同时移除所有边缘发光、白色亮边描边、斜向扫光（`::before`）与鼠标跟随发光（`::after`）。
   - `src/components/modals/settings/AppearancePane.tsx` 移除「小组件风格」分段切换与「玻璃通透度」滑块并修正浅色预览卡小块为纯白；`src/components/modals/SettingsModal.tsx`、`src/i18n/locales/zh/settings.ts`、`src/i18n/locales/en/settings.ts`、`src/i18n/locales/zh/productivity.ts`、`src/i18n/locales/en/productivity.ts` 同步清理对应词条与搜索索引；`src/engine/__tests__/todo.test.ts` 更新归一化断言为 `'solid'`。
 - **Deviations**：保留 `LiquidControls.tsx` 文件名及 `LiquidSwitch`/`LiquidSlider` 导出名称，避免波及 7 个无关设置页/桌宠调用文件；保留非小组件的通用弹窗、右键菜单、选择器与提示条原有毛玻璃及 `WeatherBackdropEffects.tsx` 中的窗面雨滴粒子动画；保留 `wallpaperLuminance.ts` 用于桌面图标/文件夹文字自适应阴影。
+
+
+## 融合 iPadOS 18 小组件编辑全链路对齐
+
+- **编辑模式交互闭环与右下角弧形缩放手柄（[ScreenGrid.tsx](file:///e:/Web/TabOS/src/components/desktop/ScreenGrid.tsx)、[MobileScreenFlow.tsx](file:///e:/Web/TabOS/src/components/desktop/MobileScreenFlow.tsx)、[App.tsx](file:///e:/Web/TabOS/src/App.tsx)）**：
+  - 打通抖动编辑模式下的小组件编辑入口：在 `editMode` 下轻点（位移 `< 6px` 未触发拖拽）非书签/文件夹小组件直接唤起就地外观编辑浮层，同时冻结编辑态下小组件内部业务点击防误触；全状态下右键点击小组件均可正常呼出上下文菜单（编辑态下菜单项动态切换为「退出编辑模式」）。
+  - 为支持多尺寸切换的小组件及叠放组件新增 `iPadOS` 18 风格的右下角外缘加粗圆弧拖拽缩放手柄：按住手柄拖动即可在 `1×1`、`2×1`、`2×2` 合法尺寸间按跨格滞回阈值实时弹性缩放（仅支持单一尺寸的搜索组件自动隐藏手柄），目标屏空间不足时节流触发轻提示反馈。
+  - 当某小组件正处于 `WidgetAppearanceModal` 编辑状态时，自动暂停其自身抖动并叠加系统蓝聚焦描边，明确编辑归属。
+- **错相分级抖动与全端统一左上角减号角标（[index.css](file:///e:/Web/TabOS/src/index.css)、[ScreenGrid.tsx](file:///e:/Web/TabOS/src/components/desktop/ScreenGrid.tsx)、[Dock.tsx](file:///e:/Web/TabOS/src/components/desktop/Dock.tsx)、[MobileScreenFlow.tsx](file:///e:/Web/TabOS/src/components/desktop/MobileScreenFlow.tsx)）**：
+  - 将原先同频 `0.5s` 旋转抖动升级为按组件面积分级（`1×1` 书签、`1×1` 小组件、`2×1` 中组件、`2×2` 大组件角幅度递减）的双轴微位移抖动，并按项目 ID 哈希注入确定性负 `animation-delay` 错相；在 `@media (prefers-reduced-motion: reduce)` 中补齐对抖动及程序坞摇晃动画的禁用。
+  - 将桌面网格、程序坞、移动端流式视图与叠放编辑器四处的移除按钮统一为**左上角紧凑固定尺寸（`20px~24px`）的深浅色自适应圆章 + 粗减号 `−`**（悬停高亮为苹果警示红），修正桌面 `1×1` 书签图标角标定位偏移，同时遵循桌面网格不额外开启子项 `backdrop-filter` 合成层的性能约束。
+- **外观编辑浮层、分段滑块、底部小组件库与叠放编辑器升级（[Modal.tsx](file:///e:/Web/TabOS/src/components/ui/Modal.tsx)、[WidgetAppearanceModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetAppearanceModal.tsx)、[WidgetGalleryPanel.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetGalleryPanel.tsx)、[WidgetStackModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetStackModal.tsx)、[WidgetContextMenu.tsx](file:///e:/Web/TabOS/src/components/desktop/WidgetContextMenu.tsx)、[WidgetCatalogPane.tsx](file:///e:/Web/TabOS/src/components/modals/add-widget/WidgetCatalogPane.tsx)）**：
+  - `MacSegmentedControl` 升级为带 `220ms` 弹性位移选中底块与未选中项短分隔线的原生分段控件。
+  - `WidgetAppearanceModal` 新增始终对准目标小组件中心的四向圆角指向尖角、头部应用小图标与右上角关闭圆钮，内部表单重构为苹果圆角内嵌分组键值行，搜索分类启用切换升级为标准圆滑拨动开关。
+  - 抽离通用 `WidgetAppIcon` 与 `resolveWidgetVariantStyleLabel`：在 `WidgetGalleryPanel` 左侧导航与分类标题补齐应用圆角小图标，为预览卡片增加左上角悬停绿色 `+` 添加角标及聚焦态下的具体变体样式名（如「月历 · 小」、「翻页 · 中」），并在拖出新组件至桌面网格上方时联动 `resolveGridInsert` 触发桌面既有组件的实时避让重排预览（当前屏放不下时幽灵框切换为橙色提示）。
+  - `WidgetStackModal` 将「智能轮换」图标由柱状图修正为循环轮换图标 `RefreshCw`，统一顶部紧凑胶囊栏；`WidgetContextMenu` 对小组件与叠放子卡片动态渲染 `编辑“组件名”…`、区分重叠菜单图标并补齐右键切换尺寸空间不足时的轻提示；清理散落硬编码中英文并统一「添加小组件」术语。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - **靠右边缘组件放大后的反向缩放原点同步**：当 `x = 5` 的 `1×1` 小组件拖动手柄放大为 `2×1` 时，`resolveGridResize` 会将其左推至 `x = 4`；手柄拖动回调在每次尺寸变更后的下一渲染帧同步刷新卡片 `getBoundingClientRect()` 原点，确保继续往回缩回 `1×1` 时跨格判定依然跟手不跳变。
+  - **多语言域模块键去重**：复用 `productivity` 模块既有的 `clockStyleLabel`，避免与 `widgets` 模块产生跨文件重复键。
+- **Deviations**：严格按已确认范围仅修改既有文件，未触碰 `AddWidgetModal.tsx` 的书签/历史/标签页亮色业务面板，也未改动 `tabos_state_v6` 持久化结构与扩展配置；桌面网格左上角减号圆章采用深浅色自适应实色圆底（未加 `backdrop-blur-md`）以保持与上一轮移除网格项毛玻璃合成层的一致性。
+- **Questions for Review**：后续如需将点击程序坞 `+` 打开的 `AddWidgetModal`（书签与网页快捷方式弹窗）也一并接入深色模式自适应，可作为独立任务处理。
+
+
+## 叠放小组件 3D 滚筒弧面翻转与滚轮连续追赶优化
+
+- **连续相位 3D 滚筒弹簧引擎（[WidgetStack.tsx](file:///e:/Web/TabOS/src/components/widgets/WidgetStack.tsx)）**：
+  - 移除原先固定起点的双卡 WAAPI 平面抽拉动画与 `240ms` 时间戳死锁，重构为无界连续实数相位（`virtualIndex`）+ `solveAnalyticSpring` 闭式解析弹簧引擎（`response: 0.28s`、`dampingRatio: 0.95` 表冠级紧致阻尼）。
+  - 通过 `ResizeObserver` 按卡片高度自适应设置三维舞台透视距离（`perspective = max(520px, height * 3.15)`），采用圆柱侧面正弦投影包络 `sin(πu)` 配合约 `26°` 最大弧面倾角（`rotateX`）、景深缩放及圆柱背光面黑色遮蔽层（`scrim`）驱动翻转：半程 `|u| = 0.5` 上下弧叶充分搭接防漏壁纸，收尾 `|u| → 1` 自然折回顶卡后方，首尾按模 `N` 闭合无限顺向循环；动画收敛静止后自动停止 `requestAnimationFrame` 实现零空转，并兼容 `prefers-reduced-motion`。
+- **滚轮防连跳与快速连滚追赶状态机（[WidgetStack.tsx](file:///e:/Web/TabOS/src/components/widgets/WidgetStack.tsx)）**：
+  - 引入手势边界识别（停顿间隔 `> 115ms`、反向、离散机械滚轮脉冲、惯性衰减至峰值 `55%` 以下后的二次明显加速）：触控板单次划动累计超过 `20px` 即清脆翻动 `1` 张并屏蔽后续惯性尾波防误连跳；机械滚轮连续快拨多格时累加目标相位并叠加限幅同向角速度脉冲，连续加速顺滑滚至目标卡片。
+- **开放式立体卡片边界与悬停微露叠边（[WidgetStack.tsx](file:///e:/Web/TabOS/src/components/widgets/WidgetStack.tsx)、[ScreenGrid.tsx](file:///e:/Web/TabOS/src/components/desktop/ScreenGrid.tsx)）**：
+  - 在 `ScreenGrid.tsx` 中放开多卡叠放常规态下的二维静态 `1px` 线框与外层静态阴影（保留拖拽合并与编辑聚焦高亮框），由每张滚筒卡片自带独立 `useSquircle` 超椭圆圆角、独立 `1px` 边缘高光与三维景深阴影。
+  - 平时静止未悬停时仅挂载单张顶卡保持桌面极简对齐；鼠标悬停移入或滚轮翻转期间由独立临界阻尼弹簧（`peekSpring`）平滑展开上下相邻卡片的微露立体弧边并浮现右侧弹性胶囊分页点（桌面抖动 `editMode` 下自动收拢）。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - **`N = 2` 双卡循环防双影冲突**：当叠放内仅有 2 张卡片时，`centerSlot - 1` 与 `centerSlot + 1` 指向同一张后备卡片；`resolveVisibleSlots` 按局部相位偏差方向将该后备卡唯一分配至更靠近视点的弧侧并保持稳定 `childIdx` 作为 React `key`，消除双影及子组件卸载闪烁。
+  - **外部增删叠放卡片时的模数对齐**：当在全屏叠放编辑器中新增或移除子卡片导致 `items.length` 改变时，自动将无界 `virtualIndex` 重置对齐至新的 `activeIndex`，避免因模数基数变化引发意外空转。
+  - **3D 透视与容器查询合成层兼容**：仅在外层舞台节点设置 `perspective`，不在单张刚性卡片容器上开启 `transform-style: preserve-3d`，确保内部使用 `container-type: size` 的子小组件与 `scrim` / 描边层序在 Chromium 下稳定渲染无深度闪烁。
+- **Deviations**：无偏离已确认方案的改动。
+
+
+## 智能叠放全屏编辑器空间飞入/飞回与 3D 滚筒拖拽动画升级
+
+- **桌面源卡片空间连续飞入/飞回（[WidgetStackModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetStackModal.tsx)、[App.tsx](file:///e:/Web/TabOS/src/App.tsx)）**：
+  - 打开编辑器期间通过 `App.tsx` 的 `hiddenMorphItemId` 通道隐藏桌面源叠放小组件防双影，并经由 `getUnscaledElementOriginRect` 捕获源卡片精确视口矩形。
+  - 入场采用 `120Hz` 子步积分弹簧（`response: 0.32s, dampingRatio: 0.96` 配发射初速度 `1.45`），退场采用临界阻尼（`response: 0.23s, dampingRatio: 1.0`）：在 `p = 0` 处相邻卡片完全收拢隐藏于焦点卡正后方、外层玻璃滚筒舱与顶底胶囊隐去，焦点卡片与桌面源卡片 `1:1` 像素重合；展开途中飞向屏幕中央并舒展 3D 滚筒舱与相邻弧面卡片；点击「完成」或按 `Esc` 收起时原路飞回桌面槽位并在终点经 `flushSync` 同帧完成卸载与桌面新焦点卡片显现。
+- **物理弹簧 3D 弧面滚筒、指针跟手拖拽与增删换位过渡（[WidgetStackModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetStackModal.tsx)）**：
+  - 移除原生 `overflow-y` 滚动条与 HTML5 `draggable` 截图拖拽，改由连续实数滚动弹簧驱动 `perspective: 820px` 三维透视滚筒（上下偏离卡片呈现最大约 `32°` 的 `rotateX` 后仰弧度、正弦弧线间距与景深缩放），接入防惯性误连跳 + 机械滚轮连滚追赶及列表首尾 3D 橡皮筋微倾回弹（同步支持 `↑` / `↓` 方向键切卡）。
+  - 为每张卡片分配稳定的运行期 `uid`：按住卡片移动 `> 6px` 即进入指针跟手浮起拖动（`scale: 1.055`，靠近滚筒上下缘自动微滚），其余卡片通过独立位移弹簧（`shiftSprings`）实时弹性滑开让位，松手瞬间将真实屏幕残余坐标无缝移交弹簧零跳变吸附落槽；点击右侧上下移动按钮、新增卡片、点击左上角 `−` 收缩删除卡片以及顶部「`+` 向叠放中添加卡片」候选面板均接入平滑弹簧过渡。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - **卡片标签脱离流防缩放中心偏移**：将卡片下方的组件名称标签设为 `absolute top-full`，确保卡片槽位盒子高度严格等于 `cardH`，避免 `p = 0` 缩放时因文字高度导致 `4~6px` 垂直偏移。
+  - **解散叠放时的退场动画保活**：点击「拆分为独立小组件」或在仅剩 2 张卡时点击「移出到桌面」会使桌面数据由 `stack` 退化为单组件进而令 `App.tsx` 中的 `liveStackData` 变为空；通过 `onAfterClose` 将拆分动作延迟至 `dissolved` 原地微缩淡出动画完成帧再提交 Store，避免弹窗被提前强制卸载。
+- **Deviations**：无偏离已确认方案的改动。

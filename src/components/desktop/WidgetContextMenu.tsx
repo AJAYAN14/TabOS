@@ -1,10 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Layers, LayoutGrid, SlidersHorizontal, Trash2 } from 'lucide-react';
-import type { ScreenItem } from '../../types';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CopyPlus,
+  Layers,
+  LayoutGrid,
+  SlidersHorizontal,
+  Trash2,
+  Ungroup,
+} from 'lucide-react';
+import type { ScreenItem, WidgetType } from '../../types';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useSquircle } from '../../hooks/useSquircle';
 import { useMacMenuMotion } from '../../hooks/useMacMenuMotion';
+import { useToastStore } from '../../store/useToastStore';
 import {
   getStackSupportedSizes,
   getWidgetSupportedSizes,
@@ -15,13 +26,15 @@ interface WidgetContextMenuProps {
   open: boolean;
   position: { x: number; y: number } | null;
   item: ScreenItem | null;
+  editMode?: boolean;
   stackTargets?: Array<{ id: string; label: string }>;
   onClose: () => void;
   onEditWidget: (item: ScreenItem) => void;
-  onResizeWidget: (item: ScreenItem, w: number, h: number) => void;
+  onEditStack?: (item: ScreenItem) => void;
+  onResizeWidget: (item: ScreenItem, w: number, h: number) => boolean | void;
   onMergeIntoStack?: (sourceItem: ScreenItem, targetId: string) => void;
   onUnstackWidget?: (item: ScreenItem) => void;
-  onEnterEditMode: () => void;
+  onToggleEditMode: () => void;
   onRemoveWidget: (item: ScreenItem) => void;
 }
 
@@ -31,13 +44,15 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
   open,
   position,
   item,
+  editMode = false,
   stackTargets = [],
   onClose,
   onEditWidget,
+  onEditStack,
   onResizeWidget,
   onMergeIntoStack,
   onUnstackWidget,
-  onEnterEditMode,
+  onToggleEditMode,
   onRemoveWidget,
 }) => {
   const t = useT();
@@ -103,6 +118,41 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
   }, [open, menuRef, requestClose]);
 
   if (!open || !position || !item) return null;
+
+  const widgetTypeTitleMap: Partial<Record<WidgetType, string>> = {
+    calendar: t.calendarWidget,
+    clock: t.clockWidget,
+    search: t.searchWidget,
+    notepad: t.notepadWidget,
+    todo: t.todoWidget,
+    habits: t.habitsWidget,
+    countdown: t.countdownWidget,
+    weather: t.weatherWidget,
+    shortcuts: t.shortcutsWidget,
+    calculator: t.calculatorWidget,
+    rss: t.rssWidget,
+    translate: t.translateWidget,
+    ai: t.aiWidget,
+    history: t.historyWidget,
+    'bookmarks-folder': t.bookmarksFolderWidget,
+    'screen-time': t.screenTimeWidget,
+    downloads: t.downloadsWidget,
+  };
+
+  let editMenuLabel = t.widgetEditConfig;
+  if (item.data.type === 'stack' && item.data.items.length > 0) {
+    const idx = Math.max(0, Math.min(item.data.activeIndex ?? 0, item.data.items.length - 1));
+    const childType = item.data.items[idx]?.type;
+    const childName = childType ? widgetTypeTitleMap[childType] : undefined;
+    if (childName) {
+      editMenuLabel = t.widgetEditNamed.replace('{name}', childName);
+    }
+  } else if (item.data.type !== 'stack') {
+    const selfName = widgetTypeTitleMap[item.data.type];
+    if (selfName) {
+      editMenuLabel = t.widgetEditNamed.replace('{name}', selfName);
+    }
+  }
 
   const sizeOptions =
     item.data.type === 'stack'
@@ -181,8 +231,20 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
         className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
       >
         <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 opacity-80" />
-        <span className="truncate">{t.widgetEditConfig}</span>
+        <span className="truncate">{editMenuLabel}</span>
       </button>
+
+      {item.data.type === 'stack' && onEditStack && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => runAction(() => onEditStack(item))}
+          className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+        >
+          <Layers className="h-3.5 w-3.5 shrink-0 opacity-80" />
+          <span className="truncate">{t.stackEditMenu}</span>
+        </button>
+      )}
 
       {onMergeIntoStack && (
         <div className="space-y-0.5">
@@ -199,7 +261,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
             }`}
           >
             <span className="flex items-center gap-2.5 truncate">
-              <Layers className="h-3.5 w-3.5 shrink-0 opacity-80" />
+              <CopyPlus className="h-3.5 w-3.5 shrink-0 opacity-80" />
               <span className="truncate">
                 {stackTargets.length === 0 ? t.stackNoCompatible : t.stackInto}
               </span>
@@ -241,7 +303,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
           onClick={() => runAction(() => onUnstackWidget(item))}
           className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
         >
-          <Layers className="h-3.5 w-3.5 shrink-0 opacity-80" />
+          <Ungroup className="h-3.5 w-3.5 shrink-0 opacity-80" />
           <span className="truncate">{t.stackUnstack}</span>
         </button>
       )}
@@ -258,7 +320,19 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
                   type="button"
                   role="menuitemradio"
                   aria-checked={active}
-                  onClick={() => runAction(() => onResizeWidget(item, opt.w, opt.h))}
+                  onClick={() =>
+                    runAction(() => {
+                      if (active) return;
+                      const ok = onResizeWidget(item, opt.w, opt.h);
+                      if (ok === false) {
+                        useToastStore.getState().showToast({
+                          message: t.widgetResizeNoSpace,
+                          variant: 'error',
+                          durationMs: 2200,
+                        });
+                      }
+                    })
+                  }
                   className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
                 >
                   <span>{sizeLabels[opt.key]}</span>
@@ -275,11 +349,15 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
       <button
         type="button"
         role="menuitem"
-        onClick={() => runAction(onEnterEditMode)}
+        onClick={() => runAction(onToggleEditMode)}
         className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
       >
-        <LayoutGrid className="h-3.5 w-3.5 shrink-0 opacity-80" />
-        <span className="truncate">{t.enterEditMode}</span>
+        {editMode ? (
+          <Check className="h-3.5 w-3.5 shrink-0 opacity-80" />
+        ) : (
+          <LayoutGrid className="h-3.5 w-3.5 shrink-0 opacity-80" />
+        )}
+        <span className="truncate">{editMode ? t.exitEditMode : t.enterEditMode}</span>
       </button>
 
       <button

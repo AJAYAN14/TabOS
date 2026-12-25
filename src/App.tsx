@@ -67,7 +67,6 @@ import { FolderModal } from './components/modals/FolderModal';
 import { TodoWidget } from './components/widgets/TodoWidget';
 import { NotepadWidget } from './components/widgets/NotepadWidget';
 import { HabitsWidget } from './components/widgets/HabitsWidget';
-import { ImageWidget } from './components/widgets/ImageWidget';
 import { CountdownWidget } from './components/widgets/CountdownWidget';
 import { WeatherWidget } from './components/widgets/WeatherWidget';
 import { CalendarWidget } from './components/widgets/CalendarWidget';
@@ -90,7 +89,6 @@ import {
   resolveGridMove,
 } from './engine/grid';
 import type {
-  AudioWidgetData,
   BookmarkData,
   BookmarkFolderWidgetData,
   CalculatorWidgetData,
@@ -99,7 +97,6 @@ import type {
   CountdownWidgetData,
   DockItem,
   FolderData,
-  ImageWidgetData,
   NotepadWidgetData,
   RssWidgetData,
   ScreenItem,
@@ -120,7 +117,6 @@ import { SettingsModal, type SettingsTab } from './components/modals/SettingsMod
 import { TodoModal } from './components/modals/TodoModal';
 import { NotepadModal } from './components/modals/NotepadModal';
 import { HabitsModal } from './components/modals/HabitsModal';
-import { ImageConfigModal } from './components/modals/ImageConfigModal';
 import { CountdownModal } from './components/modals/CountdownModal';
 import { WeatherModal } from './components/modals/WeatherModal';
 import { CalendarModal } from './components/modals/CalendarModal';
@@ -136,7 +132,6 @@ import { WidgetAppearanceModal } from './components/modals/WidgetAppearanceModal
 import { HistoryWidget } from './components/widgets/HistoryWidget';
 import { ScreenTimeWidget } from './components/widgets/ScreenTimeWidget';
 import { ShortcutsWidget } from './components/widgets/ShortcutsWidget';
-import { AudioWidget } from './components/widgets/AudioWidget';
 import { CalculatorWidget } from './components/widgets/CalculatorWidget';
 import { RssWidget } from './components/widgets/RssWidget';
 import { BookmarkFolderWidget } from './components/widgets/BookmarkFolderWidget';
@@ -283,8 +278,6 @@ export const App: React.FC = () => {
     (WidgetTargetRef & { originKey?: string; originRect?: SearchOriginRect | null }) | null
   >(null);
 
-  const [editingImage, setEditingImage] = useState<WidgetTargetRef | null>(null);
-
   const [activeCountdownModal, setActiveCountdownModal] = useState<WidgetTargetRef | null>(null);
 
   const [activeWeatherModal, setActiveWeatherModal] = useState<WidgetTargetRef | null>(null);
@@ -336,6 +329,7 @@ export const App: React.FC = () => {
   const [activeAppearanceModal, setActiveAppearanceModal] = useState<{
     screenId: string;
     itemId: string;
+    stackChildIndex?: number;
   } | null>(null);
 
   const screenTrackRef = useRef<HTMLDivElement>(null);
@@ -1327,7 +1321,6 @@ export const App: React.FC = () => {
       const SHARED_WIDGET_FIELDS: Partial<Record<WidgetData['type'], readonly string[]>> = {
         search: ['searchEngine', 'searchCategory', 'searchCategories'],
         calendar: ['weekStartsOn'],
-        audio: ['volume', 'soundId'],
       };
 
       let sharedPatch: Record<string, unknown> | null = null;
@@ -1360,8 +1353,8 @@ export const App: React.FC = () => {
 
       if (sharedPatch && currentData) {
         syncWidgetsByType(
-          currentData.type as 'search' | 'calendar' | 'audio',
-          sharedPatch as Partial<SearchData | CalendarWidgetData | AudioWidgetData>
+          currentData.type as 'search' | 'calendar',
+          sharedPatch as Partial<SearchData | CalendarWidgetData>
         );
       }
     },
@@ -1499,18 +1492,6 @@ export const App: React.FC = () => {
               }}
             />
           );
-        case 'image':
-          return (
-            <ImageWidget
-              data={widgetData}
-              widthCells={widthCells}
-              heightCells={heightCells}
-              onUpdate={patchSelf}
-              onOpenConfig={() => {
-                if (!editMode) setEditingImage(targetRef);
-              }}
-            />
-          );
         case 'countdown':
           return (
             <CountdownWidget
@@ -1559,15 +1540,6 @@ export const App: React.FC = () => {
                 setSettingsInitialTab('general');
                 setSettingsOpen(true);
               }}
-            />
-          );
-        case 'audio':
-          return (
-            <AudioWidget
-              data={widgetData}
-              widthCells={widthCells}
-              heightCells={heightCells}
-              onUpdate={patchSelf}
             />
           );
         case 'calculator':
@@ -1749,7 +1721,6 @@ export const App: React.FC = () => {
   };
 
   const liveSearchData = resolveTargetWidgetData<SearchData>(activeSearchModal, 'search');
-  const liveImageData = resolveTargetWidgetData<ImageWidgetData>(editingImage, 'image');
   const liveCountdownData = resolveTargetWidgetData<CountdownWidgetData>(
     activeCountdownModal,
     'countdown'
@@ -1802,11 +1773,26 @@ export const App: React.FC = () => {
           .map((other) => ({ id: other.id, label: getWidgetDisplayLabel(other) }))
       : [];
 
-  const liveAppearanceItem = activeAppearanceModal
-    ? screens
+  const liveAppearanceItem = (() => {
+    if (!activeAppearanceModal) return null;
+    const baseItem =
+      screens
         .find((sc) => sc.id === activeAppearanceModal.screenId)
-        ?.layout.find((i) => i.id === activeAppearanceModal.itemId) ?? null
-    : null;
+        ?.layout.find((i) => i.id === activeAppearanceModal.itemId) ?? null;
+    if (!baseItem) return null;
+    if (
+      activeAppearanceModal.stackChildIndex !== undefined &&
+      baseItem.data.type === 'stack'
+    ) {
+      const child = baseItem.data.items[activeAppearanceModal.stackChildIndex];
+      if (!child) return null;
+      return {
+        ...baseItem,
+        data: child,
+      };
+    }
+    return baseItem;
+  })();
 
   const activeContextScreen = widgetContextMenu
     ? screens.find((sc) => sc.id === widgetContextMenu.screenId) ?? null
@@ -1829,65 +1815,26 @@ export const App: React.FC = () => {
     const cardEl = document.querySelector<HTMLElement>(`[data-item-id="${escapedId}"]`);
     primeRecentOriginRect(getUnscaledElementOriginRect(cardEl));
 
-    switch (item.data.type) {
-      case 'clock':
-        setActiveClockModal({ screenId, itemId: item.id });
-        break;
-      case 'search': {
-        const originKey = buildSearchOriginKey(screenId, item.id);
-        const originRect = getUnscaledElementOriginRect(getSearchOriginElement(originKey));
-        setActiveSearchModal({
-          screenId,
-          itemId: item.id,
-          originKey,
-          originRect,
-        });
-        break;
-      }
-      case 'todo':
-        setActiveTodoModal({ screenId, itemId: item.id });
-        break;
-      case 'notepad':
-        setActiveNotepadWidgetId({ screenId, itemId: item.id });
-        setNotepadModalOpen(true);
-        break;
-      case 'habits':
-        setHabitsModalOpen(true);
-        break;
-      case 'image':
-        setEditingImage({ screenId, itemId: item.id });
-        break;
-      case 'countdown':
-        setActiveCountdownModal({ screenId, itemId: item.id });
-        break;
-      case 'shortcuts':
-        setActiveShortcutsModal({ screenId, itemId: item.id });
-        break;
-      case 'rss':
-        setActiveRssModal({ screenId, itemId: item.id });
-        break;
-      case 'translate':
-        setActiveTranslateModal({ screenId, itemId: item.id });
-        break;
-      case 'ai':
-        setAiAssistantOpen(true);
-        break;
-      case 'bookmarks-folder':
-        setActiveBookmarkFolderModal({ screenId, itemId: item.id });
-        break;
-      case 'stack':
-        setActiveStackModal({ screenId, itemId: item.id });
-        break;
-      case 'weather':
-      case 'calendar':
-      case 'audio':
-      case 'calculator':
-      case 'history':
-      case 'screen-time':
-      case 'downloads':
-        setActiveAppearanceModal({ screenId, itemId: item.id });
-        break;
+    let targetData: WidgetData = item.data;
+    let stackChildIndex: number | undefined;
+    if (item.data.type === 'stack' && item.data.items.length > 0) {
+      const idx = Math.max(
+        0,
+        Math.min(item.data.activeIndex ?? 0, item.data.items.length - 1)
+      );
+      targetData = item.data.items[idx];
+      stackChildIndex = idx;
     }
+    if (targetData.type === 'stack') {
+      setActiveStackModal({ screenId, itemId: item.id });
+      return;
+    }
+
+    setActiveAppearanceModal({
+      screenId,
+      itemId: item.id,
+      ...(stackChildIndex !== undefined ? { stackChildIndex } : {}),
+    });
   }, []);
 
   useEffect(() => {
@@ -2226,10 +2173,12 @@ export const App: React.FC = () => {
             className="flex h-full w-full will-change-transform"
           >
             {screens.map((sc) => {
-              let hiddenSearchItemId: string | null = null;
-              if (activeSearchModal && activeSearchModal.screenId === sc.id) {
+              let hiddenMorphItemId: string | null = null;
+              if (activeStackModal && activeStackModal.screenId === sc.id) {
+                hiddenMorphItemId = activeStackModal.itemId;
+              } else if (activeSearchModal && activeSearchModal.screenId === sc.id) {
                 if (activeSearchModal.stackChildIndex === undefined) {
-                  hiddenSearchItemId = activeSearchModal.itemId;
+                  hiddenMorphItemId = activeSearchModal.itemId;
                 } else {
                   const stackItem = sc.layout.find((it) => it.id === activeSearchModal.itemId);
                   if (stackItem?.data.type === 'stack') {
@@ -2242,7 +2191,7 @@ export const App: React.FC = () => {
                           )
                         : 0;
                     if (activeChildIdx === activeSearchModal.stackChildIndex) {
-                      hiddenSearchItemId = stackItem.id;
+                      hiddenMorphItemId = stackItem.id;
                     }
                   }
                 }
@@ -2253,12 +2202,13 @@ export const App: React.FC = () => {
                   {viewportMode === 'mobile' ? (
                     <MobileScreenFlow
                       screen={sc}
-                      hiddenItemId={hiddenSearchItemId}
+                      hiddenItemId={hiddenMorphItemId}
                       editMode={editMode}
                       canDeleteScreen={screens.length > 1}
                       onSetEditMode={setEditMode}
                       onAddWidget={() => setWidgetGalleryOpen(true)}
                       onDeleteScreen={(id) => removeScreenWithUndo(id)}
+                      onEditWidget={(item) => openWidgetEditor(sc.id, item)}
                       onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
                       renderWidget={renderWidget}
                     />
@@ -2266,17 +2216,24 @@ export const App: React.FC = () => {
                     <ScreenGrid
                       screen={sc}
                       previewLayout={sc.id === activeScreen.id ? previewLayout : null}
+                      editingItemId={
+                        activeAppearanceModal?.screenId === sc.id
+                          ? activeAppearanceModal.itemId
+                          : null
+                      }
                       mergeTargetId={sc.id === activeScreen.id ? mergeTargetId : null}
                       mergeTargetKind={sc.id === activeScreen.id ? mergeTargetKind : null}
                       rightDragSourceId={
                         rightDrag && rightDrag.screenId === sc.id ? rightDrag.item.id : null
                       }
-                      hiddenItemId={hiddenSearchItemId}
+                      hiddenItemId={hiddenMorphItemId}
                       editMode={editMode}
                       canDeleteScreen={screens.length > 1}
                       onSetEditMode={setEditMode}
                       onAddWidget={() => setWidgetGalleryOpen(true)}
                       onDeleteScreen={(id) => removeScreenWithUndo(id)}
+                      onEditWidget={(item) => openWidgetEditor(sc.id, item)}
+                      onResizeItem={(itemId, w, h) => resizeScreenItem(sc.id, itemId, w, h)}
                       onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
                       renderWidget={renderWidget}
                     />
@@ -2437,6 +2394,7 @@ export const App: React.FC = () => {
           open={widgetGalleryOpen && openModalCount === 0 && !screensaverActive}
           onClose={() => setWidgetGalleryOpen(false)}
           onOpenBookmarksModal={() => setAddModalOpen(true)}
+          onPreviewDropLayout={setPreviewLayout}
         />
         {settingsOpen && (
           <SettingsModal
@@ -2503,18 +2461,6 @@ export const App: React.FC = () => {
         )}
         {habitsModalOpen && (
           <HabitsModal open={habitsModalOpen} onClose={() => setHabitsModalOpen(false)} />
-        )}
-        {liveImageData && (
-          <ImageConfigModal
-            open
-            data={liveImageData}
-            onUpdate={(patch) => {
-              if (editingImage) {
-                updateWidgetTarget(editingImage, patch);
-              }
-            }}
-            onClose={() => setEditingImage(null)}
-          />
         )}
         {liveCountdownData && (
           <CountdownModal
@@ -2628,6 +2574,7 @@ export const App: React.FC = () => {
             data={liveStackData}
             widthCells={liveStackItem.position.w}
             heightCells={liveStackItem.position.h}
+            originItemId={activeStackModal.itemId}
             screenCandidates={modalScreenCandidates}
             onUpdate={(patch) =>
               updateScreenItem(activeStackModal.screenId, activeStackModal.itemId, patch)
@@ -2659,6 +2606,9 @@ export const App: React.FC = () => {
                 {
                   screenId: activeAppearanceModal.screenId,
                   itemId: activeAppearanceModal.itemId,
+                  ...(activeAppearanceModal.stackChildIndex !== undefined
+                    ? { stackChildIndex: activeAppearanceModal.stackChildIndex }
+                    : {}),
                 },
                 patch
               )
@@ -2691,6 +2641,7 @@ export const App: React.FC = () => {
           widgetContextMenu ? { x: widgetContextMenu.x, y: widgetContextMenu.y } : null
         }
         item={activeContextWidget}
+        editMode={editMode}
         stackTargets={contextStackTargets}
         onClose={() => setWidgetContextMenu(null)}
         onEditWidget={(targetItem) => {
@@ -2700,10 +2651,18 @@ export const App: React.FC = () => {
             openWidgetEditor(targetScreenId, targetItem);
           }
         }}
+        onEditStack={(targetItem) => {
+          if (widgetContextMenu) {
+            const targetScreenId = widgetContextMenu.screenId;
+            setWidgetContextMenu(null);
+            setActiveStackModal({ screenId: targetScreenId, itemId: targetItem.id });
+          }
+        }}
         onResizeWidget={(targetItem, w, h) => {
           if (widgetContextMenu) {
-            resizeScreenItem(widgetContextMenu.screenId, targetItem.id, w, h);
+            return resizeScreenItem(widgetContextMenu.screenId, targetItem.id, w, h);
           }
+          return false;
         }}
         onMergeIntoStack={(sourceItem, targetId) => {
           if (widgetContextMenu) {
@@ -2715,7 +2674,12 @@ export const App: React.FC = () => {
             unstackWidgetWithUndo(widgetContextMenu.screenId, targetItem.id);
           }
         }}
-        onEnterEditMode={() => setEditMode(true)}
+        onToggleEditMode={() => {
+          if (editMode) {
+            setWidgetGalleryOpen(false);
+          }
+          setEditMode(!editMode);
+        }}
         onRemoveWidget={(targetItem) => {
           if (widgetContextMenu) {
             removeScreenItemWithUndo(widgetContextMenu.screenId, targetItem.id);

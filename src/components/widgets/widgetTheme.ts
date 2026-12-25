@@ -168,15 +168,9 @@ const WIDGET_SIZE_MAP: Partial<Record<WidgetType, WidgetSizeOption[]>> = {
     { w: 2, h: 1, key: 'medium' },
     { w: 2, h: 2, key: 'large' },
   ],
-  image: [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
-  ],
   countdown: [
     { w: 1, h: 1, key: 'small' },
     { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
   ],
   weather: [
     { w: 1, h: 1, key: 'small' },
@@ -184,11 +178,6 @@ const WIDGET_SIZE_MAP: Partial<Record<WidgetType, WidgetSizeOption[]>> = {
     { w: 2, h: 2, key: 'large' },
   ],
   shortcuts: [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
-  ],
-  audio: [
     { w: 1, h: 1, key: 'small' },
     { w: 2, h: 1, key: 'medium' },
     { w: 2, h: 2, key: 'large' },

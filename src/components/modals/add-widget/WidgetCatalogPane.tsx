@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  CloudRain,
   Download,
   History,
   Layers,
@@ -17,19 +16,18 @@ import {
   Zap,
 } from 'lucide-react';
 import { useT } from '../../../i18n';
+import type { LocaleMessages } from '../../../i18n/types';
 import { ClockWidget } from '../../widgets/ClockWidget';
 import { SearchWidget } from '../../widgets/SearchWidget';
 import { TodoWidget } from '../../widgets/TodoWidget';
 import { NotepadWidget } from '../../widgets/NotepadWidget';
 import { HabitsWidget } from '../../widgets/HabitsWidget';
-import { ImageWidget } from '../../widgets/ImageWidget';
 import { CountdownWidget } from '../../widgets/CountdownWidget';
 import { WeatherIcon, WeatherWidget } from '../../widgets/WeatherWidget';
 import { CalendarWidget } from '../../widgets/CalendarWidget';
 import { AppleTranslateIcon, TranslateWidget } from '../../widgets/TranslateWidget';
 import { AiAssistantWidget, AppleAiAssistantIcon } from '../../widgets/AiAssistantWidget';
 import { ShortcutsWidget } from '../../widgets/ShortcutsWidget';
-import { AudioWidget } from '../../widgets/AudioWidget';
 import { CalculatorWidget } from '../../widgets/CalculatorWidget';
 import { RssWidget } from '../../widgets/RssWidget';
 import { HistoryWidget } from '../../widgets/HistoryWidget';
@@ -80,17 +78,6 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
           heightCells={variant.h}
           preview
           onOpenModal={noop}
-        />
-      );
-    case 'image':
-      return (
-        <ImageWidget
-          data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
-          preview
-          onUpdate={noop}
-          onOpenConfig={noop}
         />
       );
     case 'todo':
@@ -148,16 +135,6 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
     case 'shortcuts':
       return (
         <ShortcutsWidget
-          data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
-          preview
-          onOpenModal={noop}
-        />
-      );
-    case 'audio':
-      return (
-        <AudioWidget
           data={variant.data}
           widthCells={variant.w}
           heightCells={variant.h}
@@ -258,19 +235,70 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
   }
 };
 
-export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
-  lang,
-  openWidget,
-  slideIdx,
-  cellSize,
-  gap,
-  pushingKey,
-  onSelectWidget,
-  onChangeSlide,
-  onAddWidget,
-}) => {
-  const t = useT();
+export function resolveWidgetVariantStyleLabel(
+  variant: WidgetSlideVariant,
+  t: LocaleMessages
+): string | null {
+  const { data } = variant;
+  switch (data.type) {
+    case 'calendar': {
+      const vt = data.viewType;
+      if (vt === 'month') return t.calendarWidgetModeMonth;
+      if (vt === 'schedule') return t.calendarWidgetModeSchedule;
+      if (vt === 'timeline') return t.calendarModeTimeline;
+      if (vt === 'list') return t.calendarModeList;
+      return variant.w === 1 && variant.h === 1
+        ? t.calendarWidgetModeDate
+        : t.calendarWidgetModeMonth;
+    }
+    case 'clock': {
+      switch (data.viewType) {
+        case 'analog':
+          return t.clockStyleAnalog;
+        case 'analog-1':
+          return t.clockStyleAnalog1;
+        case 'analog-2':
+          return t.clockStyleAnalog2;
+        case 'digital-1':
+          return t.clockStyleDigital;
+        case 'digital-ticks':
+          return t.clockStyleDigitalTicks;
+        case 'flip':
+          return t.clockStyleFlip;
+        default:
+          return null;
+      }
+    }
+    case 'weather': {
+      if (data.viewMode === 'sunset') return t.weatherViewSunset;
+      if (data.viewMode === 'precip') return t.weatherViewPrecip;
+      if (data.detailSlot === 'metrics') return t.weatherSlotMetrics;
+      if (data.detailSlot === 'hourly') return t.weatherSlotHourly;
+      if (data.detailSlot === 'daily') return t.weatherSlotDaily;
+      if (data.detailSlot === 'sun') return t.weatherSlotSun;
+      return t.weatherViewForecast;
+    }
+    case 'notepad':
+      return data.viewType === 'closed' ? t.notepadDisplaySingle : t.notepadDisplayList;
+    case 'countdown':
+      if (data.mode === 'timer') return t.countdownModeTimer;
+      if (data.mode === 'stopwatch') return t.countdownModeStopwatch;
+      return t.countdownModeDate;
+    case 'calculator':
+      if (data.mode === 'currency') return t.variantCalcCurrency;
+      return t.variantCalcStandard;
+    case 'history':
+      return data.sortBy === 'frequent' ? t.variantHistoryFrequent : t.variantHistoryRecent;
+    default:
+      return null;
+  }
+}
 
+export const WidgetAppIcon: React.FC<{
+  widgetKey: WidgetKey;
+  lang?: 'zh-CN' | 'en';
+  compact?: boolean;
+}> = ({ widgetKey, lang = 'zh-CN', compact = false }) => {
   const now = new Date();
   const catalogDay = now.getDate();
   const catalogWeekday = getAppleShortWeekday(now, lang);
@@ -282,17 +310,25 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
     `${getLunarDateInfo(now).monthLabel}${getLunarDateInfo(now).dayLabel}`
   );
 
-  const widgetCatalog: { key: WidgetKey; title: string; renderIcon: () => React.ReactNode }[] = [
-    {
-      key: 'calendar',
-      title: t.calendarWidget,
-      renderIcon: () => (
+  switch (widgetKey) {
+    case 'calendar':
+      if (compact) {
+        return (
+          <div
+            className="flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-[24%] bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/10"
+            style={{ fontFamily: MAC_ROUNDED_FONT }}
+          >
+            <div className="h-[28%] w-full bg-[#ff3b30]" />
+            <span className="flex-1 flex items-center justify-center text-[9.5px] font-bold leading-none tabular-nums">
+              {catalogDay}
+            </span>
+          </div>
+        );
+      }
+      return (
         <div
           className="flex h-full w-full flex-col items-center justify-center gap-[3px] rounded-[24%] bg-white pb-[2px] text-[#000000]"
-          style={{
-            fontFamily:
-              'ui-rounded, "SF Pro Rounded", "San Francisco Display", "San Francisco Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif',
-          }}
+          style={{ fontFamily: MAC_ROUNDED_FONT }}
         >
           <div className="flex items-baseline justify-center gap-[3px] text-[10px] font-bold leading-none">
             <span className="text-[#ff3b30]">{catalogWeekday}</span>
@@ -311,243 +347,208 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
             )}
           </div>
         </div>
-      ),
-    },
-    {
-      key: 'clock',
-      title: t.clockWidget,
-      renderIcon: () => (
-        <div className="flex h-full w-full items-center justify-center rounded-[24%] bg-[#1c1c1e] p-[12%]">
+      );
+    case 'clock':
+      return (
+        <div className="flex h-full w-full items-center justify-center rounded-[24%] bg-[#1c1c1e] p-[13%]">
           <div className="relative flex h-full w-full items-center justify-center rounded-full bg-white">
-            <span className="absolute top-[18%] h-[30%] w-[2.5px] rounded-full bg-[#1c1c1e] origin-bottom" />
-            <span className="absolute top-[26%] left-1/2 h-[24%] w-[2px] rounded-full bg-[#ff9500] origin-bottom rotate-[55deg]" />
-            <span className="h-[10%] w-[10%] rounded-full bg-[#ff3b30]" />
+            <span
+              className={`absolute top-[18%] h-[30%] ${
+                compact ? 'w-[1.2px]' : 'w-[2.5px]'
+              } rounded-full bg-[#1c1c1e] origin-bottom`}
+            />
+            <span
+              className={`absolute top-[26%] left-1/2 h-[24%] ${
+                compact ? 'w-[1px]' : 'w-[2px]'
+              } rounded-full bg-[#ff9500] origin-bottom rotate-[55deg]`}
+            />
+            <span className="h-[12%] w-[12%] rounded-full bg-[#ff3b30]" />
           </div>
         </div>
-      ),
-    },
-    {
-      key: 'search',
-      title: t.searchWidget,
-      renderIcon: () => (
+      );
+    case 'search':
+      return (
         <div
           className="flex h-full w-full items-center justify-center rounded-[24%]"
-          style={{
-            background: 'linear-gradient(180deg, #5ac8fa 0%, #007aff 100%)',
-          }}
+          style={{ background: 'linear-gradient(180deg, #5ac8fa 0%, #007aff 100%)' }}
         >
-          <Search className="h-[48%] w-[48%] text-white stroke-[2.4]" />
+          <Search className="h-[52%] w-[52%] text-white stroke-[2.4]" />
         </div>
-      ),
-    },
-    {
-      key: 'notepad',
-      title: t.notepadWidget,
-      renderIcon: () => (
-        <div className="flex h-full w-full flex-col overflow-hidden rounded-[24%] bg-white">
+      );
+    case 'notepad':
+      return (
+        <div className="flex h-full w-full flex-col overflow-hidden rounded-[24%] bg-white ring-1 ring-inset ring-black/8">
           <div
-            className="h-[28%] w-full shrink-0"
+            className="h-[30%] w-full shrink-0"
             style={{ background: 'linear-gradient(180deg, #ffd60a 0%, #ff9f0a 100%)' }}
           />
           <div className="flex flex-1 flex-col justify-center gap-[15%] px-[18%]">
-            <span className="h-[7%] w-full rounded-full bg-[#e5e5ea]" />
-            <span className="h-[7%] w-[82%] rounded-full bg-[#e5e5ea]" />
-            <span className="h-[7%] w-[64%] rounded-full bg-[#e5e5ea]" />
+            <span className="h-[10%] w-full rounded-full bg-[#d1d1d6]" />
+            <span className="h-[10%] w-[78%] rounded-full bg-[#d1d1d6]" />
           </div>
         </div>
-      ),
-    },
-    {
-      key: 'image',
-      title: t.imageWidget,
-      renderIcon: () => (
-        <img src="./static/images/image-widget/1.svg" alt="" className="h-full w-full object-cover rounded-[24%]" />
-      ),
-    },
-    {
-      key: 'todo',
-      title: t.todoWidget,
-      renderIcon: () => (
-        <div className="flex h-full w-full flex-col justify-center gap-[13%] rounded-[24%] bg-white px-[20%]">
+      );
+    case 'todo':
+      return (
+        <div className="flex h-full w-full flex-col justify-center gap-[14%] rounded-[24%] bg-white px-[18%] ring-1 ring-inset ring-black/8">
           <div className="flex items-center gap-[14%]">
-            <span className="h-[13%] aspect-square rounded-full bg-[#007aff]" />
-            <span className="h-[9%] flex-1 rounded-full bg-[#d1d1d6]" />
+            <span className="h-[16%] aspect-square rounded-full bg-[#007aff]" />
+            <span className="h-[11%] flex-1 rounded-full bg-[#c7c7cc]" />
           </div>
           <div className="flex items-center gap-[14%]">
-            <span className="h-[13%] aspect-square rounded-full bg-[#ff3b30]" />
-            <span className="h-[9%] flex-1 rounded-full bg-[#d1d1d6]" />
+            <span className="h-[16%] aspect-square rounded-full bg-[#ff3b30]" />
+            <span className="h-[11%] flex-1 rounded-full bg-[#c7c7cc]" />
           </div>
           <div className="flex items-center gap-[14%]">
-            <span className="h-[13%] aspect-square rounded-full bg-[#ff9500]" />
-            <span className="h-[9%] flex-1 rounded-full bg-[#d1d1d6]" />
+            <span className="h-[16%] aspect-square rounded-full bg-[#ff9500]" />
+            <span className="h-[11%] flex-1 rounded-full bg-[#c7c7cc]" />
           </div>
         </div>
-      ),
-    },
-    {
-      key: 'habits',
-      title: t.habitsWidget,
-      renderIcon: () => (
-        <div className="flex h-full w-full flex-col justify-center gap-[12%] rounded-[24%] bg-[#f2f2f7] px-[18%]">
+      );
+    case 'habits':
+      return (
+        <div className="flex h-full w-full flex-col justify-center gap-[13%] rounded-[24%] bg-[#f2f2f7] px-[18%] ring-1 ring-inset ring-black/8">
           <div className="flex items-center gap-[12%]">
-            <CheckCircle2 className="h-[20%] w-[20%] text-[#34c759]" />
-            <span className="h-[9%] flex-1 rounded-full bg-[#34c759]/45" />
+            <CheckCircle2 className="h-[22%] w-[22%] text-[#34c759]" />
+            <span className="h-[10%] flex-1 rounded-full bg-[#34c759]/55" />
           </div>
           <div className="flex items-center gap-[12%]">
-            <CheckCircle2 className="h-[20%] w-[20%] text-[#007aff]" />
-            <span className="h-[9%] flex-1 rounded-full bg-[#007aff]/45" />
-          </div>
-          <div className="flex items-center gap-[12%]">
-            <CheckCircle2 className="h-[20%] w-[20%] text-[#ff9500]" />
-            <span className="h-[9%] flex-1 rounded-full bg-[#d1d1d6]" />
+            <CheckCircle2 className="h-[22%] w-[22%] text-[#007aff]" />
+            <span className="h-[10%] flex-1 rounded-full bg-[#007aff]/55" />
           </div>
         </div>
-      ),
-    },
-    {
-      key: 'countdown',
-      title: t.countdownWidget,
-      renderIcon: () => (
+      );
+    case 'countdown':
+      return (
         <div
           className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
           style={{ background: 'linear-gradient(145deg, #0a84ff 0%, #0055d4 100%)' }}
         >
-          <Timer className="h-[48%] w-[48%] stroke-[2.2]" />
+          <Timer className="h-[52%] w-[52%] stroke-[2.2]" />
         </div>
-      ),
-    },
-    {
-      key: 'weather',
-      title: t.weatherWidget,
-      renderIcon: () => (
+      );
+    case 'weather':
+      return (
         <div
           className="flex h-full w-full items-center justify-center rounded-[24%]"
           style={{
             background: 'linear-gradient(180deg, #1b6bc2 0%, #3088d8 48%, #5aa9eb 100%)',
           }}
         >
-          <WeatherIcon kind="partly-cloudy" className="h-[64%] w-[64%]" />
+          <WeatherIcon kind="partly-cloudy" className="h-[68%] w-[68%]" />
         </div>
-      ),
-    },
-    {
-      key: 'shortcuts',
-      title: t.shortcutsWidget,
-      renderIcon: () => (
+      );
+    case 'shortcuts':
+      return (
         <div
           className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
           style={{ background: 'linear-gradient(145deg, #5e5ce6 0%, #007aff 100%)' }}
         >
-          <Zap className="h-[46%] w-[46%] stroke-[2.2]" />
+          <Zap className="h-[50%] w-[50%] stroke-[2.2]" />
         </div>
-      ),
-    },
-    {
-      key: 'audio',
-      title: t.audioWidget,
-      renderIcon: () => (
-        <div
-          className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
-          style={{ background: 'linear-gradient(145deg, #32ade6 0%, #007aff 100%)' }}
-        >
-          <CloudRain className="h-[48%] w-[48%] stroke-[2.2]" />
-        </div>
-      ),
-    },
-    {
-      key: 'calculator',
-      title: t.calculatorWidget,
-      renderIcon: () => (
+      );
+    case 'calculator':
+      return (
         <div
           className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
           style={{ background: 'linear-gradient(145deg, #ff9f0a 0%, #ff6b00 100%)' }}
         >
-          <Calculator className="h-[46%] w-[46%] stroke-[2.2]" />
+          <Calculator className="h-[50%] w-[50%] stroke-[2.2]" />
         </div>
-      ),
-    },
-    {
-      key: 'rss',
-      title: t.rssWidget,
-      renderIcon: () => (
+      );
+    case 'rss':
+      return (
         <div
           className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
           style={{ background: 'linear-gradient(145deg, #ff9500 0%, #ff3b30 100%)' }}
         >
-          <Rss className="h-[46%] w-[46%] stroke-[2.2]" />
+          <Rss className="h-[50%] w-[50%] stroke-[2.2]" />
         </div>
-      ),
-    },
-    {
-      key: 'history',
-      title: t.historyWidget,
-      renderIcon: () => (
+      );
+    case 'history':
+      return (
         <div
           className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
           style={{ background: 'linear-gradient(145deg, #6366f1 0%, #4f46e5 100%)' }}
         >
-          <History className="h-[46%] w-[46%] stroke-[2.2]" />
+          <History className="h-[50%] w-[50%] stroke-[2.2]" />
         </div>
-      ),
-    },
-    {
-      key: 'bookmarks-folder',
-      title: t.bookmarksFolderWidget,
-      renderIcon: () => (
+      );
+    case 'bookmarks-folder':
+      return (
         <div
           className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
           style={{ background: 'linear-gradient(145deg, #ff453a 0%, #d92d20 100%)' }}
         >
-          <Bookmark className="h-[46%] w-[46%] stroke-[2.2]" />
+          <Bookmark className="h-[50%] w-[50%] stroke-[2.2]" />
         </div>
-      ),
-    },
-    {
-      key: 'screen-time',
-      title: t.screenTimeWidget,
-      renderIcon: () => (
+      );
+    case 'screen-time':
+      return (
         <div
           className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
           style={{ background: 'linear-gradient(145deg, #34c759 0%, #16a34a 100%)' }}
         >
-          <BarChart3 className="h-[46%] w-[46%] stroke-[2.2]" />
+          <BarChart3 className="h-[50%] w-[50%] stroke-[2.2]" />
         </div>
-      ),
-    },
-    {
-      key: 'downloads',
-      title: t.downloadsWidget,
-      renderIcon: () => (
+      );
+    case 'downloads':
+      return (
         <div
           className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
           style={{ background: 'linear-gradient(145deg, #007aff 0%, #0055d4 100%)' }}
         >
-          <Download className="h-[46%] w-[46%] stroke-[2.2]" />
+          <Download className="h-[50%] w-[50%] stroke-[2.2]" />
         </div>
-      ),
-    },
-    {
-      key: 'translate',
-      title: t.translateWidget,
-      renderIcon: () => <AppleTranslateIcon className="h-full w-full" />,
-    },
-    {
-      key: 'ai',
-      title: t.aiWidget,
-      renderIcon: () => <AppleAiAssistantIcon className="h-full w-full" />,
-    },
-    {
-      key: 'stack',
-      title: t.stackWidget,
-      renderIcon: () => (
+      );
+    case 'translate':
+      return <AppleTranslateIcon className="h-full w-full" />;
+    case 'ai':
+      return <AppleAiAssistantIcon className="h-full w-full" />;
+    case 'stack':
+      return (
         <div
           className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
           style={{ background: 'linear-gradient(145deg, #1c1c1e 0%, #3a3a3c 100%)' }}
         >
-          <Layers className="h-[46%] w-[46%] stroke-[2.2]" />
+          <Layers className="h-[50%] w-[50%] stroke-[2.2]" />
         </div>
-      ),
-    },
+      );
+  }
+};
+
+export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
+  lang,
+  openWidget,
+  slideIdx,
+  cellSize,
+  gap,
+  pushingKey,
+  onSelectWidget,
+  onChangeSlide,
+  onAddWidget,
+}) => {
+  const t = useT();
+
+  const widgetCatalog: { key: WidgetKey; title: string }[] = [
+    { key: 'calendar', title: t.calendarWidget },
+    { key: 'clock', title: t.clockWidget },
+    { key: 'search', title: t.searchWidget },
+    { key: 'notepad', title: t.notepadWidget },
+    { key: 'todo', title: t.todoWidget },
+    { key: 'habits', title: t.habitsWidget },
+    { key: 'countdown', title: t.countdownWidget },
+    { key: 'weather', title: t.weatherWidget },
+    { key: 'shortcuts', title: t.shortcutsWidget },
+    { key: 'calculator', title: t.calculatorWidget },
+    { key: 'rss', title: t.rssWidget },
+    { key: 'history', title: t.historyWidget },
+    { key: 'bookmarks-folder', title: t.bookmarksFolderWidget },
+    { key: 'screen-time', title: t.screenTimeWidget },
+    { key: 'downloads', title: t.downloadsWidget },
+    { key: 'translate', title: t.translateWidget },
+    { key: 'ai', title: t.aiWidget },
+    { key: 'stack', title: t.stackWidget },
   ];
 
   const renderLivePreview = renderWidgetLivePreview;
@@ -567,7 +568,7 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
               className="flex flex-col items-center gap-2.5 cursor-pointer group focus:outline-none"
             >
               <div className="flex h-[10vmin] w-[10vmin] min-h-[72px] min-w-[72px] items-center justify-center rounded-[24%] bg-white shadow-[0_6px_20px_rgba(15,23,42,0.08)] group-hover:scale-105 transition overflow-hidden">
-                {w.renderIcon()}
+                <WidgetAppIcon widgetKey={w.key} lang={lang} />
               </div>
               <span className="text-[13px] font-medium text-[#363636]">{w.title}</span>
             </button>

@@ -276,7 +276,7 @@ describe('widget stack store actions', () => {
                 activeIndex: 0,
                 items: [
                   { type: 'calendar', weekStartsOn: 1 },
-                  { type: 'audio', soundId: 'forest', volume: 0.75 },
+                  { type: 'search', searchEngine: 'google', searchCategory: 'images' },
                 ],
               },
             },
@@ -291,24 +291,17 @@ describe('widget stack store actions', () => {
     useAppStore
       .getState()
       .addItemToActiveScreen({ type: 'calendar', weekStartsOn: 1 }, 1, 1);
-    useAppStore
-      .getState()
-      .addItemToActiveScreen({ type: 'audio', soundId: 'rain', volume: 0.55 }, 1, 1);
 
     let layout = useAppStore.getState().screens[0].layout;
     const search2 = layout.find((it) => it.data.type === 'search' && it.id !== 'search-1');
     const cal2 = layout.find((it) => it.data.type === 'calendar' && it.id !== 'cal-1');
-    const audio1 = layout.find((it) => it.data.type === 'audio');
 
     expect(search2?.data.type === 'search' && search2.data.searchEngine).toBe('google');
     expect(search2?.data.type === 'search' && search2.data.searchCategory).toBe('images');
     expect(cal2?.data.type === 'calendar' && cal2.data.weekStartsOn).toBe(0);
-    expect(audio1?.data.type === 'audio' && audio1.data.soundId).toBe('forest');
-    expect(audio1?.data.type === 'audio' && audio1.data.volume).toBe(0.75);
 
     useAppStore.getState().syncWidgetsByType('search', { searchEngine: 'baidu' });
     useAppStore.getState().syncWidgetsByType('calendar', { weekStartsOn: 1 });
-    useAppStore.getState().syncWidgetsByType('audio', { volume: 0.35, soundId: 'cafe' });
 
     layout = useAppStore.getState().screens[0].layout;
     const s1 = layout.find((it) => it.id === 'search-1');
@@ -316,18 +309,14 @@ describe('widget stack store actions', () => {
     const c1 = layout.find((it) => it.id === 'cal-1');
     const c2 = layout.find((it) => it.data.type === 'calendar' && it.id !== 'cal-1');
     const stk = layout.find((it) => it.id === 'stk-shared');
-    const a1 = layout.find((it) => it.data.type === 'audio');
 
     expect(s1?.data.type === 'search' && s1.data.searchEngine).toBe('baidu');
     expect(s2?.data.type === 'search' && s2.data.searchEngine).toBe('baidu');
     expect(c1?.data.type === 'calendar' && c1.data.weekStartsOn).toBe(1);
     expect(c2?.data.type === 'calendar' && c2.data.weekStartsOn).toBe(1);
-    expect(a1?.data.type === 'audio' && a1.data.volume).toBe(0.35);
-    expect(a1?.data.type === 'audio' && a1.data.soundId).toBe('cafe');
     if (stk?.data.type === 'stack') {
       expect(stk.data.items[0].type === 'calendar' && stk.data.items[0].weekStartsOn).toBe(1);
-      expect(stk.data.items[1].type === 'audio' && stk.data.items[1].volume).toBe(0.35);
-      expect(stk.data.items[1].type === 'audio' && stk.data.items[1].soundId).toBe('cafe');
+      expect(stk.data.items[1].type === 'search' && stk.data.items[1].searchEngine).toBe('baidu');
     }
   });
 });

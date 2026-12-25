@@ -109,7 +109,6 @@ export function createSettingsSlice(
           calendars: s.calendars,
           calendarEvents: s.calendarEvents,
           calendarPrefs: s.calendarPrefs,
-          loadedImages: s.loadedImages,
           searchHistory: s.searchHistory,
           weatherCities: s.weatherCities,
           settings: sanitizedSettings,

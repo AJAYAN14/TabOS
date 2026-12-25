@@ -1,5 +1,5 @@
 export const zhCore = {
-  addWidget: '添加组件',
+  addWidget: '添加小组件',
   settings: '设置',
   screensaver: '屏保',
   startScreensaver: '开启屏保',
@@ -24,7 +24,6 @@ export const zhCore = {
   enterFullscreen: '全屏显示',
   exitFullscreen: '退出全屏',
   editBookmark: '编辑书签',
-  cropImageTitle: '裁剪图片',
   title: '名称',
   url: '网址',
   color: '背景色',

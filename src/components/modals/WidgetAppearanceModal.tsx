@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, Check } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, X } from 'lucide-react';
 import type {
   CalendarWidgetViewType,
+  ClockViewType,
+  CountdownMode,
   ScreenItem,
   SearchCategory,
+  SearchEngine,
+  TodoSmartView,
   WeatherDetailSlot,
   WeatherWidgetViewMode,
   WidgetData,
@@ -16,6 +20,7 @@ import { useSquircle } from '../../hooks/useSquircle';
 import { prefersReducedMotion, sampleAnalyticSpring, smoothstep } from '../../utils/spring';
 import { isInsideMacPickerLayer } from '../ui/MacPickers';
 import { MacSegmentedControl } from '../ui/Modal';
+import { COUNTDOWN_COLORS } from '../widgets/CountdownWidget';
 import {
   ALL_SEARCH_CATEGORIES,
   DEFAULT_SEARCH_CATEGORIES,
@@ -23,6 +28,8 @@ import {
   resolveSearchCategories,
 } from '../widgets/SearchWidget';
 import { getWidgetSupportedSizes, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+import type { WidgetKey } from './add-widget/constants';
+import { WidgetAppIcon } from './add-widget/WidgetCatalogPane';
 
 interface WidgetAppearanceModalProps {
   open: boolean;
@@ -34,15 +41,26 @@ interface WidgetAppearanceModalProps {
   onClose: () => void;
 }
 
-const POPOVER_WIDTH = 288;
-const POPOVER_GAP = 14;
+type ArrowSide = 'left' | 'right' | 'top' | 'bottom' | null;
+
+interface PopoverPlacement {
+  left: number;
+  top: number;
+  transformOrigin: string;
+  arrowSide: ArrowSide;
+  arrowOffset: number;
+}
+
+const POPOVER_WIDTH = 304;
+const POPOVER_GAP = 16;
 const VIEWPORT_PADDING = 12;
+const ARROW_MARGIN = 26;
 
 function computePopoverPlacement(
   anchorRect: DOMRect | null,
   popoverW: number,
   popoverH: number
-): { left: number; top: number; transformOrigin: string } {
+): PopoverPlacement {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 
@@ -51,6 +69,8 @@ function computePopoverPlacement(
       left: Math.max(VIEWPORT_PADDING, Math.round((vw - popoverW) * 0.5)),
       top: Math.max(VIEWPORT_PADDING, Math.round((vh - popoverH) * 0.5)),
       transformOrigin: '50% 50%',
+      arrowSide: null,
+      arrowOffset: 0,
     };
   }
 
@@ -64,41 +84,60 @@ function computePopoverPlacement(
 
   let left: number;
   let top: number;
-  let originX = '0%';
-  let originY = '50%';
+  let arrowSide: ArrowSide = null;
 
   if (spaceRight >= popoverW + POPOVER_GAP) {
     left = anchorRect.right + POPOVER_GAP;
     top = anchorCenterY - popoverH * 0.5;
-    originX = '0%';
+    arrowSide = 'left';
   } else if (spaceLeft >= popoverW + POPOVER_GAP) {
     left = anchorRect.left - popoverW - POPOVER_GAP;
     top = anchorCenterY - popoverH * 0.5;
-    originX = '100%';
+    arrowSide = 'right';
   } else if (spaceBottom >= popoverH + POPOVER_GAP) {
     left = anchorCenterX - popoverW * 0.5;
     top = anchorRect.bottom + POPOVER_GAP;
-    originX = '50%';
-    originY = '0%';
+    arrowSide = 'top';
   } else if (spaceTop >= popoverH + POPOVER_GAP) {
     left = anchorCenterX - popoverW * 0.5;
     top = anchorRect.top - popoverH - POPOVER_GAP;
-    originX = '50%';
-    originY = '100%';
+    arrowSide = 'bottom';
   } else {
     left = Math.round((vw - popoverW) * 0.5);
     top = Math.round((vh - popoverH) * 0.5);
-    originX = '50%';
-    originY = '50%';
+    arrowSide = null;
   }
 
-  const clampedLeft = Math.max(VIEWPORT_PADDING, Math.min(left, vw - popoverW - VIEWPORT_PADDING));
-  const clampedTop = Math.max(VIEWPORT_PADDING, Math.min(top, vh - popoverH - VIEWPORT_PADDING));
+  const clampedLeft = Math.round(
+    Math.max(VIEWPORT_PADDING, Math.min(left, vw - popoverW - VIEWPORT_PADDING))
+  );
+  const clampedTop = Math.round(
+    Math.max(VIEWPORT_PADDING, Math.min(top, vh - popoverH - VIEWPORT_PADDING))
+  );
+
+  let arrowOffset = 0;
+  let transformOrigin = '50% 50%';
+
+  if (arrowSide === 'left' || arrowSide === 'right') {
+    const maxOff = Math.max(ARROW_MARGIN, popoverH - ARROW_MARGIN);
+    arrowOffset = Math.round(
+      Math.max(Math.min(ARROW_MARGIN, maxOff), Math.min(anchorCenterY - clampedTop, maxOff))
+    );
+    transformOrigin = `${arrowSide === 'left' ? '0%' : '100%'} ${arrowOffset}px`;
+  } else if (arrowSide === 'top' || arrowSide === 'bottom') {
+    const maxOff = Math.max(ARROW_MARGIN, popoverW - ARROW_MARGIN);
+    arrowOffset = Math.round(
+      Math.max(Math.min(ARROW_MARGIN, maxOff), Math.min(anchorCenterX - clampedLeft, maxOff))
+    );
+    transformOrigin = `${arrowOffset}px ${arrowSide === 'top' ? '0%' : '100%'}`;
+  }
 
   return {
-    left: Math.round(clampedLeft),
-    top: Math.round(clampedTop),
-    transformOrigin: `${originX} ${originY}`,
+    left: clampedLeft,
+    top: clampedTop,
+    transformOrigin,
+    arrowSide,
+    arrowOffset,
   };
 }
 
@@ -128,6 +167,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   const systemDark = useSystemDark();
   const lang = useAppStore((s) => s.settings.lang);
   const weatherCities = useAppStore((s) => s.weatherCities);
+  const todoLists = useAppStore((s) => s.todoLists);
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -137,10 +177,12 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   const isClosingRef = useRef(false);
   const [isClosing, setIsClosing] = useState(false);
   const [resizeWarning, setResizeWarning] = useState('');
-  const [placement, setPlacement] = useState({
+  const [placement, setPlacement] = useState<PopoverPlacement>({
     left: 0,
     top: 0,
     transformOrigin: '50% 50%',
+    arrowSide: null,
+    arrowOffset: 0,
   });
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -149,11 +191,11 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   const itemId = item?.id ?? null;
 
   const glassShellRef = useSquircle<HTMLDivElement>(null, {
-    radius: 18,
+    radius: 20,
     enabled: open && hasItem,
   });
   const borderShellRef = useSquircle<HTMLDivElement>(null, {
-    radius: 18,
+    radius: 20,
     enabled: open && hasItem,
     border: {
       width: 1,
@@ -256,7 +298,9 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
     setPlacement((prev) =>
       prev.left === next.left &&
       prev.top === next.top &&
-      prev.transformOrigin === next.transformOrigin
+      prev.transformOrigin === next.transformOrigin &&
+      prev.arrowSide === next.arrowSide &&
+      prev.arrowOffset === next.arrowOffset
         ? prev
         : next
     );
@@ -373,16 +417,27 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
 
   const sizeOptions = getWidgetSupportedSizes(item.data.type);
   const shortSizeLabel = (key: 'small' | 'medium' | 'large') => {
-    if (lang === 'zh-CN') {
-      return key === 'small' ? '小' : key === 'medium' ? '中' : '大';
-    }
-    return key === 'small' ? 'S' : key === 'medium' ? 'M' : 'L';
+    return key === 'small'
+      ? t.widgetShortSmall
+      : key === 'medium'
+      ? t.widgetShortMedium
+      : t.widgetShortLarge;
   };
   const currentSizeKey = `${item.position.w}x${item.position.h}`;
+
+  const appIconKey: WidgetKey | null =
+    item.data.type !== 'bookmark' && item.data.type !== 'folder'
+      ? (item.data.type as WidgetKey)
+      : null;
 
   const searchData = item.data.type === 'search' ? item.data : null;
   const calendarData = item.data.type === 'calendar' ? item.data : null;
   const weatherData = item.data.type === 'weather' ? item.data : null;
+  const clockData = item.data.type === 'clock' ? item.data : null;
+  const todoData = item.data.type === 'todo' ? item.data : null;
+  const notepadData = item.data.type === 'notepad' ? item.data : null;
+  const habitsData = item.data.type === 'habits' ? item.data : null;
+  const countdownData = item.data.type === 'countdown' ? item.data : null;
   const activeCategories = searchData
     ? resolveSearchCategories(searchData.searchCategories)
     : DEFAULT_SEARCH_CATEGORIES;
@@ -435,16 +490,65 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
     applySearchCategories(next);
   };
 
-  const labelClass = systemDark ? 'text-white/60' : 'text-[#6e6e73]';
-  const dividerClass = systemDark ? 'border-white/[0.08]' : 'border-black/[0.07]';
+  const labelClass = systemDark ? 'text-white/62' : 'text-[#6e6e73]';
+  const rowTitleClass = systemDark ? 'text-white/90' : 'text-[#1d1d1f]';
+  const dividerClass = systemDark ? 'border-white/[0.08]' : 'border-black/[0.06]';
+  const groupCardClass = systemDark
+    ? 'rounded-[12px] bg-white/[0.055] ring-1 ring-inset ring-white/[0.07]'
+    : 'rounded-[12px] bg-black/[0.032] ring-1 ring-inset ring-black/[0.045]';
+
+  const surfaceBgColor = systemDark ? 'rgba(32, 32, 36, 0.92)' : 'rgba(248, 248, 250, 0.94)';
+  const surfaceBorderColor = systemDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.10)';
 
   const glassStyle: React.CSSProperties = {
-    backgroundColor: systemDark ? 'rgba(32, 32, 36, 0.90)' : 'rgba(248, 248, 250, 0.92)',
+    backgroundColor: surfaceBgColor,
     backdropFilter: 'blur(44px) saturate(185%)',
     WebkitBackdropFilter: 'blur(44px) saturate(185%)',
     boxShadow: systemDark
       ? 'inset 0 1px 0 rgba(255, 255, 255, 0.14)'
       : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
+  };
+
+  const renderPopoverBeak = () => {
+    if (!placement.arrowSide) return null;
+    const baseStyle: React.CSSProperties = {
+      backgroundColor: surfaceBgColor,
+      borderColor: surfaceBorderColor,
+    };
+    if (placement.arrowSide === 'left') {
+      return (
+        <span
+          aria-hidden="true"
+          style={{ ...baseStyle, top: `${placement.arrowOffset - 6}px` }}
+          className="pointer-events-none absolute -left-[6px] z-20 h-3 w-3 rotate-45 rounded-bl-[3px] border-b border-l"
+        />
+      );
+    }
+    if (placement.arrowSide === 'right') {
+      return (
+        <span
+          aria-hidden="true"
+          style={{ ...baseStyle, top: `${placement.arrowOffset - 6}px` }}
+          className="pointer-events-none absolute -right-[6px] z-20 h-3 w-3 rotate-45 rounded-tr-[3px] border-t border-r"
+        />
+      );
+    }
+    if (placement.arrowSide === 'top') {
+      return (
+        <span
+          aria-hidden="true"
+          style={{ ...baseStyle, left: `${placement.arrowOffset - 6}px` }}
+          className="pointer-events-none absolute -top-[6px] z-20 h-3 w-3 rotate-45 rounded-tl-[3px] border-t border-l"
+        />
+      );
+    }
+    return (
+      <span
+        aria-hidden="true"
+        style={{ ...baseStyle, left: `${placement.arrowOffset - 6}px` }}
+        className="pointer-events-none absolute -bottom-[6px] z-20 h-3 w-3 rotate-45 rounded-br-[3px] border-b border-r"
+      />
+    );
   };
 
   return createPortal(
@@ -471,47 +575,66 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
     >
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 rounded-[18px] ${
+        className={`pointer-events-none absolute inset-0 rounded-[20px] ${
           systemDark
-            ? 'shadow-[0_20px_48px_rgba(0,0,0,0.52)]'
-            : 'shadow-[0_16px_40px_rgba(15,23,42,0.18)]'
+            ? 'shadow-[0_22px_52px_rgba(0,0,0,0.54)]'
+            : 'shadow-[0_18px_44px_rgba(15,23,42,0.18)]'
         }`}
       />
       <div
         ref={glassShellRef}
         aria-hidden="true"
         style={glassStyle}
-        className="pointer-events-none absolute inset-0 rounded-[18px]"
+        className="pointer-events-none absolute inset-0 rounded-[20px]"
       />
       <div
         ref={borderShellRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-20 rounded-[18px]"
+        className="pointer-events-none absolute inset-0 z-20 rounded-[20px]"
       />
+      {renderPopoverBeak()}
 
-      <div className="relative z-10 px-4 py-3 space-y-3">
-        <div className={`pb-2 border-b text-[13px] font-semibold tracking-[-0.01em] truncate ${dividerClass}`}>
-          {title}
+      <div className="relative z-10 px-3.5 py-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2 px-0.5 pb-0.5">
+          <div className="flex items-center gap-2 min-w-0">
+            {appIconKey && (
+              <span className="h-[22px] w-[22px] shrink-0 overflow-hidden rounded-[6px] shadow-xs">
+                <WidgetAppIcon widgetKey={appIconKey} lang={lang} compact />
+              </span>
+            )}
+            <span className="text-[13.5px] font-semibold tracking-[-0.01em] truncate">
+              {title}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={requestClose}
+            aria-label={t.close}
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
+              systemDark
+                ? 'bg-white/[0.10] text-white/65 hover:bg-white/[0.18] hover:text-white'
+                : 'bg-black/[0.06] text-[#6e6e73] hover:bg-black/[0.11] hover:text-[#1d1d1f]'
+            }`}
+          >
+            <X className="h-3.5 w-3.5 stroke-[2.3]" />
+          </button>
         </div>
 
         {sizeOptions.length > 1 && (
-          <div className="space-y-1.5">
-            <div className={`text-[11.5px] font-normal ${labelClass}`}>
+          <div className={`${groupCardClass} flex items-center justify-between gap-3 px-3 py-2`}>
+            <span className={`text-[12.5px] font-medium shrink-0 ${rowTitleClass}`}>
               {t.widgetSizeLabel}
-            </div>
+            </span>
             <MacSegmentedControl<string>
               dark={systemDark}
+              className="w-[136px] shrink-0"
               value={currentSizeKey}
               onChange={(val) => {
                 const match = sizeOptions.find((opt) => `${opt.w}x${opt.h}` === val);
                 if (!match) return;
                 const ok = onResize(match.w, match.h);
                 if (ok === false) {
-                  setResizeWarning(
-                    lang === 'zh-CN'
-                      ? '当前屏空间不足，无法调整至此尺寸'
-                      : 'Not enough space on this screen'
-                  );
+                  setResizeWarning(t.widgetResizeNoSpace);
                   if (noticeTimerRef.current !== null) {
                     window.clearTimeout(noticeTimerRef.current);
                   }
@@ -529,10 +652,10 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
         )}
 
         {calendarData && onUpdateData && (
-          <div className={`space-y-2.5 border-t pt-2.5 ${dividerClass}`}>
+          <div className={`${groupCardClass} divide-y ${systemDark ? 'divide-white/[0.07]' : 'divide-black/[0.055]'}`}>
             {item.position.w === 1 && item.position.h === 1 && (
-              <div className="space-y-1.5">
-                <div className={`text-[11.5px] font-normal ${labelClass}`}>
+              <div className="px-3 py-2.5 space-y-1.5">
+                <div className={`text-[11.5px] font-medium ${labelClass}`}>
                   {t.calendarWidgetModeLabel}
                 </div>
                 <MacSegmentedControl<CalendarWidgetViewType>
@@ -552,12 +675,13 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
               </div>
             )}
             {item.position.w >= 2 && item.position.h === 1 && (
-              <div className="space-y-1.5">
-                <div className={`text-[11.5px] font-normal ${labelClass}`}>
+              <div className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className={`text-[12.5px] font-medium shrink-0 ${rowTitleClass}`}>
                   {t.calendarWidgetModeLabel}
-                </div>
+                </span>
                 <MacSegmentedControl<'month' | 'schedule'>
                   dark={systemDark}
+                  className="w-[144px] shrink-0"
                   value={calendarData.viewType === 'schedule' ? 'schedule' : 'month'}
                   onChange={(viewType) => onUpdateData({ viewType })}
                   options={[
@@ -568,8 +692,8 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
               </div>
             )}
             {item.position.w >= 2 && item.position.h >= 2 && (
-              <div className="space-y-1.5">
-                <div className={`text-[11.5px] font-normal ${labelClass}`}>
+              <div className="px-3 py-2.5 space-y-1.5">
+                <div className={`text-[11.5px] font-medium ${labelClass}`}>
                   {t.calendarWidgetModeLabel}
                 </div>
                 <MacSegmentedControl<'month' | 'timeline' | 'list'>
@@ -582,18 +706,19 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                   onChange={(viewType) => onUpdateData({ viewType })}
                   options={[
                     { id: 'month', label: t.calendarWidgetModeMonth },
-                    { id: 'timeline', label: lang === 'zh-CN' ? '时间轴' : 'Timeline' },
-                    { id: 'list', label: lang === 'zh-CN' ? '列表' : 'List' },
+                    { id: 'timeline', label: t.calendarModeTimeline },
+                    { id: 'list', label: t.calendarModeList },
                   ]}
                 />
               </div>
             )}
-            <div className="space-y-1.5">
-              <div className={`text-[11.5px] font-normal ${labelClass}`}>
+            <div className="flex items-center justify-between gap-3 px-3 py-2">
+              <span className={`text-[12.5px] font-medium shrink-0 ${rowTitleClass}`}>
                 {t.calendarWeekStart}
-              </div>
+              </span>
               <MacSegmentedControl<'1' | '0'>
                 dark={systemDark}
+                className="w-[136px] shrink-0"
                 value={String(calendarData.weekStartsOn ?? 1) as '1' | '0'}
                 onChange={(v) => onUpdateData({ weekStartsOn: v === '1' ? 1 : 0 })}
                 options={[
@@ -606,70 +731,78 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
         )}
 
         {weatherData && onUpdateData && (
-          <div className={`space-y-2.5 border-t pt-2.5 ${dividerClass}`}>
-            <div className="space-y-1.5">
-              <div className={`text-[11.5px] font-normal ${labelClass}`}>
-                {t.weatherViewModeLabel}
+          <div className="space-y-2">
+            <div className={`${groupCardClass} divide-y ${systemDark ? 'divide-white/[0.07]' : 'divide-black/[0.055]'}`}>
+              <div className="px-3 py-2.5 space-y-1.5">
+                <div className={`text-[11.5px] font-medium ${labelClass}`}>
+                  {t.weatherViewModeLabel}
+                </div>
+                <MacSegmentedControl<WeatherWidgetViewMode>
+                  dark={systemDark}
+                  value={weatherData.viewMode ?? 'forecast'}
+                  onChange={(viewMode) => {
+                    onUpdateData({ viewMode });
+                    requestAnimationFrame(recalcPosition);
+                  }}
+                  options={[
+                    { id: 'forecast', label: t.weatherViewForecast },
+                    { id: 'sunset', label: t.weatherViewSunset },
+                    { id: 'precip', label: t.weatherViewPrecip },
+                  ]}
+                />
               </div>
-              <MacSegmentedControl<WeatherWidgetViewMode>
-                dark={systemDark}
-                value={weatherData.viewMode ?? 'forecast'}
-                onChange={(viewMode) => {
-                  onUpdateData({ viewMode });
-                  requestAnimationFrame(recalcPosition);
-                }}
-                options={[
-                  { id: 'forecast', label: t.weatherViewForecast },
-                  { id: 'sunset', label: t.weatherViewSunset },
-                  { id: 'precip', label: t.weatherViewPrecip },
-                ]}
-              />
+
+              {item.position.w === 1 &&
+                item.position.h === 1 &&
+                (weatherData.viewMode === undefined || weatherData.viewMode === 'forecast') && (
+                  <div className="px-3 py-2 space-y-1.5">
+                    <div className={`text-[11.5px] font-medium ${labelClass}`}>
+                      {t.weatherDetailSlotTitle}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(
+                        [
+                          { id: 'overview', label: t.weatherSlotOverview },
+                          { id: 'metrics', label: t.weatherSlotMetrics },
+                          { id: 'hourly', label: t.weatherSlotHourly },
+                          { id: 'daily', label: t.weatherSlotDaily },
+                          { id: 'sun', label: t.weatherSlotSun },
+                        ] as Array<{ id: WeatherDetailSlot; label: string }>
+                      ).map((opt) => {
+                        const active = (weatherData.detailSlot ?? 'overview') === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onUpdateData({ detailSlot: opt.id })}
+                            className={`flex items-center justify-between rounded-[8px] px-2.5 py-1.5 text-left text-[12px] font-medium transition cursor-pointer ${
+                              active
+                                ? systemDark
+                                  ? 'bg-[#636366] text-white shadow-xs'
+                                  : 'bg-white text-[#1d1d1f] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                                : systemDark
+                                ? 'text-white/70 hover:bg-white/[0.07]'
+                                : 'text-[#48484a] hover:bg-black/[0.05]'
+                            }`}
+                          >
+                            <span className="truncate">{opt.label}</span>
+                            {active && (
+                              <Check
+                                className={`h-3.5 w-3.5 shrink-0 stroke-[2.5] ${
+                                  systemDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
+                                }`}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
             </div>
 
-            {item.position.w === 1 &&
-              item.position.h === 1 &&
-              (weatherData.viewMode === undefined || weatherData.viewMode === 'forecast') && (
-                <div className="space-y-1.5">
-                  <div className={`text-[11.5px] font-normal ${labelClass}`}>
-                    {t.weatherDetailSlotTitle}
-                  </div>
-                  <div className="grid grid-cols-2 gap-1">
-                    {(
-                      [
-                        { id: 'overview', label: t.weatherSlotOverview },
-                        { id: 'metrics', label: t.weatherSlotMetrics },
-                        { id: 'hourly', label: t.weatherSlotHourly },
-                        { id: 'daily', label: t.weatherSlotDaily },
-                        { id: 'sun', label: t.weatherSlotSun },
-                      ] as Array<{ id: WeatherDetailSlot; label: string }>
-                    ).map((opt) => {
-                      const active = (weatherData.detailSlot ?? 'overview') === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => onUpdateData({ detailSlot: opt.id })}
-                          className={`flex items-center justify-between rounded-[8px] px-2 py-1 text-left text-[12px] font-medium transition cursor-pointer ${
-                            active
-                              ? systemDark
-                                ? 'bg-[#0a84ff]/22 text-[#64b5ff] ring-1 ring-inset ring-[#0a84ff]/45'
-                                : 'bg-[#007aff]/10 text-[#007aff] ring-1 ring-inset ring-[#007aff]/35'
-                              : systemDark
-                              ? 'bg-white/[0.06] text-white/75 hover:bg-white/[0.11]'
-                              : 'bg-black/[0.04] text-[#3a3a3c] hover:bg-black/[0.07]'
-                          }`}
-                        >
-                          <span className="truncate">{opt.label}</span>
-                          {active && <Check className="h-3 w-3 shrink-0 stroke-[2.5]" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-            <div className="space-y-1.5">
-              <div className={`text-[11.5px] font-normal ${labelClass}`}>
+            <div className={`${groupCardClass} px-2 py-2 space-y-1`}>
+              <div className={`px-1.5 text-[11.5px] font-medium ${labelClass}`}>
                 {t.weatherLocationSourceLabel}
               </div>
               <div className="max-h-[132px] space-y-0.5 overflow-y-auto pr-0.5">
@@ -741,15 +874,21 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                       className={`flex w-full items-center justify-between rounded-[8px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition cursor-pointer ${
                         choice.active
                           ? systemDark
-                            ? 'bg-[#0a84ff]/20 text-[#64b5ff]'
-                            : 'bg-[#007aff]/10 text-[#007aff]'
+                            ? 'bg-white/[0.11] text-white'
+                            : 'bg-white text-[#1d1d1f] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
                           : systemDark
-                          ? 'text-white/82 hover:bg-white/[0.07]'
-                          : 'text-[#1d1d1f] hover:bg-black/[0.045]'
+                          ? 'text-white/78 hover:bg-white/[0.06]'
+                          : 'text-[#3a3a3c] hover:bg-black/[0.04]'
                       }`}
                     >
                       <span className="truncate">{choice.label}</span>
-                      {choice.active && <Check className="h-3.5 w-3.5 shrink-0 stroke-[2.5]" />}
+                      {choice.active && (
+                        <Check
+                          className={`h-3.5 w-3.5 shrink-0 stroke-[2.6] ${
+                            systemDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
+                          }`}
+                        />
+                      )}
                     </button>
                   ));
                 })()}
@@ -758,117 +897,319 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
           </div>
         )}
 
-        {searchData && onUpdateData && (
-          <div className={`space-y-1.5 border-t pt-2.5 ${dividerClass}`}>
-            <div className="flex items-center justify-between">
-              <span className={`text-[11.5px] font-normal ${labelClass}`}>
-                {t.searchCategoriesLabel}
-              </span>
-              {!isDefaultSearchCategories ? (
-                <button
-                  type="button"
-                  onClick={() => applySearchCategories([...DEFAULT_SEARCH_CATEGORIES])}
-                  className={`rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                    systemDark
-                      ? 'text-[#0a84ff] hover:bg-white/10'
-                      : 'text-[#007aff] hover:bg-black/[0.05]'
-                  }`}
-                >
-                  {t.searchCategoriesReset}
-                </button>
-              ) : (
-                <span className={`text-[11px] ${systemDark ? 'text-white/40' : 'text-[#8e8e93]'}`}>
-                  {t.searchCategoriesMinHint}
-                </span>
-              )}
+        {clockData && onUpdateData && (
+          <div className={`${groupCardClass} p-2.5 space-y-1.5`}>
+            <div className={`px-0.5 text-[11.5px] font-medium ${labelClass}`}>
+              {t.clockStyleLabel}
             </div>
-            <div className="space-y-0.5">
-              {orderedSearchEditorItems.map((cat) => {
-                const activeIdx = activeCategories.indexOf(cat);
-                const enabled = activeIdx !== -1;
-                const disableToggle = enabled && activeCategories.length <= 2;
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { id: 'analog', label: t.clockStyleAnalog },
+                  { id: 'analog-1', label: t.clockStyleAnalog1 },
+                  { id: 'analog-2', label: t.clockStyleAnalog2 },
+                  { id: 'digital-1', label: t.clockStyleDigital },
+                  { id: 'digital-ticks', label: t.clockStyleDigitalTicks },
+                  { id: 'flip', label: t.clockStyleFlip },
+                ] as Array<{ id: ClockViewType; label: string }>
+              ).map((opt) => {
+                const active = clockData.viewType === opt.id;
                 return (
-                  <div
-                    key={cat}
-                    className={`flex items-center justify-between rounded-[9px] px-1.5 py-1 transition-colors ${
-                      systemDark ? 'hover:bg-white/[0.06]' : 'hover:bg-black/[0.04]'
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateData({ viewType: opt.id })}
+                    className={`rounded-[8px] px-1.5 py-1.5 text-center text-[11.5px] font-medium transition cursor-pointer ${
+                      active
+                        ? systemDark
+                          ? 'bg-[#636366] text-white shadow-[0_1px_3px_rgba(0,0,0,0.35)]'
+                          : 'bg-white text-[#1d1d1f] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                        : systemDark
+                        ? 'text-white/70 hover:bg-white/[0.08]'
+                        : 'text-[#48484a] hover:bg-black/[0.05]'
                     }`}
                   >
-                    <button
-                      type="button"
-                      disabled={disableToggle}
-                      onClick={() => toggleSearchCategory(cat)}
-                      className={`flex flex-1 items-center gap-2 text-left text-[12.5px] font-medium focus:outline-none ${
-                        disableToggle ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
-                      } ${
-                        enabled
-                          ? systemDark
-                            ? 'text-white/92'
-                            : 'text-[#1d1d1f]'
-                          : systemDark
-                          ? 'text-white/45'
-                          : 'text-[#8e8e93]'
-                      }`}
-                    >
-                      <span
-                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] transition-colors ${
-                          enabled
-                            ? systemDark
-                              ? 'bg-[#0a84ff] text-white'
-                              : 'bg-[#007aff] text-white'
-                            : systemDark
-                            ? 'border border-white/25 bg-transparent'
-                            : 'border border-black/20 bg-transparent'
-                        }`}
-                      >
-                        {enabled && <Check className="h-3 w-3 stroke-[2.6]" />}
-                      </span>
-                      <span>{searchCatLabels[cat]}</span>
-                    </button>
-                    {enabled && (
-                      <div className="flex shrink-0 items-center gap-0.5">
-                        <button
-                          type="button"
-                          disabled={activeIdx === 0}
-                          onClick={() => moveSearchCategory(cat, -1)}
-                          aria-label={`${searchCatLabels[cat]} ↑`}
-                          className={`flex h-6 w-6 items-center justify-center rounded-[6px] transition-colors ${
-                            activeIdx === 0
-                              ? 'cursor-default opacity-25'
-                              : systemDark
-                              ? 'cursor-pointer text-white/65 hover:bg-white/12 hover:text-white'
-                              : 'cursor-pointer text-[#6e6e73] hover:bg-black/[0.07] hover:text-[#1d1d1f]'
-                          }`}
-                        >
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={activeIdx === activeCategories.length - 1}
-                          onClick={() => moveSearchCategory(cat, 1)}
-                          aria-label={`${searchCatLabels[cat]} ↓`}
-                          className={`flex h-6 w-6 items-center justify-center rounded-[6px] transition-colors ${
-                            activeIdx === activeCategories.length - 1
-                              ? 'cursor-default opacity-25'
-                              : systemDark
-                              ? 'cursor-pointer text-white/65 hover:bg-white/12 hover:text-white'
-                              : 'cursor-pointer text-[#6e6e73] hover:bg-black/[0.07] hover:text-[#1d1d1f]'
-                          }`}
-                        >
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                    {opt.label}
+                  </button>
                 );
               })}
             </div>
           </div>
         )}
 
+        {todoData && onUpdateData && (
+          <div className="space-y-2">
+            <div className={`${groupCardClass} px-3 py-2.5 space-y-1.5`}>
+              <div className={`text-[11.5px] font-medium ${labelClass}`}>
+                {t.todoShowViewLabel}
+              </div>
+              <MacSegmentedControl<TodoSmartView>
+                dark={systemDark}
+                value={todoData.filterMode === 'list' ? 'all' : todoData.smartView ?? 'today'}
+                onChange={(smartView) =>
+                  onUpdateData({ filterMode: 'smart', smartView, listId: undefined })
+                }
+                options={[
+                  { id: 'today', label: t.todoViewToday },
+                  { id: 'scheduled', label: t.todoViewScheduled },
+                  { id: 'all', label: t.todoViewAll },
+                  { id: 'flagged', label: t.todoViewFlagged },
+                ]}
+              />
+            </div>
+            {todoLists.length > 0 && (
+              <div className={`${groupCardClass} p-2 space-y-1`}>
+                <div className={`px-1.5 text-[11.5px] font-medium ${labelClass}`}>
+                  {t.todoCustomListLabel}
+                </div>
+                <div className="max-h-[108px] space-y-0.5 overflow-y-auto pr-0.5">
+                  {todoLists.map((list) => {
+                    const active = todoData.filterMode === 'list' && todoData.listId === list.id;
+                    return (
+                      <button
+                        key={list.id}
+                        type="button"
+                        onClick={() => onUpdateData({ filterMode: 'list', listId: list.id })}
+                        className={`flex w-full items-center justify-between rounded-[8px] px-2.5 py-1.5 text-left text-[12px] font-medium transition cursor-pointer ${
+                          active
+                            ? systemDark
+                              ? 'bg-white/[0.11] text-white'
+                              : 'bg-white text-[#1d1d1f] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                            : systemDark
+                            ? 'text-white/78 hover:bg-white/[0.06]'
+                            : 'text-[#3a3a3c] hover:bg-black/[0.04]'
+                        }`}
+                      >
+                        <span className="truncate">{list.name}</span>
+                        {active && (
+                          <Check
+                            className={`h-3.5 w-3.5 shrink-0 stroke-[2.6] ${
+                              systemDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
+                            }`}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {notepadData && onUpdateData && (
+          <div className={`${groupCardClass} flex items-center justify-between gap-3 px-3 py-2`}>
+            <span className={`text-[12.5px] font-medium shrink-0 ${rowTitleClass}`}>
+              {t.notepadDisplayLabel}
+            </span>
+            <MacSegmentedControl<'open' | 'closed'>
+              dark={systemDark}
+              className="w-[152px] shrink-0"
+              value={notepadData.viewType === 'closed' ? 'closed' : 'open'}
+              onChange={(viewType) => onUpdateData({ viewType })}
+              options={[
+                { id: 'open', label: t.notepadDisplayList },
+                { id: 'closed', label: t.notepadDisplaySingle },
+              ]}
+            />
+          </div>
+        )}
+
+        {habitsData && onUpdateData && (
+          <div className={`${groupCardClass} flex items-center justify-between gap-3 px-3 py-2`}>
+            <span className={`text-[12.5px] font-medium shrink-0 ${rowTitleClass}`}>
+              {t.habitsLayoutLabel}
+            </span>
+            <MacSegmentedControl<'slider' | 'list'>
+              dark={systemDark}
+              className="w-[140px] shrink-0"
+              value={habitsData.name === 'list' ? 'list' : 'slider'}
+              onChange={(name) => onUpdateData({ name })}
+              options={[
+                { id: 'slider', label: t.habitsLayoutRings },
+                { id: 'list', label: t.habitsLayoutList },
+              ]}
+            />
+          </div>
+        )}
+
+        {countdownData && onUpdateData && (
+          <div className={`${groupCardClass} divide-y ${systemDark ? 'divide-white/[0.07]' : 'divide-black/[0.055]'}`}>
+            <div className="px-3 py-2.5 space-y-1.5">
+              <div className={`text-[11.5px] font-medium ${labelClass}`}>
+                {t.countdownModeLabel}
+              </div>
+              <MacSegmentedControl<CountdownMode>
+                dark={systemDark}
+                value={countdownData.mode}
+                onChange={(mode) => onUpdateData({ mode })}
+                options={[
+                  { id: 'date', label: t.countdownModeDate },
+                  { id: 'timer', label: t.countdownModeTimer },
+                  { id: 'stopwatch', label: t.countdownModeStopwatch },
+                ]}
+              />
+            </div>
+            <div className="px-3 py-2.5 space-y-2">
+              <div className={`text-[11.5px] font-medium ${labelClass}`}>
+                {t.countdownAccentColor}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {COUNTDOWN_COLORS.map((color) => {
+                  const active =
+                    (countdownData.accentColor || COUNTDOWN_COLORS[0]).toLowerCase() ===
+                    color.toLowerCase();
+                  return (
+                    <button
+                      key={color}
+                      type="button"
+                      onClick={() => onUpdateData({ accentColor: color })}
+                      style={{ backgroundColor: color }}
+                      aria-label={color}
+                      className={`h-5 w-5 rounded-full transition cursor-pointer ${
+                        active
+                          ? 'ring-2 ring-offset-2 ring-[#007aff] scale-105'
+                          : 'hover:scale-110'
+                      } ${systemDark ? 'ring-offset-[#26262a]' : 'ring-offset-[#f2f2f6]'}`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {searchData && onUpdateData && (
+          <div className="space-y-2">
+            <div className={`${groupCardClass} px-3 py-2.5 space-y-1.5`}>
+              <div className={`text-[11.5px] font-medium ${labelClass}`}>
+                {t.searchDefaultEngineLabel}
+              </div>
+              <MacSegmentedControl<SearchEngine>
+                dark={systemDark}
+                value={searchData.searchEngine}
+                onChange={(searchEngine) => onUpdateData({ searchEngine })}
+                options={[
+                  { id: 'google', label: 'Google' },
+                  { id: 'bing', label: 'Bing' },
+                  { id: 'baidu', label: lang === 'zh-CN' ? '百度' : 'Baidu' },
+                ]}
+              />
+            </div>
+
+            <div className={`${groupCardClass} p-2 space-y-1`}>
+              <div className="flex items-center justify-between px-1.5">
+                <span className={`text-[11.5px] font-medium ${labelClass}`}>
+                  {t.searchCategoriesLabel}
+                </span>
+                {!isDefaultSearchCategories ? (
+                  <button
+                    type="button"
+                    onClick={() => applySearchCategories([...DEFAULT_SEARCH_CATEGORIES])}
+                    className={`rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                      systemDark
+                        ? 'text-[#0a84ff] hover:bg-white/10'
+                        : 'text-[#007aff] hover:bg-black/[0.05]'
+                    }`}
+                  >
+                    {t.searchCategoriesReset}
+                  </button>
+                ) : (
+                  <span className={`text-[11px] ${systemDark ? 'text-white/40' : 'text-[#8e8e93]'}`}>
+                    {t.searchCategoriesMinHint}
+                  </span>
+                )}
+              </div>
+              <div className={`divide-y ${dividerClass}`}>
+                {orderedSearchEditorItems.map((cat) => {
+                  const activeIdx = activeCategories.indexOf(cat);
+                  const enabled = activeIdx !== -1;
+                  const disableToggle = enabled && activeCategories.length <= 2;
+                  return (
+                    <div
+                      key={cat}
+                      className="flex items-center justify-between px-1.5 py-1.5"
+                    >
+                      <span
+                        className={`text-[12.5px] font-medium ${
+                          enabled
+                            ? rowTitleClass
+                            : systemDark
+                            ? 'text-white/42'
+                            : 'text-[#8e8e93]'
+                        }`}
+                      >
+                        {searchCatLabels[cat]}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {enabled && (
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              disabled={activeIdx === 0}
+                              onClick={() => moveSearchCategory(cat, -1)}
+                              aria-label={`${searchCatLabels[cat]} ↑`}
+                              className={`flex h-5 w-5 items-center justify-center rounded-[5px] transition-colors ${
+                                activeIdx === 0
+                                  ? 'cursor-default opacity-20'
+                                  : systemDark
+                                  ? 'cursor-pointer text-white/60 hover:bg-white/12 hover:text-white'
+                                  : 'cursor-pointer text-[#6e6e73] hover:bg-black/[0.07] hover:text-[#1d1d1f]'
+                              }`}
+                            >
+                              <ArrowUp className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={activeIdx === activeCategories.length - 1}
+                              onClick={() => moveSearchCategory(cat, 1)}
+                              aria-label={`${searchCatLabels[cat]} ↓`}
+                              className={`flex h-5 w-5 items-center justify-center rounded-[5px] transition-colors ${
+                                activeIdx === activeCategories.length - 1
+                                  ? 'cursor-default opacity-20'
+                                  : systemDark
+                                  ? 'cursor-pointer text-white/60 hover:bg-white/12 hover:text-white'
+                                  : 'cursor-pointer text-[#6e6e73] hover:bg-black/[0.07] hover:text-[#1d1d1f]'
+                              }`}
+                            >
+                              <ArrowDown className="h-3 w-3" />
+                            </button>
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={enabled}
+                          disabled={disableToggle}
+                          onClick={() => toggleSearchCategory(cat)}
+                          className={`relative inline-flex h-[18px] w-[32px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-150 ${
+                            disableToggle ? 'cursor-not-allowed opacity-55' : 'cursor-pointer'
+                          } ${
+                            enabled
+                              ? 'bg-[#34c759]'
+                              : systemDark
+                              ? 'bg-white/20'
+                              : 'bg-black/15'
+                          }`}
+                        >
+                          <span
+                            className={`h-[14px] w-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.28)] transition-transform duration-150 ${
+                              enabled ? 'translate-x-[14px]' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
         {resizeWarning && (
           <div
-            className={`text-[11.5px] leading-snug ${
+            className={`px-1 text-[11.5px] leading-snug ${
               systemDark ? 'text-[#ff6961]' : 'text-[#d70015]'
             }`}
           >

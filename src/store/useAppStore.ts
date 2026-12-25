@@ -42,7 +42,6 @@ export const useAppStore = create<AppStore>((set, get) => {
       if (
         patch.screens !== undefined ||
         patch.dock !== undefined ||
-        patch.loadedImages !== undefined ||
         patch.settings !== undefined
       ) {
         cleanupOrphanedMedia(s, next, get);

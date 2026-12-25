@@ -151,7 +151,7 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
       icon: editMode ? (
         <Check className={`h-4 w-4 ${systemDark ? 'text-[#0a84ff]' : 'text-[#007aff]'} group-hover/item:text-white`} />
       ) : (
-        <Pencil className={`h-4 w-4 ${iconColorClass}`} />
+        <LayoutGrid className={`h-4 w-4 ${iconColorClass}`} />
       ),
       onClick: onToggleEditMode,
     },

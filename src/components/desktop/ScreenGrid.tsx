@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { LayoutGrid, Minus, Plus, Trash2 } from 'lucide-react';
 import { GRID_COLS, GRID_ROWS } from '../../engine/grid';
@@ -7,9 +7,23 @@ import { useT } from '../../i18n';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { getMacWidgetRadiusPx, useSquircle } from '../../hooks/useSquircle';
+import { useToastStore } from '../../store/useToastStore';
 import { WidgetErrorBoundary } from '../ui/WidgetErrorBoundary';
-import { MAC_SYSTEM_FONT, MAC_WIDGET_RADIUS_CLASS } from '../widgets/widgetTheme';
+import {
+  getStackSupportedSizes,
+  getWidgetSupportedSizes,
+  MAC_SYSTEM_FONT,
+  MAC_WIDGET_RADIUS_CLASS,
+} from '../widgets/widgetTheme';
 import { removeScreenItemWithUndo } from '../../utils/undoableDesktop';
+
+function computeGridJiggleDelay(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i += 1) {
+    h = (h * 31 + id.charCodeAt(i)) | 0;
+  }
+  return `${-((Math.abs(h) % 12) * 0.024).toFixed(3)}s`;
+}
 
 interface DraggableItemProps {
   screenId: string;
@@ -18,14 +32,21 @@ interface DraggableItemProps {
   cellSize: number;
   gap: number;
   editMode: boolean;
+  systemDark: boolean;
+  isEditingTarget?: boolean;
   isMergeTarget: boolean;
   isStackMergeTarget: boolean;
   isRightDragSource: boolean;
   isHiddenByMorph?: boolean;
   stackDropHint: string;
+  removeLabel: string;
+  resizeHandleLabel: string;
+  resizeNoSpaceMessage: string;
   renderWidget: (item: ScreenItem) => React.ReactNode;
   onRemoveItem: (itemId: string) => void;
   onEnterEditMode: () => void;
+  onEditWidget?: (item: ScreenItem) => void;
+  onResizeItem?: (itemId: string, w: number, h: number) => boolean;
   onOpenWidgetMenu?: (item: ScreenItem, x: number, y: number) => void;
 }
 
@@ -36,20 +57,31 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
   cellSize,
   gap,
   editMode,
+  systemDark,
+  isEditingTarget = false,
   isMergeTarget,
   isStackMergeTarget,
   isRightDragSource,
   isHiddenByMorph = false,
   stackDropHint,
+  removeLabel,
+  resizeHandleLabel,
+  resizeNoSpaceMessage,
   renderWidget,
   onRemoveItem,
   onEnterEditMode,
+  onEditWidget,
+  onResizeItem,
   onOpenWidgetMenu,
 }) => {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: item.id,
     data: { kind: 'grid-item', screenId, item },
   });
+
+  const rootCardRef = useRef<HTMLDivElement | null>(null);
+  const editTapStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+  const [isResizing, setIsResizing] = useState(false);
 
   const displayPosition = displayItem.position;
 
@@ -69,6 +101,13 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
   const isSmallIcon = item.data.type === 'bookmark' || item.data.type === 'folder';
   const isStack = item.data.type === 'stack';
 
+  const sizeOptions = useMemo(() => {
+    if (isSmallIcon) return [];
+    return item.data.type === 'stack'
+      ? getStackSupportedSizes(item.data.items)
+      : getWidgetSupportedSizes(item.data.type);
+  }, [isSmallIcon, item.data]);
+
   const contentSquircleRef = useSquircle<HTMLDivElement>(null, {
     radius: getMacWidgetRadiusPx,
     enabled: !isSmallIcon && !isStack,
@@ -77,13 +116,89 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
 
   const overlayBorder = isStackMergeTarget
     ? { width: 3, color: '#007aff' }
+    : isEditingTarget
+    ? { width: 2, color: systemDark ? '#0a84ff' : '#007aff' }
     : { width: 1, color: 'rgba(255, 255, 255, 0.24)' };
 
   const borderOverlayRef = useSquircle<HTMLDivElement>(null, {
     radius: getMacWidgetRadiusPx,
-    enabled: !isSmallIcon,
+    enabled: !isSmallIcon && (!isStack || isStackMergeTarget || isEditingTarget),
     border: overlayBorder,
   });
+
+  const handleResizePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0 || !onResizeItem || sizeOptions.length <= 1) return;
+      e.stopPropagation();
+      e.preventDefault();
+
+      const cardEl = rootCardRef.current;
+      if (!cardEl) return;
+      let originRect = cardEl.getBoundingClientRect();
+      let appliedW = item.position.w;
+      let appliedH = item.position.h;
+      let lastWarnAt = 0;
+      const pointerId = e.pointerId;
+      setIsResizing(true);
+
+      const onMove = (ev: PointerEvent) => {
+        if (ev.pointerId !== pointerId || step <= 0) return;
+        const spanX = ev.clientX - originRect.left;
+        const spanY = ev.clientY - originRect.top;
+        const rawCols = Math.max(0.55, (spanX + gap * 0.5) / step);
+        const rawRows = Math.max(0.55, (spanY + gap * 0.5) / step);
+
+        let best = sizeOptions[0];
+        let bestDist = Infinity;
+        for (const opt of sizeOptions) {
+          const dist = Math.hypot(rawCols - opt.w, rawRows - opt.h);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = opt;
+          }
+        }
+
+        if (!best || (best.w === appliedW && best.h === appliedH)) return;
+        // 加入轻微跨格滞回，避免在两个尺寸分界线上来回闪烁
+        const curDist = Math.hypot(rawCols - appliedW, rawRows - appliedH);
+        if (curDist - bestDist < 0.14) return;
+
+        const ok = onResizeItem(item.id, best.w, best.h);
+        if (ok !== false) {
+          appliedW = best.w;
+          appliedH = best.h;
+          requestAnimationFrame(() => {
+            if (rootCardRef.current) {
+              originRect = rootCardRef.current.getBoundingClientRect();
+            }
+          });
+        } else {
+          const now = Date.now();
+          if (now - lastWarnAt > 1600) {
+            lastWarnAt = now;
+            useToastStore.getState().showToast({
+              message: resizeNoSpaceMessage,
+              variant: 'error',
+              durationMs: 2200,
+            });
+          }
+        }
+      };
+
+      const onEnd = (ev: PointerEvent) => {
+        if (ev.pointerId !== pointerId) return;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onEnd);
+        window.removeEventListener('pointercancel', onEnd);
+        setIsResizing(false);
+      };
+
+      window.addEventListener('pointermove', onMove, { passive: true });
+      window.addEventListener('pointerup', onEnd);
+      window.addEventListener('pointercancel', onEnd);
+    },
+    [gap, item.id, item.position.h, item.position.w, onResizeItem, resizeNoSpaceMessage, sizeOptions, step]
+  );
 
   const style: React.CSSProperties = {
     position: 'absolute',
@@ -95,15 +210,26 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
     transition:
       isDragging || justDropped
         ? 'none'
-        : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms ease, height 200ms ease',
+        : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1), height 200ms cubic-bezier(0.22, 1, 0.36, 1)',
     willChange: isDragging ? 'auto' : 'transform',
     opacity: isDragging ? 0 : isRightDragSource ? 0.45 : 1,
     pointerEvents: isDragging ? 'none' : undefined,
-    zIndex: isMergeTarget ? 30 : 10,
+    zIndex: isMergeTarget || isResizing || isEditingTarget ? 30 : 10,
   };
 
+  const jiggleClass = isSmallIcon
+    ? 'edit-jiggle-bookmark'
+    : displayPosition.w >= 2 && displayPosition.h >= 2
+    ? 'edit-jiggle-widget-lg'
+    : displayPosition.w >= 2
+    ? 'edit-jiggle-widget'
+    : 'edit-jiggle-widget-sm';
+
+  const shouldJiggle =
+    editMode && !isDragging && !isResizing && !isEditingTarget && !isStackMergeTarget;
+
   return (
-    <div style={style} className={MAC_WIDGET_RADIUS_CLASS}>
+    <div ref={rootCardRef} style={style} className={MAC_WIDGET_RADIUS_CLASS}>
       <div
         ref={setNodeRef}
         data-draggable-grid-item="true"
@@ -111,6 +237,27 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
         data-item-id={item.id}
         {...attributes}
         {...listeners}
+        onPointerDownCapture={(e) => {
+          editTapStartRef.current = null;
+          if (!editMode || isSmallIcon || e.button !== 0) return;
+          const target = e.target as HTMLElement | null;
+          if (
+            target?.closest('[data-widget-editmode-button]') ||
+            target?.closest('[data-widget-resize-handle]')
+          ) {
+            return;
+          }
+          editTapStartRef.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+        }}
+        onPointerUpCapture={(e) => {
+          const start = editTapStartRef.current;
+          editTapStartRef.current = null;
+          if (!start || start.pointerId !== e.pointerId || e.button !== 0) return;
+          if (!editMode || isSmallIcon || isDragging || isResizing || !onEditWidget) return;
+          if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) {
+            onEditWidget(item);
+          }
+        }}
         onContextMenu={(e) => {
           if (isSmallIcon) {
             const target = e.target as HTMLElement | null;
@@ -124,15 +271,18 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
           }
           e.preventDefault();
           e.stopPropagation();
-          if (!editMode && onOpenWidgetMenu) {
+          if (onOpenWidgetMenu) {
             onOpenWidgetMenu(item, e.clientX, e.clientY);
           } else {
             onEnterEditMode();
           }
         }}
-        className="h-full w-full rounded-[inherit]"
+        className={`h-full w-full rounded-[inherit] ${
+          editMode && !isSmallIcon ? 'cursor-pointer' : ''
+        }`}
       >
         <div
+          style={shouldJiggle ? { animationDelay: computeGridJiggleDelay(item.id) } : undefined}
           className={`relative h-full w-full rounded-[inherit] ${
             isHiddenByMorph
               ? 'opacity-0 pointer-events-none transition-none'
@@ -142,28 +292,28 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
               ? 'scale-[1.03]'
               : isMergeTarget
               ? 'scale-105'
+              : isEditingTarget
+              ? 'scale-[1.015]'
               : ''
-          } ${
-            editMode && !isDragging && !isStackMergeTarget
-              ? isSmallIcon
-                ? 'edit-jiggle-bookmark'
-                : 'edit-jiggle-widget'
-              : ''
-          }`}
+          } ${shouldJiggle ? jiggleClass : ''}`}
         >
-          {!isSmallIcon && (
+          {!isSmallIcon && (!isStack || isStackMergeTarget || isEditingTarget) && (
             <div
               aria-hidden="true"
               className={`pointer-events-none absolute inset-0 rounded-[inherit] transition-shadow duration-150 ${
                 isStackMergeTarget
                   ? 'shadow-[0_14px_30px_rgba(0,122,255,0.30)]'
+                  : isEditingTarget
+                  ? 'shadow-[0_16px_36px_rgba(0,122,255,0.26)]'
                   : 'shadow-[0_12px_26px_rgba(15,23,42,0.16)]'
               }`}
             />
           )}
           <div
             ref={contentSquircleRef}
-            className="relative z-10 h-full w-full rounded-[inherit]"
+            className={`relative z-10 h-full w-full rounded-[inherit] ${
+              editMode && !isSmallIcon ? 'pointer-events-none' : ''
+            }`}
           >
             <WidgetErrorBoundary resetKey={item.id}>
               {renderWidget(displayItem)}
@@ -198,26 +348,67 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
               style={
                 isSmallIcon
                   ? {
-                      width: '2.8vmin',
-                      height: '2.8vmin',
-                      minWidth: '20px',
-                      minHeight: '20px',
-                      left: '22%',
-                      top: '10%',
+                      left: 'calc(30% - 9px)',
+                      top: 'calc(21% - 8px)',
                     }
-                  : {
-                      width: '3.2vmin',
-                      height: '3.2vmin',
-                      minWidth: '24px',
-                      minHeight: '24px',
-                      left: '-0.9vmin',
-                      top: '-0.9vmin',
-                    }
+                  : undefined
               }
-              className="absolute z-30 flex items-center justify-center rounded-full bg-[#e5e5ea] text-[#1d1d1f] shadow-[0_3px_10px_rgba(0,0,0,0.22),inset_0_0.5px_0_rgba(255,255,255,0.65)] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white active:scale-90 transition cursor-pointer"
-              aria-label="Remove"
+              className={`absolute z-30 flex items-center justify-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.24),inset_0_0.5px_0_rgba(255,255,255,0.55)] active:scale-90 transition cursor-pointer ${
+                isSmallIcon ? 'h-[21px] w-[21px]' : '-left-2.5 -top-2.5 h-[24px] w-[24px]'
+              } ${
+                systemDark
+                  ? 'bg-[#3a3a3c] text-white/92 ring-1 ring-white/18 hover:bg-[#ff453a] hover:text-white'
+                  : 'bg-[#e5e5ea] text-[#1d1d1f] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white'
+              }`}
+              aria-label={removeLabel}
+              title={removeLabel}
             >
-              <Minus className="h-[56%] w-[56%] stroke-[2.8]" />
+              <Minus className={isSmallIcon ? 'h-3 w-3 stroke-[2.8]' : 'h-3.5 w-3.5 stroke-[2.8]'} />
+            </button>
+          )}
+
+          {editMode && !isDragging && !isSmallIcon && sizeOptions.length > 1 && onResizeItem && (
+            <button
+              type="button"
+              data-widget-editmode-button="true"
+              data-widget-resize-handle="true"
+              onPointerDown={handleResizePointerDown}
+              onClick={(e) => e.stopPropagation()}
+              aria-label={resizeHandleLabel}
+              title={resizeHandleLabel}
+              className={`group/resize absolute -bottom-[7px] -right-[7px] z-30 flex h-[28px] w-[28px] items-center justify-center cursor-nwse-resize focus:outline-none transition-transform duration-150 ${
+                isResizing ? 'scale-110' : 'hover:scale-108'
+              }`}
+            >
+              <svg
+                viewBox="0 0 28 28"
+                className="h-full w-full overflow-visible drop-shadow-[0_2px_5px_rgba(0,0,0,0.38)]"
+                aria-hidden="true"
+              >
+                <path
+                  d="M 23.5 9.5 A 14 14 0 0 1 9.5 23.5"
+                  fill="none"
+                  stroke={systemDark ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.28)'}
+                  strokeWidth="6.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M 23.5 9.5 A 14 14 0 0 1 9.5 23.5"
+                  fill="none"
+                  stroke={
+                    isResizing
+                      ? systemDark
+                        ? '#0a84ff'
+                        : '#007aff'
+                      : systemDark
+                      ? 'rgba(255,255,255,0.94)'
+                      : '#ffffff'
+                  }
+                  strokeWidth="4.4"
+                  strokeLinecap="round"
+                  className="transition-colors duration-150 group-hover/resize:stroke-[#0a84ff]"
+                />
+              </svg>
             </button>
           )}
         </div>
@@ -229,6 +420,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
 interface ScreenGridProps {
   screen: Screen;
   previewLayout: ScreenItem[] | null;
+  editingItemId?: string | null;
   mergeTargetId: string | null;
   mergeTargetKind?: 'folder' | 'stack' | null;
   rightDragSourceId?: string | null;
@@ -238,6 +430,8 @@ interface ScreenGridProps {
   onSetEditMode: (active: boolean) => void;
   onAddWidget?: () => void;
   onDeleteScreen?: (screenId: string) => void;
+  onEditWidget?: (item: ScreenItem) => void;
+  onResizeItem?: (itemId: string, w: number, h: number) => boolean;
   onOpenWidgetMenu?: (item: ScreenItem, x: number, y: number) => void;
   renderWidget: (item: ScreenItem) => React.ReactNode;
 }
@@ -245,6 +439,7 @@ interface ScreenGridProps {
 export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
   screen,
   previewLayout,
+  editingItemId = null,
   mergeTargetId,
   mergeTargetKind = null,
   rightDragSourceId = null,
@@ -254,6 +449,8 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
   onSetEditMode,
   onAddWidget,
   onDeleteScreen,
+  onEditWidget,
+  onResizeItem,
   onOpenWidgetMenu,
   renderWidget,
 }) => {
@@ -372,14 +569,21 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
             cellSize={cellSize}
             gap={gap}
             editMode={editMode}
+            systemDark={systemDark}
+            isEditingTarget={editingItemId === item.id}
             isMergeTarget={mergeTargetId === item.id}
             isStackMergeTarget={mergeTargetId === item.id && mergeTargetKind === 'stack'}
             isRightDragSource={rightDragSourceId === item.id}
             isHiddenByMorph={hiddenItemId === item.id}
             stackDropHint={t.stackDropHint}
+            removeLabel={t.widgetRemove}
+            resizeHandleLabel={t.widgetResizeHandleLabel}
+            resizeNoSpaceMessage={t.widgetResizeNoSpace}
             renderWidget={renderWidget}
             onRemoveItem={handleRemoveItem}
             onEnterEditMode={handleEnterEditMode}
+            onEditWidget={onEditWidget}
+            onResizeItem={onResizeItem}
             onOpenWidgetMenu={onOpenWidgetMenu}
           />
         ))}

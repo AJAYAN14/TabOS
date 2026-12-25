@@ -384,29 +384,40 @@ body.tabos-dragging * {
   overflow: hidden;
 }
 
-/* Exact Tabrr edit-mode jiggle animations */
+@keyframes tabrrTadaSm {
+  0% { transform: rotate(-0.9deg) translate3d(-0.4px, 0.3px, 0); }
+  100% { transform: rotate(0.9deg) translate3d(0.4px, -0.3px, 0); }
+}
+
 @keyframes tabrrTada {
-  0% { transform: rotate(0deg); }
-  25% { transform: rotate(-1.2deg); }
-  50% { transform: rotate(0deg); }
-  75% { transform: rotate(1.2deg); }
-  100% { transform: rotate(0deg); }
+  0% { transform: rotate(-0.62deg) translate3d(-0.45px, 0.3px, 0); }
+  100% { transform: rotate(0.62deg) translate3d(0.45px, -0.3px, 0); }
+}
+
+@keyframes tabrrTadaLg {
+  0% { transform: rotate(-0.42deg) translate3d(-0.45px, 0.35px, 0); }
+  100% { transform: rotate(0.42deg) translate3d(0.45px, -0.35px, 0); }
 }
 
 @keyframes tabrrTadaBookmark {
-  0% { transform: rotate(0deg); }
-  25% { transform: rotate(-2deg); }
-  50% { transform: rotate(0deg); }
-  75% { transform: rotate(2deg); }
-  100% { transform: rotate(0deg); }
+  0% { transform: rotate(-1.55deg) translate3d(-0.35px, 0.3px, 0); }
+  100% { transform: rotate(1.55deg) translate3d(0.35px, -0.3px, 0); }
+}
+
+.edit-jiggle-widget-sm {
+  animation: tabrrTadaSm 0.14s ease-in-out infinite alternate;
 }
 
 .edit-jiggle-widget {
-  animation: tabrrTada 0.5s infinite;
+  animation: tabrrTada 0.15s ease-in-out infinite alternate;
+}
+
+.edit-jiggle-widget-lg {
+  animation: tabrrTadaLg 0.16s ease-in-out infinite alternate;
 }
 
 .edit-jiggle-bookmark {
-  animation: tabrrTadaBookmark 0.5s infinite;
+  animation: tabrrTadaBookmark 0.135s ease-in-out infinite alternate;
 }
 
 @keyframes tabrrPush {
@@ -752,6 +763,13 @@ body.tabos-dragging * {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .edit-jiggle-widget-sm,
+  .edit-jiggle-widget,
+  .edit-jiggle-widget-lg,
+  .edit-jiggle-bookmark,
+  .dock-full-shake {
+    animation: none !important;
+  }
   .mac-pressable,
   .mac-pressable:active {
     transform: none;

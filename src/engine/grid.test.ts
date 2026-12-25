@@ -6,11 +6,13 @@ import {
   canStackWidgets,
   findFirstFreeSlot,
   findStackMergeCandidate,
+  isWithinBounds,
   rectsOverlap,
   resolveGridInsert,
   resolveGridMove,
   resolveGridResize,
 } from './grid';
+import { DEFAULT_SCREENS } from '../data/defaultState';
 import type { ScreenItem } from '../types';
 
 const makeBookmark = (id: string, x: number, y: number): ScreenItem => ({
@@ -167,5 +169,27 @@ describe('grid layout engine (Tabrr 1:1 rules)', () => {
     const extra = makeClock('extra', 0, 0, 2, 1);
     expect(canStackWidgets(extra, fullStack)).toBe(false);
     expect(findStackMergeCandidate([extra, fullStack], extra, 2, 0)).toBeNull();
+  });
+
+  it('keeps every item in DEFAULT_SCREENS within grid bounds without overlaps', () => {
+    for (const screen of DEFAULT_SCREENS) {
+      for (const item of screen.layout) {
+        expect(
+          isWithinBounds(item.position),
+          `${screen.name} item "${item.id}" position ${JSON.stringify(item.position)} exceeds ${GRID_COLS}x${GRID_ROWS}`
+        ).toBe(true);
+      }
+
+      for (let i = 0; i < screen.layout.length; i++) {
+        for (let j = i + 1; j < screen.layout.length; j++) {
+          const a = screen.layout[i];
+          const b = screen.layout[j];
+          expect(
+            rectsOverlap(a.position, b.position),
+            `${screen.name} items "${a.id}" and "${b.id}" overlap`
+          ).toBe(false);
+        }
+      }
+    }
   });
 });

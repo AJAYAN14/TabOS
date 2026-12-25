@@ -1,5 +1,4 @@
 import type {
-  AudioWidgetData,
   CalendarWidgetData,
   DockItem,
   FolderData,
@@ -85,14 +84,6 @@ function findLinkedDefaults<K extends StackChildWidgetData['type']>(
         ? { weekStartsOn: tpl.weekStartsOn }
         : null) as Partial<Extract<StackChildWidgetData, { type: K }>> | null;
     }
-    case 'audio': {
-      const audioList = list as AudioWidgetData[];
-      const tpl = audioList.find((a) => a.volume !== undefined) ?? audioList[0];
-      return {
-        soundId: tpl.soundId,
-        ...(tpl.volume !== undefined ? { volume: tpl.volume } : {}),
-      } as Partial<Extract<StackChildWidgetData, { type: K }>>;
-    }
     default:
       return null;
   }
@@ -105,8 +96,7 @@ function applyLinkedDefaultsToChild(
   if (
     sub.type !== 'weather' &&
     sub.type !== 'search' &&
-    sub.type !== 'calendar' &&
-    sub.type !== 'audio'
+    sub.type !== 'calendar'
   ) {
     return sub;
   }

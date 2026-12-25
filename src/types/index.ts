@@ -6,12 +6,10 @@ export type WidgetType =
   | 'todo'
   | 'notepad'
   | 'habits'
-  | 'image'
   | 'countdown'
   | 'weather'
   | 'calendar'
   | 'shortcuts'
-  | 'audio'
   | 'calculator'
   | 'rss'
   | 'history'
@@ -123,34 +121,6 @@ export interface NotepadWidgetData {
 export interface HabitsWidgetData {
   type: 'habits';
   name?: 'slider' | 'list';
-}
-
-export interface ImageCropData {
-  x: number; // pixel or percentage x
-  y: number; // pixel or percentage y
-  width: number; // crop width in natural image px (or 0 for legacy)
-  height: number; // crop height in natural image px
-  naturalWidth?: number;
-  naturalHeight?: number;
-}
-
-export interface LoadedCustomImage {
-  id: string;
-  imageId: string; // URL or IndexedDB key
-  cropData?: ImageCropData;
-}
-
-export type ImageChangeMode = 'static' | 'newtab' | 'day';
-
-export interface ImageWidgetData {
-  type: 'image';
-  sourceType: 'preset' | 'custom';
-  presetId?: string;
-  loadedImageId?: string;
-  imageId?: string;
-  change: ImageChangeMode;
-  dateUpdated?: number;
-  cropData?: ImageCropData;
 }
 
 export type CountdownMode = 'date' | 'timer' | 'stopwatch';
@@ -347,14 +317,6 @@ export interface ShortcutsWidgetData {
   items: ShortcutActionItem[];
 }
 
-export type NoiseSoundId = 'rain' | 'forest' | 'cafe' | 'fireplace' | 'white';
-
-export interface AudioWidgetData {
-  type: 'audio';
-  soundId: NoiseSoundId;
-  volume?: number;
-}
-
 export type CalculatorMode = 'calc' | 'unit' | 'currency';
 export type UnitCategory = 'length' | 'weight' | 'temp' | 'storage';
 export type CalculatorAngleUnit = 'deg' | 'rad';
@@ -464,12 +426,10 @@ export type StackChildWidgetData =
   | TodoWidgetData
   | NotepadWidgetData
   | HabitsWidgetData
-  | ImageWidgetData
   | CountdownWidgetData
   | WeatherWidgetData
   | CalendarWidgetData
   | ShortcutsWidgetData
-  | AudioWidgetData
   | CalculatorWidgetData
   | RssWidgetData
   | HistoryWidgetData
@@ -483,6 +443,7 @@ export interface WidgetStackData {
   type: 'stack';
   items: StackChildWidgetData[];
   activeIndex?: number;
+  autoRotate?: boolean;
 }
 
 export type WidgetData =
@@ -634,7 +595,6 @@ export interface PersistedState {
   calendars?: CalendarGroup[];
   calendarEvents?: CalendarEvent[];
   calendarPrefs?: CalendarPrefs;
-  loadedImages: LoadedCustomImage[];
   searchHistory?: string[];
   weatherCities?: SavedWeatherCity[];
   settings: AppSettings;

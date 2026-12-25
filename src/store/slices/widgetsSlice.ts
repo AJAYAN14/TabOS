@@ -451,21 +451,6 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         }),
       })),
 
-    addLoadedImage: (img) =>
-      commit((s) => ({
-        loadedImages: [img, ...s.loadedImages],
-      })),
-
-    editLoadedImage: (id, patch) =>
-      commit((s) => ({
-        loadedImages: s.loadedImages.map((img) => (img.id === id ? { ...img, ...patch } : img)),
-      })),
-
-    removeLoadedImage: (id) =>
-      commit((s) => ({
-        loadedImages: s.loadedImages.filter((img) => img.id !== id),
-      })),
-
     addSearchHistory: (query) => {
       const trimmed = query.trim();
       if (!trimmed) return;

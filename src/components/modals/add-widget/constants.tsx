@@ -17,13 +17,11 @@ export type WidgetKey =
   | 'clock'
   | 'search'
   | 'notepad'
-  | 'image'
   | 'todo'
   | 'habits'
   | 'countdown'
   | 'weather'
   | 'shortcuts'
-  | 'audio'
   | 'calculator'
   | 'rss'
   | 'history'
@@ -95,11 +93,6 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
     { w: 2, h: 2, data: { type: 'notepad', viewType: 'open', previewData: NOTEPAD_PREVIEW_TEXT } },
     { w: 2, h: 1, data: { type: 'notepad', viewType: 'closed', previewData: NOTEPAD_PREVIEW_TEXT } },
   ],
-  image: [
-    { w: 1, h: 1, data: { type: 'image', sourceType: 'preset', presetId: '1.svg', change: 'static' } },
-    { w: 2, h: 1, data: { type: 'image', sourceType: 'preset', presetId: '2.svg', change: 'static' } },
-    { w: 2, h: 2, data: { type: 'image', sourceType: 'preset', presetId: '3.svg', change: 'static' } },
-  ],
   todo: [
     { w: 1, h: 1, data: { type: 'todo', filterMode: 'list', listId: DEFAULT_TODO_LIST_ID } },
     { w: 2, h: 1, data: { type: 'todo', filterMode: 'list', listId: DEFAULT_TODO_LIST_ID } },
@@ -134,17 +127,6 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       },
     },
     {
-      w: 2,
-      h: 2,
-      data: {
-        type: 'countdown',
-        mode: 'date',
-        title: '目标倒计时',
-        accentColor: '#007aff',
-        targetDate: getOffsetDateString(30),
-      },
-    },
-    {
       w: 1,
       h: 1,
       data: {
@@ -166,20 +148,6 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
         mode: 'timer',
         title: '专注番茄钟',
         accentColor: '#ff9500',
-        durationSec: 1500,
-        remainingSec: 1500,
-        endTime: null,
-        status: 'idle',
-      },
-    },
-    {
-      w: 2,
-      h: 2,
-      data: {
-        type: 'countdown',
-        mode: 'timer',
-        title: '专注番茄钟',
-        accentColor: '#007aff',
         durationSec: 1500,
         remainingSec: 1500,
         endTime: null,
@@ -274,11 +242,6 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
         items: createDefaultShortcutItems(),
       },
     },
-  ],
-  audio: [
-    { w: 1, h: 1, data: { type: 'audio', soundId: 'rain', volume: 0.55 } },
-    { w: 2, h: 1, data: { type: 'audio', soundId: 'rain', volume: 0.55 } },
-    { w: 2, h: 2, data: { type: 'audio', soundId: 'forest', volume: 0.55 } },
   ],
   calculator: [
     { w: 2, h: 2, data: { type: 'calculator', mode: 'calc' } },
