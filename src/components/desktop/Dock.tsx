@@ -4,13 +4,16 @@ import { Minus, Plus } from 'lucide-react';
 import { DOCK_MAX_LENGTH, useAppStore } from '../../store/useAppStore';
 import type { DockItem } from '../../types';
 import { useT } from '../../i18n';
+import { useAccountDisplay } from '../../hooks/useAccountDisplay';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useViewportMode } from '../../hooks/useViewportMode';
 import { getAppleIconRadiusPx, getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
+import { getAccountAvatarInitialStyle } from '../../services/supabase/accountPreview';
+import { AccountAvatar, AccountAvatarSkeleton } from '../ui/AccountAvatar';
 import { BookmarkWidget } from '../widgets/BookmarkWidget';
 import { FolderWidget } from '../widgets/FolderWidget';
-import { getIconTileAppearance } from '../widgets/widgetTheme';
+import { getIconTileAppearance, MAC_ROUNDED_FONT } from '../widgets/widgetTheme';
 import type { OriginRect } from '../../utils/originRect';
 import { solveAnalyticSpring } from '../../utils/spring';
 import { removeDockItemWithUndo } from '../../utils/undoableDesktop';
@@ -235,13 +238,25 @@ export const Dock: React.FC<DockProps> = ({
 }) => {
   const dock = useAppStore((s) => s.dock);
   const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
+  const accountDisplay = useAccountDisplay();
   const isDark = useSystemDark();
-  const systemButtonAppearance = getIconTileAppearance(
-    iconStyle
-  ).getSystemButtonAppearance(isDark);
+  const iconAppearance = getIconTileAppearance(iconStyle);
+  const systemButtonAppearance = iconAppearance.getSystemButtonAppearance(isDark);
   const t = useT();
   const { dockItemSize } = useGridMetrics();
   const isMobile = useViewportMode() === 'mobile';
+
+  const settingsButtonStyle: React.CSSProperties = {
+    ...systemButtonAppearance.style,
+    color: systemButtonAppearance.iconColor,
+  };
+  const accountFallbackStyle: React.CSSProperties | undefined =
+    iconStyle !== 'dark'
+      ? getAccountAvatarInitialStyle(
+          accountDisplay.userId || accountDisplay.initial,
+          isDark
+        )
+      : { color: iconAppearance.letterFill };
 
   const { active, over } = useDndContext();
   const { setNodeRef } = useDroppable({
@@ -677,23 +692,57 @@ export const Dock: React.FC<DockProps> = ({
                   type="button"
                   onClick={onOpenSettings}
                   aria-label={t.settings}
-                  style={{
-                    ...systemButtonAppearance.style,
-                    color: systemButtonAppearance.iconColor,
-                  }}
+                  style={settingsButtonStyle}
                   className="mac-pressable relative flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] cursor-pointer"
                 >
-                  <svg viewBox="0 0 24 24" fill="currentColor" className="w-[42%] h-[42%]">
-                    <circle cx="5" cy="5" r="2.1" />
-                    <circle cx="12" cy="5" r="2.1" />
-                    <circle cx="19" cy="5" r="2.1" />
-                    <circle cx="5" cy="12" r="2.1" />
-                    <circle cx="12" cy="12" r="2.1" />
-                    <circle cx="19" cy="12" r="2.1" />
-                    <circle cx="5" cy="19" r="2.1" />
-                    <circle cx="12" cy="19" r="2.1" />
-                    <circle cx="19" cy="19" r="2.1" />
-                  </svg>
+                  {accountDisplay.mode === 'account' ? (
+                    <AccountAvatar
+                      src={accountDisplay.avatarUrl}
+                      alt={accountDisplay.displayName || t.settings}
+                      isDark={isDark}
+                      imgStyle={iconAppearance.getMediaStyle(true)}
+                      fallback={
+                        <span
+                          style={accountFallbackStyle}
+                          className="flex h-full w-full items-center justify-center"
+                          aria-hidden="true"
+                        >
+                          <svg
+                            viewBox="0 0 200 200"
+                            className="h-[58%] w-[58%] drop-shadow-[0_1px_1px_rgba(0,0,0,0.14)]"
+                            aria-hidden="true"
+                          >
+                            <text
+                              x="50%"
+                              y="53%"
+                              dominantBaseline="middle"
+                              textAnchor="middle"
+                              fill={iconAppearance.letterFill}
+                              fontSize="108"
+                              fontWeight="500"
+                              fontFamily={MAC_ROUNDED_FONT}
+                            >
+                              {accountDisplay.initial}
+                            </text>
+                          </svg>
+                        </span>
+                      }
+                    />
+                  ) : accountDisplay.mode === 'pending' ? (
+                    <AccountAvatarSkeleton isDark={isDark} />
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="currentColor" className="w-[42%] h-[42%]">
+                      <circle cx="5" cy="5" r="2.1" />
+                      <circle cx="12" cy="5" r="2.1" />
+                      <circle cx="19" cy="5" r="2.1" />
+                      <circle cx="5" cy="12" r="2.1" />
+                      <circle cx="12" cy="12" r="2.1" />
+                      <circle cx="19" cy="12" r="2.1" />
+                      <circle cx="5" cy="19" r="2.1" />
+                      <circle cx="12" cy="19" r="2.1" />
+                      <circle cx="19" cy="19" r="2.1" />
+                    </svg>
+                  )}
                   {systemButtonAppearance.overlayRingShadow && (
                     <span
                       aria-hidden="true"

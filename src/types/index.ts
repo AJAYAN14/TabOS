@@ -128,12 +128,24 @@ export type CountdownMode = 'date' | 'timer' | 'stopwatch';
 
 export type CountdownTimerStatus = 'idle' | 'running' | 'paused' | 'done';
 
+export type CountdownRepeat = 'none' | 'yearly';
+
+export interface CountdownDateItem {
+  id: string;
+  title: string;
+  targetDate: string;
+  accentColor?: string;
+  repeat?: CountdownRepeat;
+}
+
 export interface CountdownWidgetData {
   type: 'countdown';
   mode: CountdownMode;
   title: string;
   accentColor: string;
   targetDate?: string;
+  repeat?: CountdownRepeat;
+  dates?: CountdownDateItem[];
   durationSec?: number;
   remainingSec?: number;
   endTime?: number | null;
@@ -417,10 +429,41 @@ export interface AiWidgetData {
   type: 'ai';
 }
 
+export type AiPlatformId =
+  | 'deepseek'
+  | 'doubao'
+  | 'glm'
+  | 'kimi'
+  | 'mimo'
+  | 'qwen'
+  | 'claude'
+  | 'openai'
+  | 'gemini'
+  | 'custom';
+
+export interface AiConfigItem {
+  id: string;
+  name: string;
+  platform: AiPlatformId;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  supportsVision?: boolean;
+}
+
+export interface AiPlatformConfig {
+  platform_id: string;
+  default_url: string;
+  models: string[];
+}
+
 export interface AiSettings {
   baseUrl: string;
   apiKey: string;
   model: string;
+  platform?: AiPlatformId;
+  configs?: AiConfigItem[];
+  activeConfigId?: string;
 }
 
 export type StackChildWidgetData =
@@ -585,6 +628,8 @@ export interface AppSettings {
   aiPetColor?: string;
   aiPetRoamPaused?: boolean;
   aiPetPosition?: { x: number; y: number } | null;
+  aiPetName?: string;
+  aiPetUserCallName?: string;
 }
 
 export interface PersistedState {

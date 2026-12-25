@@ -25,6 +25,12 @@ import {
 import { isExtensionEnv } from '../../../platform/browser';
 import { useAppStore } from '../../../store/useAppStore';
 import { useT } from '../../../i18n';
+import {
+  deriveAccountInitial,
+  getAccountAvatarInitialStyle,
+} from '../../../services/supabase/accountPreview';
+import { MAC_ROUNDED_FONT } from '../../widgets/widgetTheme';
+import { AccountAvatar } from '../../ui/AccountAvatar';
 import { LiquidSwitch } from '../../ui/LiquidControls';
 import {
   SettingsGroup,
@@ -84,7 +90,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
   const [signingOut, setSigningOut] = useState(false);
   const [confirmSignOutClear, setConfirmSignOutClear] = useState(false);
 
-  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [removingAvatar, setRemovingAvatar] = useState(false);
 
@@ -116,10 +121,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
       mountedRef.current = false;
     };
   }, []);
-
-  useEffect(() => {
-    setAvatarLoadFailed(false);
-  }, [user.avatarUrl]);
 
   useEffect(() => {
     if (!editingName) {
@@ -270,7 +271,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
         return;
       }
       if (res.user) {
-        setAvatarLoadFailed(false);
         updateUserIfMatches(targetUserId, res.user);
       }
       onStatusMsg({ type: 'ok', text: t.accountAvatarUpdated });
@@ -293,7 +293,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
         return;
       }
       if (res.user) {
-        setAvatarLoadFailed(false);
         updateUserIfMatches(targetUserId, res.user);
       }
       onStatusMsg({ type: 'ok', text: t.accountAvatarRemoved });
@@ -456,7 +455,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
     }
   };
 
-  const initials = Array.from(user.displayName || user.email || 'T')[0]?.toUpperCase() || 'T';
+  const initials = deriveAccountInitial(user.displayName, user.email);
 
   const inlineEscapeHandler = (onCancel: () => void) => (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -468,7 +467,6 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
   };
 
   const avatarBusy = uploadingAvatar || removingAvatar;
-  const showAvatarImage = Boolean(user.avatarUrl) && !avatarLoadFailed;
   const identitySubtitle = [
     user.hasEmailIdentity ? t.accountEmailBadge : null,
     user.hasGoogleIdentity ? (isDualIdentity ? t.accountGoogleLinkedBadge : 'Google') : null,
@@ -516,23 +514,23 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
               title={t.accountAvatarUploadBtn}
               className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-full cursor-pointer disabled:cursor-wait focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff]"
             >
-              {showAvatarImage ? (
-                <img
-                  src={user.avatarUrl}
-                  alt={user.displayName}
-                  referrerPolicy="no-referrer"
-                  onError={() => setAvatarLoadFailed(true)}
-                  className="h-full w-full object-cover ring-1 ring-black/10"
-                />
-              ) : (
-                <div
-                  className={`flex h-full w-full items-center justify-center text-[17px] font-semibold text-white ${
-                    isDark ? 'bg-[#636366]' : 'bg-[#8e8e93]'
-                  }`}
-                >
-                  {initials}
-                </div>
-              )}
+              <AccountAvatar
+                src={user.avatarUrl}
+                alt={user.displayName}
+                isDark={isDark}
+                imgClassName="h-full w-full rounded-full object-cover ring-1 ring-black/10"
+                fallback={
+                  <div
+                    style={{
+                      ...getAccountAvatarInitialStyle(user.id || initials, isDark),
+                      fontFamily: MAC_ROUNDED_FONT,
+                    }}
+                    className="flex h-full w-full items-center justify-center text-[19px] font-medium"
+                  >
+                    {initials}
+                  </div>
+                }
+              />
               <span
                 className={`absolute inset-0 flex items-center justify-center bg-black/45 text-white transition-opacity ${
                   avatarBusy

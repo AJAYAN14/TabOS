@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarDays, Pause, Play, RotateCcw, Timer } from 'lucide-react';
-import type { CountdownMode, CountdownWidgetData } from '../../types';
+import { CalendarDays, Pause, Pin, Play, Plus, Repeat, RotateCcw, Timer, Trash2 } from 'lucide-react';
+import type { CountdownDateItem, CountdownMode, CountdownRepeat, CountdownWidgetData } from '../../types';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { MacSegmentedControl, Modal, macFieldClass } from '../ui/Modal';
@@ -8,10 +8,14 @@ import { MacDatePicker } from '../ui/MacPickers';
 import {
   COUNTDOWN_COLORS,
   computeDaysDiff,
+  createCountdownDateId,
   formatMMSS,
+  getCountdownDateItems,
   getEffectiveRemainingSec,
   getOffsetDateString,
   getYearEndDateString,
+  resolveEffectiveCountdownDate,
+  syncCountdownDatesPatch,
 } from '../widgets/CountdownWidget';
 
 const TIMER_PRESETS_MIN = [5, 15, 25, 45];
@@ -33,6 +37,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
   const systemDark = useSystemDark();
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [customMinutes, setCustomMinutes] = useState('');
+  const [selectedDateId, setSelectedDateId] = useState<string | null>(null);
 
   const effectiveMode: 'date' | 'timer' = data?.mode === 'date' ? 'date' : 'timer';
   const isRunning =
@@ -49,18 +54,79 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
     return () => window.clearInterval(id);
   }, [open, isRunning]);
 
+  useEffect(() => {
+    if (!open) {
+      setSelectedDateId(null);
+    }
+  }, [open]);
+
   if (!open || !data) return null;
 
-  const accent = data.accentColor || COUNTDOWN_COLORS[0];
+  const dateItems = getCountdownDateItems(data, t.countdownDefaultDateTitle);
+  const selectedIndex = Math.max(
+    0,
+    dateItems.findIndex((item) => item.id === selectedDateId)
+  );
+  const activeDateItem = dateItems[selectedIndex];
+  const accent =
+    effectiveMode === 'date'
+      ? activeDateItem.accentColor || data.accentColor || COUNTDOWN_COLORS[0]
+      : data.accentColor || COUNTDOWN_COLORS[0];
   const totalSec = Math.max(60, data.durationSec ?? 1500);
   const remainingSec = getEffectiveRemainingSec(data, nowMs);
-  const targetStr = data.targetDate || getOffsetDateString(30);
-  const diffDays = computeDaysDiff(targetStr, new Date(nowMs));
+  const nowDate = new Date(nowMs);
+  const rawTargetStr = activeDateItem.targetDate || getOffsetDateString(30);
+  const targetStr =
+    resolveEffectiveCountdownDate(rawTargetStr, activeDateItem.repeat, nowDate) || rawTargetStr;
+  const isLeapDayAnchor = rawTargetStr.endsWith('-02-29');
+  const diffDays = computeDaysDiff(targetStr, nowDate);
   const progress = totalSec > 0 ? Math.max(0, Math.min(1, remainingSec / totalSec)) : 0;
   const ringR = 54;
   const ringC = 2 * Math.PI * ringR;
 
   const labelClass = systemDark ? 'text-white/58' : 'text-[#6e6e73]';
+
+  const commitDateItems = (nextItems: CountdownDateItem[]) => {
+    onUpdate(syncCountdownDatesPatch(nextItems));
+  };
+
+  const updateActiveDateItem = (patch: Partial<CountdownDateItem>) => {
+    const nextItems = dateItems.map((item, idx) =>
+      idx === selectedIndex ? { ...item, ...patch } : item
+    );
+    commitDateItems(nextItems);
+  };
+
+  const handleAddDateItem = () => {
+    const nextColor = COUNTDOWN_COLORS[dateItems.length % COUNTDOWN_COLORS.length];
+    const newItem: CountdownDateItem = {
+      id: createCountdownDateId(),
+      title: t.countdownDefaultDateTitle,
+      targetDate: getOffsetDateString(30),
+      accentColor: nextColor,
+    };
+    const nextItems = [...dateItems, newItem];
+    commitDateItems(nextItems);
+    setSelectedDateId(newItem.id);
+  };
+
+  const handleDeleteDateItem = (id: string) => {
+    if (dateItems.length <= 1) return;
+    const nextItems = dateItems.filter((item) => item.id !== id);
+    commitDateItems(nextItems);
+    if (activeDateItem.id === id) {
+      setSelectedDateId(nextItems[0]?.id ?? null);
+    }
+  };
+
+  const handlePinDateFirst = (id: string) => {
+    const idx = dateItems.findIndex((item) => item.id === id);
+    if (idx <= 0) return;
+    const target = dateItems[idx];
+    const nextItems = [target, ...dateItems.slice(0, idx), ...dateItems.slice(idx + 1)];
+    commitDateItems(nextItems);
+    setSelectedDateId(target.id);
+  };
 
   const switchMode = (nextMode: CountdownMode) => {
     if (nextMode === effectiveMode) return;
@@ -155,7 +221,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
             {effectiveMode === 'date' ? (
               <>
                 <span className="text-xs font-medium opacity-85">
-                  {data.title || t.countdownDefaultDateTitle}
+                  {activeDateItem.title || t.countdownDefaultDateTitle}
                 </span>
                 <div className="mt-2 flex items-baseline gap-2">
                   {diffDays === 0 ? (
@@ -236,12 +302,119 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
         </div>
 
         <div className="space-y-4 px-5 pb-5">
+          {effectiveMode === 'date' && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className={`text-[11.5px] font-medium ${labelClass}`}>
+                  {t.countdownDatesList} · {t.countdownDatesCount.replace('{count}', String(dateItems.length))}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleAddDateItem}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition active:scale-[0.97] cursor-pointer ${
+                    systemDark
+                      ? 'bg-[#0a84ff]/20 text-[#64d2ff] hover:bg-[#0a84ff]/30'
+                      : 'bg-[#007aff]/10 text-[#007aff] hover:bg-[#007aff]/16'
+                  }`}
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>{t.countdownAddDate}</span>
+                </button>
+              </div>
+              <div className="max-h-[156px] space-y-1.5 overflow-y-auto pr-0.5">
+                {dateItems.map((item, idx) => {
+                  const selected = idx === selectedIndex;
+                  const itemEffectiveDate =
+                    resolveEffectiveCountdownDate(item.targetDate, item.repeat, nowDate) ||
+                    item.targetDate;
+                  const itemDiff = computeDaysDiff(itemEffectiveDate, nowDate);
+                  const itemColor = item.accentColor || COUNTDOWN_COLORS[0];
+                  const itemStatus =
+                    itemDiff === 0
+                      ? t.countdownToday
+                      : `${Math.abs(itemDiff)} ${itemDiff > 0 ? t.countdownDaysLeft : t.countdownDaysPassed}`;
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => setSelectedDateId(item.id)}
+                      className={`group flex items-center justify-between gap-2 rounded-[10px] border px-2.5 py-1.5 transition cursor-pointer ${
+                        selected
+                          ? systemDark
+                            ? 'border-[#0a84ff]/60 bg-[#0a84ff]/15 text-white'
+                            : 'border-[#007aff]/45 bg-[#007aff]/8 text-[#1d1d1f]'
+                          : systemDark
+                          ? 'border-white/[0.08] bg-white/[0.04] text-white/82 hover:bg-white/[0.08]'
+                          : 'border-black/[0.06] bg-black/[0.025] text-[#1d1d1f] hover:bg-black/[0.05]'
+                      }`}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: itemColor }}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1 truncate text-[12.5px] font-medium leading-tight">
+                            <span className="truncate">{item.title || t.countdownDefaultDateTitle}</span>
+                            {item.repeat === 'yearly' && (
+                              <Repeat className={`h-3 w-3 shrink-0 ${labelClass}`} />
+                            )}
+                          </div>
+                          <div className={`truncate text-[11px] tabular-nums ${labelClass}`}>
+                            {itemEffectiveDate} · {itemStatus}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handlePinDateFirst(item.id);
+                            }}
+                            title={t.countdownPinFirst}
+                            aria-label={t.countdownPinFirst}
+                            className={`rounded-md p-1 transition cursor-pointer ${
+                              systemDark
+                                ? 'text-white/50 hover:bg-white/12 hover:text-white'
+                                : 'text-black/40 hover:bg-black/8 hover:text-black/80'
+                            }`}
+                          >
+                            <Pin className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {dateItems.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteDateItem(item.id);
+                            }}
+                            title={t.countdownDeleteDate}
+                            aria-label={t.countdownDeleteDate}
+                            className="rounded-md p-1 text-red-500/75 transition hover:bg-red-500/12 hover:text-red-500 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div>
             <label className={`mb-1.5 block text-[11.5px] font-medium ${labelClass}`}>{t.title}</label>
             <input
               type="text"
-              value={data.title}
-              onChange={(e) => onUpdate({ title: e.target.value })}
+              value={effectiveMode === 'date' ? activeDateItem.title : data.title}
+              onChange={(e) =>
+                effectiveMode === 'date'
+                  ? updateActiveDateItem({ title: e.target.value })
+                  : onUpdate({ title: e.target.value })
+              }
               placeholder={
                 effectiveMode === 'date' ? t.countdownDefaultDateTitle : t.countdownDefaultTimerTitle
               }
@@ -255,9 +428,9 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                 {t.countdownTargetDate}
               </label>
               <MacDatePicker
-                value={targetStr}
+                value={rawTargetStr}
                 onChange={(next) => {
-                  if (next) onUpdate({ targetDate: next });
+                  if (next) updateActiveDateItem({ targetDate: next });
                 }}
                 dark={systemDark}
                 size="md"
@@ -272,12 +445,12 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                   { label: t.countdownIn30Days, value: getOffsetDateString(30) },
                   { label: t.countdownYearEnd, value: getYearEndDateString() },
                 ].map((preset) => {
-                  const active = targetStr === preset.value;
+                  const active = rawTargetStr === preset.value;
                   return (
                     <button
                       key={preset.label}
                       type="button"
-                      onClick={() => onUpdate({ targetDate: preset.value })}
+                      onClick={() => updateActiveDateItem({ targetDate: preset.value })}
                       className={`rounded-full px-3 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${
                         active
                           ? systemDark
@@ -292,6 +465,41 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                     </button>
                   );
                 })}
+              </div>
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center gap-2">
+                  <span className={`text-[11.5px] font-medium ${labelClass}`}>{t.countdownRepeat}:</span>
+                  {(
+                    [
+                      { id: 'none', label: t.countdownRepeatNone },
+                      { id: 'yearly', label: t.countdownRepeatYearly },
+                    ] as Array<{ id: CountdownRepeat; label: string }>
+                  ).map((opt) => {
+                    const active = (activeDateItem.repeat ?? 'none') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => updateActiveDateItem({ repeat: opt.id })}
+                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${
+                          active
+                            ? systemDark
+                              ? 'bg-[#0a84ff] text-white'
+                              : 'bg-[#007aff] text-white'
+                            : systemDark
+                            ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
+                            : 'bg-black/[0.06] text-[#3a3a3c] hover:bg-black/[0.1]'
+                        }`}
+                      >
+                        {opt.id === 'yearly' && <Repeat className="h-3 w-3" />}
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {activeDateItem.repeat === 'yearly' && isLeapDayAnchor && (
+                  <p className={`text-[11px] ${labelClass}`}>{t.countdownLeapDayHint}</p>
+                )}
               </div>
             </div>
           ) : (
@@ -355,7 +563,11 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                 <button
                   key={color}
                   type="button"
-                  onClick={() => onUpdate({ accentColor: color })}
+                  onClick={() =>
+                    effectiveMode === 'date'
+                      ? updateActiveDateItem({ accentColor: color })
+                      : onUpdate({ accentColor: color })
+                  }
                   aria-label={color}
                   className={`h-6 w-6 rounded-full transition active:scale-95 cursor-pointer ${
                     accent === color

@@ -11,7 +11,15 @@ import {
 import { useAppStore } from '../../store/useAppStore';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useToastStore } from '../../store/useToastStore';
-import { armSupabaseUnloadKeepalive, getSupabaseClient } from '../supabase/client';
+import {
+  SUPABASE_AUTH_STORAGE_KEY,
+  armSupabaseUnloadKeepalive,
+  getSupabaseClient,
+} from '../supabase/client';
+import {
+  hasLocalSessionHint,
+  hasSupabaseSessionMarker,
+} from '../supabase/accountPreview';
 import {
   consumeOAuthCallbackFromUrl,
   fetchUserProfile,
@@ -87,6 +95,7 @@ let initPromise: Promise<void> | null = null;
 let applyingRemoteState = false;
 let bridgeCleanup: (() => void) | null = null;
 let profileLoadSeq = 0;
+let bridgeEpoch = 0;
 
 function mergePreservingCustomProfile(
   sessionUser: ReturnType<typeof getUserSummaryFromSession>
@@ -238,10 +247,90 @@ export async function initSyncBridge(): Promise<void> {
       return;
     }
 
-    const [deviceId, savedAutoSync] = await Promise.all([
+    const myEpoch = ++bridgeEpoch;
+    const isStale = () => myEpoch !== bridgeEpoch;
+    let boundUserId: string | null = null;
+    let activeEngine: TabosSyncEngine | null = null;
+    let pendingEngineUserId: string | null | undefined = undefined;
+
+    const applyEngineUser = (nextUserId: string | null, forceStart = false) => {
+      if (isStale()) return;
+      if (!activeEngine) {
+        pendingEngineUserId = nextUserId;
+        return;
+      }
+      if (nextUserId === null) {
+        boundUserId = null;
+        activeEngine.stop();
+        return;
+      }
+      if (forceStart || nextUserId !== boundUserId) {
+        boundUserId = nextUserId;
+        void activeEngine.start(nextUserId);
+      }
+    };
+
+    const metaTask = Promise.all([
       getOrCreateDeviceId(),
       loadAuxData<boolean>(AUTO_SYNC_STORAGE_KEY),
     ]);
+    const hydrateTask = useAppStore.getState().hydrate();
+    const sessionTask = (async () => {
+      const callbackOutcome = await consumeOAuthCallbackFromUrl();
+      if (callbackOutcome && !isStale()) {
+        useSyncStore.getState().setAuthCallbackError({
+          code: callbackOutcome.errorCode,
+          message: callbackOutcome.errorMessage,
+        });
+      }
+      return client.auth.getSession();
+    })();
+
+    const { data: sessionData } = await sessionTask;
+    if (isStale()) return;
+
+    const initialUser = getUserSummaryFromSession(sessionData.session);
+    const initialUserId = initialUser?.id ?? null;
+    if (initialUser) {
+      useSyncStore.getState().setAuthState('signed_in', initialUser);
+      void syncAuthoritativeProfile(sessionData.session);
+    } else {
+      useSyncStore.getState().setAuthState('signed_out', null);
+    }
+
+    const { data: authSubscription } = client.auth.onAuthStateChange((event, session) => {
+      if (isStale()) return;
+      const rawNextUser = getUserSummaryFromSession(session);
+      if (event === 'INITIAL_SESSION' && (rawNextUser?.id ?? null) === initialUserId) {
+        return;
+      }
+      if (rawNextUser) {
+        const merged = mergePreservingCustomProfile(rawNextUser);
+        if (merged) {
+          useSyncStore.getState().setAuthState('signed_in', merged);
+        }
+        void syncAuthoritativeProfile(session);
+        applyEngineUser(rawNextUser.id, event === 'SIGNED_IN');
+      } else {
+        profileLoadSeq += 1;
+        useSyncStore.getState().resetForSignOut();
+        applyEngineUser(null);
+      }
+    });
+
+    const handlePeerSignOut = () => {
+      if (isStale()) return;
+      profileLoadSeq += 1;
+      useSyncStore.getState().resetForSignOut();
+      applyEngineUser(null);
+    };
+
+    const [[deviceId, savedAutoSync]] = await Promise.all([metaTask, hydrateTask]);
+    if (isStale()) {
+      authSubscription.subscription.unsubscribe();
+      return;
+    }
+
     useSyncStore.getState().setDeviceId(deviceId);
     const initialAutoSync = typeof savedAutoSync === 'boolean' ? savedAutoSync : true;
     useSyncStore.getState().setAutoSyncEnabled(initialAutoSync);
@@ -281,48 +370,11 @@ export async function initSyncBridge(): Promise<void> {
     );
     engine.setAutoSyncEnabled(initialAutoSync);
     engineInstance = engine;
+    activeEngine = engine;
 
-    await useAppStore.getState().hydrate();
-    const callbackOutcome = await consumeOAuthCallbackFromUrl();
-    if (callbackOutcome) {
-      useSyncStore.getState().setAuthCallbackError({
-        code: callbackOutcome.errorCode,
-        message: callbackOutcome.errorMessage,
-      });
-    }
-
-    const { data: sessionData } = await client.auth.getSession();
-    const initialUser = getUserSummaryFromSession(sessionData.session);
-    let boundUserId: string | null = null;
-    if (initialUser) {
-      boundUserId = initialUser.id;
-      useSyncStore.getState().setAuthState('signed_in', initialUser);
-      void syncAuthoritativeProfile(sessionData.session);
-      await engine.start(initialUser.id);
-    } else {
-      useSyncStore.getState().setAuthState('signed_out', null);
-    }
-
-    const { data: authSubscription } = client.auth.onAuthStateChange((event, session) => {
-      const rawNextUser = getUserSummaryFromSession(session);
-      if (rawNextUser) {
-        const merged = mergePreservingCustomProfile(rawNextUser);
-        if (merged) {
-          useSyncStore.getState().setAuthState('signed_in', merged);
-        }
-        void syncAuthoritativeProfile(session);
-        const userChanged = rawNextUser.id !== boundUserId;
-        if (userChanged || event === 'SIGNED_IN') {
-          boundUserId = rawNextUser.id;
-          void engine.start(rawNextUser.id);
-        }
-      } else {
-        boundUserId = null;
-        profileLoadSeq += 1;
-        engine.stop();
-        useSyncStore.getState().resetForSignOut();
-      }
-    });
+    const targetUserId =
+      pendingEngineUserId !== undefined ? pendingEngineUserId : initialUserId;
+    pendingEngineUserId = undefined;
 
     const unsubStore = useAppStore.subscribe((state, prevState) => {
       if (applyingRemoteState || !state.hydrated) return;
@@ -368,6 +420,18 @@ export async function initSyncBridge(): Promise<void> {
     };
 
     const onWebStorage = (e: StorageEvent) => {
+      if (e.key === null) {
+        if (!hasLocalSessionHint()) {
+          handlePeerSignOut();
+        }
+        return;
+      }
+      if (e.key === SUPABASE_AUTH_STORAGE_KEY) {
+        if (!hasSupabaseSessionMarker(e.newValue)) {
+          handlePeerSignOut();
+        }
+        return;
+      }
       if (e.key === AUTO_SYNC_STORAGE_KEY && e.newValue !== null) {
         try {
           const parsed = JSON.parse(e.newValue);
@@ -393,6 +457,11 @@ export async function initSyncBridge(): Promise<void> {
       areaName: string
     ) => {
       if (areaName !== 'local') return;
+      if (SUPABASE_AUTH_STORAGE_KEY in changes) {
+        if (!hasSupabaseSessionMarker(changes[SUPABASE_AUTH_STORAGE_KEY]?.newValue)) {
+          handlePeerSignOut();
+        }
+      }
       if (changes[AUTO_SYNC_STORAGE_KEY]?.newValue !== undefined) {
         const nextAuto = changes[AUTO_SYNC_STORAGE_KEY].newValue;
         if (typeof nextAuto === 'boolean') {
@@ -444,6 +513,7 @@ export async function initSyncBridge(): Promise<void> {
     }
 
     bridgeCleanup = () => {
+      bridgeEpoch += 1;
       authSubscription.subscription.unsubscribe();
       unsubStore();
       engine.stop();
@@ -459,6 +529,14 @@ export async function initSyncBridge(): Promise<void> {
         }
       }
     };
+
+    if (targetUserId && useSyncStore.getState().user?.id === targetUserId) {
+      boundUserId = targetUserId;
+      await engine.start(targetUserId);
+    } else {
+      boundUserId = null;
+      engine.stop();
+    }
   })();
 
   return initPromise;
@@ -492,6 +570,7 @@ export async function refreshCurrentUserProfile(): Promise<void> {
 }
 
 export function disposeSyncBridge(): void {
+  bridgeEpoch += 1;
   profileLoadSeq += 1;
   bridgeCleanup?.();
   bridgeCleanup = null;

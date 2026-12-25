@@ -1,14 +1,20 @@
 import React from 'react';
 import {
+  Apple,
+  CloudRain,
+  Coffee,
+  Cookie,
   EyeOff,
+  Heart,
   Image,
   ListTodo,
-  MessageSquareText,
+  Music,
   Palette,
   Pause,
   Play,
   Scaling,
   Sparkles,
+  Star,
 } from 'lucide-react';
 import {
   AI_PET_MAX_SIZE,
@@ -19,13 +25,21 @@ import {
 } from '../../../store/slices/persistence';
 import type { LocaleMessages } from '../../../i18n';
 import { LiquidSlider } from '../../ui/LiquidControls';
-import type { PetConfettiBurst, PetDanmakuItem } from './petTypesAndUtils';
+import type { PetFoodKind } from './petLife';
+import type {
+  PetAmbientBurst,
+  PetConfettiBurst,
+  PetDanmakuItem,
+  PetFoodFlight,
+  PetQuickMenuLayout,
+} from './petTypesAndUtils';
 
 interface PetDanmakuOverlayProps {
   items: readonly PetDanmakuItem[];
   isDark: boolean;
   danmakuPositionClass: string;
   danmakuAlignClass: string;
+  danmakuStyle?: React.CSSProperties;
   onOpenAssistant: (prompt?: string) => void;
 }
 
@@ -34,12 +48,14 @@ export const PetDanmakuOverlay: React.FC<PetDanmakuOverlayProps> = ({
   isDark,
   danmakuPositionClass,
   danmakuAlignClass,
+  danmakuStyle,
   onOpenAssistant,
 }) => {
   if (items.length === 0) return null;
 
   return (
     <div
+      style={danmakuStyle}
       className={`pointer-events-none absolute flex w-max max-w-[248px] flex-col gap-1.5 transition-[margin] duration-150 ${danmakuPositionClass} ${danmakuAlignClass}`}
     >
       {items.map((item) => (
@@ -103,13 +119,153 @@ export const PetConfettiOverlay: React.FC<PetConfettiOverlayProps> = ({ bursts }
   );
 };
 
+const renderFoodGlyph = (kind: PetFoodKind, isDark: boolean) => {
+  const cls = 'h-4 w-4';
+  if (kind === 'apple') {
+    return <Apple className={`${cls} text-[#ff5e57]`} />;
+  }
+  if (kind === 'cookie') {
+    return <Cookie className={`${cls} text-[#d48c46]`} />;
+  }
+  if (kind === 'tea') {
+    return <Coffee className={`${cls} ${isDark ? 'text-[#e5d5c5]' : 'text-[#7c5c3e]'}`} />;
+  }
+  return (
+    <svg viewBox="0 0 20 20" className={cls} aria-hidden="true">
+      <path
+        d="M10 3.2 L16.4 14.2 Q16.8 15.6 15.2 15.6 L4.8 15.6 Q3.2 15.6 3.6 14.2 Z"
+        fill="#f7f7f5"
+        stroke="rgba(30,30,34,0.45)"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <rect x="7.6" y="11.4" width="4.8" height="4.2" rx="1" fill="#23252b" />
+    </svg>
+  );
+};
+
+interface PetAmbientOverlayProps {
+  isDark: boolean;
+  isSleeping: boolean;
+  showDownCloud: boolean;
+  juggling: boolean;
+  foodFlight: PetFoodFlight | null;
+  bursts: readonly PetAmbientBurst[];
+}
+
+export const PetAmbientOverlay: React.FC<PetAmbientOverlayProps> = ({
+  isDark,
+  isSleeping,
+  showDownCloud,
+  juggling,
+  foodFlight,
+  bursts,
+}) => {
+  if (!isSleeping && !showDownCloud && !juggling && !foodFlight && bursts.length === 0) {
+    return null;
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 overflow-visible"
+    >
+      {isSleeping && (
+        <div className="pointer-events-none absolute -top-2 right-0 flex flex-col items-end">
+          <span
+            className={`ai-pet-zzz text-[11px] font-bold tracking-tight ${
+              isDark ? 'text-white/80' : 'text-[#1d1d1f]/65'
+            }`}
+          >
+            Z
+          </span>
+          <span
+            className={`ai-pet-zzz -mt-2 mr-2 text-[9px] font-semibold tracking-tight ${
+              isDark ? 'text-white/62' : 'text-[#1d1d1f]/48'
+            }`}
+            style={{ animationDelay: '0.8s' }}
+          >
+            z
+          </span>
+        </div>
+      )}
+
+      {showDownCloud && !isSleeping && (
+        <div className="ai-pet-rain-cloud pointer-events-none absolute -top-6 left-1/2 flex flex-col items-center">
+          <CloudRain
+            className={`h-5 w-5 ${
+              isDark ? 'text-[#9cb2cf]/85' : 'text-[#5b718c]/85'
+            }`}
+          />
+          <div className="flex gap-1.5 -mt-1">
+            <span
+              className={`ai-pet-rain-drop h-1.5 w-0.5 rounded-full ${
+                isDark ? 'bg-[#9cb2cf]/80' : 'bg-[#5b718c]/70'
+              }`}
+            />
+            <span
+              className={`ai-pet-rain-drop h-1.5 w-0.5 rounded-full ${
+                isDark ? 'bg-[#9cb2cf]/80' : 'bg-[#5b718c]/70'
+              }`}
+              style={{ animationDelay: '0.45s' }}
+            />
+          </div>
+        </div>
+      )}
+
+      {juggling && (
+        <span
+          className={`ai-pet-juggle-ball pointer-events-none absolute top-1/2 left-1/2 -ml-1.5 -mt-1.5 h-3 w-3 rounded-full shadow-sm ${
+            isDark
+              ? 'bg-white/90 ring-1 ring-black/20'
+              : 'bg-[#1d1d1f]/82 ring-1 ring-white/80'
+          }`}
+        />
+      )}
+
+      {foodFlight && (
+        <span
+          key={foodFlight.id}
+          className={`pointer-events-none absolute top-1/2 left-1/2 -ml-3 -mt-3 flex h-6 w-6 items-center justify-center rounded-full shadow-sm backdrop-blur-sm ${
+            isDark ? 'bg-[#1c1c1e]/78 ring-1 ring-white/18' : 'bg-white/86 ring-1 ring-black/10'
+          } ${foodFlight.fromLeft ? 'ai-pet-food-left' : 'ai-pet-food-right'}`}
+        >
+          {renderFoodGlyph(foodFlight.kind, isDark)}
+        </span>
+      )}
+
+      {bursts.map((b, idx) => {
+        const offsetX = idx % 2 === 0 ? -12 : 12;
+        return (
+          <span
+            key={b.id}
+            style={{ '--sx': `${offsetX}px` } as React.CSSProperties}
+            className="ai-pet-mood-spark pointer-events-none absolute -top-1 left-1/2"
+          >
+            {b.kind === 'heart' ? (
+              <Heart className="h-3.5 w-3.5 fill-[#ff4d6d] text-[#ff4d6d]" />
+            ) : b.kind === 'note' ? (
+              <Music
+                className={`h-3.5 w-3.5 ${
+                  isDark ? 'text-white/82' : 'text-[#1d1d1f]/75'
+                }`}
+              />
+            ) : (
+              <Star className="h-3.5 w-3.5 fill-[#ffbe0b] text-[#ffbe0b]" />
+            )}
+          </span>
+        );
+      })}
+    </div>
+  );
+};
+
 interface PetQuickBarProps {
   isDark: boolean;
   t: LocaleMessages;
   petColor: string;
   petSize: number;
-  dockSide: 'below' | 'above';
-  horizontalAlign: 'center' | 'left' | 'right';
+  menuLayout: PetQuickMenuLayout;
   sizeEditorOpen: boolean;
   colorEditorOpen: boolean;
   reducedMotion: boolean;
@@ -119,7 +275,6 @@ interface PetQuickBarProps {
   onToggleColorEditor: () => void;
   onChangeColor: (color: string) => void;
   onChangeSize: (size: number) => void;
-  onOpenAssistant: () => void;
   onQuickTodo: () => void;
   onQuickWallpaper: () => void;
   onPoke: () => void;
@@ -132,8 +287,7 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
   t,
   petColor,
   petSize,
-  dockSide,
-  horizontalAlign,
+  menuLayout,
   sizeEditorOpen,
   colorEditorOpen,
   reducedMotion,
@@ -143,21 +297,16 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
   onToggleColorEditor,
   onChangeColor,
   onChangeSize,
-  onOpenAssistant,
   onQuickTodo,
   onQuickWallpaper,
   onPoke,
   onToggleRoam,
   onHidePet,
 }) => {
+  const { dockSide, horizontalAlign, orbitRadius, arcAngles, anchorOffsetFromCenter } =
+    menuLayout;
   const haloSize = Math.round(Math.max(petSize * 1.18, 92));
-  const arcBaseRadius = Math.max(70, Math.round(petSize / 2 + 32));
-  const arcSideRadius = Math.max(76, Math.round(petSize / 2 + 36));
   const isCentered = horizontalAlign === 'center';
-  const orbitRadius = isCentered ? arcBaseRadius : arcSideRadius;
-
-  const leftAngles = reducedMotion ? [-160, 160] : [-146, 180, 146];
-  const rightAngles = [-34, 0, 34];
 
   type ArcActionItem = {
     id: string;
@@ -228,25 +377,35 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
     },
   ];
 
-  const distributeFanAngles = (count: number, startDeg: number, endDeg: number): number[] => {
-    if (count <= 1) return [(startDeg + endDeg) / 2];
-    const step = (endDeg - startDeg) / (count - 1);
-    return Array.from({ length: count }, (_, idx) => startDeg + step * idx);
+  const hideAction = {
+    id: 'hide',
+    label: t.aiPetActionHide,
+    icon: <EyeOff className="h-4 w-4" />,
+    onClick: onHidePet,
+    accentClass: 'opacity-85 hover:opacity-100',
+    delayMs: 88,
   };
 
   let arcItems: ArcActionItem[];
   if (isCentered) {
+    const leftCount = rawLeftActions.length;
+    const hideIdx = leftCount + rawRightActions.length;
     arcItems = [
       ...rawLeftActions.map((item, idx) => ({
         ...item,
-        angleDeg: leftAngles[idx] ?? 180,
+        angleDeg: arcAngles[idx] ?? 180,
         tooltipSide: 'left' as const,
       })),
       ...rawRightActions.map((item, idx) => ({
         ...item,
-        angleDeg: rightAngles[idx] ?? 0,
+        angleDeg: arcAngles[leftCount + idx] ?? 0,
         tooltipSide: 'right' as const,
       })),
+      {
+        ...hideAction,
+        angleDeg: arcAngles[hideIdx] ?? (dockSide === 'below' ? 90 : -90),
+        tooltipSide: 'right' as const,
+      },
     ];
   } else {
     const combined = [
@@ -256,31 +415,15 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
       rawRightActions[1],
       rawRightActions[2],
       ...(rawLeftActions[2] ? [rawLeftActions[2]] : []),
+      hideAction,
     ];
-    const fanAngles =
-      horizontalAlign === 'left'
-        ? distributeFanAngles(combined.length, -76, 76)
-        : distributeFanAngles(combined.length, -104, -256);
     arcItems = combined.map((item, idx) => ({
       ...item,
-      angleDeg: fanAngles[idx],
-      delayMs: idx * 28,
+      angleDeg: arcAngles[idx] ?? (horizontalAlign === 'left' ? 0 : 180),
+      delayMs: idx * 24,
       tooltipSide: horizontalAlign === 'left' ? 'right' : 'left',
     }));
   }
-
-  const maxVerticalArcExtent = arcItems.reduce((max, item) => {
-    const rad = (item.angleDeg * Math.PI) / 180;
-    const edge =
-      dockSide === 'below'
-        ? Math.sin(rad) * orbitRadius + 17
-        : -Math.sin(rad) * orbitRadius + 17;
-    return Math.max(max, Math.round(edge));
-  }, 0);
-
-  const anchorOffsetFromCenter = isCentered
-    ? Math.max(Math.round(petSize / 2) + 16, maxVerticalArcExtent + 6)
-    : Math.round(petSize / 2) + 14;
 
   const glassSurfaceClass = isDark
     ? 'border-white/18 bg-[#1c1c1e]/88 text-white/92 shadow-[0_12px_28px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.1)]'
@@ -447,7 +590,6 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
               type="button"
               data-theme={isDark ? 'dark' : 'light'}
               onClick={item.onClick}
-              title={item.label}
               aria-label={item.label}
               className={`ai-pet-arc-glass relative flex h-[34px] w-[34px] items-center justify-center rounded-full border backdrop-blur-xl transition-[transform,background-color,box-shadow,border-color] duration-150 ease-out hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] cursor-pointer ${glassSurfaceClass} ${
                 item.active
@@ -482,53 +624,19 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
         );
       })}
 
-      <div
-        className={`pointer-events-none absolute flex flex-col gap-2 ${anchorAlignClass}`}
-        style={
-          dockSide === 'above'
-            ? { bottom: `calc(50% + ${anchorOffsetFromCenter}px)` }
-            : { top: `calc(50% + ${anchorOffsetFromCenter}px)` }
-        }
-      >
-        {sizeEditorOpen && dockSide === 'above' && renderSizeEditor()}
-        {colorEditorOpen && dockSide === 'above' && renderColorEditor()}
-
+      {(sizeEditorOpen || colorEditorOpen) && (
         <div
-          onPointerEnter={() => onMenuHoverChange(true)}
-          onPointerLeave={() => onMenuHoverChange(false)}
+          className={`pointer-events-none absolute flex flex-col gap-2 ${anchorAlignClass}`}
           style={
-            {
-              '--cta-from-y': dockSide === 'above' ? '10px' : '-10px',
-              animationDelay: '24ms',
-            } as React.CSSProperties
+            dockSide === 'above'
+              ? { bottom: `calc(50% + ${anchorOffsetFromCenter}px)` }
+              : { top: `calc(50% + ${anchorOffsetFromCenter}px)` }
           }
-          className="ai-pet-arc-cta pointer-events-auto flex items-center gap-1.5"
         >
-          <button
-            type="button"
-            onClick={onOpenAssistant}
-            title={t.aiPetActionChat}
-            className="inline-flex h-[32px] items-center gap-1.5 rounded-full bg-[#007aff] px-3.5 text-[12px] font-semibold text-white whitespace-nowrap shadow-[0_10px_24px_rgba(0,122,255,0.42),inset_0_1px_0_rgba(255,255,255,0.28)] transition-[transform,filter] duration-150 ease-out hover:brightness-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/85 focus-visible:ring-offset-2 focus-visible:ring-offset-[#007aff] cursor-pointer"
-          >
-            <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
-            <span>{t.aiPetActionChat}</span>
-          </button>
-
-          <button
-            type="button"
-            data-theme={isDark ? 'dark' : 'light'}
-            onClick={onHidePet}
-            title={t.aiPetActionHide}
-            aria-label={t.aiPetActionHide}
-            className={`ai-pet-arc-glass flex h-[30px] w-[30px] items-center justify-center rounded-full border backdrop-blur-xl transition-[transform,opacity,background-color] duration-150 ease-out opacity-85 hover:opacity-100 hover:scale-108 active:scale-95 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] cursor-pointer ${glassSurfaceClass}`}
-          >
-            <EyeOff className="h-3.5 w-3.5" />
-          </button>
+          {sizeEditorOpen && renderSizeEditor()}
+          {colorEditorOpen && renderColorEditor()}
         </div>
-
-        {sizeEditorOpen && dockSide === 'below' && renderSizeEditor()}
-        {colorEditorOpen && dockSide === 'below' && renderColorEditor()}
-      </div>
+      )}
     </div>
   );
 };

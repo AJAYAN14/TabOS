@@ -201,6 +201,15 @@ export function writeWidgetSnapshot<T>(key: string, value: T): void {
   }
 }
 
+export function removeWidgetSnapshot(key: string): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.removeItem(`${WIDGET_SNAPSHOT_PREFIX}${key}`);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function clearWidgetSnapshots(): void {
   try {
     if (typeof localStorage === 'undefined') return;

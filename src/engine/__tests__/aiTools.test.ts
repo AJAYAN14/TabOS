@@ -3,16 +3,28 @@ import {
   buildAssistantContextSnapshot,
   buildAssistantStaticSystemPrompt,
   buildAssistantSystemPrompt,
+  buildProactiveContextSignals,
+  buildWeatherCareHints,
+  classifyUserQueryIntent,
+  collectBookmarkSummaries,
+  collectCountdownWidgets,
+  collectRssWidgets,
+  collectWeatherWidgets,
   executeProposedAction,
   executeReadOnlyTool,
+  executeReadOnlyToolAsync,
   extractFallbackActionsFromText,
+  isWorkspaceRelevantQuery,
   parseToolCallToProposedAction,
   revertProposedAction,
   runAiAssistantTurn,
   selectStableHistoryWindow,
+  stripEmojiFromText,
   type AiActionStoreDeps,
+  type AiWeatherUpdateEvent,
   type AiWorkspaceSnapshot,
 } from '../aiTools';
+import type { Screen, WeatherSnapshot, WeatherWidgetData } from '../../types';
 import {
   isLikelyToolUnsupportedError,
   parseTokenUsage,
@@ -309,6 +321,22 @@ describe('aiTools 引擎', () => {
     expect(snapshotText).toContain('今天=2026-12-21');
     expect(snapshotText).toContain('买牛奶');
     expect(snapshotText).toContain('晚间阅读');
+    expect(snapshotText).not.toContain('专属称呼约定');
+
+    const namedSnapshotText = buildAssistantContextSnapshot(
+      { ...mockSnapshot, petName: '团子', userCallName: '阿明' },
+      fixedNow
+    );
+    expect(namedSnapshotText).toContain('团子');
+    expect(namedSnapshotText).toContain('阿明');
+
+    const enNamedSnapshotText = buildAssistantContextSnapshot(
+      { ...mockSnapshot, lang: 'en', petName: 'Mochi', userCallName: 'Alex' },
+      fixedNow
+    );
+    expect(enNamedSnapshotText).toContain('Preferred names:');
+    expect(enNamedSnapshotText).toContain('Mochi');
+    expect(enNamedSnapshotText).toContain('Alex');
   });
 
   it('selectStableHistoryWindow 按固定批次裁剪且保持前缀稳定', () => {
@@ -684,5 +712,1751 @@ describe('aiTools 引擎', () => {
       store
     );
     expect(failRes.ok).toBe(false);
+  });
+
+  it('系统提示词要求正文适度使用 emoji 且卡片禁止 emoji', () => {
+    const standard = buildAssistantStaticSystemPrompt();
+    expect(standard).toContain('适当加入 emoji');
+    expect(standard).toContain('严禁包含任何 emoji');
+
+    const fallback = buildAssistantStaticSystemPrompt({ jsonFallbackMode: true });
+    expect(fallback).toContain('适当加入 emoji');
+    expect(fallback).toContain('JSON 代码块中的所有文本字段严禁包含 emoji');
+  });
+
+  it('stripEmojiFromText 精准剥离 emoji 并保留数字、符号与多行排版', () => {
+    expect(stripEmojiFromText('📅 产品评审')).toBe('产品评审');
+    expect(stripEmojiFromText('每天🏃‍♂️跑步30分钟🔥')).toBe('每天跑步30分钟');
+    expect(stripEmojiFromText('🇯🇵 东京出差')).toBe('东京出差');
+    expect(stripEmojiFromText('1️⃣ 第一项 #2 *重要* 2026-12-25')).toBe(
+      '1 第一项 #2 *重要* 2026-12-25'
+    );
+    expect(stripEmojiFromText('周末去露营 ⛺\n带帐篷和咖啡 ☕')).toBe('周末去露营\n带帐篷和咖啡');
+    expect(stripEmojiFromText('TabOS™ © 2026')).toBe('TabOS™ © 2026');
+    expect(stripEmojiFromText('🎉✨')).toBe('');
+  });
+
+  it('parseToolCallToProposedAction 自动剥离新建卡片字段中的 emoji', () => {
+    const calAction = parseToolCallToProposedAction(
+      {
+        id: 'e1',
+        type: 'function',
+        function: {
+          name: 'add_calendar_event',
+          arguments: JSON.stringify({
+            title: '📅 产品评审会议',
+            startDate: '2026-12-22',
+            notes: '📍 三楼会议室',
+          }),
+        },
+      },
+      mockSnapshot,
+      fixedNow
+    );
+    expect(calAction?.kind).toBe('add_calendar_event');
+    if (calAction?.kind === 'add_calendar_event') {
+      expect(calAction.payload.title).toBe('产品评审会议');
+      expect(calAction.payload.notes).toBe('三楼会议室');
+    }
+
+    const todoAction = parseToolCallToProposedAction(
+      {
+        id: 'e2',
+        type: 'function',
+        function: {
+          name: 'add_todo',
+          arguments: JSON.stringify({
+            title: '☕ 买咖啡豆',
+            text: '记得买 #2 中烘豆 500g ⭐',
+          }),
+        },
+      },
+      mockSnapshot,
+      fixedNow
+    );
+    expect(todoAction?.kind).toBe('add_todo');
+    if (todoAction?.kind === 'add_todo') {
+      expect(todoAction.payload.title).toBe('买咖啡豆');
+      expect(todoAction.payload.text).toBe('记得买 #2 中烘豆 500g');
+    }
+
+    const noteAction = parseToolCallToProposedAction(
+      {
+        id: 'e3',
+        type: 'function',
+        function: {
+          name: 'add_note',
+          arguments: JSON.stringify({
+            text: '📝 周末清单\n- 整理书单 📚\n- 打包露营装备 ⛺',
+          }),
+        },
+      },
+      mockSnapshot,
+      fixedNow
+    );
+    expect(noteAction?.kind).toBe('add_note');
+    if (noteAction?.kind === 'add_note') {
+      expect(noteAction.payload.text).toBe('周末清单\n- 整理书单\n- 打包露营装备');
+    }
+
+    const habitAction = parseToolCallToProposedAction(
+      {
+        id: 'e4',
+        type: 'function',
+        function: {
+          name: 'add_habit',
+          arguments: JSON.stringify({
+            title: '💧 晨间饮水',
+            description: '每天 500ml ✅',
+          }),
+        },
+      },
+      mockSnapshot,
+      fixedNow
+    );
+    expect(habitAction?.kind).toBe('add_habit');
+    if (habitAction?.kind === 'add_habit') {
+      expect(habitAction.payload.title).toBe('晨间饮水');
+      expect(habitAction.payload.description).toBe('每天 500ml');
+    }
+
+    const emptyAfterStrip = parseToolCallToProposedAction(
+      {
+        id: 'e5',
+        type: 'function',
+        function: {
+          name: 'add_note',
+          arguments: JSON.stringify({ text: '🎉✨' }),
+        },
+      },
+      mockSnapshot,
+      fixedNow
+    );
+    expect(emptyAfterStrip).toBeNull();
+  });
+
+  it('runAiAssistantTurn 在仅返回工具调用无正文时输出带 emoji 兜底提示', async () => {
+    const mockFetch = vi.fn(async () => {
+      const payload = {
+        choices: [
+          {
+            message: {
+              content: '',
+              tool_calls: [
+                {
+                  id: 'tc-1',
+                  type: 'function',
+                  function: {
+                    name: 'add_todo',
+                    arguments: JSON.stringify({ title: '✅ 交水电费' }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      };
+      return new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    vi.stubGlobal('fetch', mockFetch);
+    try {
+      const result = await runAiAssistantTurn({
+        ai: {
+          baseUrl: 'https://api.openai.com/v1',
+          apiKey: 'sk-test',
+          model: 'gpt-4o-mini',
+        },
+        history: [{ role: 'user', content: '记个待办交水电费' }],
+        snapshot: mockSnapshot,
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.text).toBe('📋 已为你整理好以下操作，确认后即可写入：');
+      expect(result.actions).toHaveLength(1);
+      if (result.actions[0]?.kind === 'add_todo') {
+        expect(result.actions[0].payload.title).toBe('交水电费');
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('collectWeatherWidgets 同时收集普通天气小组件与堆叠内天气小组件', () => {
+    const w1: WeatherWidgetData = {
+      type: 'weather',
+      locationMode: 'auto',
+      cached: null,
+    };
+    const w2: WeatherWidgetData = {
+      type: 'weather',
+      locationMode: 'custom',
+      customLocationId: '101020100',
+      customLocationName: '上海',
+      cached: null,
+    };
+    const screens: Screen[] = [
+      {
+        id: 's1',
+        name: '桌面1',
+        layout: [
+          { id: 'i1', position: { x: 0, y: 0, w: 2, h: 2 }, data: w1 },
+          {
+            id: 'i2',
+            position: { x: 2, y: 0, w: 2, h: 2 },
+            data: {
+              type: 'stack',
+              items: [{ type: 'ai' }, w2],
+            },
+          },
+        ],
+      },
+    ];
+    expect(collectWeatherWidgets(screens)).toEqual([w1, w2]);
+  });
+
+  it('动态快照摘要展示天气小组件新鲜度与兜底定位标记且静态提示词不含动态天气', () => {
+    const freshSnap: WeatherSnapshot = {
+      location: '北京',
+      temp: '12',
+      tempMax: '16',
+      tempMin: '4',
+      text: '晴',
+      icon: '100',
+      feelsLike: '10',
+      humidity: '40',
+      hourly: [],
+      daily: [],
+      isFallbackLocation: true,
+      updatedAt: fixedNow.getTime() - 2 * 60_000,
+    };
+    const staticPrompt = buildAssistantStaticSystemPrompt();
+    expect(staticPrompt).toContain('query_weather');
+    expect(staticPrompt).not.toContain('北京');
+    expect(staticPrompt).not.toContain('12°C');
+
+    const freshText = buildAssistantContextSnapshot(
+      {
+        ...mockSnapshot,
+        weatherWidgets: [{ type: 'weather', locationMode: 'auto', cached: freshSnap }],
+        weatherCities: [],
+      },
+      fixedNow
+    );
+    expect(freshText).toContain('当前天气小组件：北京 12°C 晴');
+    expect(freshText).toContain('定位失败兜底城市');
+    expect(freshText).not.toContain('缓存已过期');
+
+    const staleText = buildAssistantContextSnapshot(
+      {
+        ...mockSnapshot,
+        weatherWidgets: [
+          {
+            type: 'weather',
+            locationMode: 'custom',
+            customLocationId: '101020100',
+            customLocationName: '上海',
+            cached: {
+              ...freshSnap,
+              location: '上海',
+              isFallbackLocation: false,
+              updatedAt: fixedNow.getTime() - 30 * 60_000,
+            },
+          },
+        ],
+        weatherCities: [],
+      },
+      fixedNow
+    );
+    expect(staleText).toContain('缓存已过期');
+    expect(staleText).not.toContain('定位失败兜底城市');
+
+    const emptyText = buildAssistantContextSnapshot(
+      { ...mockSnapshot, weatherWidgets: [], weatherCities: [] },
+      fixedNow
+    );
+    expect(emptyText).toContain('当前天气小组件：未添加');
+  });
+
+  it('executeReadOnlyToolAsync 支持命中新鲜缓存、过期刷新回写及离线降级', async () => {
+    const freshSnap: WeatherSnapshot = {
+      location: '杭州',
+      temp: '18',
+      tempMax: '21',
+      tempMin: '11',
+      text: '多云',
+      icon: '101',
+      feelsLike: '17',
+      humidity: '55',
+      windDir: '东南风',
+      windScale: '2',
+      hourly: [{ fxTime: '2026-12-21T10:00+08:00', temp: '18', icon: '101', text: '多云', pop: '10' }],
+      daily: [{ fxDate: '2026-12-21', tempMax: '21', tempMin: '11', iconDay: '101', textDay: '多云' }],
+      updatedAt: fixedNow.getTime() - 60_000,
+    };
+
+    const freshWidget: WeatherWidgetData = {
+      type: 'weather',
+      locationMode: 'custom',
+      customLocationId: '101210101',
+      customLocationName: '杭州',
+      apiHost: 'devapi.example.com',
+      apiKey: 'qw-key',
+      cached: freshSnap,
+    };
+
+    const mockFetchFresh = vi.fn();
+    vi.stubGlobal('fetch', mockFetchFresh);
+    try {
+      const raw = await executeReadOnlyToolAsync(
+        { id: 'w1', type: 'function', function: { name: 'query_weather', arguments: '{}' } },
+        { ...mockSnapshot, weatherWidgets: [freshWidget], weatherCities: [] },
+        fixedNow
+      );
+      const parsed = JSON.parse(raw) as { ok: boolean; source: string; location: string; refreshed: boolean };
+      expect(parsed.ok).toBe(true);
+      expect(parsed.source).toBe('widget');
+      expect(parsed.location).toBe('杭州');
+      expect(parsed.refreshed).toBe(false);
+      expect(mockFetchFresh).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    const staleWidget: WeatherWidgetData = {
+      ...freshWidget,
+      cached: {
+        ...freshSnap,
+        temp: '14',
+        coord: '120.15,30.28',
+        updatedAt: fixedNow.getTime() - 60 * 60_000,
+      },
+    };
+    const updates: AiWeatherUpdateEvent[] = [];
+    const mockFetchRefresh = vi.fn(async (url: string) => {
+      if (url.includes('/v7/weather/now')) {
+        return new Response(
+          JSON.stringify({
+            code: '200',
+            now: {
+              temp: '20',
+              text: '晴',
+              icon: '100',
+              feelsLike: '19',
+              humidity: '42',
+              windDir: '南风',
+              windScale: '2',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url.includes('/v7/weather/7d')) {
+        return new Response(
+          JSON.stringify({
+            code: '200',
+            daily: [
+              {
+                fxDate: '2026-12-21',
+                tempMax: '22',
+                tempMin: '12',
+                iconDay: '100',
+                textDay: '晴',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ code: '200', hourly: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    vi.stubGlobal('fetch', mockFetchRefresh);
+    try {
+      const raw = await executeReadOnlyToolAsync(
+        { id: 'w2', type: 'function', function: { name: 'query_weather', arguments: '{}' } },
+        { ...mockSnapshot, weatherWidgets: [staleWidget], weatherCities: [] },
+        fixedNow,
+        (ev) => updates.push(ev)
+      );
+      const parsed = JSON.parse(raw) as {
+        ok: boolean;
+        refreshed: boolean;
+        current: { temp: string; text: string };
+      };
+      expect(parsed.ok).toBe(true);
+      expect(parsed.refreshed).toBe(true);
+      expect(parsed.current.temp).toBe('20');
+      expect(parsed.current.text).toBe('晴');
+      expect(updates).toHaveLength(1);
+      expect(updates[0].kind).toBe('widget');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    const mockFetchOffline = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    vi.stubGlobal('fetch', mockFetchOffline);
+    try {
+      const raw = await executeReadOnlyToolAsync(
+        { id: 'w3', type: 'function', function: { name: 'query_weather', arguments: '{}' } },
+        { ...mockSnapshot, weatherWidgets: [staleWidget], weatherCities: [] },
+        fixedNow
+      );
+      const parsed = JSON.parse(raw) as {
+        ok: boolean;
+        stale: boolean;
+        refreshed: boolean;
+        warning?: string;
+        current: { temp: string };
+      };
+      expect(parsed.ok).toBe(true);
+      expect(parsed.stale).toBe(true);
+      expect(parsed.refreshed).toBe(false);
+      expect(parsed.current.temp).toBe('14');
+      expect(parsed.warning).toContain('本地缓存');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('executeReadOnlyToolAsync 支持查询已保存城市、按城市临时查询及无凭证提示', async () => {
+    const shanghaiSnap: WeatherSnapshot = {
+      location: '上海',
+      temp: '16',
+      tempMax: '19',
+      tempMin: '10',
+      text: '小雨',
+      icon: '305',
+      feelsLike: '15',
+      humidity: '78',
+      hourly: [],
+      daily: [],
+      updatedAt: fixedNow.getTime() - 2 * 60_000,
+    };
+
+    const savedRes = JSON.parse(
+      await executeReadOnlyToolAsync(
+        {
+          id: 'w4',
+          type: 'function',
+          function: { name: 'query_weather', arguments: JSON.stringify({ city: '上海市' }) },
+        },
+        {
+          ...mockSnapshot,
+          weatherWidgets: [],
+          weatherCities: [
+            {
+              id: 'sc-1',
+              locationId: '101020100',
+              name: '上海',
+              cached: shanghaiSnap,
+            },
+          ],
+        },
+        fixedNow
+      )
+    ) as { ok: boolean; source: string; location: string };
+    expect(savedRes.ok).toBe(true);
+    expect(savedRes.source).toBe('saved_city');
+    expect(savedRes.location).toBe('上海');
+
+    vi.stubEnv('VITE_QWEATHER_API_HOST', '');
+    vi.stubEnv('VITE_QWEATHER_API_KEY', '');
+    let missingRes: { ok: boolean; reason: string };
+    try {
+      missingRes = JSON.parse(
+        await executeReadOnlyToolAsync(
+          {
+            id: 'w5',
+            type: 'function',
+            function: { name: 'query_weather', arguments: JSON.stringify({ city: '成都' }) },
+          },
+          {
+            ...mockSnapshot,
+            weatherWidgets: [{ type: 'weather', locationMode: 'auto', apiHost: '', apiKey: '', cached: null }],
+            weatherCities: [],
+          },
+          fixedNow
+        )
+      ) as { ok: boolean; reason: string };
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(missingRes.ok).toBe(false);
+    expect(missingRes.reason).toBe('missing_weather_config');
+
+    const mockFetchRemoteCity = vi.fn(async (url: string) => {
+      if (url.includes('/geo/v2/city/lookup')) {
+        return new Response(
+          JSON.stringify({
+            code: '200',
+            location: [{ id: '101270101', name: '成都', adm1: '四川省', adm2: '成都', lon: '104.07', lat: '30.67' }],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url.includes('/v7/weather/now')) {
+        return new Response(
+          JSON.stringify({
+            code: '200',
+            now: { temp: '13', text: '阴', icon: '104', feelsLike: '12', humidity: '68' },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url.includes('/v7/weather/7d')) {
+        return new Response(
+          JSON.stringify({
+            code: '200',
+            daily: [{ fxDate: '2026-12-21', tempMax: '15', tempMin: '9', iconDay: '104', textDay: '阴' }],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ code: '200', hourly: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const remoteUpdates: AiWeatherUpdateEvent[] = [];
+    vi.stubGlobal('fetch', mockFetchRemoteCity);
+    try {
+      const remoteRes = JSON.parse(
+        await executeReadOnlyToolAsync(
+          {
+            id: 'w6',
+            type: 'function',
+            function: { name: 'query_weather', arguments: JSON.stringify({ city: '成都' }) },
+          },
+          {
+            ...mockSnapshot,
+            weatherWidgets: [
+              {
+                type: 'weather',
+                locationMode: 'auto',
+                apiHost: 'devapi.example.com',
+                apiKey: 'qw-key',
+                cached: null,
+              },
+            ],
+            weatherCities: [],
+          },
+          fixedNow,
+          (ev) => remoteUpdates.push(ev)
+        )
+      ) as { ok: boolean; source: string; location: string; current: { temp: string } };
+      expect(remoteRes.ok).toBe(true);
+      expect(remoteRes.source).toBe('remote_lookup');
+      expect(remoteRes.location).toBe('成都');
+      expect(remoteRes.current.temp).toBe('13');
+      expect(remoteUpdates).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('runAiAssistantTurn 调用 query_weather 时显示天气状态提示并回传天气数据完成两轮对话', async () => {
+    const hints: string[] = [];
+    const updates: AiWeatherUpdateEvent[] = [];
+    let chatRound = 0;
+
+    const staleWidget: WeatherWidgetData = {
+      type: 'weather',
+      locationMode: 'custom',
+      customLocationId: '101020100',
+      customLocationName: '上海',
+      apiHost: 'devapi.example.com',
+      apiKey: 'qw-key',
+      cached: {
+        location: '上海',
+        coord: '121.47,31.23',
+        temp: '10',
+        tempMax: '12',
+        tempMin: '6',
+        text: '阴',
+        icon: '104',
+        feelsLike: '9',
+        humidity: '60',
+        hourly: [],
+        daily: [],
+        updatedAt: Date.now() - 60 * 60_000,
+      },
+    };
+
+    const mockFetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/v7/weather/now')) {
+        return new Response(
+          JSON.stringify({
+            code: '200',
+            now: { temp: '18', text: '晴', icon: '100', feelsLike: '17', humidity: '45' },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url.includes('/v7/weather/7d')) {
+        return new Response(
+          JSON.stringify({
+            code: '200',
+            daily: [{ fxDate: '2026-12-25', tempMax: '19', tempMin: '11', iconDay: '100', textDay: '晴' }],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (url.includes('/v7/weather/')) {
+        return new Response(JSON.stringify({ code: '200', hourly: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+
+      chatRound += 1;
+      if (chatRound === 1) {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: '',
+                  tool_calls: [
+                    {
+                      id: 'tc-weather-1',
+                      type: 'function',
+                      function: { name: 'query_weather', arguments: '{}' },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        messages: Array<{ role: string; name?: string; content: string }>;
+      };
+      const toolMsg = body.messages.find((m) => m.role === 'tool' && m.name === 'query_weather');
+      expect(toolMsg?.content).toContain('"temp":"18"');
+      expect(toolMsg?.content).toContain('"location":"上海"');
+
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '上海现在晴朗，18°C。' } }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    });
+
+    vi.stubGlobal('fetch', mockFetch);
+    try {
+      const result = await runAiAssistantTurn({
+        ai: {
+          baseUrl: 'https://api.openai.com/v1',
+          apiKey: 'sk-test',
+          model: 'gpt-4o-mini',
+        },
+        history: [{ role: 'user', content: '现在天气怎么样？' }],
+        snapshot: {
+          ...mockSnapshot,
+          weatherWidgets: [staleWidget],
+          weatherCities: [],
+        },
+        onStatusHint: (hint) => hints.push(hint),
+        onWeatherUpdated: (ev) => updates.push(ev),
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.text).toBe('上海现在晴朗，18°C。');
+      expect(hints).toEqual(['正在查询天气…']);
+      expect(updates).toHaveLength(1);
+      expect(updates[0].kind).toBe('widget');
+      if (updates[0].kind === 'widget') {
+        expect(updates[0].snapshot.temp).toBe('18');
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('buildWeatherCareHints 按实时指标与昼夜动态生成关怀提示线索', () => {
+    const dayNow = new Date('2026-12-21T13:00:00').getTime();
+    const nightNow = new Date('2026-12-21T21:00:00').getTime();
+
+    const comfortSnap: WeatherSnapshot = {
+      location: '杭州',
+      temp: '22',
+      tempMax: '25',
+      tempMin: '18',
+      text: '多云',
+      icon: '101',
+      feelsLike: '22',
+      humidity: '55',
+      uvIndex: '4',
+      aqi: '45',
+      windScale: '2',
+      sunrise: '06:50',
+      sunset: '17:00',
+      hourly: [],
+      daily: [],
+      updatedAt: dayNow,
+    };
+    expect(buildWeatherCareHints(comfortSnap, dayNow)).toEqual([]);
+
+    const dryUvSnap: WeatherSnapshot = {
+      ...comfortSnap,
+      temp: '5',
+      tempMax: '12',
+      tempMin: '1',
+      humidity: '28',
+      uvIndex: '8',
+      aqi: '132',
+      aqiCategory: '轻度污染',
+      windScale: '5-6',
+      minutely: {
+        summary: '未来1小时有小雨',
+        items: [{ fxTime: '2026-12-21T13:30+08:00', precip: '0.2' }],
+      },
+    };
+    const dayHints = buildWeatherCareHints(dryUvSnap, dayNow);
+    expect(dayHints.some((h) => h.includes('未来2小时内可能有降水'))).toBe(true);
+    expect(dayHints.some((h) => h.includes('添衣保暖'))).toBe(true);
+    expect(dayHints.some((h) => h.includes('昼夜温差达 11°C'))).toBe(true);
+    expect(dayHints.some((h) => h.includes('多喝温水'))).toBe(true);
+    expect(dayHints.some((h) => h.includes('防晒'))).toBe(true);
+    expect(dayHints.some((h) => h.includes('轻度污染'))).toBe(true);
+    expect(dayHints.some((h) => h.includes('风力较大'))).toBe(true);
+
+    const nightHints = buildWeatherCareHints(
+      { ...dryUvSnap, minutely: undefined },
+      nightNow
+    );
+    expect(nightHints.some((h) => h.includes('防晒'))).toBe(false);
+    expect(nightHints.some((h) => h.includes('多喝温水'))).toBe(true);
+
+    const staticPrompt = buildAssistantStaticSystemPrompt();
+    expect(staticPrompt).toContain('careHints');
+    expect(staticPrompt).toContain('干燥补水');
+  });
+
+  it('query_weather 工具返回体包含动态计算的 careHints', async () => {
+    const drySnap: WeatherSnapshot = {
+      location: '北京',
+      temp: '15',
+      tempMax: '18',
+      tempMin: '10',
+      text: '晴',
+      icon: '100',
+      feelsLike: '14',
+      humidity: '24',
+      hourly: [],
+      daily: [],
+      updatedAt: fixedNow.getTime() - 60_000,
+    };
+    const raw = await executeReadOnlyToolAsync(
+      { id: 'wc1', type: 'function', function: { name: 'query_weather', arguments: '{}' } },
+      {
+        ...mockSnapshot,
+        weatherWidgets: [{ type: 'weather', locationMode: 'auto', cached: drySnap }],
+        weatherCities: [],
+      },
+      fixedNow
+    );
+    const parsed = JSON.parse(raw) as { ok: boolean; careHints: string[] };
+    expect(parsed.ok).toBe(true);
+    expect(parsed.careHints).toEqual([
+      expect.stringContaining('空气偏干（湿度 24%）'),
+    ]);
+  });
+
+  it('collectCountdownWidgets 正确采集桌面与堆叠中的倒数日并注入快照', () => {
+    const screens: Screen[] = [
+      {
+        id: 'screen-1',
+        name: 'Screen 1',
+        layout: [
+          {
+            id: 'item-cd-1',
+            position: { x: 0, y: 0, w: 1, h: 1 },
+            data: {
+              type: 'countdown',
+              mode: 'date',
+              title: '元旦',
+              accentColor: '#007aff',
+              targetDate: '2027-01-01',
+            },
+          },
+          {
+            id: 'item-stack-1',
+            position: { x: 1, y: 0, w: 1, h: 1 },
+            data: {
+              type: 'stack',
+              activeIndex: 0,
+              items: [
+                {
+                  type: 'notepad' as const,
+                  viewType: 'open' as const,
+                },
+                {
+                  type: 'countdown' as const,
+                  mode: 'date' as const,
+                  title: '目标倒计时',
+                  accentColor: '#ff9500',
+                  targetDate: '2027-01-07',
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ];
+
+    const collected = collectCountdownWidgets(screens);
+    expect(collected).toHaveLength(2);
+    expect(collected[0].refId).toBe('screen-1:item-cd-1');
+    expect(collected[0].stackIndex).toBeUndefined();
+    expect(collected[1].refId).toBe('screen-1:item-stack-1:1');
+    expect(collected[1].stackIndex).toBe(1);
+
+    const ctx = buildAssistantContextSnapshot(
+      { ...mockSnapshot, countdownWidgets: collected },
+      new Date('2026-12-26T09:00:00')
+    );
+    expect(ctx).toContain('元旦');
+    expect(ctx).toContain('还有6天');
+    expect(ctx).toContain('目标倒计时');
+    expect(ctx).toContain('还有12天');
+
+    const raw = executeReadOnlyTool(
+      { id: 'qc1', type: 'function', function: { name: 'query_countdowns', arguments: '{}' } },
+      { ...mockSnapshot, countdownWidgets: collected },
+      new Date('2026-12-26T09:00:00')
+    );
+    const parsed = JSON.parse(raw) as {
+      count: number;
+      countdowns: Array<{ title: string; daysLeft: number; inStack: boolean }>;
+    };
+    expect(parsed.count).toBe(2);
+    expect(parsed.countdowns[0]).toMatchObject({ title: '元旦', daysLeft: 6, inStack: false });
+    expect(parsed.countdowns[1]).toMatchObject({ title: '目标倒计时', daysLeft: 12, inStack: true });
+  });
+
+  it('支持新增、修改、删除倒数日小组件（含堆叠子项）并可完整撤销', () => {
+    let screens: Screen[] = [
+      {
+        id: 'screen-1',
+        name: 'Screen 1',
+        layout: [
+          {
+            id: 'item-stack-1',
+            position: { x: 0, y: 0, w: 1, h: 1 },
+            data: {
+              type: 'stack',
+              activeIndex: 0,
+              items: [
+                { type: 'notepad', viewType: 'open' },
+                {
+                  type: 'countdown',
+                  mode: 'date',
+                  title: '目标倒计时',
+                  accentColor: '#007aff',
+                  targetDate: '2027-01-07',
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ];
+
+    const makeStore = (): AiActionStoreDeps => ({
+      todos: [],
+      todosHistory: [],
+      notes: [],
+      habits: [],
+      calendarEvents: [],
+      screens,
+      addCalendarEvent: vi.fn(() => ''),
+      removeCalendarEvent: vi.fn(),
+      restoreCalendarEvents: vi.fn(),
+      addTodo: vi.fn(() => ''),
+      updateTodo: vi.fn(),
+      completeTodo: vi.fn(),
+      uncompleteTodo: vi.fn(),
+      removeTodo: vi.fn(),
+      removeTodoHistory: vi.fn(),
+      restoreTodos: vi.fn(),
+      restoreTodoHistoryItem: vi.fn(),
+      addNote: vi.fn(() => ''),
+      removeNote: vi.fn(),
+      restoreNotes: vi.fn(),
+      addHabit: vi.fn(() => ''),
+      removeHabit: vi.fn(),
+      restoreHabits: vi.fn(),
+      toggleHabitCheckIn: vi.fn(),
+      addItemToActiveScreen: (data, w = 1, h = 1) => {
+        screens = screens.map((sc) =>
+          sc.id === 'screen-1'
+            ? {
+                ...sc,
+                layout: [
+                  ...sc.layout,
+                  { id: 'item-new-cd', position: { x: 1, y: 0, w, h }, data },
+                ],
+              }
+            : sc
+        );
+        return true;
+      },
+      updateScreenItem: (screenId, itemId, patch) => {
+        screens = screens.map((sc) =>
+          sc.id !== screenId
+            ? sc
+            : {
+                ...sc,
+                layout: sc.layout.map((it) =>
+                  it.id === itemId ? { ...it, data: { ...it.data, ...patch } as typeof it.data } : it
+                ),
+              }
+        );
+      },
+      removeScreenItem: (screenId, itemId) => {
+        screens = screens.map((sc) =>
+          sc.id !== screenId
+            ? sc
+            : { ...sc, layout: sc.layout.filter((it) => it.id !== itemId) }
+        );
+      },
+      commitGridLayout: (screenId, layout) => {
+        screens = screens.map((sc) => (sc.id === screenId ? { ...sc, layout } : sc));
+      },
+    });
+
+    // 新增倒数日 + 撤销
+    const addAct = parseToolCallToProposedAction(
+      {
+        id: 'cda1',
+        type: 'function',
+        function: {
+          name: 'add_countdown',
+          arguments: JSON.stringify({
+            title: '🎉 春节',
+            targetDate: '2027-02-06',
+            accentColor: '#ff3b30',
+          }),
+        },
+      },
+      { ...mockSnapshot, countdownWidgets: collectCountdownWidgets(screens) },
+      new Date('2026-12-26T09:00:00')
+    );
+    expect(addAct?.kind).toBe('add_countdown');
+    if (addAct?.kind === 'add_countdown') {
+      expect(addAct.payload.title).toBe('春节');
+      const res = executeProposedAction(addAct, makeStore(), makeStore);
+      expect(res.ok).toBe(true);
+      expect(collectCountdownWidgets(screens)).toHaveLength(2);
+      const undo = revertProposedAction(res.undoData, makeStore());
+      expect(undo.ok).toBe(true);
+      expect(collectCountdownWidgets(screens)).toHaveLength(1);
+    }
+
+    // 修改堆叠内倒数日 + 撤销
+    const updAct = parseToolCallToProposedAction(
+      {
+        id: 'cdu1',
+        type: 'function',
+        function: {
+          name: 'update_countdown',
+          arguments: JSON.stringify({
+            matchTitle: '目标倒计时',
+            title: '项目上线',
+            targetDate: '2027-01-15',
+          }),
+        },
+      },
+      { ...mockSnapshot, countdownWidgets: collectCountdownWidgets(screens) },
+      new Date('2026-12-26T09:00:00')
+    );
+    expect(updAct?.kind).toBe('update_countdown');
+    if (updAct?.kind === 'update_countdown') {
+      const res = executeProposedAction(updAct, makeStore(), makeStore);
+      expect(res.ok).toBe(true);
+      expect(collectCountdownWidgets(screens)[0].data.title).toBe('项目上线');
+      expect(collectCountdownWidgets(screens)[0].data.targetDate).toBe('2027-01-15');
+      const undo = revertProposedAction(res.undoData, makeStore());
+      expect(undo.ok).toBe(true);
+      expect(collectCountdownWidgets(screens)[0].data.title).toBe('目标倒计时');
+      expect(collectCountdownWidgets(screens)[0].data.targetDate).toBe('2027-01-07');
+    }
+
+    // 删除堆叠内倒数日 + 撤销
+    const delAct = parseToolCallToProposedAction(
+      {
+        id: 'cdd1',
+        type: 'function',
+        function: {
+          name: 'delete_countdown',
+          arguments: JSON.stringify({ title: '目标倒计时' }),
+        },
+      },
+      { ...mockSnapshot, countdownWidgets: collectCountdownWidgets(screens) },
+      new Date('2026-12-26T09:00:00')
+    );
+    expect(delAct?.kind).toBe('delete_countdown');
+    if (delAct?.kind === 'delete_countdown') {
+      const res = executeProposedAction(delAct, makeStore(), makeStore);
+      expect(res.ok).toBe(true);
+      expect(collectCountdownWidgets(screens)).toHaveLength(0);
+      expect(screens[0].layout[0].data.type).toBe('notepad');
+      const undo = revertProposedAction(res.undoData, makeStore());
+      expect(undo.ok).toBe(true);
+      expect(collectCountdownWidgets(screens)).toHaveLength(1);
+      expect(screens[0].layout[0].data.type).toBe('stack');
+    }
+  });
+
+  it('正确采集并查询 RSS 订阅、书签与屏幕使用时间', () => {
+    const screens: Screen[] = [
+      {
+        id: 'screen-1',
+        name: 'Screen 1',
+        layout: [
+          {
+            id: 'rss-1',
+            position: { x: 0, y: 0, w: 2, h: 1 },
+            data: {
+              type: 'rss',
+              title: '少数派',
+              feedUrl: 'https://sspai.com/feed',
+              cachedItems: [
+                { title: '如何高效管理新标签页', link: 'https://sspai.com/post/1' },
+                { title: '年度效率工具盘点', link: 'https://sspai.com/post/2' },
+              ],
+            },
+          },
+          {
+            id: 'bm-1',
+            position: { x: 2, y: 0, w: 1, h: 1 },
+            data: {
+              type: 'bookmark',
+              title: 'GitHub',
+              url: 'https://github.com',
+              icon: '',
+              background: '#000',
+              previewType: 'icon',
+            },
+          },
+          {
+            id: 'folder-1',
+            position: { x: 3, y: 0, w: 1, h: 1 },
+            data: {
+              type: 'folder',
+              title: '设计',
+              items: [
+                {
+                  id: 'fbm-1',
+                  data: {
+                    type: 'bookmark',
+                    title: 'Figma',
+                    url: 'https://figma.com',
+                    icon: '',
+                    background: '#000',
+                    previewType: 'icon',
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ];
+
+    const rssWidgets = collectRssWidgets(screens);
+    const bookmarks = collectBookmarkSummaries(screens, []);
+    const screenTime = {
+      hasPerm: true,
+      totalVisits: 95,
+      uniqueDomains: 18,
+      deltaPercent: 12,
+      topDomains: [{ domain: 'github.com', label: 'GitHub', count: 24 }],
+    };
+
+    const snap: AiWorkspaceSnapshot = {
+      ...mockSnapshot,
+      rssWidgets,
+      bookmarks,
+      screenTime,
+    };
+
+    const ctx = buildAssistantContextSnapshot(snap, fixedNow);
+    expect(ctx).toContain('少数派');
+    expect(ctx).toContain('书签总数：2 个');
+    expect(ctx).toContain('共访问 95 次');
+
+    const rssRes = JSON.parse(
+      executeReadOnlyTool(
+        { id: 'qr1', type: 'function', function: { name: 'query_rss', arguments: JSON.stringify({ keyword: '标签页' }) } },
+        snap,
+        fixedNow
+      )
+    ) as { count: number; feeds: Array<{ items: Array<{ title: string }> }> };
+    expect(rssRes.count).toBe(1);
+    expect(rssRes.feeds[0].items[0].title).toBe('如何高效管理新标签页');
+
+    const bmRes = JSON.parse(
+      executeReadOnlyTool(
+        { id: 'qb1', type: 'function', function: { name: 'query_bookmarks', arguments: JSON.stringify({ keyword: '设计' }) } },
+        snap,
+        fixedNow
+      )
+    ) as { total: number; matchedCount: number; bookmarks: Array<{ title: string }> };
+    expect(bmRes.total).toBe(2);
+    expect(bmRes.matchedCount).toBe(1);
+    expect(bmRes.bookmarks[0].title).toBe('Figma');
+
+    const stRes = JSON.parse(
+      executeReadOnlyTool(
+        { id: 'qs1', type: 'function', function: { name: 'query_screen_time', arguments: '{}' } },
+        snap,
+        fixedNow
+      )
+    ) as { ok: boolean; totalVisits: number; topDomains: Array<{ domain: string }> };
+    expect(stRes.ok).toBe(true);
+    expect(stRes.totalVisits).toBe(95);
+    expect(stRes.topDomains[0].domain).toBe('github.com');
+  });
+
+  it('buildProactiveContextSignals 仅在命中阈值时返回高价值信号并支持会话去重', () => {
+    const calmNow = new Date('2026-12-21T10:00:00');
+    const calmWeather: WeatherSnapshot = {
+      location: '杭州',
+      temp: '22',
+      tempMax: '25',
+      tempMin: '18',
+      text: '晴',
+      icon: '100',
+      feelsLike: '22',
+      humidity: '55',
+      uvIndex: '4',
+      aqi: '45',
+      windScale: '2',
+      sunrise: '06:50',
+      sunset: '17:00',
+      hourly: [],
+      daily: [],
+      updatedAt: calmNow.getTime(),
+    };
+    const calmSnap: AiWorkspaceSnapshot = {
+      ...mockSnapshot,
+      todos: [
+        {
+          id: 't-normal',
+          title: '整理书签',
+          text: '',
+          listId: 'inbox',
+          dueDate: '2026-12-28',
+          priority: 'low',
+          flagged: false,
+          dateAdded: calmNow.getTime(),
+        },
+      ],
+      calendarEvents: [],
+      countdownWidgets: [
+        {
+          refId: 's1:cd-far',
+          screenId: 's1',
+          itemId: 'cd-far',
+          data: {
+            type: 'countdown',
+            mode: 'date',
+            title: '春节',
+            targetDate: '2027-02-06',
+            accentColor: '#007aff',
+          },
+        },
+      ],
+      weatherWidgets: [{ type: 'weather', locationMode: 'auto', cached: calmWeather }],
+      screenTime: { hasPerm: true, totalVisits: 80, uniqueDomains: 12, deltaPercent: 90, topDomains: [] },
+    };
+
+    expect(buildProactiveContextSignals(calmSnap, calmNow)).toEqual([]);
+    const calmCtx = buildAssistantContextSnapshot(calmSnap, calmNow);
+    expect(calmCtx).toContain('当前无紧急或异常提醒');
+
+    const eveningNow = new Date('2026-12-21T20:30:00');
+    const urgentSnap: AiWorkspaceSnapshot = {
+      ...calmSnap,
+      calendarEvents: [
+        {
+          id: 'ev-soon',
+          title: '产品评审会',
+          calendarId: 'personal',
+          startDate: '2026-12-21',
+          endDate: '2026-12-21',
+          allDay: false,
+          startTime: '21:00',
+          endTime: '22:00',
+          repeat: 'none',
+          notes: '',
+          createdAt: calmNow.getTime(),
+        },
+      ],
+      todos: [
+        {
+          id: 't-overdue',
+          title: '提交报销单',
+          text: '',
+          listId: 'inbox',
+          dueDate: '2026-12-20',
+          priority: 'medium',
+          flagged: false,
+          dateAdded: calmNow.getTime(),
+        },
+        {
+          id: 't-high',
+          title: '发布公告',
+          text: '',
+          listId: 'inbox',
+          dueDate: '2026-12-21',
+          dueTime: '22:00',
+          priority: 'high',
+          flagged: false,
+          dateAdded: calmNow.getTime(),
+        },
+      ],
+      countdownWidgets: [
+        {
+          refId: 's1:cd-today',
+          screenId: 's1',
+          itemId: 'cd-today',
+          data: {
+            type: 'countdown',
+            mode: 'date',
+            title: '周年纪念',
+            targetDate: '2026-12-21',
+            accentColor: '#ff3b30',
+          },
+        },
+      ],
+      weatherWidgets: [
+        {
+          type: 'weather',
+          locationMode: 'auto',
+          cached: {
+            ...calmWeather,
+            text: '小雨',
+            icon: '305',
+            updatedAt: eveningNow.getTime(),
+          },
+        },
+      ],
+    };
+
+    const topSignals = buildProactiveContextSignals(urgentSnap, eveningNow);
+    expect(topSignals).toHaveLength(3);
+    expect(topSignals.map((s) => s.category)).toEqual(['calendar', 'todo', 'countdown']);
+    expect(topSignals[0].text).toContain('产品评审会');
+    expect(topSignals[1].text).toContain('提交报销单');
+    expect(topSignals[2].text).toContain('周年纪念');
+
+    const dedupedSignals = buildProactiveContextSignals(urgentSnap, eveningNow, {
+      assistantHistory: ['顺带提醒一下，你 21:00 有「产品评审会」，还有「提交报销单」逾期了。'],
+    });
+    expect(dedupedSignals.some((s) => s.text.includes('产品评审会'))).toBe(false);
+    expect(dedupedSignals.some((s) => s.text.includes('提交报销单'))).toBe(false);
+    expect(dedupedSignals[0].category).toBe('countdown');
+    expect(dedupedSignals.some((s) => s.category === 'weather')).toBe(true);
+
+    const urgentCtx = buildAssistantContextSnapshot(urgentSnap, eveningNow, {
+      assistantHistory: ['之前提醒过你产品评审会和提交报销单。'],
+    });
+    expect(urgentCtx).toContain('主动提醒候选信号');
+    expect(urgentCtx).toContain('周年纪念');
+    expect(urgentCtx).not.toContain('[calendar] 日程「产品评审会」');
+
+    const sysPrompt = buildAssistantStaticSystemPrompt();
+    expect(sysPrompt).toContain('话题强相关');
+    expect(sysPrompt).toContain('临界/异常');
+    expect(sysPrompt).toContain('无关对话/单点操作');
+    expect(sysPrompt).toContain('主动提醒候选信号');
+
+    const chillySnap: AiWorkspaceSnapshot = {
+      ...calmSnap,
+      weatherWidgets: [
+        {
+          type: 'weather',
+          locationMode: 'auto',
+          cached: {
+            ...calmWeather,
+            temp: '5',
+            tempMax: '12',
+            tempMin: '2',
+            updatedAt: calmNow.getTime(),
+          },
+        },
+      ],
+    };
+    const chillySignals = buildProactiveContextSignals(chillySnap, calmNow);
+    expect(chillySignals).toHaveLength(1);
+    expect(chillySignals[0].category).toBe('weather');
+    expect(chillySignals[0].text).toContain('5°C');
+    expect(chillySignals[0].text).toContain('添衣保暖');
+
+    const dryUvSnap: AiWorkspaceSnapshot = {
+      ...calmSnap,
+      weatherWidgets: [
+        {
+          type: 'weather',
+          locationMode: 'auto',
+          cached: {
+            ...calmWeather,
+            humidity: '28',
+            uvIndex: '8',
+            updatedAt: calmNow.getTime(),
+          },
+        },
+      ],
+    };
+    const dayUvSignals = buildProactiveContextSignals(dryUvSnap, calmNow);
+    expect(dayUvSignals).toHaveLength(1);
+    expect(dayUvSignals[0].text).toContain('紫外线较强');
+
+    const nightDrySignals = buildProactiveContextSignals(
+      {
+        ...dryUvSnap,
+        weatherWidgets: [
+          {
+            type: 'weather',
+            locationMode: 'auto',
+            cached: {
+              ...calmWeather,
+              humidity: '28',
+              uvIndex: '8',
+              updatedAt: eveningNow.getTime(),
+            },
+          },
+        ],
+      },
+      eveningNow
+    );
+    expect(nightDrySignals.some((s) => s.text.includes('空气偏干'))).toBe(true);
+    expect(nightDrySignals.some((s) => s.text.includes('紫外线'))).toBe(false);
+  });
+
+  it('主动提醒与只读工具完整覆盖重复日程、隐藏日历过滤、多日期/周年倒数日及习惯自定义提醒时刻', () => {
+    const mondayMorning = new Date('2026-12-28T09:30:00');
+    const richSnap: AiWorkspaceSnapshot = {
+      ...mockSnapshot,
+      calendars: [
+        { id: 'cal-work', name: '工作', color: 'orange', visible: true, createdAt: 1 },
+        { id: 'cal-secret', name: '私密隐藏', color: 'purple', visible: false, createdAt: 2 },
+      ],
+      calendarEvents: [
+        {
+          id: 'ev-weekly',
+          calendarId: 'cal-work',
+          title: '研发周例会',
+          startDate: '2026-12-14',
+          endDate: '2026-12-14',
+          allDay: false,
+          startTime: '10:30',
+          endTime: '11:30',
+          repeat: 'weekly',
+          notes: '',
+          createdAt: 100,
+        },
+        {
+          id: 'ev-hidden',
+          calendarId: 'cal-secret',
+          title: '隐藏牙医预约',
+          startDate: '2026-12-28',
+          endDate: '2026-12-28',
+          allDay: false,
+          startTime: '09:50',
+          endTime: '10:30',
+          repeat: 'none',
+          notes: '',
+          createdAt: 101,
+        },
+      ],
+      countdownWidgets: [
+        {
+          refId: 's1:cd-multi',
+          screenId: 's1',
+          itemId: 'cd-multi',
+          data: {
+            type: 'countdown',
+            mode: 'date',
+            title: '重要纪念日',
+            accentColor: '#007aff',
+            targetDate: '2027-06-01',
+            dates: [
+              { id: 'd1', title: '夏季旅行', targetDate: '2027-06-01', repeat: 'none' },
+              { id: 'd2', title: '妈妈生日', targetDate: '1992-12-29', repeat: 'yearly' },
+            ],
+          },
+        },
+      ],
+      habits: [
+        {
+          id: 'h-morning',
+          title: '晨间补水',
+          description: '',
+          icon: './static/images/habit-icons/16.png',
+          color: '#007aff',
+          timeframe: 'day',
+          dayPeriod: 1,
+          weekDays: [0, 1, 2, 3, 4, 5, 6],
+          monthDays: [1],
+          reminders: [{ id: 'r1', hours: 8, minutes: 0 }],
+          completedDates: [],
+          createdAt: 100,
+        },
+        {
+          id: 'h-sleep',
+          title: '睡前冥想',
+          description: '',
+          icon: './static/images/habit-icons/22.png',
+          color: '#633fff',
+          timeframe: 'day',
+          dayPeriod: 1,
+          weekDays: [0, 1, 2, 3, 4, 5, 6],
+          monthDays: [1],
+          reminders: [{ id: 'r2', hours: 22, minutes: 30 }],
+          completedDates: [],
+          createdAt: 101,
+        },
+        {
+          id: 'h-weekend',
+          title: '周末大扫除',
+          description: '',
+          icon: './static/images/habit-icons/26.png',
+          color: '#34c759',
+          timeframe: 'week',
+          dayPeriod: 1,
+          weekDays: [5, 6],
+          monthDays: [1],
+          reminders: [],
+          completedDates: [],
+          createdAt: 102,
+        },
+      ],
+      todos: [
+        {
+          id: 't-today-overdue',
+          title: '早间寄快递',
+          text: '',
+          listId: 'reminders-default',
+          dueDate: '2026-12-28',
+          dueTime: '08:45',
+          priority: 'medium',
+          flagged: false,
+          dateAdded: 99,
+        },
+      ],
+    };
+
+    const signals = buildProactiveContextSignals(richSnap, mondayMorning, { maxTotal: 5 });
+    expect(signals.some((s) => s.text.includes('研发周例会') && s.text.includes('60 分钟'))).toBe(true);
+    expect(signals.some((s) => s.text.includes('早间寄快递') && s.text.includes('今日 08:45 截止'))).toBe(true);
+    expect(signals.some((s) => s.text.includes('隐藏牙医预约'))).toBe(false);
+    expect(signals.some((s) => s.text.includes('妈妈生日') && s.text.includes('就在明天'))).toBe(true);
+    expect(signals.some((s) => s.text.includes('晨间补水') && s.text.includes('08:00'))).toBe(true);
+    expect(signals.some((s) => s.text.includes('睡前冥想'))).toBe(false);
+
+    // 20:00 时：22:30 的睡前冥想仍未到设定提醒时间，不应提前催促
+    const evening8pm = new Date('2026-12-28T20:00:00');
+    const eveningSignals = buildProactiveContextSignals(richSnap, evening8pm, { maxTotal: 5 });
+    expect(eveningSignals.some((s) => s.text.includes('睡前冥想'))).toBe(false);
+
+    // 23:05 时：已过 22:30 至少 30 分钟仍未打卡，纳入候选池
+    const lateNight = new Date('2026-12-28T23:05:00');
+    const lateSignals = buildProactiveContextSignals(richSnap, lateNight, {
+      maxPerCategory: 3,
+      maxTotal: 5,
+    });
+    expect(lateSignals.some((s) => s.text.includes('睡前冥想') && s.text.includes('22:30'))).toBe(true);
+
+    // query_schedule 同步展开每周重复日程并排除隐藏日历分组
+    const scheduleJson = JSON.parse(
+      executeReadOnlyTool(
+        {
+          id: 'qs-rep',
+          type: 'function',
+          function: {
+            name: 'query_schedule',
+            arguments: JSON.stringify({ startDate: '2026-12-28', endDate: '2026-12-29' }),
+          },
+        },
+        richSnap,
+        mondayMorning
+      )
+    ) as { calendarEvents: Array<{ title: string; startDate: string }> };
+    expect(scheduleJson.calendarEvents).toHaveLength(1);
+    expect(scheduleJson.calendarEvents[0]).toMatchObject({
+      title: '研发周例会',
+      startDate: '2026-12-28',
+    });
+
+    // query_countdowns 同步展开多日期与周年循环剩余天数
+    const cdJson = JSON.parse(
+      executeReadOnlyTool(
+        { id: 'qcd-multi', type: 'function', function: { name: 'query_countdowns', arguments: '{}' } },
+        richSnap,
+        mondayMorning
+      )
+    ) as { count: number; countdowns: Array<{ title: string; daysLeft: number; repeat?: string }> };
+    expect(cdJson.count).toBe(2);
+    expect(cdJson.countdowns[0]).toMatchObject({
+      title: '妈妈生日',
+      daysLeft: 1,
+      repeat: 'yearly',
+    });
+
+    // 快照中非今日排期的每周习惯标注「非今日排期」而非误导性「今日未打卡」
+    const ctxText = buildAssistantContextSnapshot(richSnap, mondayMorning);
+    expect(ctxText).toContain('周末大扫除 (非今日排期)');
+    expect(ctxText).toContain('妈妈生日 (目标日期: 2026-12-29，每年重复，还有1天)');
+  });
+
+  it('高精度去重避免短标题闲聊误杀，并支持长标题口语化简称去重且防止序数串台', () => {
+    const eveningNow = new Date('2026-12-28T20:30:00');
+    const dedupSnap: AiWorkspaceSnapshot = {
+      ...mockSnapshot,
+      calendarEvents: [],
+      todos: [
+        {
+          id: 't-q4',
+          title: '提交第四季度财务预算审批表',
+          text: '',
+          listId: 'reminders-default',
+          dueDate: '2026-12-26',
+          priority: 'high',
+          flagged: false,
+          dateAdded: 100,
+        },
+      ],
+      habits: [
+        {
+          id: 'h-short',
+          title: '读书',
+          description: '',
+          icon: './static/images/habit-icons/23.png',
+          color: '#007aff',
+          timeframe: 'day',
+          dayPeriod: 1,
+          weekDays: [0, 1, 2, 3, 4, 5, 6],
+          monthDays: [1],
+          reminders: [],
+          completedDates: [],
+          createdAt: 100,
+        },
+      ],
+    };
+
+    // 1. 历史回复仅为无关古诗闲聊出现「读书」，不应误杀短标题习惯提醒；
+    //    历史回复提到「第三季度财务预算审批」，因序数特征不一致，不应串台误杀「第四季度」待办
+    const notKilled = buildProactiveContextSignals(dedupSnap, eveningNow, {
+      assistantHistory: [
+        '古人云：读书破万卷，下笔如有神。',
+        '顺带提醒一下，你的第三季度财务预算审批之前已经逾期了。',
+      ],
+    });
+    expect(notKilled.some((s) => s.text.includes('读书'))).toBe(true);
+    expect(notKilled.some((s) => s.text.includes('提交第四季度财务预算审批表'))).toBe(true);
+
+    // 2. 历史回复在习惯语境中提及「读书」，且口语化简称「第四季度财务预算审批」逾期，应精准去重
+    const properlyDeduped = buildProactiveContextSignals(dedupSnap, eveningNow, {
+      assistantHistory: [
+        '顺带一提，你今天的读书习惯还没打卡哦。',
+        '另外提醒一下，你的第四季度财务预算审批已经逾期了，需要顺手帮你勾选吗？',
+      ],
+    });
+    expect(properlyDeduped).toEqual([]);
+  });
+
+  it('会话级冷却节流阀在冷却期内静默普通信号，但豁免 30 分钟内即将开始的临期紧急日程', () => {
+    const eveningNow = new Date('2026-12-28T20:40:00');
+    const multiSignalSnap: AiWorkspaceSnapshot = {
+      ...mockSnapshot,
+      calendarEvents: [
+        {
+          id: 'ev-later',
+          calendarId: 'cal-work',
+          title: '跨国同步会',
+          startDate: '2026-12-28',
+          endDate: '2026-12-28',
+          allDay: false,
+          startTime: '22:10',
+          endTime: '23:00',
+          repeat: 'none',
+          notes: '',
+          createdAt: 100,
+        },
+      ],
+      todos: [
+        {
+          id: 't-overdue',
+          title: '续费服务器域名',
+          text: '',
+          listId: 'reminders-default',
+          dueDate: '2026-12-27',
+          priority: 'high',
+          flagged: false,
+          dateAdded: 100,
+        },
+      ],
+    };
+
+    // 上一轮刚发生过一次顺带轻推，开启 cooldownTurns: 3 后，90 分钟后的会议（priority 92）与逾期任务（priority 90）均被冷却静默
+    const throttled = buildProactiveContextSignals(multiSignalSnap, eveningNow, {
+      assistantHistory: ['这段代码已帮你优化好。顺带提醒一下，外面正在下小雨，出门记得带伞。'],
+      cooldownTurns: 3,
+      maxSessionMentions: 2,
+    });
+    expect(throttled).toEqual([]);
+
+    // 若会议在 20 分钟后即将开始（priority 96 >= 95），则可穿透冷却阀紧急提醒
+    const criticalSnap: AiWorkspaceSnapshot = {
+      ...multiSignalSnap,
+      calendarEvents: [
+        {
+          ...multiSignalSnap.calendarEvents[0],
+          startTime: '21:00',
+        },
+      ],
+    };
+    const criticalAllowed = buildProactiveContextSignals(criticalSnap, eveningNow, {
+      assistantHistory: ['这段代码已帮你优化好。顺带提醒一下，外面正在下小雨，出门记得带伞。'],
+      cooldownTurns: 3,
+      maxSessionMentions: 2,
+    });
+    expect(criticalAllowed).toHaveLength(1);
+    expect(criticalAllowed[0].category).toBe('calendar');
+    expect(criticalAllowed[0].text).toContain('跨国同步会');
+
+    // 冷却窗口已滑过（间隔超过 3 轮普通回复）且未超过单会话上限时，恢复释放待办提醒
+    const afterCooldown = buildProactiveContextSignals(multiSignalSnap, eveningNow, {
+      assistantHistory: [
+        '顺带提醒一下，外面正在下小雨。',
+        '好的，这是第一段翻译结果。',
+        '好的，这是第二段翻译结果。',
+        '好的，这是第三段翻译结果。',
+      ],
+      cooldownTurns: 3,
+      maxSessionMentions: 2,
+    });
+    expect(afterCooldown.length).toBeGreaterThan(0);
+    expect(afterCooldown.some((s) => s.text.includes('续费服务器域名'))).toBe(true);
+  });
+
+  it('三档语境分流：日常寒暄保留分级轻推信号，纯工具问答折叠裸明细并仅放行临期紧急会议', async () => {
+    expect(classifyUserQueryIntent('用 TypeScript 写一个二分查找函数')).toBe('utility');
+    expect(classifyUserQueryIntent('帮我把这段英文翻译成中文：Ambient Intelligence')).toBe('utility');
+    expect(classifyUserQueryIntent('嗨，刚忙完手头的工作')).toBe('casual');
+    expect(classifyUserQueryIntent('今天有什么待办和日程？')).toBe('workspace');
+    expect(isWorkspaceRelevantQuery('好的，帮我补上打卡吧', {
+      previousAssistantText: '习惯「晚间阅读」今天还没打卡，需要顺手帮你补上吗？',
+    })).toBe(true);
+    expect(isWorkspaceRelevantQuery('识别一下这张图', { hasAttachments: true })).toBe(true);
+
+    const eveningNow = new Date('2026-12-28T20:30:00');
+    const testSnap: AiWorkspaceSnapshot = {
+      ...mockSnapshot,
+      todos: [
+        {
+          id: 't-ov',
+          title: '买猫粮',
+          text: '',
+          listId: 'list-shop',
+          dueDate: '2026-12-27',
+          priority: 'high',
+          flagged: false,
+          dateAdded: 100,
+        },
+      ],
+      calendarEvents: [
+        {
+          id: 'ev-1h',
+          calendarId: 'cal-work',
+          title: '上线复盘会',
+          startDate: '2026-12-28',
+          endDate: '2026-12-28',
+          allDay: false,
+          startTime: '21:30',
+          endTime: '22:00',
+          repeat: 'none',
+          notes: '',
+          createdAt: 100,
+        },
+      ],
+    };
+
+    // 1. 日常寒暄（casual）：折叠冗长平淡裸列表，但完整注入分级轻推信号（知会型 vs 可代办型）
+    const casualCtx = buildAssistantContextSnapshot(testSnap, eveningNow, {
+      userQuery: '呼，终于忙完手头这一段了',
+    });
+    expect(casualCtx).toContain('工作区记录概览：未完成待办 1 项、习惯 1 项');
+    expect(casualCtx).not.toContain('当前未完成待办（最多显示15条）：');
+    expect(casualCtx).not.toContain('[habit-1] 晚间阅读');
+    expect(casualCtx).toContain(
+      '[calendar] 日程「上线复盘会」将于 21:30 约 60 分钟后开始（纯知会信号，点到即止勿反问）'
+    );
+    expect(casualCtx).toContain(
+      '[todo] 待办「买猫粮」已逾期（截止 2026-12-27）（可顺带半句轻问是否代办，严禁擅自生成操作卡片）'
+    );
+
+    // 2. 纯通用工具问答（utility）：不仅折叠裸列表，还将非 30 分钟内紧急信号一并静默，彻底杜绝技术问答结尾多嘴
+    const utilityCtx = buildAssistantContextSnapshot(testSnap, eveningNow, {
+      userQuery: '解释一下什么是闭包？',
+    });
+    expect(utilityCtx).toContain('工作区记录概览：');
+    expect(utilityCtx).not.toContain('买猫粮');
+    expect(utilityCtx).not.toContain('上线复盘会');
+    expect(utilityCtx).toContain('当前无紧急或异常提醒');
+
+    // 3. 纯通用工具问答遇到 20 分钟内即将开场的紧急会议（priority 96 >= 95）仍可穿透提醒
+    const urgentMeetingCtx = buildAssistantContextSnapshot(
+      {
+        ...testSnap,
+        calendarEvents: [{ ...testSnap.calendarEvents[0], startTime: '20:50' }],
+      },
+      eveningNow,
+      { userQuery: '解释一下什么是闭包？' }
+    );
+    expect(urgentMeetingCtx).toContain('上线复盘会');
+    expect(urgentMeetingCtx).not.toContain('买猫粮');
+
+    // 4. runAiAssistantTurn 在无关编程提问时真实发送完全隔离了逾期待办干扰的折叠快照
+    const sentBodies: Array<Record<string, unknown>> = [];
+    const mockFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      sentBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: '闭包是指函数能够访问其词法作用域。' } }] }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    });
+
+    vi.stubGlobal('fetch', mockFetch);
+    try {
+      const res = await runAiAssistantTurn({
+        ai: { baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-test', model: 'gpt-4o-mini' },
+        history: [{ role: 'user', content: '用一句话解释 JavaScript 闭包' }],
+        snapshot: mockSnapshot,
+      });
+      expect(res.ok).toBe(true);
+      const sentMessages = sentBodies[0].messages as Array<{ role: string; content: string }>;
+      expect(sentMessages[1].content).toContain('工作区记录概览：');
+      expect(sentMessages[1].content).not.toContain('买牛奶');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

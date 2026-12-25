@@ -1,4 +1,12 @@
 import { create } from 'zustand';
+import { getSupabaseConfig } from '../services/supabase/client';
+import {
+  clearAccountPreview,
+  readAccountPreview,
+  toAccountPreview,
+  writeAccountPreview,
+  type AccountPreview,
+} from '../services/supabase/accountPreview';
 import type {
   AuthErrorCode,
   AuthStatus,
@@ -15,6 +23,7 @@ export interface AuthCallbackErrorState {
 interface SyncStoreState {
   authStatus: AuthStatus;
   user: AuthUserSummary | null;
+  accountPreview: AccountPreview | null;
   authCallbackError: AuthCallbackErrorState | null;
   syncStatus: SyncStatus;
   lastSyncedAt: string | null;
@@ -35,9 +44,25 @@ interface SyncStoreState {
   resetForSignOut: () => void;
 }
 
+function resolveInitialAuthState(): {
+  authStatus: AuthStatus;
+  accountPreview: AccountPreview | null;
+} {
+  if (!getSupabaseConfig().configured) {
+    return { authStatus: 'unconfigured', accountPreview: null };
+  }
+  return {
+    authStatus: 'initializing',
+    accountPreview: readAccountPreview(),
+  };
+}
+
+const initialAuthState = resolveInitialAuthState();
+
 export const useSyncStore = create<SyncStoreState>((set) => ({
-  authStatus: 'initializing',
+  authStatus: initialAuthState.authStatus,
   user: null,
+  accountPreview: initialAuthState.accountPreview,
   authCallbackError: null,
   syncStatus: 'idle',
   lastSyncedAt: null,
@@ -47,13 +72,25 @@ export const useSyncStore = create<SyncStoreState>((set) => ({
   syncError: null,
   autoSyncEnabled: true,
 
-  setAuthState: (authStatus, user) => set({ authStatus, user }),
+  setAuthState: (authStatus, user) =>
+    set((state) => {
+      if (authStatus === 'signed_in' && user) {
+        const nextPreview = writeAccountPreview(toAccountPreview(user), state.accountPreview);
+        return { authStatus, user, accountPreview: nextPreview };
+      }
+      if (authStatus === 'signed_out' || authStatus === 'unconfigured') {
+        clearAccountPreview();
+        return { authStatus, user: null, accountPreview: null };
+      }
+      return { authStatus, user };
+    }),
   updateUserIfMatches: (userId, nextUser) =>
     set((state) => {
       if (state.authStatus !== 'signed_in' || state.user?.id !== userId) {
         return state;
       }
-      return { user: nextUser };
+      const nextPreview = writeAccountPreview(toAccountPreview(nextUser), state.accountPreview);
+      return { user: nextUser, accountPreview: nextPreview };
     }),
   setAuthCallbackError: (authCallbackError) => set({ authCallbackError }),
   setSyncStatus: (syncStatus, error = null) =>
@@ -75,14 +112,17 @@ export const useSyncStore = create<SyncStoreState>((set) => ({
       syncStatus: pendingConflict ? 'conflict' : state.syncStatus === 'conflict' ? 'idle' : state.syncStatus,
     })),
   setAutoSyncEnabled: (autoSyncEnabled) => set({ autoSyncEnabled }),
-  resetForSignOut: () =>
+  resetForSignOut: () => {
+    clearAccountPreview();
     set({
       authStatus: 'signed_out',
       user: null,
+      accountPreview: null,
       syncStatus: 'idle',
       lastSyncedAt: null,
       lastRevision: null,
       pendingConflict: null,
       syncError: null,
-    }),
+    });
+  },
 }));

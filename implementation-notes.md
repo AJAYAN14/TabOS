@@ -512,3 +512,141 @@
 - **Deviations**：严格未修改 `src/i18n/*`、`src/services/*`、`tabos_state_v6` 持久化结构、`package.json` 及 `public/manifest.json`；未新增或删除工程文件。
 - **Verification**：`npm.cmd test -- --run`（21 文件 / 219 项通过），`npm.cmd run build`（`tsc --noEmit` + Web + MV3 `background.js` 通过）；浏览器子代理完成 `1280×820` 浅色/深色与 `820×680` 窄屏实机边界测量（全 6 面板右侧溢出 `0px`、侧栏单账户入口、无分割线、紧凑 `34×20px` 蓝开关核验通过）。
 
+
+## AI 桌宠活泼主动、粘人感与生命力行为升级（保持原版默认形象）
+
+- **默认形象零改动**：严格保留 `src/engine/grokBotEngine.js`、`src/store/slices/persistence.ts`（`#ff3b30` 默认色）、`buildBotTheme`（纯平 `glow: null`、`cutout: false`）与 `PetQuickBar.tsx` 视觉结构，未添加任何镜面高光、眼神光点或腮红装饰；同时完整保留工作区既有 `computePetQuickMenuLayout` / `menuLayout` 边缘布局逻辑。
+- **地面投影解耦与果冻弹性物理（[AiPetCompanion.tsx](file:///e:/Web/TabOS/src/components/desktop/AiPetCompanion.tsx)）**：
+  - `anchorRef` 仅承接桌面平面位移 `(x, y)`，`bodyTiltRef` 单独承接呼吸浮沉/跳跃 `bobY`、倾斜与缩放，并设 `transformOrigin: 'center bottom'` 使落地挤压稳稳压在影子上；`shadowRef` 牢牢钉在地面并随离地高度实时缩淡（移除高频写入下会拖慢手感的 `transition-opacity`）。
+  - `impulseSquash` 改为保留动量的速度叠加；拖拽期间按指针速度平滑插值倾斜与轻度拉伸，松手保持惯性滑行与回弹。
+- **粘人靠近与菜单展开分层触发（[AiPetCompanion.tsx](file:///e:/Web/TabOS/src/components/desktop/AiPetCompanion.tsx)、[petTypesAndUtils.ts](file:///e:/Web/TabOS/src/components/desktop/aiPet/petTypesAndUtils.ts)）**：
+  - 将“靠近感应圈”与“环绕菜单展开”彻底拆分：鼠标进入 `enterRadius`（`max(132, size * 1.55)`）仅触发停下抬头追眼、微笑/歪头与轻跳；持续在附近轻晃还会触发偶尔“蹭蹭”（`6.5s` 冷却）；菜单改为在球体本体停留约 `520ms` 或右键点击时展开，移开后带 `260ms` 缓冲收起，拖拽开始时自动收起。
+- **生物节律、现成 `morph` 穿插与即时事件共鸣（[AiPetCompanion.tsx](file:///e:/Web/TabOS/src/components/desktop/AiPetCompanion.tsx)、[zh/aiPetLines.ts](file:///e:/Web/TabOS/src/i18n/locales/zh/aiPetLines.ts)、[en/aiPetLines.ts](file:///e:/Web/TabOS/src/i18n/locales/en/aiPetLines.ts)）**：
+  - 启动问候提前至 `1.5s` 并配弹跳迎接；无契机主动弹幕由 `12~21s` 放宽至 `28~44s`；主动凑近鼠标冷却从 `22s` 缩至 `13s`、触发概率提至 `62%` 并减少冗余配字。
+  - 从 `REST_STATES` 移除纯球下观感生硬的 `celebrate`（原 `cloud` 720° 干转），庆祝统一改为 `excited` / `bouncing` / `proud` + 彩花；休息间歇约 `22%` 概率短时穿插 `bouncing` / `orbit` / `radar` 现成灵动形态（`2.1~2.75s` 后自动回落）。
+  - 实时监听 `todos` 已完成数与 `habits` 当日打卡数小幅增量（`1~2` 项且避开首帧 `1.5s` 建基线期），桌面直勾或弹窗内打勾返回桌面后均立刻起跳撒花并冒出 `todoCompleted` / `habitCompleted` 或全清夸夸。
+- **状态机连贯性修复（[AiPetCompanion.tsx](file:///e:/Web/TabOS/src/components/desktop/AiPetCompanion.tsx)）**：
+  - 修复 `bored → drowsy → sleeping` 弧线（进入 `bored` / `drowsy` 后不再跳起来欢快巡游，真正逐渐慵懒直至睡着）；统一 `isPointerClaimingGaze` 仲裁防止鼠标追视与巡游视线打架；移除 `waking` 后 `1150ms` 硬切，尊重 `grok-recipes.json` 自带 `1.6s → idle` 衔接；为惊吓 `surprised` 补齐 `stateSeqRef` 版本化 `1.7s` 自然回落；修复长按 `180~560ms` 半程松手残留 `shy + squinted`。
+- **Deviations**：未修改 `grokBotEngine.js`、`persistence.ts`、`AiAssistantModal.tsx`、`PetQuickBar.tsx`、`Dock.tsx`、`manifest.json` 及 `tabos_state_v6` 存储结构，未新增或删除工程文件。
+- **Discovered Edge Cases**：待办/习惯弹窗打开期间桌宠隐藏（`visible = false`），因此通过 `pendingCelebrationRef` 暂存刚完成的事件，关闭弹窗返回桌面 `450ms` 后自动补发庆祝。
+
+
+## AI 桌宠微型生命系统、自主日常与治愈互动胶囊
+
+- **独立 4 维体征与情绪模型（[petLife.ts](file:///e:/Web/TabOS/src/components/desktop/aiPet/petLife.ts)、[petLife.test.ts](file:///e:/Web/TabOS/src/components/desktop/aiPet/__tests__/petLife.test.ts)）**：
+  - 使用独立辅助存储键 `tabos_ai_pet_life_v1`（经由 `loadAuxData` / `saveAuxData`），不污染 `tabos_state_v6` 主存档与云同步。
+  - 维护 `fullness`（饱腹）、`energy`（精力）、`mood`（心情）、`fulfillment`（满足感）4 维指标，离线衰减按最大 `6 小时` 温和折算并设保底值（绝不饿死/生病）；推导 `fulfilled` / `happy` / `calm` / `hungry` / `tired` / `down` / `grumpy` 情绪。
+- **自主日常剧场与伴生微符号（[AiPetCompanion.tsx](file:///e:/Web/TabOS/src/components/desktop/AiPetCompanion.tsx)、[PetQuickBar.tsx](file:///e:/Web/TabOS/src/components/desktop/aiPet/PetQuickBar.tsx)、[index.css](file:///e:/Web/TabOS/src/index.css)）**：
+  - 所有视觉微符号均置于小球外侧留白区（绝不改动原版默认形象或 `grokBotEngine.js`）：睡眠 `Zzz`、失落/小脾气灰蓝线条小雨云与雨滴、飞向球心的小零食（`onigiri` / `apple` / `cookie` / `tea` 配合引擎 `receiving` 吞咽）、抛接小圆球、爱心/星星/音符 `♪` 上浮微粒，均完整适配 `prefers-reduced-motion`。
+  - 每 `12s` 推进一次生命心跳：饿了会自主偷吃或讨食、累了会自己钻进 `sleeping` 补觉并于睡饱时伸懒腰醒来、精力好时自主抛球/涂鸦(`writing`)/哼歌(`humming`)/绕圈(`orbit`)、冷落或饿累时会低落冒雨云(`sad`/`blocked`)、连戳晕过头会短暂小脾气(`angry`)、满足度高时展现骄傲与满足(`proud`/`finished`)。
+  - 摸头长按、待办完成、习惯打卡、持续靠近蹭蹭均实打实回写生命体征；失落时摸头/点「安慰」可立刻驱散雨云破涕为笑。
+- **互动胶囊（[PetQuickBar.tsx](file:///e:/Web/TabOS/src/components/desktop/aiPet/PetQuickBar.tsx)、[zh/ai.ts](file:///e:/Web/TabOS/src/i18n/locales/zh/ai.ts)、[en/ai.ts](file:///e:/Web/TabOS/src/i18n/locales/en/ai.ts)、[zh/aiPetLines.ts](file:///e:/Web/TabOS/src/i18n/locales/zh/aiPetLines.ts)、[en/aiPetLines.ts](file:///e:/Web/TabOS/src/i18n/locales/en/aiPetLines.ts)）**：
+  - 在 `PetQuickBar` 既有锚点槽位（展开颜色/尺寸子面板时自动让位）新增 4 维迷你进度条与「喂食」「安慰 / 陪玩」「哄睡 / 叫醒」3 个按钮，完整保留既有 7 个圆弧按钮与 `computePetQuickMenuLayout` 避让算法。
+- **Deviations / 操作记录**：
+  - 编辑 `PetQuickBar.tsx` 期间因 `Target`（`  return (`）匹配过宽引发误替换，随后的 `git checkout` 一度冲掉了工作区未提交的 `menuLayout` 版 `PetQuickBar.tsx`；已依据本会话稍早前完整读取的 1–491 行原文逐字复原后再合入本次改动。
+  - 严格未修改 `grokBotEngine.js`、`persistence.ts`、`AiAssistantModal.tsx`、`Dock.tsx`、`manifest.json` 及 `tabos_state_v6`。
+- **去 UI 面板化精修（纯自主生活）**：
+  - 按用户反馈移除 `PetQuickBar.tsx` 底部的 4 维进度条与「喂食 / 陪玩 / 哄睡」按钮胶囊（及 `zh/en ai.ts` 中 9 个对应词条），恢复干净的 7 键圆弧菜单与按需子面板；保留球体外侧的 `PetAmbientOverlay` 伴生微符号。
+  - `AiPetCompanion.tsx` 将 4 维生命体征转为纯后台隐式驱动（移除多余 `lifeState` React state 减少重渲染），挂机不动鼠标时自主循环「无聊偷懒 → 偷吃小零食 → 抛球/涂鸦/哼歌 → 冷落小失落冒雨云 → 犯困睡觉飘 `Zzz` → 睡饱或饿醒伸懒腰」，失落/小脾气时只需靠近晃晃鼠标或长按摸头即可驱散雨云破涕为笑。
+
+
+## Dock 栏及全入口刷新时「九宫格圆点 → 头像」闪切根治
+
+- **问题根因**：`useSyncStore` 初值固定为 `authStatus: 'initializing'`、`user: null`，而 `Dock.tsx` 未区分 `initializing` 态，直接落入 `!isSignedIn` 的九宫格圆点分支；同时 `storeBridge.ts` 在设置 `authStatus: 'signed_in'` 前串行等待了 `deviceId`、`autoSync`、`useAppStore.hydrate()`、`consumeOAuthCallbackFromUrl()` 与 `client.auth.getSession()`，且各头像入口各自重复维护 `avatarLoadFailed` 状态与首字母计算。
+- **架构重构（单一数据源 + 安全隔离 + 最短关键路径）**：
+  - [storage.ts](file:///e:/Web/TabOS/src/platform/storage.ts)：补齐对称单键删除方法 `removeWidgetSnapshot`。
+  - [client.ts](file:///e:/Web/TabOS/src/services/supabase/client.ts)：导出 `SUPABASE_AUTH_STORAGE_KEY` 消除硬编码。
+  - [accountPreview.ts](file:///e:/Web/TabOS/src/services/supabase/accountPreview.ts)：新增纯展示非敏感快照（`version: 1`，仅含 `userId`/`displayName`/`avatarUrl`/`isCustomAvatar`/`initial`/`updatedAt`，绝不含 `email` 与任何 token）、`hasSupabaseSessionMarker` 严格标记检查、Web 端无会话标记时自动失效清理、以及 `resolveDisplayAccount` 全状态矩阵纯函数。
+  - [useSyncStore.ts](file:///e:/Web/TabOS/src/store/useSyncStore.ts)：未配置 Supabase 时首帧直接置 `'unconfigured'`；配置时同步读取 `accountPreview` 但绝不伪造 `authStatus: 'signed_in'`；在 `setAuthState`、`updateUserIfMatches`、`resetForSignOut` 中强一致同步/清理快照。
+  - [storeBridge.ts](file:///e:/Web/TabOS/src/services/sync/storeBridge.ts)：将 `deviceId`、`autoSync`、`useAppStore.hydrate()` 与 `sessionTask` 并行启动，会话返回即刻写入 `useSyncStore` 不再被桌面水合阻塞；引入模块代际计数器 `bridgeEpoch` 防止 `StrictMode`/销毁竞态；去重 `INITIAL_SESSION`；补齐 Web（含 `e.key === null` 全清空）与 Chrome 扩展 `chrome.storage.onChanged` 跨标签页会话失效监听。
+  - [useAccountDisplay.ts](file:///e:/Web/TabOS/src/hooks/useAccountDisplay.ts) 与 [AccountAvatar.tsx](file:///e:/Web/TabOS/src/components/ui/AccountAvatar.tsx)：统一展示态订阅与防闪烁头像渲染，利用模块级已加载缓存 + commit 阶段 `img.complete && img.naturalWidth > 0` 同步检测命中缓存零闪帧，图片层恒定 `absolute inset-0` + `key={normalizedSrc}`，加载完成后卸载占位避免透明 PNG 透底。
+  - 统一接入 [Dock.tsx](file:///e:/Web/TabOS/src/components/desktop/Dock.tsx)、[SettingsModal.tsx](file:///e:/Web/TabOS/src/components/modals/SettingsModal.tsx)、[AiAssistantModal.tsx](file:///e:/Web/TabOS/src/components/modals/AiAssistantModal.tsx) 与 [SyncStatusSection.tsx](file:///e:/Web/TabOS/src/components/modals/settings/SyncStatusSection.tsx)；`AccountPane.tsx` 与 `GeneralPane.tsx` 继续严格依赖真实鉴权态。
+- **Deviations**：
+  - 用户请求附带 `/goal` 且指令包含「开始帮我修复」，在完成并提交 `implementation_plan.md` 后，因 `/goal` 连续执行模式继续推进，按计划直接实施并完成验证；严格未修改 `tabos_state_v6`、`avatarUtils.ts`、`AccountPane.tsx`、`GeneralPane.tsx`、`manifest.json`、`package.json` 及构建配置。
+  - 当前会话未挂载 `chrome-devtools` MCP 工具（含 `--categoryExtensions`），无法直接附加真实 Chrome 扩展 DevTools；实机浏览器验证使用内置浏览器子代理在本地构建产物预览服务上完成，扩展环境真实账号验收需用户复核。
+- **Discovered Edge Cases**：
+  - `storeBridge.ts` 提前注册 `onAuthStateChange` 必须在 `consumeOAuthCallbackFromUrl` + `getSession()` 完成后执行，避免 OAuth 回调交换完成前收到空 `INITIAL_SESSION` 误清快照。
+  - Web 端 `localStorage.clear()` 触发 `StorageEvent` 且 `e.key === null`，已补充守卫并在 `!hasLocalSessionHint()` 时立即退出重置。
+  - `AccountAvatar.tsx` 需避免 `fallback` 卸载引发 `<img>` 位置切换，已固定 `key`、`absolute inset-0` 与 `{!isLoaded ? fallback : null}` 槽位。
+  - 无头 Chrome CDP 逐帧实测额外捕获两个真实缺陷并当场修复：（1）`storeBridge.ts` 原先在 `await engine.start(targetUserId)` 之后才注册 `storage` / `chrome.storage.onChanged` 与 `bridgeCleanup`，弱网/离线时跨标签页退出监听会被阻塞，已前移至 `engine.start` 之前注册；（2）`AccountAvatar.tsx` 在 `150ms` 渐显开始瞬间就卸载首字母底衬，存在短暂半透明穿透，已改为待 `onTransitionEnd`（或 `prefers-reduced-motion` / 缓存瞬时命中）后再卸载底衬。
+
+## 头像骨架屏加载态与渐变首字母兜底精修
+
+- **加载态改为低饱和磨砂微光骨架屏**：
+  - [index.css](file:///e:/Web/TabOS/src/index.css)：新增 `.avatar-skeleton` 与 `avatarSkeletonShimmer` 柔光斜向扫过关键帧（适配深浅色模式与 `prefers-reduced-motion: reduce` 自动退回静态）。
+  - [AccountAvatar.tsx](file:///e:/Web/TabOS/src/components/ui/AccountAvatar.tsx)：新增共享组件 `AccountAvatarSkeleton` 并支持独立 `loadingPlaceholder`；加载中及 `90ms` 淡入期间均垫着骨架底块（**不显示字母或人像**），命中缓存依旧零帧直出；移除 `decoding="async"` 并把淡入从 `150ms` 收短为 `90ms`（另加 `160ms` 兜底 timer，防止标签页隐藏跳过 `transitionend` 时残留底衬）。
+- **无头像 / 加载失败终态精修为 macOS 通讯录风格渐变首字母**：
+  - [accountPreview.ts](file:///e:/Web/TabOS/src/services/supabase/accountPreview.ts)：`DisplayAccountState` 补齐稳定种子 `userId`，新增 `getAccountAvatarGradient` 与 `getAccountAvatarInitialStyle`（8 组柔和上下渐变 + FNV-1a 稳定哈希 + 极细内高光）。
+  - 全站 4 处头像入口（[Dock.tsx](file:///e:/Web/TabOS/src/components/desktop/Dock.tsx)、[SettingsModal.tsx](file:///e:/Web/TabOS/src/components/modals/SettingsModal.tsx)、[AiAssistantModal.tsx](file:///e:/Web/TabOS/src/components/modals/AiAssistantModal.tsx)、[SyncStatusSection.tsx](file:///e:/Web/TabOS/src/components/modals/settings/SyncStatusSection.tsx)）统一移除硬编码纯灰 `#636366` / `#8e8e93`，采用轻盈圆体字重 `500`、更克制字号比例，且 `pending` 态统一复用 `AccountAvatarSkeleton`；`Dock` 在深色图标模式下保持暗金属质感协调。
+- **Deviations**：按用户明确决策，不增加本地头像缩略图 DataURL 缓存；未改动 `useSyncStore.ts`、`storeBridge.ts`、`storage.ts`、`avatarUtils.ts`、`manifest.json`、`package.json` 及 `tabos_state_v6`。
+
+
+
+
+## AI 聊天弹窗 Markdown 排版渲染引入
+
+- **零依赖解析引擎（[aiMarkdown.ts](file:///e:/Web/TabOS/src/engine/aiMarkdown.ts)、[aiMarkdown.test.ts](file:///e:/Web/TabOS/src/engine/__tests__/aiMarkdown.test.ts)）**：
+  - 未修改 `package.json` / `package-lock.json` 与存储结构（`tabos_ai_sessions_v1`、`tabos_state_v6`），历史会话打开即可直接呈现排版样式。
+  - 纯函数线性解析器输出严格 TypeScript AST（零 `any`），覆盖：加粗 `**`/`__`、斜体 `*`/`_`、加粗斜体 `***`、删除线 `~~`、行内代码、围栏代码块（含流式未闭合兜底）、标题（1–4 级，5–6 级收敛为 4 级）、无序/有序列表与嵌套缩进、任务列表（`- [x]` / `- [ ]`）、引用块、分隔线、GFM 管道表（含左/中/右对齐及行内代码竖线保护）与安全链接。
+  - 内置 `normalizeInlineEmphasis` 对单行内成对 `**...**` 修剪内侧多余空白（修复中文回复中如 `**明天（12/26 周六） **:` 的尾随空格问题），同时保护行内代码、转义字符与数字幂运算符 `2 ** 3 ** 4`。
+  - 链接仅放行同时满足 `/^https?:\/\//i` 与 `isSafeHttpLikeUrl` 的地址，拒绝 `javascript:`、`data:`、`file:` 及无协议相对路径。
+  - 针对超长未闭合星号增加单次扫描失败记录缓存，防止 O(n²) 卡顿；保护下划线标识符（如 `query_weather`）和乘法式 `2 * 3 * 4`。
+- **安全 React 渲染组件与聊天弹窗接入（[AiMarkdownContent.tsx](file:///e:/Web/TabOS/src/components/modals/AiMarkdownContent.tsx)、[AiAssistantModal.tsx](file:///e:/Web/TabOS/src/components/modals/AiAssistantModal.tsx)）**：
+  - `AiMarkdownContent` 使用 `React.memo` 与 `useMemo` 隔离流式重渲染，直接映射为 React JSX 元素树（无 `dangerouslySetInnerHTML`），显式定义 Tailwind CSS v4 浅/深色排版样式。
+  - `AiAssistantModal.tsx` 仅对 `role === 'assistant'` 渲染 Markdown，`role === 'user'` 保持纯文本；将 `whitespace-pre-wrap` 移入用户气泡分支以避免块级元素双倍间距；为消息正文容器补充 `select-text cursor-text`，覆盖 `index.html` 全局 `select-none` 方便划选复制。
+- **Deviations**：按“最佳实践”在基础聊天子集之外一并支持了轻量化 GFM 表格、任务列表以及聊天气泡 `select-text`；未改动 `aiTools.ts` 静态系统提示词（避免触发前缀缓存失效）和 `tabos-actions` 降级流式协议。
+- **Discovered Edge Cases**：
+  - 编写时发现 `parseListBlock` 有序列表正文误取分隔符捕获组 `match[3]`，已修正为 `match[4]` 并补齐单测断言。
+  - 实机核验时确认 `webview_browser` 沙盒不支持 `localStorage` 注入与 `getComputedStyle`，已改用本地 Chrome Headless + Node v24 原生 CDP 在隔离临时配置目录中完成浅/深色截图与 DOM/计算样式全量断言。
+- **Questions for Review**：
+  - 若使用不支持原生 `tools` 的模型，JSON 降级模式下 `tabos-actions` 代码块会在流式结束前短暂以代码块形态展示，确认是否需要后续增加流式隐藏过滤。
+
+
+## AI 助手窗口打开 UX 动效与桌宠源矩形连贯性优化
+
+- **分阶段克制果冻层叠入场（[AiAssistantModal.tsx](file:///e:/Web/TabOS/src/components/modals/AiAssistantModal.tsx)、[index.css](file:///e:/Web/TabOS/src/index.css)）**：
+  - 利用 `Modal` 关闭即卸载子树的特性，搭配 `isFreshWelcome` 区分「打开窗口」与「窗口内点击新对话 / 切换历史会话后返回欢迎态」，零额外闪烁重渲染：打开时播完整入场动效，切换新对话时仅轻柔淡入，不重复弹跳和播光环。
+  - 团子弹性进场（`ai-assistant-bot-enter`）配单次同色系柔和光环（`ai-assistant-bot-halo`，基于 `hexToRgbTuple(petColor)` 计算低透明度边框与底色），在 `bot.ready` 后按配置状态分化问候：已配置播 `poke('bounce')` + `happy` 表情（`1450ms` 后自动回归 `neutral`），未配置播 `poke('nod')` + `inspecting` 表情（`1550ms` 后回归 `neutral`）；主动点击团子轮换 `bounce / nod / spin` 并重播一圈微光环。
+  - 欢迎标题、副标题及 4 条快捷建议采用 `animation-fill-mode: backwards` 的错落上浮淡入（`60ms / 96ms / 120ms + idx * 38ms`），动画结束后完整释放 `transform` 与 `opacity` 控制权，不覆盖 `:hover` / `:active` 按压缩放；悬停或聚焦快捷建议时，左侧图标微弹放大、右侧标签提亮并带动团子切换为 `inspecting` 好奇审视表情（移出 `160ms` 防抖恢复）。
+  - 底部输入框轻微上浮落定（延迟 `105ms`），仅在 `aiReady` 时于边框外沿播一次同色系聚焦柔光环（`ai-assistant-focus-sweep`，`660ms` 自动熄灭，不常驻闪烁）。
+  - 全量动效与装饰光环接入 `@media (prefers-reduced-motion: reduce)` 完整降级。
+- **桌宠本体源矩形飞出连贯性（[AiPetCompanion.tsx](file:///e:/Web/TabOS/src/components/desktop/AiPetCompanion.tsx)）**：
+  - 新增 `primePetBodyOrigin`，在「快速记待办」菜单项、弹幕气泡点击及键盘 `Enter` / `Space` 唤起 AI 助手前同步写入 `bodyTiltRef` 球体矩形至 `primeRecentOriginRect`，确保窗口从桌宠本体弹性展开。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - `grokBotEngine.d.ts` 中 `curious` 为状态名（`GrokBotState`）而非表情名（`GrokBotExpression`），已修正为 `inspecting`。
+  - 实机验证发现点击团子（递增 `haloBurstKey`）后再点击「新对话」会残留 `opacity: 0` 的光环 DOM，已在 `handleNewChat` 与 `handleSelectSession` 中同步清零 `haloBurstKey`。
+  - `ai-assistant-reveal` 若使用 `both`/`forwards` 会在终态锁死 `transform` 导致 `active:scale-[0.99]` 失效，已采用 `backwards`。
+- **Deviations**：未修改 `Modal.tsx`、`grokBotEngine.js`、`src/i18n/*`、`tabos_state_v6` 持久化结构、`package.json` 及 `public/manifest.json`；未新增或删除工程文件。
+- **Verification**：`npm test`（27 文件 / 271 项通过）、`npm run build`（`tsc --noEmit` + Web + MV3 `background.js` 通过），无头 Chrome CDP 核验浅色中帧/终态、点击团子光环、悬停建议、新对话清零光环、快捷记待办草稿直填、深色未配置态与 `prefers-reduced-motion: reduce` 全部通过且控制台零报错。
+
+
+### 第二轮精修（对齐 Gemini 网页阅读字号、字重与墨色对比）
+
+- **改动文件**：[AiAssistantModal.tsx](file:///e:/Web/TabOS/src/components/modals/AiAssistantModal.tsx)、[AiMarkdownContent.tsx](file:///e:/Web/TabOS/src/components/modals/AiMarkdownContent.tsx)
+- **字号与间距放大**：对话正文由 `13.5px / 22px` 提升至 `15.5px / 27px`，轮次间距由 `space-y-5` 放宽至 `space-y-6`，块间距由 `space-y-2.5` 放宽至 `space-y-3.5`，列表缩进由 `pl-5` 调为 `pl-6`、项间距由 `space-y-1` 调为 `space-y-1.5`；标题（`19/17/15.5px`）、行内代码（`13.5px`）、代码块（`13px/21px`）、表格（`14px/22px`）及任务勾选框（`16×16px`，`mt-[5.5px]` 居中对齐）同步等比放大。
+- **加粗与墨色对比强化**：`strong` / `strong_em` / 标题 / 表头由 `font-semibold`（`600`）改为 `font-bold`（`700`），避免 Windows 默认中文字体（`Microsoft YaHei` 仅原生提供 `400`/`700`）在小字号下重点不明显；正文与加粗拉开色彩层级（浅色 `#2c2c2e` vs `#0b0b0d`，深色 `#e5e5ea` vs `#ffffff`）。
+- **验证**：`npm test`（27 文件 / 272 条通过，含工作区同步改动新增测试）、`npm run build`（首次运行遇工作区并发改动缺少 `MAC_ROUNDED_FONT` 导入，确认对方补齐后复跑通过）、隔离 Chrome Headless 浅/深色 4 张截图及计算样式复核通过（`15.5px` / `27px` / `700` / `rgb(11,11,13)` vs `rgb(44,44,46)`，0 报错 0 警告）。
+
+
+## AI 助手上下文感知主动轻推（主动性最佳实践完善）
+
+- **改动文件**：[aiTools.ts](file:///e:/Web/TabOS/src/engine/aiTools.ts)、[aiTools.test.ts](file:///e:/Web/TabOS/src/engine/__tests__/aiTools.test.ts)
+- **三档语境分流与快照按需瘦身（`classifyUserQueryIntent`）**：
+  - 将用户输入划分为 `workspace`（个人记录、时间安排、天气出行、附件提取或上一轮代办承接）、`casual`（日常寒暄或状态倾诉）与 `utility`（纯知识问答、编程、翻译、写作等正交工具请求）三档：
+    - `workspace`：保留完整工作区明细与主动候选信号；
+    - `casual`：折叠冗长平淡裸列表为一行计数概览，但完整保留主动轻推候选信号；
+    - `utility`：既折叠裸明细，又静默非紧急提醒信号（仅放行 `priority >= 95` 的 30 分钟内临期紧急会议），从提示词源头消除大模型在纯技术/翻译问答结尾突兀播报无关个人记录的注意力污染。
+- **跨轮会话冷却节流阀与临期紧急豁免**：
+  - `buildProactiveContextSignals` 新增 `cooldownTurns`、`maxSessionMentions` 与 `criticalOverridePriority`（`runAiAssistantTurn` 默认启用 `cooldownTurns: 3`、`maxSessionMentions: 2`）；同时识别历史回复中的候选信号命中与显式顺带轻推引导短语，冷却期内普通信号全部静默，仅豁免 30 分钟内即将开始的临期日程（`priority >= 95`）。
+- **三大业务数据源对齐与只读工具一致性补齐**：
+  - **重复日程与隐藏日历过滤**：`buildProactiveContextSignals` 与 `query_schedule` 统一接入 `getOccurrencesForDate`，支持按日/工作日/周/月/年展开重复日程实例，并自动跳过 `visible === false` 的隐藏日历分组。
+  - **多日期与周年循环倒数日**：新增 `expandCountdownEntries` 复用 `resolveEffectiveCountdownDate`，在主动信号、工作区快照与 `query_countdowns` 中同步支持 `dates` 多条目列表与 `repeat: 'yearly'` 跨年周年换算；`resolveCountdownRef` 同步支持匹配 `dates` 子项标题。
+  - **习惯自定义提醒时刻与待办当日小时级逾期**：有 `reminders` 配置的习惯仅在已过设定提醒时刻至少 30 分钟且未打卡时才纳入候选池（既不漏掉晨间习惯，也不在 `19:00` 提前催促深夜习惯），无配置时保持 `19:00` 后温和提醒；快照中非今日排期的习惯修正标注为 `非今日排期`；待办逾期判定统一复用 `isTodoOverdue`（覆盖当日已过 `dueTime` 的待办及今日旗标任务）。
+- **高精度语义去重与知会/代办分级收尾规范**：
+  - `isSignalMentionedInSingleText` 对 `<= 3` 字符的短实体标题（如「读书」「喝水」）要求显式引号包裹或同分句共现领域锚点词，避免日常古诗/闲聊误杀；对 `>= 6` 字符的长实体标题支持同分句「领域锚点词 + 4 字核心滑窗片段 + 数字/序数特征一致」匹配，既识别口语化简称转述又防止不同季度/编号任务串台。
+  - 候选信号与静态系统提示词明确区分「纯知会信号（点到即止勿反问）」与「可代办信号（可顺带半句轻问是否代办，严禁在用户开口前擅自生成操作卡片）」。
+- **新发现的边界情况**：
+  - 纯编程/翻译提问（如解释闭包）若仅折叠裸明细但仍在底部保留普通逾期待办信号，仍会诱导模型在技术回答结尾强行关联个人琐事；拆分为 `casual` 与 `utility` 两档后彻底消除该冲突。
+  - 历史某轮提醒过的事项在下一轮若已被用户手动勾选消除，仅靠当前 `candidates` 反查历史无法识别上一轮刚做过轻推；已补充 `EXPLICIT_NUDGE_PHRASE_RE` 双重识别历史轻推轮次以保障冷却窗口稳定生效。
+- **偏离计划说明**：无偏离，未修改任何持久化结构（`tabos_state_v6`）、依赖配置或 `manifest.json` 权限。
+- **待复核问题**：当前会话冷却参数默认取「间隔 3 轮冷却、单会话最多 2 次普通轻推（30 分钟内紧急会议不限）」，可在日常实际对话中体验体感松紧度。

@@ -8,6 +8,7 @@ import {
 import type { SupabaseRuntimeConfig } from './types';
 
 const KEEPALIVE_MAX_BODY_BYTES = 60_000;
+export const SUPABASE_AUTH_STORAGE_KEY = 'tabos_supabase_auth_v1';
 let unloadKeepaliveUntilMs = 0;
 
 export function armSupabaseUnloadKeepalive(durationMs = 1500): void {
@@ -144,7 +145,7 @@ export function getSupabaseClient(): SupabaseClient | null {
   cachedClient = createClient(config.url, config.anonKey, {
     auth: {
       storage: createAuthStorageAdapter(),
-      storageKey: 'tabos_supabase_auth_v1',
+      storageKey: SUPABASE_AUTH_STORAGE_KEY,
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false,

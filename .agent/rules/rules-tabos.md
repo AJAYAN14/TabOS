@@ -16,7 +16,7 @@ description: "TabOS 项目专用开发约束：React 19 + TypeScript + Vite + Ta
    - 同一份 `dist/` 产物同时用于静态 Web 部署与 Chrome MV3 解压扩展加载，必须完整包含 `index.html`、`manifest.json`、`background.js`、`previewMaker.js`、`fonts/`、`icons/`、`static/`；
    - 严禁破坏 `vite.config.ts` 的 `base: './'` 配置，严禁将 `vite.background.config.ts` 的 `emptyOutDir` 改为 `true` 或破坏 `background.js` 的单文件 IIFE 输出。
 2. **类型检查与单元测试底线**：
-   - 修改代码后必须保证 `tsc --noEmit`（`strict: true`）零报错、构建通过；
+   - 每一次修改代码后都必须执行 `npm run build` 进行双端统一构建，保证 `tsc --noEmit`（`strict: true`）零报错且构建通过；
    - 涉及 `src/engine/grid.ts` 等核心逻辑改动时，必须同步维护并运行 `npm test`（Vitest）验证全部用例通过。
 
 ---

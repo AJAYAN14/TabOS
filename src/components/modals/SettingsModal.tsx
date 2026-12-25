@@ -20,10 +20,13 @@ import { buildUnsplashWallpaperUrl } from '../../platform/unsplash';
 import { buildBingThumbUrl, buildBingWallpaperUrl } from '../../platform/bing';
 import { useStoredImage } from '../../hooks/useStoredImage';
 import { useSystemDark } from '../../hooks/useSystemDark';
+import { useAccountDisplay } from '../../hooks/useAccountDisplay';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useT } from '../../i18n';
-import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+import { MAC_ROUNDED_FONT, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+import { getAccountAvatarInitialStyle } from '../../services/supabase/accountPreview';
+import { AccountAvatar, AccountAvatarSkeleton } from '../ui/AccountAvatar';
 import { MacTrafficLights } from '../ui/Modal';
 import { AppearancePane } from './settings/AppearancePane';
 import { WallpaperPane } from './settings/WallpaperPane';
@@ -68,6 +71,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const settings = useAppStore((s) => s.settings);
   const syncUser = useSyncStore((s) => s.user);
   const syncStatus = useSyncStore((s) => s.syncStatus);
+  const accountDisplay = useAccountDisplay();
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
 
@@ -78,13 +82,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [fullscreen, setFullscreen] = useState(false);
   const [contentScrolled, setContentScrolled] = useState(false);
   const [now, setNow] = useState(() => new Date());
-  const [sidebarAvatarFailed, setSidebarAvatarFailed] = useState(false);
 
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setSidebarAvatarFailed(false);
-  }, [syncUser?.avatarUrl]);
 
   const surfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: getSettingsModalRadius,
@@ -319,7 +318,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         id: 'ai-pet-size',
         tab: 'ai',
         title: t.aiPetSectionTitle,
-        keywords: `${t.settingsNavAi} ${t.aiPetSectionTitle} ${t.aiPetEnableLabel} ${t.aiPetRoamLabel} ${t.aiPetSizeLabel} ${t.aiPetColorLabel} pet companion roam hide size color 桌宠 开关 隐藏 漫游 大小 尺寸 颜色`,
+        keywords: `${t.settingsNavAi} ${t.aiPetSectionTitle} ${t.aiPetEnableLabel} ${t.aiPetNameLabel} ${t.aiPetUserCallNameLabel} ${t.aiPetRoamLabel} ${t.aiPetSizeLabel} ${t.aiPetColorLabel} pet companion name nickname roam hide size color 桌宠 开关 隐藏 漫游 大小 尺寸 颜色 称呼 昵称 名字`,
       },
     ],
     [t]
@@ -349,8 +348,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const canGoBack = historyIndex > 0;
   const canGoForward = historyIndex < navHistory.length - 1;
   const accountSelected = tab === 'account';
-  const accountInitial =
-    syncUser && Array.from(syncUser.displayName || syncUser.email || 'T')[0]?.toUpperCase();
 
   return (
     <div
@@ -457,40 +454,62 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         : 'hover:bg-black/[0.05]'
                     }`}
                   >
-                    {syncUser?.avatarUrl && !sidebarAvatarFailed ? (
-                      <img
-                        src={syncUser.avatarUrl}
-                        alt={syncUser.displayName}
-                        referrerPolicy="no-referrer"
-                        onError={() => setSidebarAvatarFailed(true)}
-                        className={`h-[36px] w-[36px] shrink-0 rounded-full object-cover ${
-                          accountSelected ? 'ring-1 ring-white/35' : 'ring-1 ring-black/10'
-                        }`}
-                      />
-                    ) : (
-                      <span
-                        className={`flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-full text-[14px] font-semibold ${
-                          accountSelected
-                            ? 'bg-white/22 text-white'
-                            : syncUser
-                            ? isDark
-                              ? 'bg-[#636366] text-white'
-                              : 'bg-[#8e8e93] text-white'
-                            : isDark
-                            ? 'bg-white/[0.14] text-white/80'
-                            : 'bg-black/[0.10] text-[#48484a]'
-                        }`}
-                      >
-                        {accountInitial ? (
-                          <span>{accountInitial}</span>
-                        ) : (
+                    <span
+                      className={`relative flex h-[36px] w-[36px] shrink-0 items-center justify-center overflow-hidden rounded-full text-[14px] font-semibold ${
+                        accountSelected
+                          ? 'ring-1 ring-white/35'
+                          : accountDisplay.mode === 'account'
+                          ? 'ring-1 ring-black/10'
+                          : ''
+                      }`}
+                    >
+                      {accountDisplay.mode === 'account' ? (
+                        <AccountAvatar
+                          src={accountDisplay.avatarUrl}
+                          alt={accountDisplay.displayName || t.settingsNavAccount}
+                          isDark={isDark}
+                          fallback={
+                            <span
+                              style={
+                                accountSelected
+                                  ? { fontFamily: MAC_ROUNDED_FONT }
+                                  : {
+                                      ...getAccountAvatarInitialStyle(
+                                        accountDisplay.userId || accountDisplay.initial,
+                                        isDark
+                                      ),
+                                      fontFamily: MAC_ROUNDED_FONT,
+                                    }
+                              }
+                              className={`flex h-full w-full items-center justify-center text-[15px] font-medium ${
+                                accountSelected ? 'bg-white/22 text-white' : ''
+                              }`}
+                            >
+                              {accountDisplay.initial}
+                            </span>
+                          }
+                        />
+                      ) : accountDisplay.mode === 'pending' ? (
+                        <AccountAvatarSkeleton isDark={isDark || accountSelected} />
+                      ) : (
+                        <span
+                          className={`flex h-full w-full items-center justify-center ${
+                            accountSelected
+                              ? 'bg-white/22 text-white'
+                              : isDark
+                              ? 'bg-white/[0.14] text-white/80'
+                              : 'bg-black/[0.10] text-[#48484a]'
+                          }`}
+                        >
                           <User className="h-[18px] w-[18px]" strokeWidth={2.1} />
-                        )}
-                      </span>
-                    )}
+                        </span>
+                      )}
+                    </span>
                     <div className="min-w-0 flex-1 leading-tight">
                       <div className="truncate text-[13px] font-semibold">
-                        {syncUser ? syncUser.displayName : t.settingsNavAccount}
+                        {accountDisplay.mode === 'account'
+                          ? accountDisplay.displayName || t.settingsNavAccount
+                          : t.settingsNavAccount}
                       </div>
                       <div
                         className={`mt-0.5 truncate text-[11px] ${
@@ -513,6 +532,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             : syncStatus === 'offline'
                             ? t.accountSyncStatusOffline
                             : t.accountProfileSignedInSub
+                          : accountDisplay.mode === 'account' || accountDisplay.mode === 'pending'
+                          ? t.accountInitializing
                           : t.settingsProfileSubtitle}
                       </div>
                     </div>

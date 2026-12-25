@@ -5,6 +5,7 @@ import {
   loadPersistedState,
   loadPersistedStateSync,
   readWidgetSnapshot,
+  removeWidgetSnapshot,
   writeWidgetSnapshot,
 } from '../storage';
 
@@ -128,5 +129,18 @@ describe('widget snapshot helpers', () => {
 
     mockStorage.setItem('tabos_widget_snap_v1:demo_key', JSON.stringify({ hasPerm: 'invalid' }));
     expect(readWidgetSnapshot('demo_key', isDemoSnap)).toBeNull();
+  });
+
+  it('removes a single widget snapshot without affecting sibling keys', () => {
+    const mockStorage = createMockStorage();
+    (globalThis as { localStorage?: Storage }).localStorage = mockStorage;
+
+    writeWidgetSnapshot('first_key', { ok: true });
+    writeWidgetSnapshot('second_key', { ok: false });
+
+    removeWidgetSnapshot('first_key');
+
+    expect(readWidgetSnapshot('first_key')).toBeNull();
+    expect(readWidgetSnapshot('second_key')).toEqual({ ok: false });
   });
 });

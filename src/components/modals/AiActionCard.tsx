@@ -8,6 +8,7 @@ import {
   Flag,
   ListTodo,
   RotateCcw,
+  Timer,
   Trash2,
   X,
 } from 'lucide-react';
@@ -134,6 +135,24 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
       case 'delete_calendar_event':
         return {
           label: t.aiAssistantActionDeleteCalendar,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'add_countdown':
+        return {
+          label: t.aiAssistantActionAddCountdown,
+          icon: <Timer className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'update_countdown':
+        return {
+          label: t.aiAssistantActionUpdateCountdown,
+          icon: <Timer className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#af52de]/20 text-[#da8fff]' : 'bg-[#af52de]/12 text-[#8944ab]',
+        };
+      case 'delete_countdown':
+        return {
+          label: t.aiAssistantActionDeleteCountdown,
           icon: <Trash2 className="h-3.5 w-3.5" />,
           badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
         };
@@ -482,42 +501,40 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             }
             className={`w-full font-medium ${inputCls}`}
           />
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              disabled={!isPending}
-              value={action.payload.timeframe}
-              onChange={(e) =>
-                onUpdate({
-                  ...action,
-                  payload: { ...action.payload, timeframe: e.target.value as HabitTimeframe },
-                })
-              }
-              className={selectCls}
-            >
-              <option value="day" className="text-black">
-                按天重复
-              </option>
-              <option value="week" className="text-black">
-                按周重复
-              </option>
-              <option value="month" className="text-black">
-                按月重复
-              </option>
-            </select>
-            <input
-              type="text"
-              disabled={!isPending}
-              value={action.payload.description}
-              placeholder={t.aiAssistantNotesPlaceholder}
-              onChange={(e) =>
-                onUpdate({
-                  ...action,
-                  payload: { ...action.payload, description: e.target.value },
-                })
-              }
-              className={inputCls}
-            />
-          </div>
+          <select
+            disabled={!isPending}
+            value={action.payload.timeframe}
+            onChange={(e) =>
+              onUpdate({
+                ...action,
+                payload: { ...action.payload, timeframe: e.target.value as HabitTimeframe },
+              })
+            }
+            className={`w-full ${selectCls}`}
+          >
+            <option value="day" className="text-black">
+              按天重复
+            </option>
+            <option value="week" className="text-black">
+              按周重复
+            </option>
+            <option value="month" className="text-black">
+              按月重复
+            </option>
+          </select>
+          <input
+            type="text"
+            disabled={!isPending}
+            value={action.payload.description}
+            placeholder={t.aiAssistantNotesPlaceholder}
+            onChange={(e) =>
+              onUpdate({
+                ...action,
+                payload: { ...action.payload, description: e.target.value },
+              })
+            }
+            className={`w-full ${inputCls}`}
+          />
         </div>
       )}
 
@@ -635,6 +652,141 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                     action.payload.endTime ? `-${action.payload.endTime}` : ''
                   }`
                 : ` · ${t.aiAssistantAllDay}`}
+            </div>
+          </div>
+          {isPending && (
+            <p className={`text-[11.5px] ${isDark ? 'text-[#ff857d]' : 'text-[#b42318]'}`}>
+              {t.aiAssistantDeleteHint}
+            </p>
+          )}
+        </div>
+      )}
+
+      {(action.kind === 'add_countdown' || action.kind === 'update_countdown') && (() => {
+        const patchCountdown = (
+          patch: Partial<{
+            title: string;
+            targetDate: string;
+            durationSec: number;
+            accentColor: string;
+          }>
+        ) => {
+          if (action.kind === 'add_countdown') {
+            onUpdate({ ...action, payload: { ...action.payload, ...patch } });
+          } else {
+            onUpdate({ ...action, payload: { ...action.payload, ...patch } });
+          }
+        };
+        return (
+          <div className="space-y-2">
+            <input
+              type="text"
+              disabled={!isPending}
+              value={action.payload.title}
+              onChange={(e) => patchCountdown({ title: e.target.value })}
+              className={`w-full font-medium ${inputCls}`}
+            />
+
+            <div className="grid grid-cols-2 gap-2">
+              {action.kind === 'add_countdown' ? (
+                <select
+                  disabled={!isPending}
+                  value={action.payload.mode}
+                  onChange={(e) =>
+                    onUpdate({
+                      ...action,
+                      payload: {
+                        ...action.payload,
+                        mode: e.target.value === 'timer' ? 'timer' : 'date',
+                      },
+                    })
+                  }
+                  className={selectCls}
+                >
+                  <option value="date" className="text-black">
+                    {t.aiAssistantCountdownDate}
+                  </option>
+                  <option value="timer" className="text-black">
+                    {t.aiAssistantCountdownTimer}
+                  </option>
+                </select>
+              ) : (
+                <div
+                  className={`flex items-center rounded-[8px] border px-2.5 py-1.5 text-[12px] ${
+                    isDark
+                      ? 'border-white/[0.08] bg-white/[0.04] text-white/70'
+                      : 'border-black/[0.06] bg-[#f7f7f8] text-[#6e6e73]'
+                  }`}
+                >
+                  {action.payload.mode === 'date'
+                    ? t.aiAssistantCountdownDate
+                    : t.aiAssistantCountdownTimer}
+                </div>
+              )}
+
+              {action.payload.mode === 'date' ? (
+                <input
+                  type="date"
+                  disabled={!isPending}
+                  value={action.payload.targetDate}
+                  onChange={(e) => patchCountdown({ targetDate: e.target.value })}
+                  className={inputCls}
+                />
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={1}
+                    max={1440}
+                    disabled={!isPending}
+                    value={Math.max(1, Math.round(action.payload.durationSec / 60))}
+                    onChange={(e) => {
+                      const mins = Math.max(1, Math.min(1440, Number(e.target.value) || 25));
+                      patchCountdown({ durationSec: mins * 60 });
+                    }}
+                    className={`w-full tabular-nums ${inputCls}`}
+                  />
+                  <span className={`shrink-0 text-[12px] ${mutedText}`}>
+                    {t.aiAssistantCountdownDurationMin}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className={`text-[11.5px] ${mutedText}`}>{t.aiAssistantCountdownColor}</span>
+              {['#007aff', '#34c759', '#ff9500', '#ff3b30', '#af52de', '#ff2d55'].map((c) => {
+                const selected = action.payload.accentColor.toLowerCase() === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    disabled={!isPending}
+                    onClick={() => patchCountdown({ accentColor: c })}
+                    className={`h-4 w-4 rounded-full transition cursor-pointer disabled:cursor-default ${
+                      selected ? 'ring-2 ring-offset-1 ring-[#007aff]' : 'opacity-70 hover:opacity-100'
+                    }`}
+                    style={{ backgroundColor: c }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {action.kind === 'delete_countdown' && (
+        <div className="space-y-1.5">
+          <div
+            className={`rounded-[8px] px-2.5 py-2 text-[13px] font-medium ${
+              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+            }`}
+          >
+            <div>{action.payload.title}</div>
+            <div className={`mt-0.5 text-[11.5px] font-normal tabular-nums ${mutedText}`}>
+              {action.payload.mode === 'date'
+                ? action.payload.targetDate || t.aiAssistantCountdownDate
+                : `${Math.max(1, Math.round((action.payload.durationSec ?? 1500) / 60))} ${t.aiAssistantCountdownDurationMin}`}
             </div>
           </div>
           {isPending && (

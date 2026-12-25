@@ -16,6 +16,7 @@ import {
   createDefaultState,
   flushPendingPersistAsync,
   migrateAndNormalizePersistedState,
+  normalizeAiSettings,
   normalizePersistedState,
 } from './persistence';
 import type { CommitFn, SettingsSlice, StoreGet, StoreSet } from './types';
@@ -71,17 +72,35 @@ export function createSettingsSlice(
       })),
 
     updateAiSettings: (patch) =>
-      commit((s) => ({
-        settings: {
-          ...s.settings,
-          ai: {
-            baseUrl: s.settings.ai?.baseUrl ?? 'https://api.openai.com/v1',
-            apiKey: s.settings.ai?.apiKey ?? '',
-            model: s.settings.ai?.model ?? 'gpt-4o-mini',
-            ...patch,
+      commit((s) => {
+        const current = normalizeAiSettings(s.settings.ai);
+        const merged = {
+          ...current,
+          ...patch,
+        };
+        // 若仅更新单字段且未显式传入 configs，则同步回写当前激活配置项
+        if (!patch.configs && current.configs && current.configs.length > 0 && current.activeConfigId) {
+          const activeId = patch.activeConfigId ?? current.activeConfigId;
+          merged.configs = current.configs.map((item) =>
+            item.id === activeId
+              ? {
+                  ...item,
+                  ...(patch.platform !== undefined ? { platform: patch.platform } : {}),
+                  ...(patch.baseUrl !== undefined ? { baseUrl: patch.baseUrl } : {}),
+                  ...(patch.apiKey !== undefined ? { apiKey: patch.apiKey } : {}),
+                  ...(patch.model !== undefined ? { model: patch.model } : {}),
+                }
+              : item
+          );
+          merged.activeConfigId = activeId;
+        }
+        return {
+          settings: {
+            ...s.settings,
+            ai: normalizeAiSettings(merged),
           },
-        },
-      })),
+        };
+      }),
 
     exportBackupJSON: async (options = true) => {
       const includeImages =
@@ -99,6 +118,14 @@ export function createSettingsSlice(
                 ...s.settings.ai,
                 // 默认剔除明文密钥，防止配置导出文件泄露凭据
                 apiKey: includeApiKey ? s.settings.ai.apiKey : '',
+                ...(Array.isArray(s.settings.ai.configs)
+                  ? {
+                      configs: s.settings.ai.configs.map((cfg) => ({
+                        ...cfg,
+                        apiKey: includeApiKey ? cfg.apiKey : '',
+                      })),
+                    }
+                  : {}),
               },
             }
           : {}),
@@ -145,9 +172,22 @@ export function createSettingsSlice(
         if (!normalized) {
           return false;
         }
-        const existingApiKey = get().settings.ai?.apiKey ?? '';
-        if (normalized.settings.ai && !normalized.settings.ai.apiKey && existingApiKey) {
-          normalized.settings.ai.apiKey = existingApiKey;
+        const existingAi = get().settings.ai;
+        const existingApiKey = existingAi?.apiKey ?? '';
+        const existingKeyMap = new Map<string, string>();
+        for (const cfg of existingAi?.configs ?? []) {
+          if (cfg.apiKey) existingKeyMap.set(cfg.id, cfg.apiKey);
+        }
+        if (normalized.settings.ai) {
+          const restoredConfigs = (normalized.settings.ai.configs ?? []).map((cfg) => ({
+            ...cfg,
+            apiKey: cfg.apiKey || existingKeyMap.get(cfg.id) || '',
+          }));
+          normalized.settings.ai = normalizeAiSettings({
+            ...normalized.settings.ai,
+            apiKey: normalized.settings.ai.apiKey || existingApiKey,
+            configs: restoredConfigs,
+          });
         }
         commit(() => normalized);
         return true;

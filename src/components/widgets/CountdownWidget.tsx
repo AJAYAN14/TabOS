@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CalendarDays, Pause, Play, Timer } from 'lucide-react';
-import type { CountdownWidgetData } from '../../types';
+import { CalendarDays, ChevronLeft, ChevronRight, Pause, Play, Repeat } from 'lucide-react';
+import type { CountdownDateItem, CountdownWidgetData } from '../../types';
 import { useT } from '../../i18n';
 import { useAppStore } from '../../store/useAppStore';
 import { notifyWeb } from '../../platform/browser';
+import { resolveEffectiveCountdownDate } from '../../engine/smartRotate';
 import {
   getWidgetSurfaceStyle,
   MAC_BLUE,
@@ -40,6 +41,48 @@ export function getOffsetDateString(daysFromToday: number): string {
 export function getYearEndDateString(): string {
   const now = new Date();
   return `${now.getFullYear()}-12-31`;
+}
+
+export function createCountdownDateId(): string {
+  return `cd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export { resolveEffectiveCountdownDate };
+
+export function getCountdownDateItems(
+  data: CountdownWidgetData,
+  defaultTitle: string
+): CountdownDateItem[] {
+  if (data.dates && data.dates.length > 0) {
+    return data.dates.map((item, idx) => ({
+      id: item.id || `cd_legacy_${idx}`,
+      title: item.title,
+      targetDate: item.targetDate || getOffsetDateString(30),
+      accentColor: item.accentColor || data.accentColor || MAC_BLUE,
+      repeat: item.repeat === 'yearly' ? 'yearly' : 'none',
+    }));
+  }
+  return [
+    {
+      id: 'cd_primary',
+      title: data.title || defaultTitle,
+      targetDate: data.targetDate || getOffsetDateString(30),
+      accentColor: data.accentColor || MAC_BLUE,
+      repeat: data.repeat === 'yearly' ? 'yearly' : 'none',
+    },
+  ];
+}
+
+export function syncCountdownDatesPatch(dates: CountdownDateItem[]): Partial<CountdownWidgetData> {
+  const primary = dates[0];
+  if (!primary) return { dates };
+  return {
+    dates,
+    title: primary.title,
+    targetDate: primary.targetDate,
+    accentColor: primary.accentColor || MAC_BLUE,
+    repeat: primary.repeat === 'yearly' ? 'yearly' : 'none',
+  };
 }
 
 const ZH_WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'] as const;
@@ -126,6 +169,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
   const lang = useAppStore((s) => s.settings.lang);
   const surface = useWidgetSurface();
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [activeDateIndex, setActiveDateIndex] = useState(0);
   const notifiedEndRef = useRef<number | null>(null);
 
   const effectiveMode = data.mode === 'date' ? 'date' : 'timer';
@@ -198,8 +242,19 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
     isDarkSurface && accent.toLowerCase() === MAC_BLUE ? MAC_BLUE_DARK : accent;
 
   if (effectiveMode === 'date') {
-    const targetStr = data.targetDate || getOffsetDateString(30);
-    const diffDays = computeDaysDiff(targetStr, new Date(nowMs));
+    const nowDate = new Date(nowMs);
+    const dateItems = getCountdownDateItems(data, t.countdownDefaultDateTitle);
+    const hasMultiple = dateItems.length > 1;
+    const safeActiveIndex = activeDateIndex < dateItems.length ? activeDateIndex : 0;
+    const activeItem = dateItems[safeActiveIndex];
+    const targetStr =
+      resolveEffectiveCountdownDate(activeItem.targetDate, activeItem.repeat, nowDate) ||
+      activeItem.targetDate ||
+      getOffsetDateString(30);
+    const itemAccent = activeItem.accentColor || accent;
+    const itemAccentForeground =
+      isDarkSurface && itemAccent.toLowerCase() === MAC_BLUE ? MAC_BLUE_DARK : itemAccent;
+    const diffDays = computeDaysDiff(targetStr, nowDate);
     const displayNum = Math.abs(diffDays);
     const digits = String(displayNum).length;
     const statusLabel =
@@ -209,7 +264,131 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
     const compactHumanDate = formatHumanTargetDate(targetStr, lang, true);
     const shortUnit = lang === 'zh-CN' ? '天' : 'd';
 
+    const handleStepDate = (e: React.MouseEvent, delta: number) => {
+      e.stopPropagation();
+      setActiveDateIndex((prev) => {
+        const current = prev < dateItems.length ? prev : 0;
+        return (current + delta + dateItems.length) % dateItems.length;
+      });
+    };
+
     if (isWide) {
+      if (hasMultiple) {
+        const primaryItem = dateItems[0];
+        const primaryEffectiveDate =
+          resolveEffectiveCountdownDate(primaryItem.targetDate, primaryItem.repeat, nowDate) ||
+          primaryItem.targetDate;
+        const primaryDiff = computeDaysDiff(primaryEffectiveDate, nowDate);
+        const primaryAbs = Math.abs(primaryDiff);
+        const primaryDigits = String(primaryAbs).length;
+        const primaryAccent = primaryItem.accentColor || accent;
+        const primaryAccentFg =
+          isDarkSurface && primaryAccent.toLowerCase() === MAC_BLUE ? MAC_BLUE_DARK : primaryAccent;
+        const primaryNumSize =
+          primaryDigits >= 4 ? 'text-[5.2vmin]' : primaryDigits === 3 ? 'text-[6.4vmin]' : 'text-[7.8vmin]';
+        const visibleItems = dateItems.slice(0, 3);
+        const hiddenCount = Math.max(0, dateItems.length - visibleItems.length);
+
+        return (
+          <div
+            onClick={onOpenModal}
+            className={`relative flex h-full w-full items-center gap-[2.2vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[2.6vmin] py-[1.6vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
+            style={cardStyle}
+          >
+            <div className="w-[34%] shrink-0 flex flex-col items-center justify-center text-center">
+              <div className="flex items-baseline justify-center gap-[0.4vmin]">
+                {primaryDiff === 0 ? (
+                  <span
+                    className="text-[2.6vmin] font-bold leading-none tracking-tight"
+                    style={{ fontFamily: MAC_ROUNDED_FONT, color: primaryAccentFg }}
+                  >
+                    {t.countdownToday}
+                  </span>
+                ) : (
+                  <>
+                    <span
+                      className={`${primaryNumSize} font-bold leading-[0.86] tabular-nums tracking-[-0.05em]`}
+                      style={{ fontFamily: MAC_ROUNDED_FONT, color: primaryAccentFg }}
+                    >
+                      {primaryAbs}
+                    </span>
+                    <span className={`text-[1.7vmin] font-semibold ${mutedTextClass}`}>
+                      {shortUnit}
+                    </span>
+                  </>
+                )}
+              </div>
+              <div className="mt-[0.5vmin] w-full truncate text-[1.45vmin] font-semibold leading-tight tracking-tight">
+                {primaryItem.title || t.countdownDefaultDateTitle}
+              </div>
+            </div>
+
+            <div
+              aria-hidden="true"
+              className="h-[66%] w-px shrink-0 rounded-full"
+              style={{ backgroundColor: dividerColor }}
+            />
+
+            <div className="min-w-0 flex-1 flex flex-col justify-center gap-[0.7vmin]">
+              {visibleItems.map((entry) => {
+                const entryEffectiveDate =
+                  resolveEffectiveCountdownDate(entry.targetDate, entry.repeat, nowDate) ||
+                  entry.targetDate;
+                const entryDiff = computeDaysDiff(entryEffectiveDate, nowDate);
+                const entryDot = entry.accentColor || accent;
+                const entryBadge =
+                  entryDiff === 0
+                    ? t.countdownToday
+                    : entryDiff > 0
+                    ? `${entryDiff}${shortUnit}`
+                    : `${t.countdownDaysPassed}${Math.abs(entryDiff)}${shortUnit}`;
+                return (
+                  <div
+                    key={entry.id}
+                    className="flex min-w-0 items-center justify-between gap-[1vmin]"
+                  >
+                    <div className="flex min-w-0 items-center gap-[0.75vmin]">
+                      <span
+                        className="h-[0.85vmin] w-[0.85vmin] shrink-0 rounded-full"
+                        style={{ backgroundColor: entryDot }}
+                      />
+                      <span className="truncate text-[1.55vmin] font-medium leading-tight">
+                        {entry.title || t.countdownDefaultDateTitle}
+                      </span>
+                      {entry.repeat === 'yearly' && (
+                        <Repeat className={`h-[1.2vmin] w-[1.2vmin] shrink-0 ${mutedTextClass}`} />
+                      )}
+                    </div>
+                    <span
+                      className={`shrink-0 text-[1.4vmin] font-semibold tabular-nums ${
+                        entryDiff === 0 ? '' : mutedTextClass
+                      }`}
+                      style={
+                        entryDiff === 0
+                          ? {
+                              color:
+                                isDarkSurface && entryDot.toLowerCase() === MAC_BLUE
+                                  ? MAC_BLUE_DARK
+                                  : entryDot,
+                            }
+                          : undefined
+                      }
+                    >
+                      {entryBadge}
+                    </span>
+                  </div>
+                );
+              })}
+              {hiddenCount > 0 && (
+                <div className={`text-right text-[1.15vmin] font-medium leading-none ${mutedTextClass}`}>
+                  +{hiddenCount}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+
       const wideNumSize =
         digits >= 4 ? 'text-[6.0vmin]' : digits === 3 ? 'text-[7.4vmin]' : 'text-[9.2vmin]';
       const rightHeaderLabel =
@@ -224,7 +403,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
             {diffDays === 0 ? (
               <span
                 className="text-[3.4vmin] font-bold leading-none tracking-tight"
-                style={{ fontFamily: MAC_ROUNDED_FONT, color: accentForeground }}
+                style={{ fontFamily: MAC_ROUNDED_FONT, color: itemAccentForeground }}
               >
                 {t.countdownToday}
               </span>
@@ -232,7 +411,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
               <>
                 <span
                   className={`${wideNumSize} font-bold leading-[0.84] tabular-nums tracking-[-0.05em]`}
-                  style={{ fontFamily: MAC_ROUNDED_FONT, color: accentForeground }}
+                  style={{ fontFamily: MAC_ROUNDED_FONT, color: itemAccentForeground }}
                 >
                   {displayNum}
                 </span>
@@ -252,16 +431,19 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
           <div className="min-w-0 flex-1 flex flex-col justify-center gap-[0.75vmin]">
             <div
               className="inline-flex w-fit max-w-full items-center gap-[0.55vmin] text-[1.7vmin] font-semibold"
-              style={{ color: accentForeground }}
+              style={{ color: itemAccentForeground }}
             >
               <CalendarDays className="h-[1.85vmin] w-[1.85vmin] shrink-0" />
               <span className="truncate">{rightHeaderLabel}</span>
             </div>
             <div className="truncate text-[2.85vmin] font-semibold leading-tight tracking-tight">
-              {data.title || t.countdownDefaultDateTitle}
+              {activeItem.title || t.countdownDefaultDateTitle}
             </div>
-            <div className={`truncate text-[1.75vmin] font-medium tabular-nums ${mutedTextClass}`}>
-              {fullHumanDate}
+            <div className={`flex items-center gap-[0.45vmin] truncate text-[1.75vmin] font-medium tabular-nums ${mutedTextClass}`}>
+              <span className="truncate">{fullHumanDate}</span>
+              {activeItem.repeat === 'yearly' && (
+                <Repeat className="h-[1.4vmin] w-[1.4vmin] shrink-0" />
+              )}
             </div>
           </div>
         </div>
@@ -270,6 +452,9 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
 
     const smallNumSize =
       digits >= 4 ? 'text-[4.2vmin]' : digits === 3 ? 'text-[5.2vmin]' : 'text-[6.8vmin]';
+    const navBtnClass = isDarkSurface
+      ? 'text-white/55 hover:text-white hover:bg-white/12'
+      : 'text-black/45 hover:text-black/80 hover:bg-black/8';
     return (
       <div
         onClick={onOpenModal}
@@ -277,14 +462,14 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
         style={cardStyle}
       >
         <div className="w-full truncate text-[1.55vmin] font-semibold leading-tight tracking-tight">
-          {data.title || t.countdownDefaultDateTitle}
+          {activeItem.title || t.countdownDefaultDateTitle}
         </div>
 
         <div className="flex flex-col items-center justify-center">
           {diffDays === 0 ? (
             <span
               className="text-[2.4vmin] font-bold leading-none tracking-tight"
-              style={{ fontFamily: MAC_ROUNDED_FONT, color: accentForeground }}
+              style={{ fontFamily: MAC_ROUNDED_FONT, color: itemAccentForeground }}
             >
               {t.countdownToday}
             </span>
@@ -292,7 +477,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
             <>
               <span
                 className={`${smallNumSize} font-bold leading-[0.86] tabular-nums tracking-[-0.05em]`}
-                style={{ fontFamily: MAC_ROUNDED_FONT, color: accentForeground }}
+                style={{ fontFamily: MAC_ROUNDED_FONT, color: itemAccentForeground }}
               >
                 {displayNum}
               </span>
@@ -303,9 +488,40 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
           )}
         </div>
 
-        <div className={`text-[1.25vmin] font-medium tabular-nums ${mutedTextClass}`}>
-          {compactHumanDate}
-        </div>
+        {hasMultiple ? (
+          <div
+            className="flex w-full items-center justify-between px-[0.2vmin]"
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={(e) => handleStepDate(e, -1)}
+              aria-label="Previous date"
+              className={`flex h-[2.2vmin] w-[2.2vmin] items-center justify-center rounded-full transition cursor-pointer ${navBtnClass}`}
+            >
+              <ChevronLeft className="h-[1.5vmin] w-[1.5vmin]" />
+            </button>
+            <span className={`text-[1.2vmin] font-medium tabular-nums ${mutedTextClass}`}>
+              {safeActiveIndex + 1}/{dateItems.length}
+            </span>
+            <button
+              type="button"
+              onClick={(e) => handleStepDate(e, 1)}
+              aria-label="Next date"
+              className={`flex h-[2.2vmin] w-[2.2vmin] items-center justify-center rounded-full transition cursor-pointer ${navBtnClass}`}
+            >
+              <ChevronRight className="h-[1.5vmin] w-[1.5vmin]" />
+            </button>
+          </div>
+        ) : (
+          <div className={`flex items-center justify-center gap-[0.35vmin] text-[1.25vmin] font-medium tabular-nums ${mutedTextClass}`}>
+            <span>{compactHumanDate}</span>
+            {activeItem.repeat === 'yearly' && (
+              <Repeat className="h-[1.15vmin] w-[1.15vmin] shrink-0" />
+            )}
+          </div>
+        )}
       </div>
     );
   }

@@ -1,9 +1,13 @@
-import React, { useId, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { ArrowUp, ArrowUpRight, Calendar, FileText, Flame, ListTodo } from 'lucide-react';
 import type { AiWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { hasUsableAiConfig } from '../../platform/ai';
+import {
+  buildDynamicQuickPrompts,
+  type AiQuickPromptCategory,
+} from '../../engine/aiQuickPrompts';
 import {
   getWidgetSurfaceStyle,
   MAC_BLUE,
@@ -61,6 +65,12 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
 }) => {
   const t = useT();
   const aiSettings = useAppStore((s) => s.settings.ai);
+  const lang = useAppStore((s) => s.settings.lang);
+  const calendars = useAppStore((s) => s.calendars);
+  const calendarEvents = useAppStore((s) => s.calendarEvents);
+  const todos = useAppStore((s) => s.todos);
+  const habits = useAppStore((s) => s.habits);
+  const notes = useAppStore((s) => s.notes);
   const surface = useWidgetSurface();
   const [quickInput, setQuickInput] = useState('');
 
@@ -69,6 +79,31 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
   const appleBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
   const is1x1 = widthCells === 1 && heightCells === 1;
   const is2x1 = widthCells >= 2 && heightCells === 1;
+  const is2x2 = !is1x1 && !is2x1;
+
+  const quickChips = useMemo(() => {
+    if (!is2x2) return [];
+    const iconByCategory: Record<AiQuickPromptCategory, React.ReactNode> = {
+      calendar: <Calendar className="h-3.5 w-3.5 text-[#ff3b30]" />,
+      todo: <ListTodo className="h-3.5 w-3.5 text-[#007aff]" />,
+      note: <FileText className="h-3.5 w-3.5 text-[#d99b00]" />,
+      habit: <Flame className="h-3.5 w-3.5 text-[#ff9500]" />,
+    };
+    return buildDynamicQuickPrompts({
+      calendars,
+      calendarEvents,
+      todos,
+      habits,
+      notes,
+      lang,
+      t,
+    }).map((item) => ({
+      key: `${item.category}-${item.id}`,
+      icon: iconByCategory[item.category],
+      label: item.tag,
+      prompt: item.prompt,
+    }));
+  }, [calendarEvents, calendars, habits, is2x2, lang, notes, t, todos]);
 
   const textPrimary = isDark ? 'text-white/95' : 'text-[#1d1d1f]';
   const textSecondary = isDark ? 'text-white/58' : 'text-[#6e6e73]';
@@ -213,13 +248,6 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
   }
 
   // 2x2 大尺寸
-  const quickChips = [
-    { icon: <Calendar className="h-3.5 w-3.5 text-[#ff3b30]" />, label: t.aiAssistantActionCalendar, prompt: t.aiAssistantPrompt1 },
-    { icon: <ListTodo className="h-3.5 w-3.5 text-[#007aff]" />, label: t.aiAssistantActionTodo, prompt: t.aiAssistantPrompt2 },
-    { icon: <FileText className="h-3.5 w-3.5 text-[#d99b00]" />, label: t.aiAssistantActionNote, prompt: t.aiAssistantPrompt3 },
-    { icon: <Flame className="h-3.5 w-3.5 text-[#ff9500]" />, label: t.aiAssistantActionHabit, prompt: t.aiAssistantPrompt4 },
-  ];
-
   return (
     <div
       onClick={() => handleOpen()}
@@ -259,7 +287,7 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
         >
           {quickChips.map((chip) => (
             <button
-              key={chip.label}
+              key={chip.key}
               type="button"
               onClick={() => handleOpen(chip.prompt)}
               className={`flex items-center gap-1.5 rounded-[11px] px-2.5 py-2 text-left text-[clamp(11.5px,4cqh,13px)] font-medium transition cursor-pointer ${

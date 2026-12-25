@@ -841,6 +841,18 @@ export const DEFAULT_DOCK_ITEMS: DockItem[] = [
             previewType: 'icon',
           },
         },
+        {
+          id: 'cLaUdEAi000010',
+          data: {
+            type: 'bookmark',
+            title: 'Claude',
+            url: 'https://claude.ai/',
+            background: '#FFFFFF',
+            iconBg: '#ffffff',
+            icon: './static/images/bookmarks/claude.svg',
+            previewType: 'icon',
+          },
+        },
       ],
     },
   },

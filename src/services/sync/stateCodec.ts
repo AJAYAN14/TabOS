@@ -322,6 +322,14 @@ export function serializeStateForCloud(source: PersistedState): PersistedState {
         ? {
             ...base.settings.ai,
             apiKey: '',
+            ...(Array.isArray(base.settings.ai.configs)
+              ? {
+                  configs: base.settings.ai.configs.map((cfg) => ({
+                    ...cfg,
+                    apiKey: '',
+                  })),
+                }
+              : {}),
           }
         : undefined,
       aiPetPosition: null,
@@ -341,6 +349,12 @@ export function hydrateCloudStateForLocal(
 
   const localEphemeral = collectLocalWidgetEphemeral(localState.screens);
   const localAiKey = localState.settings.ai?.apiKey ?? '';
+  const localAiKeyMap = new Map<string, string>();
+  for (const cfg of localState.settings.ai?.configs ?? []) {
+    if (cfg.apiKey) {
+      localAiKeyMap.set(cfg.id, cfg.apiKey);
+    }
+  }
   const localUnsplashKey = localState.settings.background.unsplashAccessKey ?? '';
   const localCityCache = new Map<string, NonNullable<PersistedState['weatherCities']>[number]['cached']>();
   for (const city of localState.weatherCities ?? []) {
@@ -371,10 +385,22 @@ export function hydrateCloudStateForLocal(
         unsplashAccessKey: localUnsplashKey,
       },
       ai: normalized.settings.ai
-        ? {
-            ...normalized.settings.ai,
-            apiKey: localAiKey,
-          }
+        ? (() => {
+            const restoredConfigs = Array.isArray(normalized.settings.ai.configs)
+              ? normalized.settings.ai.configs.map((cfg) => ({
+                  ...cfg,
+                  apiKey: localAiKeyMap.get(cfg.id) ?? '',
+                }))
+              : undefined;
+            const activeCfg = restoredConfigs?.find(
+              (cfg) => cfg.id === normalized.settings.ai?.activeConfigId
+            ) ?? restoredConfigs?.[0];
+            return {
+              ...normalized.settings.ai,
+              apiKey: activeCfg ? activeCfg.apiKey : localAiKey,
+              ...(restoredConfigs ? { configs: restoredConfigs } : {}),
+            };
+          })()
         : localState.settings.ai,
       aiPetPosition: localState.settings.aiPetPosition ?? null,
     },

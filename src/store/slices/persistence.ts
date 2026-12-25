@@ -1,4 +1,6 @@
 import type {
+  AiConfigItem,
+  AiSettings,
   BookmarkData,
   CalendarEvent,
   CalendarGroup,
@@ -10,6 +12,11 @@ import type {
   TodoList,
   WidgetData,
 } from '../../types';
+import {
+  getAiPlatformMeta,
+  inferAiPlatformFromBaseUrl,
+  isAiPlatformId,
+} from '../../platform/aiPlatformConfig';
 import { createDefaultTodoLists, normalizeTodoLists } from '../../engine/todo';
 import {
   createDefaultCalendars,
@@ -37,6 +44,7 @@ export const AI_PET_MIN_SIZE = 56;
 export const AI_PET_MAX_SIZE = 140;
 export const AI_PET_DEFAULT_SIZE = 88;
 export const AI_PET_DEFAULT_COLOR = '#ff3b30';
+export const AI_PET_NAME_MAX_LENGTH = 12;
 export const AI_PET_PRESET_COLORS = [
   '#ff3b30',
   '#ff9500',
@@ -83,6 +91,16 @@ export function normalizeAiPetPosition(
     x: Math.round(candidate.x),
     y: Math.round(candidate.y),
   };
+}
+
+export function normalizeAiPetCallName(raw?: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return Array.from(cleaned).slice(0, AI_PET_NAME_MAX_LENGTH).join('');
 }
 
 export function normalizeSearchHistory(raw: unknown): string[] {
@@ -211,16 +229,113 @@ export function createDefaultState(): PersistedState & {
         fontColor: '#FFFFFF',
       },
       ai: {
+        platform: 'openai',
         baseUrl: 'https://api.openai.com/v1',
         apiKey: '',
-        model: 'gpt-4o-mini',
+        model: 'gpt-6-astra',
+        configs: [],
+        activeConfigId: '',
       },
       aiPetEnabled: true,
       aiPetSize: AI_PET_DEFAULT_SIZE,
       aiPetColor: AI_PET_DEFAULT_COLOR,
       aiPetRoamPaused: false,
       aiPetPosition: null,
+      aiPetName: '',
+      aiPetUserCallName: '',
     },
+  };
+}
+
+export function normalizeAiSettings(raw?: Partial<AiSettings> | null): AiSettings {
+  const rawBaseUrl =
+    typeof raw?.baseUrl === 'string' && raw.baseUrl.trim()
+      ? raw.baseUrl.trim()
+      : 'https://api.openai.com/v1';
+  const rawApiKey = typeof raw?.apiKey === 'string' ? raw.apiKey : '';
+  const rawModel =
+    typeof raw?.model === 'string' && raw.model.trim()
+      ? raw.model.trim()
+      : 'gpt-6-astra';
+  const rawPlatform = isAiPlatformId(raw?.platform)
+    ? raw.platform
+    : inferAiPlatformFromBaseUrl(rawBaseUrl);
+
+  const normalizedConfigs: AiConfigItem[] = [];
+  const seenIds = new Set<string>();
+  if (Array.isArray(raw?.configs)) {
+    for (let i = 0; i < raw.configs.length; i += 1) {
+      const item = raw.configs[i];
+      if (!item || typeof item !== 'object') continue;
+      const id =
+        typeof item.id === 'string' && item.id.trim()
+          ? item.id.trim()
+          : `ai_cfg_${i + 1}`;
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+      const baseUrl = typeof item.baseUrl === 'string' ? item.baseUrl.trim() : '';
+      const platform = isAiPlatformId(item.platform)
+        ? item.platform
+        : inferAiPlatformFromBaseUrl(baseUrl);
+      const meta = getAiPlatformMeta(platform);
+      const apiKey = typeof item.apiKey === 'string' ? item.apiKey : '';
+      const model =
+        typeof item.model === 'string' && item.model.trim()
+          ? item.model.trim()
+          : meta.models[0] ?? '';
+      const name =
+        typeof item.name === 'string' && item.name.trim()
+          ? item.name.trim()
+          : meta.labelZh;
+      normalizedConfigs.push({
+        id,
+        name,
+        platform,
+        baseUrl: baseUrl || meta.defaultUrl,
+        apiKey,
+        model,
+        ...(typeof item.supportsVision === 'boolean'
+          ? { supportsVision: item.supportsVision }
+          : {}),
+      });
+    }
+  }
+
+  // 平滑迁移旧版单一配置（仅在旧版存在有效 apiKey 且新列表为空时自动创建）
+  if (normalizedConfigs.length === 0 && rawApiKey.trim()) {
+    const meta = getAiPlatformMeta(rawPlatform);
+    normalizedConfigs.push({
+      id: 'default_active_id',
+      name: meta.labelZh,
+      platform: rawPlatform,
+      baseUrl: rawBaseUrl || meta.defaultUrl,
+      apiKey: rawApiKey,
+      model: rawModel,
+    });
+  }
+
+  if (normalizedConfigs.length > 0) {
+    const requestedActiveId =
+      typeof raw?.activeConfigId === 'string' ? raw.activeConfigId.trim() : '';
+    const active =
+      normalizedConfigs.find((c) => c.id === requestedActiveId) ?? normalizedConfigs[0];
+    return {
+      platform: active.platform,
+      baseUrl: active.baseUrl,
+      apiKey: active.apiKey,
+      model: active.model,
+      configs: normalizedConfigs,
+      activeConfigId: active.id,
+    };
+  }
+
+  return {
+    platform: rawPlatform,
+    baseUrl: rawBaseUrl,
+    apiKey: rawApiKey,
+    model: rawModel,
+    configs: [],
+    activeConfigId: '',
   };
 }
 
@@ -465,22 +580,7 @@ export function migrateAndNormalizePersistedState(
         ...defaultStateSnapshot.settings.screenSaver,
         ...(migrated.settings?.screenSaver || {}),
       },
-      ai: {
-        baseUrl:
-          typeof migrated.settings?.ai?.baseUrl === 'string' &&
-          migrated.settings.ai.baseUrl.trim()
-            ? migrated.settings.ai.baseUrl.trim()
-            : 'https://api.openai.com/v1',
-        apiKey:
-          typeof migrated.settings?.ai?.apiKey === 'string'
-            ? migrated.settings.ai.apiKey
-            : '',
-        model:
-          typeof migrated.settings?.ai?.model === 'string' &&
-          migrated.settings.ai.model.trim()
-            ? migrated.settings.ai.model.trim()
-            : 'gpt-4o-mini',
-      },
+      ai: normalizeAiSettings(migrated.settings?.ai),
       aiPetEnabled:
         typeof migrated.settings?.aiPetEnabled === 'boolean'
           ? migrated.settings.aiPetEnabled
@@ -492,6 +592,8 @@ export function migrateAndNormalizePersistedState(
           ? migrated.settings.aiPetRoamPaused
           : false,
       aiPetPosition: normalizeAiPetPosition(migrated.settings?.aiPetPosition),
+      aiPetName: normalizeAiPetCallName(migrated.settings?.aiPetName),
+      aiPetUserCallName: normalizeAiPetCallName(migrated.settings?.aiPetUserCallName),
     },
   };
 }

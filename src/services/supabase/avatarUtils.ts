@@ -13,6 +13,11 @@ export const AVATAR_BUCKET = 'tabos_avatars';
 export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 export const AVATAR_OUTPUT_SIZE = 256;
 export const AVATAR_STATIC_TARGET_BYTES = 200 * 1024;
+export const GOOGLE_AVATAR_TARGET_SIZE = 512;
+
+const GOOGLE_AVATAR_HOST_RE = /^lh\d+\.googleusercontent\.com$/i;
+const GOOGLE_AVATAR_EQ_SIZE_RE = /(=s)(\d+)(-[a-z0-9-]+)?$/i;
+const GOOGLE_AVATAR_PATH_SIZE_RE = /(\/s)(\d+)(-[a-z0-9-]+)?(?=\/[^/]*$)/i;
 
 export const MIME_TO_EXT: Record<AllowedAvatarMimeType, string> = {
   'image/jpeg': 'jpg',
@@ -113,6 +118,55 @@ export function isCustomAvatarStorageUrl(avatarUrl: string): boolean {
   return extractAvatarStoragePath(avatarUrl) !== null;
 }
 
+export function upgradeGoogleAvatarUrl(
+  avatarUrl: string,
+  targetSize: number = GOOGLE_AVATAR_TARGET_SIZE
+): string {
+  if (!avatarUrl || !Number.isFinite(targetSize) || targetSize <= 0) {
+    return avatarUrl;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(avatarUrl);
+  } catch {
+    return avatarUrl;
+  }
+
+  if (parsed.protocol !== 'https:' || !GOOGLE_AVATAR_HOST_RE.test(parsed.hostname)) {
+    return avatarUrl;
+  }
+
+  const normalizedTarget = Math.max(1, Math.round(targetSize));
+  const eqMatch = GOOGLE_AVATAR_EQ_SIZE_RE.exec(parsed.pathname);
+  if (eqMatch) {
+    const currentSize = Number(eqMatch[2]);
+    // 0 表示 Google 原图，避免反向降级
+    if (currentSize === 0 || currentSize >= normalizedTarget) {
+      return avatarUrl;
+    }
+    parsed.pathname =
+      parsed.pathname.slice(0, eqMatch.index) +
+      `${eqMatch[1]}${normalizedTarget}${eqMatch[3] ?? ''}`;
+    return parsed.toString();
+  }
+
+  const pathMatch = GOOGLE_AVATAR_PATH_SIZE_RE.exec(parsed.pathname);
+  if (pathMatch) {
+    const currentSize = Number(pathMatch[2]);
+    if (currentSize === 0 || currentSize >= normalizedTarget) {
+      return avatarUrl;
+    }
+    parsed.pathname =
+      parsed.pathname.slice(0, pathMatch.index) +
+      `${pathMatch[1]}${normalizedTarget}${pathMatch[3] ?? ''}` +
+      parsed.pathname.slice(pathMatch.index + pathMatch[0].length);
+    return parsed.toString();
+  }
+
+  return avatarUrl;
+}
+
 export function resolveEffectiveAvatarUrl(params: {
   profileAvatarUrl?: string | null;
   metaPictureUrl?: string | null;
@@ -143,8 +197,9 @@ export function resolveEffectiveAvatarUrl(params: {
   const safeMetaAvatar =
     isSafe(metaAvatarRaw) && !isCustomAvatarStorageUrl(metaAvatarRaw) ? metaAvatarRaw : '';
 
+  const resolved = safeMetaPicture || safeMetaAvatar || safeProfile;
   return {
-    avatarUrl: safeMetaPicture || safeMetaAvatar || safeProfile,
+    avatarUrl: upgradeGoogleAvatarUrl(resolved),
     isCustomAvatar: false,
   };
 }

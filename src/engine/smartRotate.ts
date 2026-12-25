@@ -1,6 +1,7 @@
 import type {
   CalendarEvent,
   CalendarGroup,
+  CountdownRepeat,
   CountdownWidgetData,
   HabitItem,
   NoteItem,
@@ -310,6 +311,34 @@ function computeRoutineBonus(
   return Math.round(normalized * MAX_ROUTINE_BONUS);
 }
 
+function getDaysInSolarMonth(year: number, month1To12: number): number {
+  return new Date(year, month1To12, 0).getDate();
+}
+
+export function resolveEffectiveCountdownDate(
+  targetDateStr: string | undefined,
+  repeat: CountdownRepeat | undefined,
+  now: Date
+): string | undefined {
+  if (!targetDateStr || repeat !== 'yearly') return targetDateStr;
+  const parts = targetDateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return targetDateStr;
+  const [, month1, anchorDay] = parts;
+  if (month1 < 1 || month1 > 12 || anchorDay < 1 || anchorDay > 31) return targetDateStr;
+
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+
+  const thisYear = today.getFullYear();
+  const thisYearDay = Math.min(anchorDay, getDaysInSolarMonth(thisYear, month1));
+  const candidate = new Date(thisYear, month1 - 1, thisYearDay);
+  candidate.setHours(0, 0, 0, 0);
+
+  const finalYear = candidate.getTime() < today.getTime() ? thisYear + 1 : thisYear;
+  const finalDay = Math.min(anchorDay, getDaysInSolarMonth(finalYear, month1));
+  return `${finalYear}-${String(month1).padStart(2, '0')}-${String(finalDay).padStart(2, '0')}`;
+}
+
 function computeDateDaysDiff(targetDateStr: string | undefined, now: Date): number | null {
   if (!targetDateStr) return null;
   const parts = targetDateStr.split('-').map(Number);
@@ -379,11 +408,25 @@ function evaluateCountdownEvent(data: CountdownWidgetData, now: Date): EventSign
     return NO_EVENT;
   }
 
-  const diffDays = computeDateDaysDiff(data.targetDate, now);
-  if (diffDays === 0) {
-    return { bonus: 85, urgent: true, reasonCode: 'countdown_today' };
+  const targetEntries =
+    data.dates && data.dates.length > 0
+      ? data.dates.map((item) => ({
+          targetDate: item.targetDate,
+          repeat: item.repeat ?? 'none',
+        }))
+      : [{ targetDate: data.targetDate, repeat: data.repeat ?? 'none' }];
+  let hasTomorrow = false;
+  for (const entry of targetEntries) {
+    const effectiveDate = resolveEffectiveCountdownDate(entry.targetDate, entry.repeat, now);
+    const diffDays = computeDateDaysDiff(effectiveDate, now);
+    if (diffDays === 0) {
+      return { bonus: 85, urgent: true, reasonCode: 'countdown_today' };
+    }
+    if (diffDays === 1) {
+      hasTomorrow = true;
+    }
   }
-  if (diffDays === 1) {
+  if (hasTomorrow) {
     return { bonus: 55, urgent: false, reasonCode: 'countdown_tomorrow' };
   }
   return NO_EVENT;

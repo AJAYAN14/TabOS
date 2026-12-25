@@ -10,6 +10,7 @@ import {
   MANUAL_COOLDOWN_MS,
   MIN_DWELL_MS,
   recordWidgetInteractionSignal,
+  resolveEffectiveCountdownDate,
   type SmartRotateContext,
 } from '../smartRotate';
 import type { WidgetStackData } from '../../types';
@@ -169,6 +170,71 @@ describe('smartRotate engine', () => {
     const doneDecision = evaluateSmartStack('s-cd', doneStack, ctx, mutedRuntime);
     expect(doneDecision.shouldSwitch).toBe(true);
     expect(doneDecision.topReason?.reasonCode).toBe('timer_done');
+  });
+
+  it('triggers countdown_today/tomorrow when any item in dates matches', () => {
+    const now = new Date('2026-05-06T10:00:00');
+    const ctx = makeBaseContext(now);
+    const stack: WidgetStackData = {
+      type: 'stack',
+      activeIndex: 0,
+      autoRotate: true,
+      items: [
+        { type: 'calculator' },
+        {
+          type: 'countdown',
+          mode: 'date',
+          title: '年终总结',
+          accentColor: '#007aff',
+          targetDate: '2026-12-31',
+          dates: [
+            { id: 'd1', title: '年终总结', targetDate: '2026-12-31' },
+            { id: 'd2', title: '发版日', targetDate: '2026-05-07' },
+          ],
+        },
+      ],
+    };
+
+    const emptyRuntime = { pins: {}, lastAutoSwitchAt: {} };
+    const tomorrowDecision = evaluateSmartStack('s-multi-cd', stack, ctx, emptyRuntime);
+    expect(tomorrowDecision.recommendedIndex).toBe(1);
+    expect(tomorrowDecision.topReason?.reasonCode).toBe('countdown_tomorrow');
+
+    const todayStack: WidgetStackData = {
+      ...stack,
+      items: [
+        stack.items[0],
+        {
+          ...(stack.items[1] as Extract<WidgetStackData['items'][number], { type: 'countdown' }>),
+          dates: [
+            { id: 'd1', title: '年终总结', targetDate: '2026-12-31' },
+            { id: 'd2', title: '今天截止', targetDate: '2026-05-06' },
+          ],
+        },
+      ],
+    };
+    const todayDecision = evaluateSmartStack('s-multi-cd', todayStack, ctx, emptyRuntime);
+    expect(todayDecision.recommendedIndex).toBe(1);
+    expect(todayDecision.topReason?.reasonCode).toBe('countdown_today');
+    expect(todayDecision.shouldSwitch).toBe(true);
+  });
+
+  it('resolves yearly repeating countdown dates including leap day anchored to Feb 28 in non-leap years', () => {
+    expect(
+      resolveEffectiveCountdownDate('2020-05-06', 'yearly', new Date('2026-05-06T09:00:00'))
+    ).toBe('2026-05-06');
+    expect(
+      resolveEffectiveCountdownDate('2020-05-05', 'yearly', new Date('2026-05-06T09:00:00'))
+    ).toBe('2027-05-05');
+    expect(
+      resolveEffectiveCountdownDate('2028-02-29', 'yearly', new Date('2026-12-26T09:00:00'))
+    ).toBe('2027-02-28');
+    expect(
+      resolveEffectiveCountdownDate('2028-02-29', 'yearly', new Date('2028-01-10T09:00:00'))
+    ).toBe('2028-02-29');
+    expect(
+      resolveEffectiveCountdownDate('2028-02-29', 'none', new Date('2026-12-26T09:00:00'))
+    ).toBe('2028-02-29');
   });
 
   it('prioritizes upcoming calendar event, overdue todo, habit reminder, active download, and rain', () => {

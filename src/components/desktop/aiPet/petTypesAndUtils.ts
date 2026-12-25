@@ -7,10 +7,23 @@ import { getWeatherIconKind } from '../../../platform/weather';
 import type { Screen, WeatherSnapshot } from '../../../types';
 import { normalizeAiPetColor } from '../../../store/slices/persistence';
 
+import type { PetFoodKind } from './petLife';
+
 export interface PetDanmakuItem {
   id: number;
   text: string;
   prompt?: string;
+}
+
+export interface PetFoodFlight {
+  id: number;
+  kind: PetFoodKind;
+  fromLeft: boolean;
+}
+
+export interface PetAmbientBurst {
+  id: number;
+  kind: 'heart' | 'star' | 'note';
 }
 
 export interface PetMessageEntry {
@@ -69,11 +82,18 @@ export const SAFE_MARGIN_X = 14;
 export const SAFE_MARGIN_TOP = 20;
 export const SAFE_MARGIN_BOTTOM = 118;
 export const FALLBACK_SAFE_MARGIN_Y = 12;
+export const ARC_BUTTON_RADIUS = 17;
+export const ARC_VIEWPORT_PAD = 12;
+export const ARC_SUB_EDITOR_HEIGHT = 36;
+export const ARC_CTA_GAP = 10;
+export const ARC_HORIZONTAL_SWITCH_PX = 148;
 export const DRAG_THRESHOLD_PX = 6;
-export const NOTICE_MIN_RADIUS = 320;
+export const NOTICE_MIN_RADIUS = 380;
 export const STARTLE_SPEED_PX_S = 1350;
 export const STARTLE_COOLDOWN_MS = 7000;
-export const APPROACH_COOLDOWN_MS = 22000;
+export const APPROACH_COOLDOWN_MS = 13000;
+export const MENU_HOVER_DELAY_MS = 520;
+export const MENU_CLOSE_DELAY_MS = 260;
 export const IDLE_BORED_MS = 45000;
 export const IDLE_DROWSY_MS = 90000;
 export const IDLE_SLEEP_MS = 140000;
@@ -88,7 +108,12 @@ export const REST_STATES: readonly GrokBotState[] = [
   'laughing',
   'proud',
   'shy',
-  'celebrate',
+];
+
+export const MORPH_PLAY_STATES: readonly GrokBotState[] = [
+  'bouncing',
+  'orbit',
+  'radar',
 ];
 
 export const POKE_KINDS: readonly GrokBotPokeKind[] = ['bounce', 'spin', 'nod'];
@@ -115,6 +140,301 @@ export function buildBotTheme(color: string): GrokBotTheme {
 
 export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
+}
+
+export interface PetQuickMenuLayout {
+  dockSide: 'below' | 'above';
+  danmakuSide: 'above' | 'below';
+  horizontalAlign: 'center' | 'left' | 'right';
+  orbitRadius: number;
+  arcAngles: number[];
+  anchorOffsetFromCenter: number;
+  danmakuOffsetPx: number;
+  danmakuOffsetWithSubPx: number;
+}
+
+const DEG_TO_RAD = Math.PI / 180;
+const RAD_TO_DEG = 180 / Math.PI;
+const ARC_MIN_CENTER_DIST = ARC_BUTTON_RADIUS * 2 + 6;
+
+function distributeFanAngles(count: number, startDeg: number, endDeg: number): number[] {
+  if (count <= 1) return [(startDeg + endDeg) / 2];
+  const step = (endDeg - startDeg) / (count - 1);
+  return Array.from({ length: count }, (_, idx) => startDeg + step * idx);
+}
+
+/**
+ * 依据桌宠位置与视口实时可用空间计算环绕弧形菜单布局，
+ * 避免边缘/角落场景下弧形图标互挤、越界裁切或与子面板重叠。
+ */
+export function computePetQuickMenuLayout(params: {
+  x: number;
+  y: number;
+  petSize: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  reducedMotion: boolean;
+}): PetQuickMenuLayout {
+  const { x, y, petSize, viewportWidth, viewportHeight, reducedMotion } = params;
+  const halfPet = petSize / 2;
+  const cx = x + halfPet;
+  const cy = y + halfPet;
+
+  const horizontalAlign: PetQuickMenuLayout['horizontalAlign'] =
+    x < ARC_HORIZONTAL_SWITCH_PX
+      ? 'left'
+      : x > viewportWidth - petSize - ARC_HORIZONTAL_SWITCH_PX
+      ? 'right'
+      : 'center';
+
+  const dockFlipMargin = Math.max(168, Math.round(halfPet + 128));
+  const dockSide: PetQuickMenuLayout['dockSide'] =
+    cy > viewportHeight - dockFlipMargin && cy > viewportHeight - cy
+      ? 'above'
+      : 'below';
+  const danmakuSide: PetQuickMenuLayout['danmakuSide'] = y < 92 ? 'below' : 'above';
+
+  let orbitRadius: number;
+  let arcAngles: number[];
+
+  if (horizontalAlign === 'center') {
+    orbitRadius = Math.max(70, Math.round(halfPet + 32));
+    const topSin = clamp((ARC_VIEWPORT_PAD + ARC_BUTTON_RADIUS - cy) / orbitRadius, -1, 1);
+    const bottomSin = clamp(
+      (viewportHeight - ARC_VIEWPORT_PAD - ARC_BUTTON_RADIUS - cy) / orbitRadius,
+      -1,
+      1
+    );
+    const minUpperDeg = topSin > -1 ? Math.asin(topSin) * RAD_TO_DEG : -90;
+    const maxLowerDeg = bottomSin < 1 ? Math.asin(bottomSin) * RAD_TO_DEG : 90;
+    const minStepDeg = 2 * Math.asin(Math.min(1, ARC_MIN_CENTER_DIST / (2 * orbitRadius))) * RAD_TO_DEG;
+
+    let rightUpper = Math.max(-34, minUpperDeg);
+    let rightLower = Math.min(34, maxLowerDeg);
+    let rightMid = 0;
+
+    if (rightMid - rightUpper < minStepDeg) {
+      rightMid = rightUpper + minStepDeg;
+    }
+    if (rightLower - rightMid < minStepDeg) {
+      rightLower = rightMid + minStepDeg;
+    }
+    if (rightLower > maxLowerDeg) {
+      rightLower = maxLowerDeg;
+      rightMid = Math.min(rightMid, rightLower - minStepDeg);
+      rightUpper = Math.max(minUpperDeg, Math.min(rightUpper, rightMid - minStepDeg));
+    }
+
+    const rUpper = Math.round(rightUpper * 10) / 10;
+    const rMid = Math.round(rightMid * 10) / 10;
+    const rLower = Math.round(rightLower * 10) / 10;
+
+    let leftBase: number[];
+    if (reducedMotion) {
+      let lUpper = Math.max(-20, minUpperDeg);
+      let lLower = Math.min(20, maxLowerDeg);
+      if (lLower - lUpper < minStepDeg) {
+        lLower = Math.min(maxLowerDeg, lUpper + minStepDeg);
+        if (lLower - lUpper < minStepDeg) {
+          lUpper = Math.max(minUpperDeg, lLower - minStepDeg);
+        }
+      }
+      leftBase = [
+        Math.round((180 - lUpper) * 10) / 10,
+        Math.round((180 - lLower) * 10) / 10,
+      ];
+    } else {
+      leftBase = [
+        Math.round((180 - rUpper) * 10) / 10,
+        Math.round((180 - rMid) * 10) / 10,
+        Math.round((180 - rLower) * 10) / 10,
+      ];
+    }
+    const rightBase = [rUpper, rMid, rLower];
+    const hideAngle =
+      dockSide === 'below'
+        ? bottomSin >= 1 || topSin > -1
+          ? 90
+          : -90
+        : topSin <= -1 || bottomSin < 1
+        ? -90
+        : 90;
+    arcAngles = [...leftBase, ...rightBase, hideAngle];
+  } else {
+    const itemCount = reducedMotion ? 6 : 7;
+    const baseSideRadius = Math.max(92, Math.round(halfPet + 48));
+    const inwardSpace = horizontalAlign === 'left' ? cx : viewportWidth - cx;
+    const outwardSpace = horizontalAlign === 'left' ? viewportWidth - cx : cx;
+    const maxOutwardRadius = Math.max(
+      baseSideRadius,
+      Math.floor(outwardSpace - ARC_BUTTON_RADIUS - ARC_VIEWPORT_PAD)
+    );
+    const maxSideRadius = Math.min(
+      maxOutwardRadius,
+      Math.max(128, Math.round(halfPet + 80))
+    );
+
+    const preferredStart = -84;
+    const preferredEnd = 84;
+    const targetSpan = preferredEnd - preferredStart;
+
+    const resolveSideCandidate = (radius: number) => {
+      const inwardCos = clamp(
+        (ARC_VIEWPORT_PAD + ARC_BUTTON_RADIUS - inwardSpace) / radius,
+        -1,
+        1
+      );
+      const absMaxByInward =
+        inwardCos > -1 ? Math.acos(inwardCos) * RAD_TO_DEG : 180;
+      const topSin = clamp(
+        (ARC_VIEWPORT_PAD + ARC_BUTTON_RADIUS - cy) / radius,
+        -1,
+        1
+      );
+      const bottomSin = clamp(
+        (viewportHeight - ARC_VIEWPORT_PAD - ARC_BUTTON_RADIUS - cy) / radius,
+        -1,
+        1
+      );
+      const minPhi =
+        topSin > -1
+          ? Math.max(-absMaxByInward, Math.asin(topSin) * RAD_TO_DEG)
+          : -absMaxByInward;
+      const maxPhi =
+        bottomSin < 1
+          ? Math.min(absMaxByInward, Math.asin(bottomSin) * RAD_TO_DEG)
+          : absMaxByInward;
+
+      if (minPhi >= maxPhi) {
+        const mid = (minPhi + maxPhi) / 2;
+        return { radius, startPhi: mid, endPhi: mid, chord: 0 };
+      }
+
+      let startPhi = clamp(preferredStart, minPhi, maxPhi);
+      let endPhi = clamp(preferredEnd, minPhi, maxPhi);
+
+      const minStepDeg =
+        itemCount > 1
+          ? 2 * Math.asin(Math.min(1, ARC_MIN_CENTER_DIST / (2 * radius))) * RAD_TO_DEG
+          : 0;
+      const desiredSpan = Math.min(
+        maxPhi - minPhi,
+        Math.max(targetSpan, minStepDeg * (itemCount - 1))
+      );
+
+      let deficit = desiredSpan - (endPhi - startPhi);
+      if (deficit > 0) {
+        if (dockSide === 'below') {
+          const roomStart = startPhi - minPhi;
+          const expandStart = Math.min(roomStart, deficit);
+          startPhi -= expandStart;
+          deficit -= expandStart;
+          const roomEnd = maxPhi - endPhi;
+          endPhi += Math.min(roomEnd, deficit);
+        } else {
+          const roomEnd = maxPhi - endPhi;
+          const expandEnd = Math.min(roomEnd, deficit);
+          endPhi += expandEnd;
+          deficit -= expandEnd;
+          const roomStart = startPhi - minPhi;
+          startPhi -= Math.min(roomStart, deficit);
+        }
+      }
+
+      const stepDeg = itemCount > 1 ? (endPhi - startPhi) / (itemCount - 1) : 180;
+      const chord =
+        itemCount > 1 ? 2 * radius * Math.sin((stepDeg * DEG_TO_RAD) / 2) : Infinity;
+
+      return { radius, startPhi, endPhi, chord };
+    };
+
+    let best = resolveSideCandidate(baseSideRadius);
+    if (best.chord < ARC_MIN_CENTER_DIST && maxSideRadius > baseSideRadius) {
+      for (let r = baseSideRadius + 2; r <= maxSideRadius; r += 2) {
+        const candidate = resolveSideCandidate(r);
+        if (candidate.chord > best.chord) {
+          best = candidate;
+        }
+        if (candidate.chord >= ARC_MIN_CENTER_DIST) {
+          break;
+        }
+      }
+    }
+
+    orbitRadius = best.radius;
+    const phiList = distributeFanAngles(itemCount, best.startPhi, best.endPhi);
+    arcAngles = phiList.map((phi) =>
+      Math.round((horizontalAlign === 'left' ? phi : 180 - phi) * 10) / 10
+    );
+  }
+
+  const maxVerticalArcExtent = arcAngles.reduce((max, angleDeg) => {
+    const rad = angleDeg * DEG_TO_RAD;
+    const edge =
+      dockSide === 'below'
+        ? Math.sin(rad) * orbitRadius + ARC_BUTTON_RADIUS
+        : -Math.sin(rad) * orbitRadius + ARC_BUTTON_RADIUS;
+    return Math.max(max, Math.round(edge));
+  }, 0);
+
+  const oppositeArcExtent = arcAngles.reduce((max, angleDeg) => {
+    const rad = angleDeg * DEG_TO_RAD;
+    const edge =
+      danmakuSide === 'above'
+        ? -Math.sin(rad) * orbitRadius + ARC_BUTTON_RADIUS
+        : Math.sin(rad) * orbitRadius + ARC_BUTTON_RADIUS;
+    return Math.max(max, Math.round(edge));
+  }, 0);
+
+  const roundedHalfPet = Math.round(halfPet);
+  const anchorOffsetFromCenter = Math.max(
+    roundedHalfPet + 16,
+    maxVerticalArcExtent + ARC_CTA_GAP
+  );
+
+  const sameSideDanmaku = danmakuSide === dockSide;
+  const danmakuOffsetPx = Math.max(10, oppositeArcExtent + 8 - roundedHalfPet);
+  const danmakuOffsetWithSubPx = sameSideDanmaku
+    ? Math.max(
+        danmakuOffsetPx,
+        anchorOffsetFromCenter + ARC_SUB_EDITOR_HEIGHT + 8 - roundedHalfPet
+      )
+    : danmakuOffsetPx;
+
+  return {
+    dockSide,
+    danmakuSide,
+    horizontalAlign,
+    orbitRadius,
+    arcAngles,
+    anchorOffsetFromCenter,
+    danmakuOffsetPx,
+    danmakuOffsetWithSubPx,
+  };
+}
+
+export function isSamePetQuickMenuLayout(
+  a: PetQuickMenuLayout,
+  b: PetQuickMenuLayout
+): boolean {
+  if (
+    a.dockSide !== b.dockSide ||
+    a.danmakuSide !== b.danmakuSide ||
+    a.horizontalAlign !== b.horizontalAlign ||
+    a.orbitRadius !== b.orbitRadius ||
+    a.anchorOffsetFromCenter !== b.anchorOffsetFromCenter ||
+    a.danmakuOffsetPx !== b.danmakuOffsetPx ||
+    a.danmakuOffsetWithSubPx !== b.danmakuOffsetWithSubPx ||
+    a.arcAngles.length !== b.arcAngles.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.arcAngles.length; i++) {
+    if (Math.abs(a.arcAngles[i] - b.arcAngles[i]) >= 1) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function formatTemplate(

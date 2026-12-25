@@ -19,9 +19,11 @@ import {
 } from '../authGuards';
 import {
   AVATAR_MAX_BYTES,
+  GOOGLE_AVATAR_TARGET_SIZE,
   detectImageMimeFromMagicBytes,
   extractAvatarStoragePath,
   resolveEffectiveAvatarUrl,
+  upgradeGoogleAvatarUrl,
   validateAvatarFileMeta,
 } from '../avatarUtils';
 
@@ -277,5 +279,53 @@ describe('authGuards', () => {
         metaAvatarUrl: '',
       })
     ).toEqual({ avatarUrl: oldGoogle, isCustomAvatar: false });
+
+    expect(
+      resolveEffectiveAvatarUrl({
+        profileAvatarUrl: 'https://lh3.googleusercontent.com/a/old=s96-c',
+        metaPictureUrl: 'https://lh3.googleusercontent.com/a/new=s96-c',
+        metaAvatarUrl: 'https://lh3.googleusercontent.com/a/old=s96-c',
+      })
+    ).toEqual({
+      avatarUrl: `https://lh3.googleusercontent.com/a/new=s${GOOGLE_AVATAR_TARGET_SIZE}-c`,
+      isCustomAvatar: false,
+    });
+  });
+
+  it('upgrades low-res Google avatar URLs without downgrading or touching non-Google URLs', () => {
+    expect(upgradeGoogleAvatarUrl('https://lh3.googleusercontent.com/a/ACg8ocTest=s96-c')).toBe(
+      `https://lh3.googleusercontent.com/a/ACg8ocTest=s${GOOGLE_AVATAR_TARGET_SIZE}-c`
+    );
+    expect(
+      upgradeGoogleAvatarUrl('https://lh3.googleusercontent.com/a/ACg8ocTest=s96-c-mo?sz=96#hash')
+    ).toBe(
+      `https://lh3.googleusercontent.com/a/ACg8ocTest=s${GOOGLE_AVATAR_TARGET_SIZE}-c-mo?sz=96#hash`
+    );
+    expect(upgradeGoogleAvatarUrl('https://lh4.googleusercontent.com/a-/AOh14Test=s64')).toBe(
+      `https://lh4.googleusercontent.com/a-/AOh14Test=s${GOOGLE_AVATAR_TARGET_SIZE}`
+    );
+    expect(
+      upgradeGoogleAvatarUrl('https://lh3.googleusercontent.com/a-/AOh14/AAAA/s96-c/photo.jpg')
+    ).toBe(
+      `https://lh3.googleusercontent.com/a-/AOh14/AAAA/s${GOOGLE_AVATAR_TARGET_SIZE}-c/photo.jpg`
+    );
+    expect(upgradeGoogleAvatarUrl('https://lh3.googleusercontent.com/a/ACg8ocTest=s0')).toBe(
+      'https://lh3.googleusercontent.com/a/ACg8ocTest=s0'
+    );
+    expect(upgradeGoogleAvatarUrl('https://lh3.googleusercontent.com/a/ACg8ocTest=s1024-c')).toBe(
+      'https://lh3.googleusercontent.com/a/ACg8ocTest=s1024-c'
+    );
+    expect(upgradeGoogleAvatarUrl('https://lh3.googleusercontent.com/a/s96-c/test=s0')).toBe(
+      'https://lh3.googleusercontent.com/a/s96-c/test=s0'
+    );
+    expect(upgradeGoogleAvatarUrl('https://lh3.googleusercontent.com/a/no-size-suffix')).toBe(
+      'https://lh3.googleusercontent.com/a/no-size-suffix'
+    );
+    expect(upgradeGoogleAvatarUrl('https://example.com/a/avatar=s96-c')).toBe(
+      'https://example.com/a/avatar=s96-c'
+    );
+    expect(upgradeGoogleAvatarUrl('http://lh3.googleusercontent.com/a/ACg8ocTest=s96-c')).toBe(
+      'http://lh3.googleusercontent.com/a/ACg8ocTest=s96-c'
+    );
   });
 });
