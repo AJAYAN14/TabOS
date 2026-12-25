@@ -13,7 +13,9 @@ import {
 import type { StackChildWidgetData, WidgetStackData, WidgetType } from '../../types';
 import { useT } from '../../i18n';
 import { useAppStore } from '../../store/useAppStore';
+import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useSystemDark } from '../../hooks/useSystemDark';
+import { getMacWidgetRadiusPx, useSquircle } from '../../hooks/useSquircle';
 import {
   getUnscaledElementOriginRect,
   type OriginRect,
@@ -27,8 +29,8 @@ import {
   type SpringState,
 } from '../../utils/spring';
 import { WidgetErrorBoundary } from '../ui/WidgetErrorBoundary';
-import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
-import { WIDGET_VARIANTS, type WidgetKey, type WidgetSlideVariant } from './add-widget/constants';
+import { MAC_SYSTEM_FONT, MAC_WIDGET_RADIUS_CLASS } from '../widgets/widgetTheme';
+import { WIDGET_VARIANTS, type WidgetKey } from './add-widget/constants';
 import { renderWidgetLivePreview } from './add-widget/WidgetCatalogPane';
 
 interface WidgetStackModalProps {
@@ -38,6 +40,7 @@ interface WidgetStackModalProps {
   heightCells: number;
   originItemId?: string | null;
   screenCandidates?: Array<{ id: string; label: string }>;
+  renderCard?: (childData: StackChildWidgetData, childIndex: number) => React.ReactNode;
   onUpdate: (patch: Partial<WidgetStackData>) => void;
   onMergeFromScreen?: (sourceId: string) => void;
   onReleaseChild?: (childIndex: number) => void;
@@ -61,15 +64,221 @@ interface PointerDragSession {
   active: boolean;
 }
 
-function getCardPreviewDimensions(widthCells: number, heightCells: number) {
-  if (widthCells >= 2 && heightCells >= 2) {
-    return { cardW: 252, cardH: 252, containerW: 348, containerH: 364 };
+function sanitizeTemplateChild(child: StackChildWidgetData): StackChildWidgetData {
+  if (child.type === 'notepad' && 'previewData' in child) {
+    const clean = { ...child };
+    delete clean.previewData;
+    return clean;
   }
-  if (widthCells >= 2) {
-    return { cardW: 284, cardH: 136, containerW: 364, containerH: 288 };
-  }
-  return { cardW: 192, cardH: 192, containerW: 298, containerH: 316 };
+  return child;
 }
+
+function computeEditorGeometry(
+  widthCells: number,
+  heightCells: number,
+  cellSize: number,
+  gap: number,
+  viewportW: number,
+  viewportH: number
+) {
+  const cardW = widthCells * cellSize + (widthCells - 1) * gap;
+  const cardH = heightCells * cellSize + (heightCells - 1) * gap;
+  const padX = Math.max(44, Math.round(cardW * 0.22));
+  const padY =
+    heightCells === 1
+      ? Math.max(66, Math.round(cardH * 0.52))
+      : Math.max(54, Math.round(cardH * 0.26));
+  const containerW = cardW + padX * 2;
+  const containerH = cardH + padY * 2;
+  const slotStride = cardH + Math.max(30, Math.round(cardH * 0.22));
+  const availH = Math.max(240, viewportH - 196);
+  const availW = Math.max(280, viewportW - 116);
+  const focusedScale = Math.max(
+    0.65,
+    Math.min(1.15, availH / containerH, availW / containerW)
+  );
+  return { cardW, cardH, containerW, containerH, slotStride, focusedScale };
+}
+
+interface StackModalCardProps {
+  entry: TrackedStackEntry;
+  idx: number;
+  totalCount: number;
+  cardW: number;
+  cardH: number;
+  isDragged: boolean;
+  shouldJiggle: boolean;
+  systemDark: boolean;
+  label: string;
+  removeLabel: string;
+  registerSlotNodes: (
+    uid: string,
+    nodes: {
+      slotEl: HTMLDivElement;
+      labelEl: HTMLSpanElement | null;
+      controlsEl: HTMLDivElement | null;
+      elevatedShadowEl: HTMLDivElement | null;
+    } | null
+  ) => void;
+  onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onClick: () => void;
+  onRemove: () => void;
+  renderContent: () => React.ReactNode;
+}
+
+const StackModalCard: React.FC<StackModalCardProps> = React.memo(
+  ({
+    entry,
+    idx,
+    totalCount,
+    cardW,
+    cardH,
+    isDragged,
+    shouldJiggle,
+    systemDark,
+    label,
+    removeLabel,
+    registerSlotNodes,
+    onPointerDown,
+    onClick,
+    onRemove,
+    renderContent,
+  }) => {
+    const slotRef = useRef<HTMLDivElement | null>(null);
+    const labelRef = useRef<HTMLSpanElement | null>(null);
+    const controlsRef = useRef<HTMLDivElement | null>(null);
+    const elevatedShadowRef = useRef<HTMLDivElement | null>(null);
+
+    const contentSquircleRef = useSquircle<HTMLDivElement>(null, {
+      radius: getMacWidgetRadiusPx,
+      target: 'first-child',
+      syncKey: `${entry.uid}-${cardW}x${cardH}`,
+    });
+
+    const borderOverlay = isDragged
+      ? { width: 2, color: systemDark ? '#0a84ff' : '#007aff' }
+      : { width: 1, color: 'rgba(255, 255, 255, 0.24)' };
+
+    const borderSquircleRef = useSquircle<HTMLDivElement>(null, {
+      radius: getMacWidgetRadiusPx,
+      border: borderOverlay,
+      syncKey: `${cardW}x${cardH}`,
+    });
+
+    useLayoutEffect(() => {
+      const slotEl = slotRef.current;
+      if (slotEl) {
+        registerSlotNodes(entry.uid, {
+          slotEl,
+          labelEl: labelRef.current,
+          controlsEl: controlsRef.current,
+          elevatedShadowEl: elevatedShadowRef.current,
+        });
+      }
+      return () => {
+        registerSlotNodes(entry.uid, null);
+      };
+    }, [entry.uid, registerSlotNodes]);
+
+    return (
+      <div
+        ref={slotRef}
+        onPointerDown={onPointerDown}
+        onClick={onClick}
+        style={{
+          left: '50%',
+          top: '50%',
+          marginLeft: `${-cardW * 0.5}px`,
+          marginTop: `${-cardH * 0.5}px`,
+          width: `${cardW}px`,
+          height: `${cardH}px`,
+          backfaceVisibility: 'hidden',
+          WebkitBackfaceVisibility: 'hidden',
+        }}
+        className={`group absolute flex flex-col items-center will-change-transform ${
+          totalCount > 1
+            ? isDragged
+              ? 'cursor-grabbing'
+              : 'cursor-grab'
+            : 'cursor-pointer'
+        }`}
+      >
+        <div
+          style={{
+            width: `${cardW}px`,
+            height: `${cardH}px`,
+            animationDelay: `${-((idx % 5) * 0.032).toFixed(3)}s`,
+          }}
+          className={`relative ${MAC_WIDGET_RADIUS_CLASS} ${shouldJiggle ? 'edit-jiggle-widget' : ''}`}
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[0_14px_30px_rgba(15,23,42,0.20)]"
+          />
+          <div
+            ref={elevatedShadowRef}
+            aria-hidden="true"
+            style={{ opacity: 0 }}
+            className={`pointer-events-none absolute inset-0 rounded-[inherit] transition-shadow duration-150 ${
+              isDragged
+                ? 'shadow-[0_24px_48px_rgba(0,0,0,0.46)]'
+                : 'shadow-[0_18px_36px_rgba(0,0,0,0.26)]'
+            }`}
+          />
+
+          <div
+            ref={contentSquircleRef}
+            className="pointer-events-none relative z-10 h-full w-full rounded-[inherit]"
+          >
+            <WidgetErrorBoundary resetKey={entry.uid}>
+              {renderContent()}
+            </WidgetErrorBoundary>
+          </div>
+
+          <div
+            ref={borderSquircleRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20 rounded-[inherit]"
+          />
+
+          {totalCount > 1 && (
+            <div
+              ref={controlsRef}
+              data-stack-card-controls="true"
+              className="pointer-events-none absolute inset-0 z-30"
+            >
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemove();
+                }}
+                aria-label={removeLabel}
+                title={removeLabel}
+                className={`pointer-events-auto absolute -left-2.5 -top-2.5 flex h-[24px] w-[24px] items-center justify-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.28),inset_0_0.5px_0_rgba(255,255,255,0.5)] transition active:scale-90 cursor-pointer ${
+                  systemDark
+                    ? 'bg-[#3a3a3c] text-white/92 ring-1 ring-white/18 hover:bg-[#ff453a] hover:text-white'
+                    : 'bg-[#e5e5ea] text-[#1d1d1f] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white'
+                }`}
+              >
+                <Minus className="h-3.5 w-3.5 stroke-[2.8]" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <span
+          ref={labelRef}
+          data-stack-card-label="true"
+          className="pointer-events-none absolute top-full mt-2 whitespace-nowrap text-[12px] font-semibold tracking-[-0.01em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)]"
+        >
+          {label}
+        </span>
+      </div>
+    );
+  }
+);
 
 function queryOriginCardRect(itemId: string | null | undefined): OriginRect | null {
   if (!itemId || typeof document === 'undefined') return null;
@@ -110,6 +319,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
   heightCells,
   originItemId = null,
   screenCandidates = [],
+  renderCard,
   onUpdate,
   onMergeFromScreen,
   onReleaseChild,
@@ -118,19 +328,36 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
 }) => {
   const t = useT();
   const systemDark = useSystemDark();
+  const { cellSize, gap } = useGridMetrics();
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
 
+  const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>(() =>
+    typeof window !== 'undefined'
+      ? { w: window.innerWidth, h: window.innerHeight }
+      : { w: 1440, h: 900 }
+  );
+
   const items = data?.items ?? [];
   const autoRotate = Boolean(data?.autoRotate);
-  const { cardW, cardH, containerW, containerH } = useMemo(
-    () => getCardPreviewDimensions(widthCells, heightCells),
-    [widthCells, heightCells]
+  const { cardW, cardH, containerW, containerH, slotStride, focusedScale } = useMemo(
+    () =>
+      computeEditorGeometry(
+        widthCells,
+        heightCells,
+        cellSize,
+        gap,
+        viewportSize.w,
+        viewportSize.h
+      ),
+    [widthCells, heightCells, cellSize, gap, viewportSize.w, viewportSize.h]
   );
-  const slotStride = cardH + 38;
+  const focusedScaleRef = useRef(focusedScale);
+  focusedScaleRef.current = focusedScale;
 
   const [focusedIdx, setFocusedIdx] = useState(0);
   const [isClosing, setIsClosing] = useState(false);
+  const [isMorphSettled, setIsMorphSettled] = useState(false);
   const [draggingUid, setDraggingUid] = useState<string | null>(null);
   const [removingUid, setRemovingUid] = useState<string | null>(null);
 
@@ -156,6 +383,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
   const stageAnchorRef = useRef<HTMLDivElement | null>(null);
   const chamberShellRef = useRef<HTMLDivElement | null>(null);
   const dotsBarRef = useRef<HTMLDivElement | null>(null);
+  const sideRailRef = useRef<HTMLDivElement | null>(null);
   const addSheetRef = useRef<HTMLDivElement | null>(null);
   const addSheetAnimRef = useRef<Animation | null>(null);
   const addSheetTimerRef = useRef<number | null>(null);
@@ -167,9 +395,29 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         slotEl: HTMLDivElement;
         labelEl: HTMLSpanElement | null;
         controlsEl: HTMLDivElement | null;
+        elevatedShadowEl: HTMLDivElement | null;
       }
     >
   >(new Map());
+
+  const registerSlotNodes = useCallback(
+    (
+      uid: string,
+      nodes: {
+        slotEl: HTMLDivElement;
+        labelEl: HTMLSpanElement | null;
+        controlsEl: HTMLDivElement | null;
+        elevatedShadowEl: HTMLDivElement | null;
+      } | null
+    ) => {
+      if (nodes) {
+        cardSlotNodesRef.current.set(uid, nodes);
+      } else {
+        cardSlotNodesRef.current.delete(uid);
+      }
+    },
+    []
+  );
 
   const shiftSpringsRef = useRef<Map<string, SpringState>>(new Map());
   const scaleSpringsRef = useRef<Map<string, SpringState>>(new Map());
@@ -275,13 +523,18 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
     if (dotsBarRef.current) {
       dotsBarRef.current.style.opacity = chromeAlpha.toFixed(4);
     }
+    if (sideRailRef.current) {
+      sideRailRef.current.style.opacity = chromeAlpha.toFixed(4);
+      sideRailRef.current.style.visibility = chromeAlpha <= 0.01 ? 'hidden' : '';
+    }
 
     const anchorEl = stageAnchorRef.current;
+    const targetScale = focusedScaleRef.current;
     if (anchorEl) {
       const origin = capturedOriginRef.current;
       const center = stageCenterRef.current;
       if (dissolvedExitRef.current && morphModeRef.current === 'exit') {
-        const sc = 0.91 + 0.09 * clampedP;
+        const sc = (0.91 + 0.09 * clampedP) * targetScale;
         anchorEl.style.transform = `scale(${sc.toFixed(4)})`;
         anchorEl.style.opacity = clampedP.toFixed(4);
       } else if (origin && center && cardW > 0 && cardH > 0) {
@@ -291,19 +544,22 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         const sy0 = Math.max(0.12, origin.height / cardH);
         const tx = dx * (1 - morphP);
         const ty = dy * (1 - morphP);
-        const sx = Math.max(0.08, sx0 + (1 - sx0) * morphP);
-        const sy = Math.max(0.08, sy0 + (1 - sy0) * morphP);
+        const sx = Math.max(0.08, sx0 + (targetScale - sx0) * morphP);
+        const sy = Math.max(0.08, sy0 + (targetScale - sy0) * morphP);
         anchorEl.style.opacity = '';
         if (
           morphModeRef.current === 'settled' &&
           Math.abs(1 - morphP) < 0.0008
         ) {
-          anchorEl.style.transform = 'none';
+          anchorEl.style.transform =
+            Math.abs(targetScale - 1) < 0.001
+              ? 'none'
+              : `scale(${targetScale.toFixed(4)})`;
         } else {
           anchorEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
         }
       } else {
-        const sc = 0.9 + 0.1 * morphP;
+        const sc = (0.9 + 0.1 * morphP) * targetScale;
         anchorEl.style.transform = `scale(${sc.toFixed(4)})`;
         anchorEl.style.opacity = clampedP.toFixed(4);
       }
@@ -337,21 +593,24 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       let depthScale: number;
       let cardAlpha: number;
       let zOrder: number;
+      let focusVisibility = 1;
 
       if (isDragged && drag) {
-        const pointerDelta = drag.currentY - drag.startY;
+        const pointerDelta = (drag.currentY - drag.startY) / Math.max(0.1, targetScale);
         const scrollCompPx = (scrollVal - drag.startScroll) * slotStride;
         const rawSlotOffset = drag.sourceIdx - scrollVal;
         yPx = rawSlotOffset * slotStride + pointerDelta + scrollCompPx;
         rotateXDeg = 0;
-        depthScale = 1.055 * entryScale;
+        depthScale = 1.05 * entryScale;
         cardAlpha = 1;
         zOrder = 220;
+        focusVisibility = 0;
       } else {
         const visualSlot = i + shiftPx / slotStride;
         const rawRel = visualSlot - scrollVal;
         const rel = rawRel * spread;
         const absRel = Math.abs(rel);
+        const absRawRel = Math.abs(rawRel);
 
         // 圆柱弧面投影：中心等距舒展，上下远端按正弦曲率自然内收并向后仰倾
         const arcArg = Math.max(-1.45, Math.min(1.45, rel * 0.56));
@@ -369,22 +628,37 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         const removingFade =
           removingUid === entry.uid ? smoothstep(0.72, 0.98, entryScale) : 1;
         cardAlpha = baseDepthAlpha * neighborMorphFade * removingFade;
-        zOrder = Math.round(120 - Math.abs(rawRel) * 30);
+        zOrder = Math.round(120 - absRawRel * 30);
+        focusVisibility = 1 - smoothstep(0.18, 0.52, absRawRel);
       }
 
       nodes.slotEl.style.zIndex = String(zOrder);
       nodes.slotEl.style.opacity = cardAlpha >= 0.999 ? '1' : cardAlpha.toFixed(3);
       nodes.slotEl.style.pointerEvents = cardAlpha < 0.08 ? 'none' : 'auto';
-      nodes.slotEl.style.transform = `translate3d(0, ${yPx.toFixed(2)}px, 0) scale(${depthScale.toFixed(4)}) rotateX(${rotateXDeg.toFixed(2)}deg)`;
+      if (
+        Math.abs(yPx) < 0.02 &&
+        Math.abs(rotateXDeg) < 0.03 &&
+        Math.abs(depthScale - 1) < 0.0006
+      ) {
+        nodes.slotEl.style.transform = 'none';
+      } else {
+        nodes.slotEl.style.transform = `translate3d(0, ${yPx.toFixed(2)}px, 0) scale(${depthScale.toFixed(4)}) rotateX(${rotateXDeg.toFixed(2)}deg)`;
+      }
 
+      const chromeFocusAlpha = chromeAlpha * focusVisibility;
+      if (nodes.elevatedShadowEl) {
+        nodes.elevatedShadowEl.style.opacity = chromeAlpha.toFixed(3);
+      }
       if (nodes.labelEl) {
-        nodes.labelEl.style.opacity = chromeAlpha.toFixed(3);
+        nodes.labelEl.style.opacity = chromeFocusAlpha.toFixed(3);
+        nodes.labelEl.style.visibility = chromeFocusAlpha <= 0.01 ? 'hidden' : '';
       }
       if (nodes.controlsEl) {
-        nodes.controlsEl.style.opacity = chromeAlpha.toFixed(3);
+        nodes.controlsEl.style.opacity = chromeFocusAlpha.toFixed(3);
+        nodes.controlsEl.style.visibility = chromeFocusAlpha <= 0.01 ? 'hidden' : '';
       }
     }
-  }, [cardH, cardW, containerH, containerW, removingUid, slotStride]);
+  }, [cardH, cardW, containerH, containerW, focusedScale, removingUid, slotStride]);
 
   const startPhysicsLoop = useCallback(() => {
     if (rafRef.current !== null) return;
@@ -414,6 +688,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
           if (Math.abs(1 - nextM.value) < 0.0012 && Math.abs(nextM.velocity) < 0.015) {
             morphSpringRef.current = { value: 1, velocity: 0 };
             morphModeRef.current = 'settled';
+            setIsMorphSettled(true);
           } else {
             activeMotion = true;
           }
@@ -572,6 +847,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
 
       setAddSheetOpen(false);
       isClosingRef.current = true;
+      setIsMorphSettled(false);
       setIsClosing(true);
 
       const finishCloseWithAction = () => {
@@ -657,6 +933,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
     dissolvedExitRef.current = false;
     afterCloseActionRef.current = null;
     setIsClosing(false);
+    setIsMorphSettled(false);
     setDraggingUid(null);
     setRemovingUid(null);
     dragSessionRef.current = null;
@@ -683,6 +960,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
     if (prefersReducedMotion()) {
       morphModeRef.current = 'settled';
       morphSpringRef.current = { value: 1, velocity: 0 };
+      setIsMorphSettled(true);
       applySceneFrame();
       return;
     }
@@ -744,6 +1022,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       }
     };
     const handleResize = () => {
+      setViewportSize({ w: window.innerWidth, h: window.innerHeight });
       const anchorEl = stageAnchorRef.current;
       if (anchorEl && morphModeRef.current === 'settled') {
         anchorEl.style.transform = 'none';
@@ -1167,8 +1446,10 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
           }
         }
 
+        const curScale = Math.max(0.1, focusedScaleRef.current);
         const totalDeltaPx =
-          cur.currentY - cur.startY + (scrollSpringRef.current.value - cur.startScroll) * slotStride;
+          (cur.currentY - cur.startY) / curScale +
+          (scrollSpringRef.current.value - cur.startScroll) * slotStride;
         const count = entriesRef.current.length;
         const nextOver = Math.max(
           0,
@@ -1196,8 +1477,10 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         }, 80);
 
         const list = entriesRef.current;
+        const curScale = Math.max(0.1, focusedScaleRef.current);
         const totalDeltaPx =
-          cur.currentY - cur.startY + (scrollSpringRef.current.value - cur.startScroll) * slotStride;
+          (cur.currentY - cur.startY) / curScale +
+          (scrollSpringRef.current.value - cur.startScroll) * slotStride;
         const fromIdx = cur.sourceIdx;
         const toIdx = cur.overIdx;
 
@@ -1407,7 +1690,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
                     ) {
                       return null;
                     }
-                    const childData = variant.data as StackChildWidgetData;
+                    const childData = sanitizeTemplateChild(variant.data as StackChildWidgetData);
                     return (
                       <button
                         key={key}
@@ -1427,7 +1710,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         </div>
       )}
 
-      <div className="relative z-10 flex items-center justify-center">
+      <div className="group/stage relative z-10 flex items-center justify-center">
         <div
           ref={stageAnchorRef}
           style={{ width: `${containerW}px`, height: `${containerH}px` }}
@@ -1444,200 +1727,163 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
                 ? '0 28px 68px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.36), inset 0 -1px 0 rgba(255,255,255,0.12)'
                 : '0 24px 60px rgba(15,23,42,0.16), inset 0 1px 0 rgba(255,255,255,0.62), inset 0 -1px 0 rgba(255,255,255,0.24)',
             }}
-            className={`pointer-events-none absolute inset-0 rounded-[44px] border backdrop-blur-2xl will-change-transform ${
+            className={`pointer-events-none absolute inset-0 rounded-[40px] border backdrop-blur-2xl will-change-transform ${
               systemDark ? 'border-white/25' : 'border-white/48'
             }`}
           />
 
           <div
-            style={{ perspective: '820px', perspectiveOrigin: '50% 50%' }}
-            className="relative h-full w-full overflow-hidden rounded-[44px]"
+            style={{
+              perspective: '820px',
+              perspectiveOrigin: '50% 50%',
+              maskImage:
+                'linear-gradient(to bottom, transparent 0%, black 10%, black 90%, transparent 100%)',
+              WebkitMaskImage:
+                'linear-gradient(to bottom, transparent 0%, black 10%, black 90%, transparent 100%)',
+            }}
+            className="relative h-full w-full overflow-hidden rounded-[40px]"
           >
-            {entries.map((entry, idx) => {
-              const previewVariant: WidgetSlideVariant = {
-                w: widthCells,
-                h: heightCells,
-                data: entry.child,
-              };
-              const isDragged = draggingUid === entry.uid;
-
-              return (
-                <div
-                  key={entry.uid}
-                  ref={(slotEl) => {
-                    if (slotEl) {
-                      const labelEl = slotEl.querySelector<HTMLSpanElement>(
-                        '[data-stack-card-label="true"]'
-                      );
-                      const controlsEl = slotEl.querySelector<HTMLDivElement>(
-                        '[data-stack-card-controls="true"]'
-                      );
-                      cardSlotNodesRef.current.set(entry.uid, {
-                        slotEl,
-                        labelEl,
-                        controlsEl,
-                      });
-                    } else {
-                      cardSlotNodesRef.current.delete(entry.uid);
-                    }
-                  }}
-                  onPointerDown={(e) => handleCardPointerDown(e, entry, idx)}
-                  onClick={() => {
-                    if (suppressCardClickRef.current || isClosingRef.current) return;
-                    focusCardAt(idx);
-                  }}
-                  style={{
-                    left: '50%',
-                    top: '50%',
-                    marginLeft: `${-cardW * 0.5}px`,
-                    marginTop: `${-cardH * 0.5}px`,
-                    width: `${cardW}px`,
-                    height: `${cardH}px`,
-                    backfaceVisibility: 'hidden',
-                    WebkitBackfaceVisibility: 'hidden',
-                  }}
-                  className={`group absolute flex flex-col items-center will-change-transform ${
-                    entries.length > 1
-                      ? isDragged
-                        ? 'cursor-grabbing'
-                        : 'cursor-grab'
-                      : 'cursor-pointer'
-                  }`}
-                >
-                  <div
-                    style={{
-                      width: `${cardW}px`,
-                      height: `${cardH}px`,
-                      animationDelay: `${-((idx % 5) * 0.032).toFixed(3)}s`,
-                    }}
-                    className={`relative rounded-[26px] transition-shadow duration-150 ${
-                      isDragged
-                        ? 'shadow-[0_24px_48px_rgba(0,0,0,0.48)] ring-2 ring-[#0a84ff]/80'
-                        : 'shadow-[0_14px_34px_rgba(0,0,0,0.34)]'
-                    } ${!isDragged && !isClosing ? 'edit-jiggle-widget' : ''}`}
-                  >
-                    <div className="pointer-events-none h-full w-full overflow-hidden rounded-[26px]">
-                      <WidgetErrorBoundary resetKey={entry.uid}>
-                        {renderWidgetLivePreview(previewVariant)}
-                      </WidgetErrorBoundary>
-                    </div>
-
-                    {entries.length > 1 && (
-                      <div data-stack-card-controls="true">
-                        <button
-                          type="button"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeItem(idx);
-                          }}
-                          aria-label={t.widgetRemove}
-                          title={t.widgetRemove}
-                          className={`absolute -left-2.5 -top-2.5 z-20 flex h-[24px] w-[24px] items-center justify-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.28),inset_0_0.5px_0_rgba(255,255,255,0.5)] transition active:scale-90 cursor-pointer ${
-                            systemDark
-                              ? 'bg-[#3a3a3c] text-white/92 ring-1 ring-white/18 hover:bg-[#ff453a] hover:text-white'
-                              : 'bg-[#e5e5ea] text-[#1d1d1f] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white'
-                          }`}
-                        >
-                          <Minus className="h-3.5 w-3.5 stroke-[2.8]" />
-                        </button>
-
-                        <div
-                          className={`absolute -right-2.5 top-2 z-20 flex flex-col gap-1 transition-opacity duration-150 ${
-                            isDragged ? 'opacity-0 pointer-events-none' : 'opacity-0 group-hover:opacity-100'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              moveItem(idx, idx - 1);
-                            }}
-                            aria-label={t.stackMoveUp}
-                            title={t.stackMoveUp}
-                            className="flex h-6 w-6 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-md hover:bg-black/75 disabled:opacity-30 cursor-pointer transition"
-                          >
-                            <ArrowUp className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === entries.length - 1}
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              moveItem(idx, idx + 1);
-                            }}
-                            aria-label={t.stackMoveDown}
-                            title={t.stackMoveDown}
-                            className="flex h-6 w-6 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-md hover:bg-black/75 disabled:opacity-30 cursor-pointer transition"
-                          >
-                            <ArrowDown className="h-3.5 w-3.5" />
-                          </button>
-                          {onReleaseChild && (
-                            <button
-                              type="button"
-                              onPointerDown={(e) => e.stopPropagation()}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (entries.length <= 2) {
-                                  requestClose({
-                                    commitActive: false,
-                                    dissolved: true,
-                                    onAfterClose: () => onReleaseChild(idx),
-                                  });
-                                } else {
-                                  onReleaseChild(idx);
-                                }
-                              }}
-                              title={t.stackReleaseCard}
-                              aria-label={t.stackReleaseCard}
-                              className="flex h-6 w-6 items-center justify-center rounded-full bg-[#0a84ff]/85 text-white backdrop-blur-md hover:bg-[#0a84ff] cursor-pointer transition"
-                            >
-                              <ArrowUpRight className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <span
-                    data-stack-card-label="true"
-                    className="pointer-events-none absolute top-full mt-2 whitespace-nowrap text-[13px] font-semibold tracking-[-0.01em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)]"
-                  >
-                    {getWidgetLabel(entry.child.type)}
-                  </span>
-                </div>
-              );
-            })}
+            {entries.map((entry, idx) => (
+              <StackModalCard
+                key={entry.uid}
+                entry={entry}
+                idx={idx}
+                totalCount={entries.length}
+                cardW={cardW}
+                cardH={cardH}
+                isDragged={draggingUid === entry.uid}
+                shouldJiggle={isMorphSettled && draggingUid !== entry.uid && !isClosing}
+                systemDark={systemDark}
+                label={getWidgetLabel(entry.child.type)}
+                removeLabel={t.widgetRemove}
+                registerSlotNodes={registerSlotNodes}
+                onPointerDown={(e) => handleCardPointerDown(e, entry, idx)}
+                onClick={() => {
+                  if (suppressCardClickRef.current || isClosingRef.current) return;
+                  focusCardAt(idx);
+                }}
+                onRemove={() => removeItem(idx)}
+                renderContent={() =>
+                  renderCard
+                    ? renderCard(entry.child, idx)
+                    : renderWidgetLivePreview({
+                        w: widthCells,
+                        h: heightCells,
+                        data: entry.child,
+                      })
+                }
+              />
+            ))}
           </div>
         </div>
 
-        {entries.length > 1 && (
-          <div
-            ref={dotsBarRef}
-            className="absolute -right-7 top-1/2 flex -translate-y-1/2 flex-col items-center gap-2"
-          >
-            {entries.map((entry, idx) => {
-              const active = idx === focusedIdx;
-              return (
-                <button
-                  key={`dot-${entry.uid}`}
-                  type="button"
-                  onClick={() => focusCardAt(idx)}
-                  aria-label={`${idx + 1}. ${getWidgetLabel(entry.child.type)}`}
-                  className={`rounded-full transition-all duration-200 cursor-pointer ${
-                    active
-                      ? 'h-4 w-2 bg-white shadow-[0_0_6px_rgba(255,255,255,0.65)]'
-                      : 'h-2 w-2 bg-white/40 hover:bg-white/72'
+        {entries.length > 1 && (() => {
+          const stageRightOutset = Math.round(
+            containerW * Math.max(0, focusedScale - 1) * 0.5
+          );
+          return (
+            <div
+              ref={sideRailRef}
+              style={{ left: `calc(100% + ${stageRightOutset + 12}px)` }}
+              className="absolute top-1/2 -translate-y-1/2 flex items-center gap-3 pl-2"
+            >
+              <div ref={dotsBarRef} className="flex flex-col items-center gap-2">
+                {entries.map((entry, idx) => {
+                  const active = idx === focusedIdx;
+                  return (
+                    <button
+                      key={`dot-${entry.uid}`}
+                      type="button"
+                      onClick={() => focusCardAt(idx)}
+                      aria-label={`${idx + 1}. ${getWidgetLabel(entry.child.type)}`}
+                      className={`rounded-full transition-all duration-200 cursor-pointer ${
+                        active
+                          ? 'h-4 w-2 bg-white shadow-[0_0_6px_rgba(255,255,255,0.65)]'
+                          : 'h-2 w-2 bg-white/40 hover:bg-white/72'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+
+              <div
+                className={`flex flex-col items-center gap-2.5 transition-all duration-200 ${
+                  draggingUid
+                    ? 'opacity-0 pointer-events-none'
+                    : 'opacity-0 -translate-x-1 group-hover/stage:opacity-100 group-hover/stage:translate-x-0 focus-within:opacity-100 focus-within:translate-x-0'
+                }`}
+              >
+                <div
+                  className={`flex w-[42px] flex-col items-center overflow-hidden rounded-full py-1 ${
+                    systemDark
+                      ? 'bg-[#2c2c2e] text-white ring-1 ring-white/[0.12] shadow-[0_10px_24px_rgba(0,0,0,0.38)]'
+                      : 'bg-white text-[#1d1d1f] ring-1 ring-black/[0.06] shadow-[0_8px_22px_rgba(15,23,42,0.16)]'
                   }`}
-                />
-              );
-            })}
-          </div>
-        )}
+                >
+                  <button
+                    type="button"
+                    disabled={focusedIdx <= 0}
+                    onClick={() => moveItem(focusedIdx, focusedIdx - 1)}
+                    aria-label={t.stackMoveUp}
+                    title={t.stackMoveUp}
+                    className={`flex h-[38px] w-[36px] items-center justify-center rounded-full transition cursor-pointer disabled:cursor-default disabled:opacity-28 active:scale-90 ${
+                      systemDark
+                        ? 'hover:bg-white/[0.12] disabled:hover:bg-transparent'
+                        : 'hover:bg-black/[0.06] disabled:hover:bg-transparent'
+                    }`}
+                  >
+                    <ArrowUp className="h-[18px] w-[18px] stroke-[2.2]" />
+                  </button>
+                  <div
+                    className={`h-px w-6 ${
+                      systemDark ? 'bg-white/[0.12]' : 'bg-black/[0.09]'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    disabled={focusedIdx >= entries.length - 1}
+                    onClick={() => moveItem(focusedIdx, focusedIdx + 1)}
+                    aria-label={t.stackMoveDown}
+                    title={t.stackMoveDown}
+                    className={`flex h-[38px] w-[36px] items-center justify-center rounded-full transition cursor-pointer disabled:cursor-default disabled:opacity-28 active:scale-90 ${
+                      systemDark
+                        ? 'hover:bg-white/[0.12] disabled:hover:bg-transparent'
+                        : 'hover:bg-black/[0.06] disabled:hover:bg-transparent'
+                    }`}
+                  >
+                    <ArrowDown className="h-[18px] w-[18px] stroke-[2.2]" />
+                  </button>
+                </div>
+
+                {onReleaseChild && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (entries.length <= 2) {
+                        requestClose({
+                          commitActive: false,
+                          dissolved: true,
+                          onAfterClose: () => onReleaseChild(focusedIdx),
+                        });
+                      } else {
+                        onReleaseChild(focusedIdx);
+                      }
+                    }}
+                    title={t.stackReleaseCard}
+                    aria-label={t.stackReleaseCard}
+                    className={`flex h-[42px] w-[42px] items-center justify-center rounded-full text-white transition active:scale-90 cursor-pointer shadow-[0_8px_20px_rgba(0,122,255,0.34)] ${
+                      systemDark
+                        ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
+                        : 'bg-[#007aff] hover:bg-[#0066d6]'
+                    }`}
+                  >
+                    <ArrowUpRight className="h-[18px] w-[18px] stroke-[2.3]" />
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       <div

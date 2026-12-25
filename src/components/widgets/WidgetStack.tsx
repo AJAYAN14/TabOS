@@ -162,6 +162,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
   renderChild,
 }) => {
   const editMode = useAppStore((s) => s.editMode);
+  const openModalCount = useAppStore((s) => s.openModalCount);
   const items = Array.isArray(data.items) ? data.items : [];
   const count = items.length;
   const activeIdx = count > 0 ? Math.max(0, Math.min(data.activeIndex ?? 0, count - 1)) : 0;
@@ -374,20 +375,50 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
     applyDrumPoseToDom();
   }, [renderWindow, applyDrumPoseToDom, activeIdx]);
 
+  // 弹窗打开期间（如全屏叠放编辑器）静默归位至最新焦点卡片，避免退出交接帧出现残余倾角或叠边闪烁
+  useLayoutEffect(() => {
+    if (preview || openModalCount <= 0) return;
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (indicatorTimerRef.current) {
+      clearTimeout(indicatorTimerRef.current);
+      indicatorTimerRef.current = null;
+    }
+    hoveredRef.current = false;
+    setHovered(false);
+    setIndicatorVisible(false);
+    prevCountRef.current = count;
+    committedActiveRef.current = activeIdx;
+    targetVirtualRef.current = activeIdx;
+    drumSpringRef.current = { value: activeIdx, velocity: 0 };
+    peekSpringRef.current = { value: 0, velocity: 0 };
+    setRenderWindow((prev) =>
+      prev.centerSlot === activeIdx && !prev.showNeighbors
+        ? prev
+        : { centerSlot: activeIdx, showNeighbors: false, neighborSide: 1 }
+    );
+    applyDrumPoseToDom();
+  }, [openModalCount, activeIdx, count, preview, applyDrumPoseToDom]);
+
   // 同步来自外部（如全屏叠放编辑器增删卡片或撤销）的 activeIndex 与卡片总数变化
   useEffect(() => {
     if (count <= 0) {
       prevCountRef.current = 0;
       return;
     }
-    if (preview || count <= 1 || prevCountRef.current !== count) {
+    if (preview || openModalCount > 0 || count <= 1 || prevCountRef.current !== count) {
       prevCountRef.current = count;
       committedActiveRef.current = activeIdx;
       targetVirtualRef.current = activeIdx;
       drumSpringRef.current = { value: activeIdx, velocity: 0 };
+      if (openModalCount > 0) {
+        peekSpringRef.current = { value: 0, velocity: 0 };
+      }
       setRenderWindow({
         centerSlot: activeIdx,
-        showNeighbors: hoveredRef.current && count > 1 && !preview,
+        showNeighbors: hoveredRef.current && count > 1 && !preview && openModalCount <= 0,
         neighborSide: 1,
       });
       applyDrumPoseToDom();
@@ -403,7 +434,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
       targetVirtualRef.current = Math.round(targetVirtualRef.current) + delta;
       startLoop();
     }
-  }, [activeIdx, applyDrumPoseToDom, count, preview, startLoop]);
+  }, [activeIdx, applyDrumPoseToDom, count, openModalCount, preview, startLoop]);
 
   useEffect(() => {
     if (editMode && hoveredRef.current) {
@@ -562,7 +593,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
       data-widget-stack="true"
       onWheel={handleWheel}
       onMouseEnter={() => {
-        if (editMode || preview) return;
+        if (editMode || preview || openModalCount > 0) return;
         hoveredRef.current = true;
         setHovered(true);
         startLoop();

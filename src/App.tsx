@@ -2576,6 +2576,16 @@ export const App: React.FC = () => {
             heightCells={liveStackItem.position.h}
             originItemId={activeStackModal.itemId}
             screenCandidates={modalScreenCandidates}
+            renderCard={(childData, childIdx) =>
+              renderWidgetDataNode(
+                childData,
+                liveStackItem.id,
+                liveStackItem.position.w,
+                liveStackItem.position.h,
+                childIdx,
+                true
+              )
+            }
             onUpdate={(patch) =>
               updateScreenItem(activeStackModal.screenId, activeStackModal.itemId, patch)
             }

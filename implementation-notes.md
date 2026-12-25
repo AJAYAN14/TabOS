@@ -432,3 +432,21 @@
   - **卡片标签脱离流防缩放中心偏移**：将卡片下方的组件名称标签设为 `absolute top-full`，确保卡片槽位盒子高度严格等于 `cardH`，避免 `p = 0` 缩放时因文字高度导致 `4~6px` 垂直偏移。
   - **解散叠放时的退场动画保活**：点击「拆分为独立小组件」或在仅剩 2 张卡时点击「移出到桌面」会使桌面数据由 `stack` 退化为单组件进而令 `App.tsx` 中的 `liveStackData` 变为空；通过 `onAfterClose` 将拆分动作延迟至 `dissolved` 原地微缩淡出动画完成帧再提交 Store，避免弹窗被提前强制卸载。
 - **Deviations**：无偏离已确认方案的改动。
+
+
+## 叠放编辑器退回桌面零闪烁同源交接修复
+
+- **桌面 100% 同源真实动态渲染（[App.tsx](file:///e:/Web/TabOS/src/App.tsx)、[WidgetStackModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetStackModal.tsx)）**：
+  - `WidgetStackModal` 新增 `renderCard` 渲染通道，由 `App.tsx` 直接传入桌面同源 `renderWidgetDataNode(..., true)`（`isOverlay = true` 跳过 `SearchWidget` 原点隐藏），替代原先强制传 `preview={true}` 示例假数据的 `renderWidgetLivePreview`；同步剥离新增便签模板中的 `previewData` 假文案，彻底根除飞回桌面交接瞬间从默认示例数据跳变回真实动态数据的闪烁。
+- **1:1 真实网格像素盒子 + 适度 `1.15x` 等比聚焦缩放（[WidgetStackModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetStackModal.tsx)）**：
+  - 接入 `useGridMetrics` 将编辑舱卡片的底层 DOM 尺寸严格对齐为桌面网格真实像素宽高（`widthCells * cellSize + (widthCells - 1) * gap`），飞至中央编辑态时整体等比聚焦放大至约 `1.15x`（按视口宽高自动安全限幅，并同步换算跟手拖拽局部偏移确保 `1:1` 跟手），飞回终点处 `scale` 精确归为 `1.0`，根除 `vmin` 字号与行距在落地卸载帧的跳变。
+- **统一超椭圆连续圆角、飞行期停抖与后台静默归位（[WidgetStackModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetStackModal.tsx)、[WidgetStack.tsx](file:///e:/Web/TabOS/src/components/widgets/WidgetStack.tsx)）**：
+  - 编辑舱卡片抽离为 `StackModalCard`，复用与桌面 `StackDrumCard` 完全同源的 `useSquircle(getMacWidgetRadiusPx)` 超椭圆连续圆角、`1px` 边缘高光描边与静止阴影（编辑态额外叠加柔和景深阴影）；仅在入场落定稳态且非退场/拖拽期间挂上 `edit-jiggle-widget`，消除落地瞬间角度突跳。
+  - `WidgetStack.tsx` 订阅 `openModalCount`：在全屏弹窗打开期间取消正在进行的滚筒/悬停动画、收起叠边与分页指示点并直接静默对齐至最新 `activeIdx`，确保退出交接帧桌面卡片已 `100%` 端正就绪。
+- **Deviations**：无偏离已确认方案的改动。
+- **编辑舱边缘残字与硬切遮罩精修（[WidgetStackModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetStackModal.tsx)）**：
+  - 卡片名称标签与 `−` 移除角标/操作按钮的透明度叠加基于真实滚筒槽位距离 `absRawRel` 的聚焦权重（`1 - smoothstep(0.18, 0.52, absRawRel)`，拖拽中为 `0`），低于 `0.01` 时置为 `visibility: hidden`，彻底消除上一张非焦点卡片底部标签在玻璃舱上沿被裁出半截残字的问题。
+  - 为滚筒视窗层增加垂直渐隐遮罩（`0% → 10%` 与 `90% → 100%`），柔和过渡滚出边界的相邻卡片，同时确保焦点卡片、角标与底部名称全程处于 `100%` 可视安全区内。
+- **外置右侧磨砂操作胶囊（[WidgetStackModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetStackModal.tsx)）**：
+  - 移除 `StackModalCard` 右上角的 `↑`、`↓`、`↗` 三个浮动圆球，彻底解放卡片右上角内容与超椭圆圆角（卡片仅保留左上角 `−` 移除角标）。
+  - 将操作收拢至玻璃滚筒舱右侧外部（分页指示圆点外侧，按 `focusedScale` 动态补偿外扩距离防贴边重叠）：上方为 `42px` 宽纯色实底连体竖向胶囊（浅色纯白 `#ffffff`、暗色纯灰 `#2c2c2e`，收拢 `↑` / `↓` 排序按钮，图标 `18px`），下方间距 `10px` 为独立 `42×42px` 纯色苹果蓝圆钮（`↗` 移出到桌面），零毛玻璃高对比呈现，悬停玻璃舱区域或键盘聚焦时平滑滑入显现（兼容仅剩 2 张移出解散退场保护）。
