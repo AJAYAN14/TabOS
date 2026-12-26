@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import {
+  computeCountdownWideVisibleSlice,
+  resolveCountdownCarouselIntervalSec,
+} from '../../../components/widgets/CountdownWidget';
 import { createDefaultCalendars } from '../../../engine/calendar';
 import { rectsOverlap } from '../../../engine/grid';
 import { createDefaultTodoLists } from '../../../engine/todo';
@@ -413,5 +417,163 @@ describe('stateCodec', () => {
     expect(merged.todos.map((t) => t.id)).toEqual(['t_edit']);
     expect(merged.todos[0].title).toBe('New local title');
     expect(merged.todosHistory.map((h) => h.id)).toEqual(['t_done_locally']);
+  });
+
+  it('restores running timer, weather cache, and rss cache across reordered stack children', () => {
+    const local = createDefaultState();
+    local.screens = [
+      {
+        id: 'sc_stack_ephem',
+        name: 'Main',
+        layout: [
+          {
+            id: 'stk_ephem_1',
+            position: { x: 0, y: 0, w: 2, h: 1 },
+            data: {
+              type: 'stack',
+              activeIndex: 0,
+              autoRotate: true,
+              items: [
+                {
+                  type: 'weather',
+                  locationMode: 'custom',
+                  customLocationId: '101010100',
+                  apiKey: 'local-weather-key',
+                  cached: {
+                    location: '北京',
+                    temp: '21',
+                    tempMax: '24',
+                    tempMin: '13',
+                    text: '小雨',
+                    icon: '305',
+                    feelsLike: '20',
+                    humidity: '75',
+                    updatedAt: 123456,
+                  },
+                },
+                {
+                  type: 'countdown',
+                  mode: 'timer',
+                  title: '专注番茄钟',
+                  accentColor: '#34c759',
+                  durationSec: 1500,
+                  remainingSec: 900,
+                  endTime: 999999999,
+                  status: 'running',
+                },
+                {
+                  type: 'rss',
+                  feedUrl: 'https://www.v2ex.com/api/topics/hot.json',
+                  cachedItems: [{ title: 'Hot Topic', link: 'https://www.v2ex.com/t/1' }],
+                  updatedAt: 654321,
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ];
+
+    // 远端在同一叠放头部插入新卡片并调换原有子卡顺序
+    const remote = serializeStateForCloud(local);
+    const remoteStack = remote.screens[0].layout[0].data;
+    if (remoteStack.type === 'stack') {
+      const [wCard, cdCard, rssCard] = remoteStack.items;
+      remoteStack.items = [
+        { type: 'calendar', weekStartsOn: 1 },
+        rssCard,
+        cdCard,
+        wCard,
+      ];
+    }
+
+    const hydrated = hydrateCloudStateForLocal(remote, local);
+    expect(hydrated).not.toBeNull();
+    const restoredStack = hydrated!.screens[0].layout[0].data;
+    expect(restoredStack.type).toBe('stack');
+    if (restoredStack.type === 'stack') {
+      expect(restoredStack.items[0].type).toBe('calendar');
+      const rss = restoredStack.items[1];
+      const cd = restoredStack.items[2];
+      const weather = restoredStack.items[3];
+
+      expect(rss.type === 'rss' && rss.cachedItems).toHaveLength(1);
+      expect(rss.type === 'rss' && rss.updatedAt).toBe(654321);
+      expect(cd.type === 'countdown' && cd.status).toBe('running');
+      expect(cd.type === 'countdown' && cd.endTime).toBe(999999999);
+      expect(weather.type === 'weather' && weather.apiKey).toBe('local-weather-key');
+      expect(weather.type === 'weather' && weather.cached?.text).toBe('小雨');
+    }
+  });
+
+  it('preserves multi-date countdown carousel settings across cloud serialization and computes wide visible slices', () => {
+    expect(resolveCountdownCarouselIntervalSec(undefined)).toBe(5);
+    expect(resolveCountdownCarouselIntervalSec(Number.NaN)).toBe(5);
+    expect(resolveCountdownCarouselIntervalSec(1)).toBe(2);
+    expect(resolveCountdownCarouselIntervalSec(8)).toBe(8);
+    expect(resolveCountdownCarouselIntervalSec(120)).toBe(60);
+
+    expect(computeCountdownWideVisibleSlice(0, 0, 3)).toEqual({
+      start: 0,
+      indices: [],
+      hiddenCount: 0,
+    });
+    expect(computeCountdownWideVisibleSlice(2, 1, 3)).toEqual({
+      start: 0,
+      indices: [0, 1],
+      hiddenCount: 0,
+    });
+    expect(computeCountdownWideVisibleSlice(5, 0, 3)).toEqual({
+      start: 0,
+      indices: [0, 1, 2],
+      hiddenCount: 2,
+    });
+    expect(computeCountdownWideVisibleSlice(5, 2, 3)).toEqual({
+      start: 1,
+      indices: [1, 2, 3],
+      hiddenCount: 2,
+    });
+    expect(computeCountdownWideVisibleSlice(5, 4, 3)).toEqual({
+      start: 2,
+      indices: [2, 3, 4],
+      hiddenCount: 2,
+    });
+
+    const local = createDefaultState();
+    local.screens[0].layout.push({
+      id: 'w_cd_multi',
+      position: { x: 0, y: 0, w: 2, h: 1 },
+      data: {
+        type: 'countdown',
+        mode: 'date',
+        title: '高考',
+        accentColor: '#007aff',
+        targetDate: '2027-06-07',
+        autoCarousel: true,
+        carouselIntervalSec: 8,
+        dates: [
+          { id: 'cd_1', title: '高考', targetDate: '2027-06-07', accentColor: '#007aff' },
+          { id: 'cd_2', title: '纪念日', targetDate: '2027-08-18', accentColor: '#ff2d55', repeat: 'yearly' },
+        ],
+      },
+    });
+
+    const cloud = serializeStateForCloud(local);
+    const cloudItem = cloud.screens[0].layout.find((it) => it.id === 'w_cd_multi');
+    expect(cloudItem?.data.type).toBe('countdown');
+    if (cloudItem?.data.type === 'countdown') {
+      expect(cloudItem.data.autoCarousel).toBe(true);
+      expect(cloudItem.data.carouselIntervalSec).toBe(8);
+      expect(cloudItem.data.dates).toHaveLength(2);
+    }
+
+    const hydrated = hydrateCloudStateForLocal(cloud, local);
+    const restoredItem = hydrated?.screens[0].layout.find((it) => it.id === 'w_cd_multi');
+    expect(restoredItem?.data.type).toBe('countdown');
+    if (restoredItem?.data.type === 'countdown') {
+      expect(restoredItem.data.autoCarousel).toBe(true);
+      expect(restoredItem.data.carouselIntervalSec).toBe(8);
+      expect(restoredItem.data.dates?.[1].title).toBe('纪念日');
+    }
   });
 });

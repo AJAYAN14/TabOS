@@ -1,5 +1,7 @@
 import type {
   AiSettings,
+  AppLibraryGroup,
+  AppLibraryItem,
   AppSettings,
   BookmarkData,
   CalendarColorId,
@@ -7,6 +9,7 @@ import type {
   CalendarGroup,
   CalendarPrefs,
   DockItem,
+  FolderData,
   HabitItem,
   NoteItem,
   PersistedState,
@@ -99,6 +102,22 @@ export interface DesktopSlice {
     screenId: string,
     targetPos?: { x: number; y: number }
   ) => boolean;
+  addBookmarkToDock: (data: BookmarkData | FolderData) => boolean;
+
+  addLibraryItems: (
+    entries: Array<{ data: BookmarkData; category?: string }>
+  ) => string[];
+  addLibraryGroupWithItems: (title: string, items: BookmarkData[]) => string | null;
+  updateLibraryItem: (
+    id: string,
+    patch: { data?: Partial<BookmarkData>; category?: string }
+  ) => void;
+  removeLibraryItem: (id: string) => AppLibraryItem | null;
+  restoreLibraryItems: (items: AppLibraryItem[], group?: AppLibraryGroup) => void;
+  renameLibraryGroup: (groupId: string, title: string) => void;
+  removeLibraryGroup: (
+    groupId: string
+  ) => { group: AppLibraryGroup; items: AppLibraryItem[] } | null;
 }
 
 export type TodoCreateOptions = Partial<
@@ -195,7 +214,14 @@ export interface SettingsSlice {
 
 export type AppStore = Omit<
   PersistedState,
-  'todoLists' | 'searchHistory' | 'calendars' | 'calendarEvents' | 'calendarPrefs' | 'weatherCities'
+  | 'todoLists'
+  | 'searchHistory'
+  | 'calendars'
+  | 'calendarEvents'
+  | 'calendarPrefs'
+  | 'weatherCities'
+  | 'libraryItems'
+  | 'libraryGroups'
 > & {
   todoLists: TodoList[];
   searchHistory: string[];
@@ -203,6 +229,8 @@ export type AppStore = Omit<
   calendarEvents: CalendarEvent[];
   calendarPrefs: CalendarPrefs;
   weatherCities: SavedWeatherCity[];
+  libraryItems: AppLibraryItem[];
+  libraryGroups: AppLibraryGroup[];
 } & DesktopSlice &
   WidgetsSlice &
   SettingsSlice;

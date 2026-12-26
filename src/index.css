@@ -324,7 +324,7 @@
   --clock-widget-font-color: #ffffff;
   --dock-icon-color: #6946ff;
   --primary-text-color: #363636;
-  --background-blur: 0px;
+  --background-blur: 12px;
   --glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.16) 100%);
   --glass-border: rgba(255, 255, 255, 0.34);
   --glass-highlight: rgba(255, 255, 255, 0.4);

@@ -1,28 +1,43 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   AppWindow,
   Bookmark,
+  Check,
+  ChevronDown,
   ChevronRight,
+  Download,
   ExternalLink,
   Folder,
+  FolderInput,
   FolderPlus,
+  Globe,
   History,
+  Pencil,
+  Pin,
   Plus,
+  Search,
   ShieldCheck,
+  SlidersHorizontal,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { useToastStore } from '../../store/useToastStore';
 import {
   getRandomBookmarkColor,
   PRESET_SITE_CATEGORIES,
   PRESET_SITES,
-  type PresetSite,
 } from '../../data/presets';
 import {
   activateBrowserTab,
-  buildFolderOrBookmarkPayload,
-  collectExistingBookmarkUrlSet,
   flattenBookmarkTree,
   formatDisplayDomain,
   getBrowserBookmarkTree,
@@ -44,87 +59,674 @@ import {
   type HistorySortBy,
   type HistoryTimeRange,
 } from '../../platform/browser';
-import { useGridMetrics } from '../../hooks/useGridMetrics';
+import { useSystemDark } from '../../hooks/useSystemDark';
+import { useSquircle } from '../../hooks/useSquircle';
+import { useMacMenuMotion } from '../../hooks/useMacMenuMotion';
 import { useT } from '../../i18n';
-import { MacTrafficLights } from '../ui/Modal';
-import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
-import type { BookmarkData, BookmarkPreviewType } from '../../types';
+import type {
+  BookmarkData,
+  BookmarkPreviewType,
+  FolderData,
+} from '../../types';
+import {
+  getElementOriginRect,
+  type OriginRect,
+} from '../../utils/originRect';
+import {
+  prefersReducedMotion,
+  smoothstep,
+  SPRING_DT,
+  stepSpring,
+  type SpringState,
+} from '../../utils/spring';
+import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import {
   BrowserRowIcon,
-  ListSkeletonRows,
-  WIDGET_VARIANTS,
   formatHistoryTime,
   type SelectableBookmarkItem,
-  type SidebarPage,
-  type WidgetKey,
-  type WidgetSlideVariant,
 } from './add-widget/constants';
-import { WidgetCatalogPane } from './add-widget/WidgetCatalogPane';
-import { ManualBookmarkPane, PresetSitesPane } from './add-widget/ManualAndPresetPane';
+import {
+  AppLibraryCategoryPod,
+  AppLibrarySiteTile,
+  ManualBookmarkPane,
+  type LibraryCategoryOption,
+  type LibraryDisplayEntry,
+} from './add-widget/ManualAndPresetPane';
+
+type BrowserSourceTab = 'tabs' | 'history' | 'bookmarks';
+type SubModalKind = 'new' | 'browser' | 'rename-group' | null;
+
+type ContextMenuTarget =
+  | { kind: 'entry'; entry: LibraryDisplayEntry }
+  | { kind: 'pod'; podId: string; title: string; isCustomGroup: boolean };
 
 interface AddWidgetModalProps {
   open: boolean;
   onClose: () => void;
-  onOpenWidgetGallery?: () => void;
+  onExitStart?: () => void;
 }
+
+const OVERLAY_ENTER_RESPONSE = 0.29;
+const OVERLAY_ENTER_DAMPING = 0.98;
+const OVERLAY_EXIT_RESPONSE = 0.21;
+const OVERLAY_EXIT_DAMPING = 1.0;
+
+const POD_EXPAND_RESPONSE = 0.31;
+const POD_EXPAND_DAMPING = 0.95;
+const POD_COLLAPSE_RESPONSE = 0.21;
+const POD_COLLAPSE_DAMPING = 1.0;
+
+const AdaptiveSkeletonRows: React.FC<{ isDark: boolean }> = ({ isDark }) => (
+  <div className="space-y-2 py-2">
+    {[0, 1, 2, 3, 4].map((idx) => (
+      <div
+        key={idx}
+        className={`flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 animate-pulse ${
+          isDark
+            ? 'border-white/[0.08] bg-white/[0.05]'
+            : 'border-black/[0.06] bg-white/75'
+        }`}
+      >
+        <div
+          className={`h-8 w-8 rounded-lg shrink-0 ${
+            isDark ? 'bg-white/[0.12]' : 'bg-black/[0.08]'
+          }`}
+        />
+        <div className="flex-1 space-y-1.5">
+          <div
+            className={`h-3.5 w-2/5 rounded ${
+              isDark ? 'bg-white/[0.14]' : 'bg-black/[0.09]'
+            }`}
+          />
+          <div
+            className={`h-2.5 w-1/4 rounded ${
+              isDark ? 'bg-white/[0.08]' : 'bg-black/[0.05]'
+            }`}
+          />
+        </div>
+        <div
+          className={`h-7 w-16 rounded-lg shrink-0 ${
+            isDark ? 'bg-white/[0.08]' : 'bg-black/[0.05]'
+          }`}
+        />
+      </div>
+    ))}
+  </div>
+);
+
+interface LibraryContextMenuProps {
+  state: {
+    position: { x: number; y: number };
+    target: ContextMenuTarget;
+  } | null;
+  isDark: boolean;
+  categoryOptions: LibraryCategoryOption[];
+  onClose: () => void;
+  onOpenEntry: (entry: LibraryDisplayEntry, mode: 'default' | 'newTab') => void;
+  onAddEntryToDesktop: (entry: LibraryDisplayEntry) => void;
+  onPinEntryToDock: (entry: LibraryDisplayEntry) => void;
+  onEditCustomEntry: (entry: LibraryDisplayEntry) => void;
+  onMoveCustomEntryCategory: (customId: string, categoryId: string) => void;
+  onDeleteCustomEntry: (entry: LibraryDisplayEntry) => void;
+  onExpandPod: (podId: string) => void;
+  onAddPodFolderToDesktop: (podId: string) => void;
+  onPinPodFolderToDock: (podId: string) => void;
+  onRenameCustomGroup: (groupId: string, currentTitle: string) => void;
+  onDeleteCustomGroup: (groupId: string) => void;
+}
+
+const LibraryContextMenu: React.FC<LibraryContextMenuProps> = ({
+  state,
+  isDark,
+  categoryOptions,
+  onClose,
+  onOpenEntry,
+  onAddEntryToDesktop,
+  onPinEntryToDock,
+  onEditCustomEntry,
+  onMoveCustomEntryCategory,
+  onDeleteCustomEntry,
+  onExpandPod,
+  onAddPodFolderToDesktop,
+  onPinPodFolderToDock,
+  onRenameCustomGroup,
+  onDeleteCustomGroup,
+}) => {
+  const t = useT();
+  const [categoryListOpen, setCategoryListOpen] = useState(false);
+
+  const targetKey =
+    state?.target.kind === 'entry'
+      ? state.target.entry.entryId
+      : state?.target.kind === 'pod'
+      ? `pod:${state.target.podId}`
+      : '';
+
+  const { menuRef, coords, transformOrigin, isClosing, requestClose } =
+    useMacMenuMotion({
+      open: Boolean(state),
+      position: state?.position ?? null,
+      onClose,
+      viewportPadding: 10,
+      fallbackWidth: 224,
+      fallbackHeight: 260,
+      recalcKey: `${targetKey}:${categoryListOpen ? 1 : 0}`,
+    });
+
+  const menuSurfaceRef = useSquircle<HTMLDivElement>(null, {
+    radius: 14,
+    enabled: Boolean(state),
+  });
+  const menuBorderRef = useSquircle<HTMLDivElement>(null, {
+    radius: 14,
+    enabled: Boolean(state),
+    border: {
+      width: 1,
+      color: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.08)',
+    },
+  });
+
+  useEffect(() => {
+    setCategoryListOpen(false);
+  }, [targetKey]);
+
+  useEffect(() => {
+    if (!state) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const node = e.target as Node | null;
+      if (menuRef.current && node && menuRef.current.contains(node)) return;
+      requestClose();
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        requestClose();
+      }
+    };
+    const handleWindowChange = () => requestClose();
+
+    window.addEventListener('mousedown', handlePointerDown, true);
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('resize', handleWindowChange);
+    window.addEventListener('blur', handleWindowChange);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown, true);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('resize', handleWindowChange);
+      window.removeEventListener('blur', handleWindowChange);
+    };
+  }, [state, menuRef, requestClose]);
+
+  if (!state) return null;
+
+  const runAndClose = (fn: () => void) => {
+    requestClose();
+    fn();
+  };
+
+  const iconTone = isDark
+    ? 'text-white/75 group-hover/mitem:text-white'
+    : 'text-[#5b6472] group-hover/mitem:text-white';
+
+  const rowClass = `group/mitem flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-[7px] text-left text-[13px] font-normal transition-colors cursor-pointer ${
+    isDark
+      ? 'text-white/90 hover:bg-[#0a84ff] hover:text-white'
+      : 'text-[#1d1d1f] hover:bg-[#007aff] hover:text-white'
+  }`;
+
+  const dangerRowClass = `group/mitem flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-[7px] text-left text-[13px] font-normal transition-colors cursor-pointer ${
+    isDark
+      ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white'
+      : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white'
+  }`;
+
+  const dividerClass = `my-1 border-t ${
+    isDark ? 'border-white/[0.10]' : 'border-black/[0.07]'
+  }`;
+
+  return (
+    <div
+      ref={menuRef}
+      role="menu"
+      style={{
+        left: `${coords.left}px`,
+        top: `${coords.top}px`,
+        transformOrigin,
+        fontFamily: MAC_SYSTEM_FONT,
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      className={`fixed z-[10120] w-[224px] select-none ${
+        isClosing ? 'pointer-events-none' : ''
+      }`}
+    >
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 rounded-[14px] ${
+          isDark
+            ? 'shadow-[0_18px_42px_rgba(0,0,0,0.55)]'
+            : 'shadow-[0_14px_36px_rgba(15,23,42,0.20)]'
+        }`}
+      />
+      <div
+        ref={menuSurfaceRef}
+        style={{
+          backgroundColor: isDark
+            ? 'rgba(34, 35, 42, 0.86)'
+            : 'rgba(248, 249, 252, 0.88)',
+          backdropFilter: 'blur(36px) saturate(190%)',
+          WebkitBackdropFilter: 'blur(36px) saturate(190%)',
+        }}
+        className="relative overflow-hidden rounded-[14px] p-1.5"
+      >
+        {state.target.kind === 'entry' ? (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() =>
+                runAndClose(() =>
+                  onOpenEntry(
+                    (state.target as { kind: 'entry'; entry: LibraryDisplayEntry }).entry,
+                    'default'
+                  )
+                )
+              }
+              className={rowClass}
+            >
+              <Globe className={`h-4 w-4 shrink-0 ${iconTone}`} />
+              <span className="truncate">{t.appLibraryMenuOpen}</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() =>
+                runAndClose(() =>
+                  onOpenEntry(
+                    (state.target as { kind: 'entry'; entry: LibraryDisplayEntry }).entry,
+                    'newTab'
+                  )
+                )
+              }
+              className={rowClass}
+            >
+              <ExternalLink className={`h-4 w-4 shrink-0 ${iconTone}`} />
+              <span className="truncate">{t.appLibraryMenuOpenNewTab}</span>
+            </button>
+
+            <div className={dividerClass} />
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() =>
+                runAndClose(() =>
+                  onAddEntryToDesktop(
+                    (state.target as { kind: 'entry'; entry: LibraryDisplayEntry }).entry
+                  )
+                )
+              }
+              className={rowClass}
+            >
+              <Plus className={`h-4 w-4 shrink-0 ${iconTone}`} />
+              <span className="truncate">{t.appLibraryMenuAddToDesktop}</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() =>
+                runAndClose(() =>
+                  onPinEntryToDock(
+                    (state.target as { kind: 'entry'; entry: LibraryDisplayEntry }).entry
+                  )
+                )
+              }
+              className={rowClass}
+            >
+              <Pin className={`h-4 w-4 shrink-0 ${iconTone}`} />
+              <span className="truncate">{t.appLibraryMenuPinToDock}</span>
+            </button>
+
+            {state.target.entry.source === 'custom' &&
+              state.target.entry.customId && (
+                <>
+                  <div className={dividerClass} />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() =>
+                      runAndClose(() =>
+                        onEditCustomEntry(
+                          (
+                            state.target as {
+                              kind: 'entry';
+                              entry: LibraryDisplayEntry;
+                            }
+                          ).entry
+                        )
+                      )
+                    }
+                    className={rowClass}
+                  >
+                    <Pencil className={`h-4 w-4 shrink-0 ${iconTone}`} />
+                    <span className="truncate">{t.appLibraryMenuEdit}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setCategoryListOpen((v) => !v)}
+                    className={rowClass}
+                  >
+                    <FolderInput className={`h-4 w-4 shrink-0 ${iconTone}`} />
+                    <span className="flex-1 truncate">
+                      {t.appLibraryMenuMoveCategory}
+                    </span>
+                    {categoryListOpen ? (
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                    )}
+                  </button>
+
+                  {categoryListOpen && (
+                    <div
+                      className={`my-1 max-h-[168px] overflow-y-auto rounded-[9px] p-1 ${
+                        isDark ? 'bg-black/25' : 'bg-black/[0.04]'
+                      }`}
+                    >
+                      {categoryOptions.map((opt) => {
+                        const entry = (
+                          state.target as {
+                            kind: 'entry';
+                            entry: LibraryDisplayEntry;
+                          }
+                        ).entry;
+                        const active = entry.category === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              runAndClose(() =>
+                                onMoveCustomEntryCategory(
+                                  entry.customId!,
+                                  opt.id
+                                )
+                              )
+                            }
+                            className={`flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1 text-left text-[12px] transition cursor-pointer ${
+                              isDark
+                                ? 'text-white/85 hover:bg-[#0a84ff] hover:text-white'
+                                : 'text-[#1d1d1f] hover:bg-[#007aff] hover:text-white'
+                            }`}
+                          >
+                            <span className="truncate">{opt.label}</span>
+                            {active && (
+                              <Check className="h-3.5 w-3.5 shrink-0 stroke-[2.5]" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className={dividerClass} />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() =>
+                      runAndClose(() =>
+                        onDeleteCustomEntry(
+                          (
+                            state.target as {
+                              kind: 'entry';
+                              entry: LibraryDisplayEntry;
+                            }
+                          ).entry
+                        )
+                      )
+                    }
+                    className={dangerRowClass}
+                  >
+                    <Trash2 className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{t.appLibraryMenuDelete}</span>
+                  </button>
+                </>
+              )}
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() =>
+                runAndClose(() =>
+                  onExpandPod(
+                    (
+                      state.target as {
+                        kind: 'pod';
+                        podId: string;
+                        title: string;
+                        isCustomGroup: boolean;
+                      }
+                    ).podId
+                  )
+                )
+              }
+              className={rowClass}
+            >
+              <Folder className={`h-4 w-4 shrink-0 ${iconTone}`} />
+              <span className="truncate">
+                {
+                  (
+                    state.target as {
+                      kind: 'pod';
+                      podId: string;
+                      title: string;
+                      isCustomGroup: boolean;
+                    }
+                  ).title
+                }
+              </span>
+            </button>
+
+            <div className={dividerClass} />
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() =>
+                runAndClose(() =>
+                  onAddPodFolderToDesktop(
+                    (
+                      state.target as {
+                        kind: 'pod';
+                        podId: string;
+                        title: string;
+                        isCustomGroup: boolean;
+                      }
+                    ).podId
+                  )
+                )
+              }
+              className={rowClass}
+            >
+              <FolderPlus className={`h-4 w-4 shrink-0 ${iconTone}`} />
+              <span className="truncate">{t.appLibraryAddCategoryFolder}</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() =>
+                runAndClose(() =>
+                  onPinPodFolderToDock(
+                    (
+                      state.target as {
+                        kind: 'pod';
+                        podId: string;
+                        title: string;
+                        isCustomGroup: boolean;
+                      }
+                    ).podId
+                  )
+                )
+              }
+              className={rowClass}
+            >
+              <Pin className={`h-4 w-4 shrink-0 ${iconTone}`} />
+              <span className="truncate">{t.appLibraryMenuPinToDock}</span>
+            </button>
+
+            {state.target.isCustomGroup && (
+              <>
+                <div className={dividerClass} />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() =>
+                    runAndClose(() => {
+                      const podTarget = state.target as {
+                        kind: 'pod';
+                        podId: string;
+                        title: string;
+                        isCustomGroup: boolean;
+                      };
+                      onRenameCustomGroup(podTarget.podId, podTarget.title);
+                    })
+                  }
+                  className={rowClass}
+                >
+                  <Pencil className={`h-4 w-4 shrink-0 ${iconTone}`} />
+                  <span className="truncate">
+                    {t.appLibraryMenuRenameGroup}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() =>
+                    runAndClose(() =>
+                      onDeleteCustomGroup(
+                        (
+                          state.target as {
+                            kind: 'pod';
+                            podId: string;
+                            title: string;
+                            isCustomGroup: boolean;
+                          }
+                        ).podId
+                      )
+                    )
+                  }
+                  className={dangerRowClass}
+                >
+                  <Trash2 className="h-4 w-4 shrink-0" />
+                  <span className="truncate">
+                    {t.appLibraryMenuDeleteGroup}
+                  </span>
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </div>
+      <div
+        ref={menuBorderRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 rounded-[14px]"
+      />
+    </div>
+  );
+};
 
 export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
   open,
   onClose,
-  onOpenWidgetGallery,
+  onExitStart,
 }) => {
   const t = useT();
+  const isDark = useSystemDark();
   const lang = useAppStore((s) => s.settings.lang);
-  const screens = useAppStore((s) => s.screens);
-  const dock = useAppStore((s) => s.dock);
+  const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
   const openCase = useAppStore((s) => s.settings.openCase);
+  const libraryItems = useAppStore((s) => s.libraryItems);
+  const libraryGroups = useAppStore((s) => s.libraryGroups);
   const addItemToActiveScreen = useAppStore((s) => s.addItemToActiveScreen);
+  const addBookmarkToDock = useAppStore((s) => s.addBookmarkToDock);
+  const addLibraryItems = useAppStore((s) => s.addLibraryItems);
+  const addLibraryGroupWithItems = useAppStore(
+    (s) => s.addLibraryGroupWithItems
+  );
+  const updateLibraryItem = useAppStore((s) => s.updateLibraryItem);
+  const removeLibraryItem = useAppStore((s) => s.removeLibraryItem);
+  const restoreLibraryItems = useAppStore((s) => s.restoreLibraryItems);
+  const renameLibraryGroup = useAppStore((s) => s.renameLibraryGroup);
+  const removeLibraryGroup = useAppStore((s) => s.removeLibraryGroup);
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
-  const { cellSize, gap } = useGridMetrics();
+  const showToast = useToastStore((s) => s.showToast);
 
-  const [activePage, setActivePage] = useState<SidebarPage>('new');
-  const [fullscreen, setFullscreen] = useState(false);
-  const [prevPage, setPrevPage] = useState<SidebarPage>('new');
-  const [openWidget, setOpenWidget] = useState<WidgetKey | null>(null);
-  const [slideIdx, setSlideIdx] = useState(0);
-  const [searchQuery, setSearchQuery] = useState('');
+  const isExt = isExtensionEnv();
+
+  const [librarySearch, setLibrarySearch] = useState('');
+  const [subModal, setSubModal] = useState<SubModalKind>(null);
+  const [browserTab, setBrowserTab] = useState<BrowserSourceTab>(() =>
+    isExt ? 'tabs' : 'bookmarks'
+  );
+  const [browserSearch, setBrowserSearch] = useState('');
+
+  const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null);
+  const [isCategoryClosing, setIsCategoryClosing] = useState(false);
+
+  const [contextMenuState, setContextMenuState] = useState<{
+    position: { x: number; y: number };
+    target: ContextMenuTarget;
+  } | null>(null);
+
   const [pushingKey, setPushingKey] = useState<string | null>(null);
-  const [addedToast, setAddedToast] = useState('');
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
-    open,
-    onClose,
-    fullscreen,
-    offsetDamp: 0.24,
-    initialScale: 0.91,
-    response: 0.28,
-    dampingRatio: 1.0,
-    exitDurationMs: 190,
-  });
-
-  // NewBookmarkPage state
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [editingCustomId, setEditingCustomId] = useState<string | null>(null);
   const [bmTitle, setBmTitle] = useState('');
   const [bmUrl, setBmUrl] = useState('');
   const [bmUrlError, setBmUrlError] = useState('');
   const [bmBg, setBmBg] = useState(() => getRandomBookmarkColor());
-  const [bmPreviewType, setBmPreviewType] = useState<BookmarkPreviewType>('icon');
-  const [bmPreviewImageId, setBmPreviewImageId] = useState<string | undefined>(undefined);
+  const [bmIcon, setBmIcon] = useState<string | undefined>(undefined);
+  const [bmIconBg, setBmIconBg] = useState<string | undefined>(undefined);
+  const [bmPreviewType, setBmPreviewType] =
+    useState<BookmarkPreviewType>('icon');
+  const [bmPreviewImageId, setBmPreviewImageId] = useState<string | undefined>(
+    undefined
+  );
+  const [bmCategory, setBmCategory] = useState<string>('favorites');
+  const [alsoAddToDesktop, setAlsoAddToDesktop] = useState(false);
 
-  // Browser source states
-  const isExt = isExtensionEnv();
+  const [renamingGroupState, setRenamingGroupState] = useState<{
+    groupId: string;
+    title: string;
+  } | null>(null);
+
   const [hasFaviconPerm, setHasFaviconPerm] = useState(false);
-  const [selectedMap, setSelectedMap] = useState<Record<string, SelectableBookmarkItem>>({});
+  const [selectedMap, setSelectedMap] = useState<
+    Record<string, SelectableBookmarkItem>
+  >({});
 
-  // Tabs state
   const [tabScope, setTabScope] = useState<'current' | 'all'>('all');
   const [tabsList, setTabsList] = useState<BrowserTabEntry[]>([]);
   const [tabsLoading, setTabsLoading] = useState(false);
 
-  // History state
   const [historyPerm, setHistoryPerm] = useState<boolean | null>(null);
   const [historyRange, setHistoryRange] = useState<HistoryTimeRange>('week');
   const [historySort, setHistorySort] = useState<HistorySortBy>('recent');
@@ -133,7 +735,6 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
   const historyDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const historySeqRef = useRef(0);
 
-  // Bookmarks state
   const [bookmarksPerm, setBookmarksPerm] = useState<boolean | null>(null);
   const [bookmarkTree, setBookmarkTree] = useState<BookmarkTreeNode[]>([]);
   const [bookmarkPath, setBookmarkPath] = useState<BookmarkTreeNode[]>([]);
@@ -141,30 +742,380 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
   const [bookmarksHtmlError, setBookmarksHtmlError] = useState('');
   const htmlFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const existingUrlSet = useMemo(
-    () => collectExistingBookmarkUrlSet(screens, dock),
-    [screens, dock]
+  const backdropBlurRef = useRef<HTMLDivElement | null>(null);
+  const stageContentRef = useRef<HTMLDivElement | null>(null);
+  const overlaySpringRef = useRef<SpringState>({ value: 0, velocity: 0 });
+  const overlayModeRef = useRef<'enter' | 'exit'>('enter');
+  const overlayRafRef = useRef<number | null>(null);
+  const overlayLastTimeRef = useRef(0);
+  const [isOverlayClosing, setIsOverlayClosing] = useState(false);
+  const isOverlayClosingRef = useRef(false);
+
+  const onCloseRef = useRef(onClose);
+  const onExitStartRef = useRef(onExitStart);
+  onCloseRef.current = onClose;
+  onExitStartRef.current = onExitStart;
+
+  const podElementsRef = useRef<Record<string, HTMLDivElement | null>>({});
+  const categoryOriginRef = useRef<OriginRect | null>(null);
+  const categoryPanelRef = useRef<HTMLDivElement | null>(null);
+  const categoryBackdropRef = useRef<HTMLDivElement | null>(null);
+  const categorySpringRef = useRef<SpringState>({ value: 0, velocity: 0 });
+  const categoryModeRef = useRef<'enter' | 'exit'>('enter');
+  const categoryRafRef = useRef<number | null>(null);
+  const categoryLastTimeRef = useRef(0);
+  const categoryGeomRef = useRef<{ dx: number; dy: number; s0: number }>({
+    dx: 0,
+    dy: 16,
+    s0: 0.42,
+  });
+
+  const newCardRef = useSquircle<HTMLDivElement>(null, {
+    radius: 26,
+    enabled: subModal === 'new' || subModal === 'rename-group',
+    border: {
+      width: 1,
+      color: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.72)',
+    },
+  });
+
+  const browserCardRef = useSquircle<HTMLDivElement>(null, {
+    radius: 26,
+    enabled: subModal === 'browser',
+    border: {
+      width: 1,
+      color: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.72)',
+    },
+  });
+
+  useSquircle<HTMLDivElement>(categoryPanelRef, {
+    radius: 30,
+    enabled: activeCategoryId !== null,
+    border: {
+      width: 1,
+      color: isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.72)',
+    },
+  });
+
+  const registerPodEl = useCallback(
+    (catId: string, el: HTMLDivElement | null) => {
+      podElementsRef.current[catId] = el;
+    },
+    []
   );
 
-  const isBrowserSourcePage =
-    activePage === 'tabs' || activePage === 'history' || activePage === 'bookmarks';
-  const selectedItems = useMemo(() => Object.values(selectedMap), [selectedMap]);
+  const applyOverlayFrame = useCallback((rawP: number) => {
+    const p = Math.max(0, Math.min(1.06, rawP));
+    const clampedOpacity = Math.max(0, Math.min(1, p));
+    if (backdropBlurRef.current) {
+      backdropBlurRef.current.style.opacity = `${clampedOpacity.toFixed(4)}`;
+    }
+    if (stageContentRef.current) {
+      const scale = 0.945 + 0.055 * p;
+      stageContentRef.current.style.opacity = `${smoothstep(
+        0,
+        0.72,
+        clampedOpacity
+      ).toFixed(4)}`;
+      stageContentRef.current.style.transform = `scale(${scale.toFixed(4)})`;
+    }
+  }, []);
+
+  const stopOverlayRaf = useCallback(() => {
+    if (overlayRafRef.current !== null) {
+      cancelAnimationFrame(overlayRafRef.current);
+      overlayRafRef.current = null;
+    }
+  }, []);
+
+  const runOverlayLoop = useCallback(() => {
+    stopOverlayRaf();
+    overlayLastTimeRef.current = performance.now();
+
+    const tick = (now: number) => {
+      const dtTotal = Math.min(
+        0.064,
+        Math.max(0.001, (now - overlayLastTimeRef.current) / 1000)
+      );
+      overlayLastTimeRef.current = now;
+      const isEnter = overlayModeRef.current === 'enter';
+      const target = isEnter ? 1 : 0;
+      const response = isEnter ? OVERLAY_ENTER_RESPONSE : OVERLAY_EXIT_RESPONSE;
+      const damping = isEnter ? OVERLAY_ENTER_DAMPING : OVERLAY_EXIT_DAMPING;
+
+      let rem = dtTotal;
+      let state = overlaySpringRef.current;
+      while (rem > 1e-5) {
+        const step = Math.min(SPRING_DT, rem);
+        state = stepSpring(state, target, step, response, damping);
+        rem -= step;
+      }
+      overlaySpringRef.current = state;
+      applyOverlayFrame(state.value);
+
+      const done =
+        Math.abs(state.value - target) < (isEnter ? 0.002 : 0.008) &&
+        Math.abs(state.velocity) < 0.03;
+
+      if (done) {
+        overlaySpringRef.current = { value: target, velocity: 0 };
+        applyOverlayFrame(target);
+        overlayRafRef.current = null;
+        if (!isEnter) {
+          onCloseRef.current();
+        }
+        return;
+      }
+
+      overlayRafRef.current = requestAnimationFrame(tick);
+    };
+
+    overlayRafRef.current = requestAnimationFrame(tick);
+  }, [applyOverlayFrame, stopOverlayRaf]);
+
+  const requestClose = useCallback(() => {
+    if (isOverlayClosingRef.current) return;
+    isOverlayClosingRef.current = true;
+    setIsOverlayClosing(true);
+    setContextMenuState(null);
+    onExitStartRef.current?.();
+
+    if (prefersReducedMotion()) {
+      stopOverlayRaf();
+      onCloseRef.current();
+      return;
+    }
+
+    overlayModeRef.current = 'exit';
+    runOverlayLoop();
+  }, [runOverlayLoop, stopOverlayRaf]);
+
+  const stopCategoryRaf = useCallback(() => {
+    if (categoryRafRef.current !== null) {
+      cancelAnimationFrame(categoryRafRef.current);
+      categoryRafRef.current = null;
+    }
+  }, []);
+
+  const applyCategoryFrame = useCallback((rawP: number) => {
+    const p = Math.max(0, Math.min(1.06, rawP));
+    const { dx, dy, s0 } = categoryGeomRef.current;
+    const tx = dx * (1 - p);
+    const ty = dy * (1 - p);
+    const scale = s0 + (1 - s0) * p;
+    const clamped = Math.max(0, Math.min(1, p));
+
+    if (categoryPanelRef.current) {
+      categoryPanelRef.current.style.transform = `translate3d(${tx.toFixed(
+        2
+      )}px, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+      categoryPanelRef.current.style.opacity = `${smoothstep(
+        0,
+        0.34,
+        clamped
+      ).toFixed(4)}`;
+    }
+    if (categoryBackdropRef.current) {
+      categoryBackdropRef.current.style.opacity = `${clamped.toFixed(4)}`;
+    }
+  }, []);
+
+  const syncCategoryGeometry = useCallback(
+    (catId: string, fallbackOrigin?: OriginRect | null) => {
+      const panelEl = categoryPanelRef.current;
+      if (!panelEl) return;
+      const savedTransform = panelEl.style.transform;
+      panelEl.style.transform = 'none';
+      const targetRect = panelEl.getBoundingClientRect();
+      panelEl.style.transform = savedTransform;
+
+      const livePodEl = podElementsRef.current[catId] ?? null;
+      const origin =
+        getElementOriginRect(livePodEl) ??
+        fallbackOrigin ??
+        categoryOriginRef.current;
+
+      if (
+        origin &&
+        origin.width > 0 &&
+        origin.height > 0 &&
+        targetRect.width > 0 &&
+        targetRect.height > 0
+      ) {
+        const dx =
+          origin.left +
+          origin.width / 2 -
+          (targetRect.left + targetRect.width / 2);
+        const dy =
+          origin.top +
+          origin.height / 2 -
+          (targetRect.top + targetRect.height / 2);
+        const s0 = Math.min(
+          0.92,
+          Math.max(
+            0.18,
+            Math.min(
+              origin.width / targetRect.width,
+              origin.height / targetRect.height
+            )
+          )
+        );
+        categoryGeomRef.current = { dx, dy, s0 };
+      } else {
+        categoryGeomRef.current = { dx: 0, dy: 18, s0: 0.86 };
+      }
+    },
+    []
+  );
+
+  const runCategoryLoop = useCallback(() => {
+    stopCategoryRaf();
+    categoryLastTimeRef.current = performance.now();
+
+    const tick = (now: number) => {
+      const dtTotal = Math.min(
+        0.064,
+        Math.max(0.001, (now - categoryLastTimeRef.current) / 1000)
+      );
+      categoryLastTimeRef.current = now;
+      const isEnter = categoryModeRef.current === 'enter';
+      const target = isEnter ? 1 : 0;
+      const response = isEnter ? POD_EXPAND_RESPONSE : POD_COLLAPSE_RESPONSE;
+      const damping = isEnter ? POD_EXPAND_DAMPING : POD_COLLAPSE_DAMPING;
+
+      let rem = dtTotal;
+      let state = categorySpringRef.current;
+      while (rem > 1e-5) {
+        const step = Math.min(SPRING_DT, rem);
+        state = stepSpring(state, target, step, response, damping);
+        rem -= step;
+      }
+      categorySpringRef.current = state;
+      applyCategoryFrame(state.value);
+
+      const done =
+        Math.abs(state.value - target) < (isEnter ? 0.002 : 0.01) &&
+        Math.abs(state.velocity) < 0.03;
+
+      if (done) {
+        categorySpringRef.current = { value: target, velocity: 0 };
+        applyCategoryFrame(target);
+        categoryRafRef.current = null;
+        if (!isEnter) {
+          setActiveCategoryId(null);
+          setIsCategoryClosing(false);
+        }
+        return;
+      }
+
+      categoryRafRef.current = requestAnimationFrame(tick);
+    };
+
+    categoryRafRef.current = requestAnimationFrame(tick);
+  }, [applyCategoryFrame, stopCategoryRaf]);
+
+  const handleExpandCategory = useCallback(
+    (categoryId: string, originRect: OriginRect | null) => {
+      setContextMenuState(null);
+      categoryOriginRef.current =
+        originRect ??
+        getElementOriginRect(podElementsRef.current[categoryId] ?? null);
+      setIsCategoryClosing(false);
+      setActiveCategoryId(categoryId);
+    },
+    []
+  );
+
+  const closeExpandedCategory = useCallback(() => {
+    if (!activeCategoryId || isCategoryClosing) return;
+    setContextMenuState(null);
+    if (prefersReducedMotion()) {
+      stopCategoryRaf();
+      setActiveCategoryId(null);
+      setIsCategoryClosing(false);
+      return;
+    }
+    syncCategoryGeometry(activeCategoryId);
+    setIsCategoryClosing(true);
+    categoryModeRef.current = 'exit';
+    runCategoryLoop();
+  }, [
+    activeCategoryId,
+    isCategoryClosing,
+    runCategoryLoop,
+    stopCategoryRaf,
+    syncCategoryGeometry,
+  ]);
+
+  useLayoutEffect(() => {
+    if (!activeCategoryId || isCategoryClosing) return;
+    syncCategoryGeometry(activeCategoryId, categoryOriginRef.current);
+    if (prefersReducedMotion()) {
+      categorySpringRef.current = { value: 1, velocity: 0 };
+      applyCategoryFrame(1);
+      return;
+    }
+    categoryModeRef.current = 'enter';
+    categorySpringRef.current = { value: 0, velocity: 1.35 };
+    applyCategoryFrame(0);
+    runCategoryLoop();
+  }, [
+    activeCategoryId,
+    isCategoryClosing,
+    applyCategoryFrame,
+    runCategoryLoop,
+    syncCategoryGeometry,
+  ]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    isOverlayClosingRef.current = false;
+    setIsOverlayClosing(false);
+
+    if (prefersReducedMotion()) {
+      overlaySpringRef.current = { value: 1, velocity: 0 };
+      applyOverlayFrame(1);
+      return;
+    }
+
+    overlayModeRef.current = 'enter';
+    overlaySpringRef.current = { value: 0, velocity: 1.3 };
+    applyOverlayFrame(0);
+    runOverlayLoop();
+
+    return () => {
+      stopOverlayRaf();
+      stopCategoryRaf();
+    };
+  }, [
+    open,
+    applyOverlayFrame,
+    runOverlayLoop,
+    stopOverlayRaf,
+    stopCategoryRaf,
+  ]);
 
   useEffect(() => {
     if (!open) return;
-    setFullscreen(false);
-    setActivePage('new');
-    setPrevPage('new');
-    setOpenWidget(null);
-    setSlideIdx(0);
-    setSearchQuery('');
+    setLibrarySearch('');
+    setSubModal(null);
+    setContextMenuState(null);
+    setEditingCustomId(null);
+    setRenamingGroupState(null);
+    setBrowserTab(isExt ? 'tabs' : 'bookmarks');
+    setBrowserSearch('');
+    setActiveCategoryId(null);
+    setIsCategoryClosing(false);
     setBmTitle('');
     setBmUrl('');
     setBmUrlError('');
     setBmBg(getRandomBookmarkColor());
+    setBmIcon(undefined);
+    setBmIconBg(undefined);
     setBmPreviewType('icon');
     setBmPreviewImageId(undefined);
-    setAddedToast('');
+    setBmCategory('favorites');
+    setAlsoAddToDesktop(false);
     setSelectedMap({});
     setHasFaviconPerm(false);
     setTabsList([]);
@@ -179,7 +1130,6 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
     registerModal();
 
     return () => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
       if (historyDebounceRef.current) clearTimeout(historyDebounceRef.current);
       unregisterModal();
@@ -187,89 +1137,52 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
   }, [open, isExt, registerModal, unregisterModal]);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.key !== 'Escape') return;
-      if (selectedItems.length > 0) {
-        e.preventDefault();
-        setSelectedMap({});
-        return;
-      }
-      if (isBrowserSourcePage && searchQuery.trim()) {
-        e.preventDefault();
-        setSearchQuery('');
-        return;
-      }
-      if (activePage === 'bookmarks' && bookmarkPath.length > 0) {
-        e.preventDefault();
-        setBookmarkPath((prev) => prev.slice(0, -1));
-        return;
-      }
-      if (activePage === 'widgets' && openWidget !== null) {
-        e.preventDefault();
-        setOpenWidget(null);
-        return;
-      }
-      requestClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [
-    open,
-    selectedItems.length,
-    isBrowserSourcePage,
-    searchQuery,
-    activePage,
-    bookmarkPath.length,
-    openWidget,
-    requestClose,
-  ]);
-
-  useEffect(() => {
-    if (open && activePage === 'new') {
-      const id = setTimeout(() => nameInputRef.current?.focus(), 60);
-      return () => clearTimeout(id);
-    }
-  }, [open, activePage]);
-
-  // Keyboard navigation in WidgetSlider (ArrowLeft / ArrowRight)
-  useEffect(() => {
-    if (!open || !openWidget) return;
-    const variants = WIDGET_VARIANTS[openWidget];
-    if (variants.length <= 1) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') {
-        setSlideIdx((i) => (i + 1) % variants.length);
-      } else if (e.key === 'ArrowLeft') {
-        setSlideIdx((i) => (i - 1 + variants.length) % variants.length);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, openWidget]);
-
-  // Load Open Tabs when entering 'tabs'
-  useEffect(() => {
-    if (!open || activePage !== 'tabs' || !isExt) return;
+    if (!open || !isExt) return;
     let cancelled = false;
-    setTabsLoading(true);
-    Promise.all([queryBrowserTabs(tabScope), hasOptionalPermissions(['favicon'])]).then(
-      ([tabs, canFavicon]) => {
-        if (cancelled) return;
-        setTabsList(tabs);
-        setHasFaviconPerm(canFavicon);
-        setTabsLoading(false);
+    (async () => {
+      const [tabs, canFav, canBm] = await Promise.all([
+        queryBrowserTabs('all'),
+        hasOptionalPermissions(['favicon']),
+        hasOptionalPermissions(['bookmarks']),
+      ]);
+      if (cancelled) return;
+      setTabsList(tabs);
+      setHasFaviconPerm(canFav);
+      setBookmarksPerm(canBm);
+      if (canBm) {
+        const tree = await getBrowserBookmarkTree();
+        if (!cancelled) {
+          setBookmarkTree(tree);
+        }
       }
-    );
+    })();
     return () => {
       cancelled = true;
     };
-  }, [open, activePage, tabScope, isExt]);
+  }, [open, isExt]);
 
-  // Check History permission & fetch history with 150ms debounce
   useEffect(() => {
-    if (!open || activePage !== 'history' || !isExt) return;
+    if (!open || subModal !== 'browser' || browserTab !== 'tabs' || !isExt)
+      return;
+    let cancelled = false;
+    setTabsLoading(true);
+    Promise.all([
+      queryBrowserTabs(tabScope),
+      hasOptionalPermissions(['favicon']),
+    ]).then(([tabs, canFavicon]) => {
+      if (cancelled) return;
+      setTabsList(tabs);
+      setHasFaviconPerm(canFavicon);
+      setTabsLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, subModal, browserTab, tabScope, isExt]);
+
+  useEffect(() => {
+    if (!open || subModal !== 'browser' || browserTab !== 'history' || !isExt)
+      return;
     let cancelled = false;
     (async () => {
       const [canHist, canFav] = await Promise.all([
@@ -283,17 +1196,25 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [open, activePage, isExt]);
+  }, [open, subModal, browserTab, isExt]);
 
   useEffect(() => {
-    if (!open || activePage !== 'history' || !isExt || historyPerm !== true) return;
+    if (
+      !open ||
+      subModal !== 'browser' ||
+      browserTab !== 'history' ||
+      !isExt ||
+      historyPerm !== true
+    ) {
+      return;
+    }
     let cancelled = false;
     if (historyDebounceRef.current) clearTimeout(historyDebounceRef.current);
     const seq = ++historySeqRef.current;
     setHistoryLoading(true);
     historyDebounceRef.current = setTimeout(async () => {
       const rows = await queryBrowserHistory({
-        query: searchQuery,
+        query: browserSearch,
         range: historyRange,
         sortBy: historySort,
         maxResults: 150,
@@ -307,11 +1228,26 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
       historySeqRef.current += 1;
       if (historyDebounceRef.current) clearTimeout(historyDebounceRef.current);
     };
-  }, [open, activePage, isExt, historyPerm, searchQuery, historyRange, historySort]);
+  }, [
+    open,
+    subModal,
+    browserTab,
+    isExt,
+    historyPerm,
+    browserSearch,
+    historyRange,
+    historySort,
+  ]);
 
-  // Check Bookmarks permission & load tree
   useEffect(() => {
-    if (!open || activePage !== 'bookmarks' || !isExt) return;
+    if (
+      !open ||
+      subModal !== 'browser' ||
+      browserTab !== 'bookmarks' ||
+      !isExt
+    ) {
+      return;
+    }
     let cancelled = false;
     (async () => {
       const [canBm, canFav] = await Promise.all([
@@ -321,7 +1257,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
       if (cancelled) return;
       setBookmarksPerm(canBm);
       setHasFaviconPerm(canFav);
-      if (canBm) {
+      if (canBm && bookmarkTree.length === 0) {
         setBookmarksLoading(true);
         const tree = await getBrowserBookmarkTree();
         if (!cancelled) {
@@ -333,26 +1269,357 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [open, activePage, isExt]);
+  }, [open, subModal, browserTab, isExt, bookmarkTree.length]);
 
-  const filteredSites = useMemo(() => {
-    if (activePage === 'search') {
-      const q = searchQuery.trim().toLowerCase();
-      if (!q) return [];
-      return PRESET_SITES.filter(
-        (s) => s.title.toLowerCase().includes(q) || s.url.toLowerCase().includes(q)
-      );
+  useEffect(() => {
+    if (open && subModal === 'new') {
+      const id = setTimeout(() => nameInputRef.current?.focus(), 60);
+      return () => clearTimeout(id);
     }
-    return PRESET_SITES.filter((s) => s.category === activePage);
-  }, [activePage, searchQuery]);
+    if (open && subModal === 'rename-group') {
+      const id = setTimeout(() => {
+        renameInputRef.current?.focus();
+        renameInputRef.current?.select();
+      }, 60);
+      return () => clearTimeout(id);
+    }
+  }, [open, subModal]);
+
+  const selectedItems = useMemo(
+    () => Object.values(selectedMap),
+    [selectedMap]
+  );
+
+  // 已导入到自定义资源库池的网址集合（仅供浏览器导入列表显示是否已收录，不影响往桌面自由多开）
+  const customLibraryUrlSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of libraryItems) {
+      const norm = normalizeUrlForCompare(item.data.url);
+      if (norm) set.add(norm);
+    }
+    return set;
+  }, [libraryItems]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (contextMenuState) return;
+
+      if (
+        (e.key === '/' ||
+          ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f')) &&
+        !subModal
+      ) {
+        const activeTag = (document.activeElement as HTMLElement | null)
+          ?.tagName;
+        if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+          e.preventDefault();
+          searchInputRef.current?.focus();
+          return;
+        }
+      }
+
+      if (e.key !== 'Escape') return;
+
+      if (subModal === 'browser') {
+        if (selectedItems.length > 0) {
+          e.preventDefault();
+          setSelectedMap({});
+          return;
+        }
+        if (browserSearch.trim()) {
+          e.preventDefault();
+          setBrowserSearch('');
+          return;
+        }
+        if (browserTab === 'bookmarks' && bookmarkPath.length > 0) {
+          e.preventDefault();
+          setBookmarkPath((prev) => prev.slice(0, -1));
+          return;
+        }
+        e.preventDefault();
+        setSubModal(null);
+        return;
+      }
+
+      if (subModal === 'new' || subModal === 'rename-group') {
+        e.preventDefault();
+        setSubModal(null);
+        setEditingCustomId(null);
+        setRenamingGroupState(null);
+        return;
+      }
+
+      if (activeCategoryId && !isCategoryClosing) {
+        e.preventDefault();
+        closeExpandedCategory();
+        return;
+      }
+
+      if (librarySearch.trim()) {
+        e.preventDefault();
+        setLibrarySearch('');
+        return;
+      }
+
+      e.preventDefault();
+      requestClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [
+    open,
+    contextMenuState,
+    subModal,
+    selectedItems.length,
+    browserSearch,
+    browserTab,
+    bookmarkPath.length,
+    activeCategoryId,
+    isCategoryClosing,
+    librarySearch,
+    closeExpandedCategory,
+    requestClose,
+  ]);
+
+  // 构建所有分类选项（「我的收藏」+ 自定义分组 + 11 个预设分类）
+  const categoryOptions = useMemo<LibraryCategoryOption[]>(() => {
+    const opts: LibraryCategoryOption[] = [
+      { id: 'favorites', label: t.appLibraryFavoritesCategory },
+    ];
+    for (const grp of libraryGroups) {
+      opts.push({ id: grp.id, label: grp.title });
+    }
+    for (const cat of PRESET_SITE_CATEGORIES) {
+      opts.push({
+        id: cat.id,
+        label: lang === 'zh-CN' ? cat.labelZh : cat.labelEn,
+      });
+    }
+    return opts;
+  }, [libraryGroups, lang, t.appLibraryFavoritesCategory]);
+
+  // 组装首屏所有可展示的 2×2 分类方块列表（置顶「我的收藏」与自定义分组，后接 11 个预设分类）
+  const allLibraryPods = useMemo(() => {
+    const customByCat = new Map<string, LibraryDisplayEntry[]>();
+    for (const item of libraryItems) {
+      const list = customByCat.get(item.category) ?? [];
+      list.push({
+        entryId: `custom-${item.id}`,
+        source: 'custom',
+        customId: item.id,
+        category: item.category,
+        data: item.data,
+      });
+      customByCat.set(item.category, list);
+    }
+
+    const pods: Array<{
+      id: string;
+      title: string;
+      isCustomGroup: boolean;
+      entries: LibraryDisplayEntry[];
+    }> = [];
+
+    const favEntries = customByCat.get('favorites') ?? [];
+    if (favEntries.length > 0) {
+      pods.push({
+        id: 'favorites',
+        title: t.appLibraryFavoritesCategory,
+        isCustomGroup: false,
+        entries: favEntries,
+      });
+    }
+
+    for (const grp of libraryGroups) {
+      const grpEntries = customByCat.get(grp.id) ?? [];
+      if (grpEntries.length > 0) {
+        pods.push({
+          id: grp.id,
+          title: grp.title,
+          isCustomGroup: true,
+          entries: grpEntries,
+        });
+      }
+    }
+
+    for (const cat of PRESET_SITE_CATEGORIES) {
+      const customInPreset = customByCat.get(cat.id) ?? [];
+      const presetEntries: LibraryDisplayEntry[] = PRESET_SITES.filter(
+        (s) => s.category === cat.id
+      ).map((site) => ({
+        entryId: `preset-${cat.id}-${site.url}`,
+        source: 'preset',
+        category: cat.id,
+        data: {
+          type: 'bookmark',
+          title: site.title,
+          url: site.url,
+          background: site.background,
+          iconBg: site.iconBg || '#ffffff',
+          icon: site.icon,
+          previewType: 'icon',
+        },
+      }));
+      pods.push({
+        id: cat.id,
+        title: lang === 'zh-CN' ? cat.labelZh : cat.labelEn,
+        isCustomGroup: false,
+        entries: [...customInPreset, ...presetEntries],
+      });
+    }
+
+    return pods;
+  }, [libraryItems, libraryGroups, lang, t.appLibraryFavoritesCategory]);
+
+  // 当正在展开的自定义分类因删除最后一项而变空时，平滑关闭展开面板
+  const activePod = useMemo(
+    () => allLibraryPods.find((p) => p.id === activeCategoryId) ?? null,
+    [allLibraryPods, activeCategoryId]
+  );
+
+  useEffect(() => {
+    if (activeCategoryId && !activePod) {
+      stopCategoryRaf();
+      setActiveCategoryId(null);
+      setIsCategoryClosing(false);
+    }
+  }, [activeCategoryId, activePod, stopCategoryRaf]);
+
+  const trimmedLibraryQuery = librarySearch.trim();
+
+  // 全局搜索：优先保留自建/导入项（支持右键删除/编辑），并对跨分类的相同预设网址去重
+  const matchedLibraryEntries = useMemo(() => {
+    const q = trimmedLibraryQuery.toLowerCase();
+    if (!q) return [];
+    const out: LibraryDisplayEntry[] = [];
+    const seenPresetNorm = new Set<string>();
+
+    for (const pod of allLibraryPods) {
+      const podTitleMatch = pod.title.toLowerCase().includes(q);
+      for (const entry of pod.entries) {
+        const hit =
+          podTitleMatch ||
+          entry.data.title.toLowerCase().includes(q) ||
+          entry.data.url.toLowerCase().includes(q);
+        if (!hit) continue;
+        if (entry.source === 'custom') {
+          out.push(entry);
+          const norm = normalizeUrlForCompare(entry.data.url);
+          if (norm) seenPresetNorm.add(norm);
+        } else {
+          const norm =
+            normalizeUrlForCompare(entry.data.url) || entry.data.url;
+          if (seenPresetNorm.has(norm)) continue;
+          seenPresetNorm.add(norm);
+          out.push(entry);
+        }
+      }
+    }
+    return out;
+  }, [trimmedLibraryQuery, allLibraryPods]);
+
+  const matchedBrowserEntries = useMemo(() => {
+    const q = trimmedLibraryQuery.toLowerCase();
+    if (!q) return [];
+    const libraryNorms = new Set(
+      matchedLibraryEntries.map((e) => normalizeUrlForCompare(e.data.url))
+    );
+    const seen = new Set<string>();
+    const results: Array<{
+      key: string;
+      title: string;
+      url: string;
+      subtitle: string;
+      iconSrc?: string;
+    }> = [];
+
+    for (const tab of tabsList) {
+      if (
+        !tab.title.toLowerCase().includes(q) &&
+        !tab.url.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
+      const norm = normalizeUrlForCompare(tab.url);
+      if (!norm || seen.has(norm) || libraryNorms.has(norm)) continue;
+      seen.add(norm);
+      results.push({
+        key: `q-tab-${tab.id ?? norm}`,
+        title: tab.title,
+        url: tab.url,
+        subtitle: `${t.sourceTab} · ${formatDisplayDomain(tab.url)}`,
+        iconSrc: tab.favIconUrl,
+      });
+      if (results.length >= 16) return results;
+    }
+
+    if (bookmarkTree.length > 0) {
+      const flat = flattenBookmarkTree(bookmarkTree);
+      for (const bm of flat) {
+        if (
+          !bm.title.toLowerCase().includes(q) &&
+          !bm.url.toLowerCase().includes(q)
+        ) {
+          continue;
+        }
+        const norm = normalizeUrlForCompare(bm.url);
+        if (!norm || seen.has(norm) || libraryNorms.has(norm)) continue;
+        seen.add(norm);
+        const pathLabel = bm.folderPath.join(' / ');
+        results.push({
+          key: `q-bm-${bm.id}`,
+          title: bm.title,
+          url: bm.url,
+          subtitle: pathLabel
+            ? `${t.sourceBookmark} · ${pathLabel}`
+            : `${t.sourceBookmark} · ${formatDisplayDomain(bm.url)}`,
+        });
+        if (results.length >= 20) break;
+      }
+    }
+
+    return results;
+  }, [
+    trimmedLibraryQuery,
+    matchedLibraryEntries,
+    tabsList,
+    bookmarkTree,
+    t.sourceTab,
+    t.sourceBookmark,
+  ]);
+
+  const quickUrlCandidate = useMemo(() => {
+    if (!trimmedLibraryQuery || /\s/.test(trimmedLibraryQuery)) return null;
+    if (
+      !trimmedLibraryQuery.includes('.') &&
+      !trimmedLibraryQuery.includes('://')
+    ) {
+      return null;
+    }
+    if (!isValidUrl(trimmedLibraryQuery)) return null;
+    const normalized = normalizeUrl(trimmedLibraryQuery);
+    let derivedTitle = trimmedLibraryQuery;
+    try {
+      derivedTitle = new URL(normalized).hostname.replace(/^www\./, '');
+    } catch {
+      derivedTitle = trimmedLibraryQuery;
+    }
+    return {
+      url: normalized,
+      title: derivedTitle,
+    };
+  }, [trimmedLibraryQuery]);
 
   const filteredTabs = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = browserSearch.trim().toLowerCase();
     if (!q) return tabsList;
     return tabsList.filter(
-      (tab) => tab.title.toLowerCase().includes(q) || tab.url.toLowerCase().includes(q)
+      (tab) =>
+        tab.title.toLowerCase().includes(q) || tab.url.toLowerCase().includes(q)
     );
-  }, [tabsList, searchQuery]);
+  }, [tabsList, browserSearch]);
 
   const currentBookmarkNodes = useMemo(() => {
     if (bookmarkPath.length === 0) return bookmarkTree;
@@ -362,7 +1629,8 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
   const currentFolderBookmarks = useMemo(
     () =>
       currentBookmarkNodes.filter(
-        (node): node is BookmarkTreeNode & { url: string } => typeof node.url === 'string'
+        (node): node is BookmarkTreeNode & { url: string } =>
+          typeof node.url === 'string'
       ),
     [currentBookmarkNodes]
   );
@@ -373,8 +1641,8 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
   );
 
   const flattenedBookmarksSearch = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q || activePage !== 'bookmarks') return [];
+    const q = browserSearch.trim().toLowerCase();
+    if (!q || browserTab !== 'bookmarks') return [];
     const all = flattenBookmarkTree(bookmarkTree);
     return all.filter(
       (item) =>
@@ -382,7 +1650,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
         item.url.toLowerCase().includes(q) ||
         item.folderPath.some((segment) => segment.toLowerCase().includes(q))
     );
-  }, [activePage, bookmarkTree, searchQuery]);
+  }, [browserTab, bookmarkTree, browserSearch]);
 
   const toggleSelectItem = useCallback((item: SelectableBookmarkItem) => {
     setSelectedMap((prev) => {
@@ -401,93 +1669,324 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
   const triggerPush = (key: string) => {
     if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
     setPushingKey(key);
-    pushTimerRef.current = setTimeout(() => setPushingKey((k) => (k === key ? null : k)), 300);
+    pushTimerRef.current = setTimeout(
+      () => setPushingKey((k) => (k === key ? null : k)),
+      300
+    );
   };
 
-  const showAddedFeedback = (label: string) => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setAddedToast(lang === 'zh-CN' ? `已添加「${label}」` : `Added "${label}"`);
-    toastTimerRef.current = setTimeout(() => setAddedToast(''), 1800);
+  // 左键直接启动网页
+  const handleLaunchEntry = (
+    entry: LibraryDisplayEntry,
+    mode: 'default' | 'newTab' = 'default'
+  ) => {
+    triggerPush(entry.entryId);
+    openLink(entry.data.url, mode === 'newTab' ? 'newTab' : openCase);
   };
 
-  const switchSidebarPage = (nextPage: SidebarPage) => {
-    setActivePage(nextPage);
-    setOpenWidget(null);
-    setSelectedMap({});
-    if (
-      nextPage === 'tabs' ||
-      nextPage === 'history' ||
-      nextPage === 'bookmarks' ||
-      isBrowserSourcePage ||
-      activePage === 'search'
-    ) {
-      setSearchQuery('');
+  // 右键菜单：自由添加到主屏幕（支持多个桌面图标副本，无限制提示）
+  const handleAddEntryToDesktop = (entry: LibraryDisplayEntry) => {
+    triggerPush(entry.entryId);
+    addItemToActiveScreen({ ...entry.data }, 1, 1);
+    showToast({
+      message: t.appLibraryAddedToast.replace('{name}', entry.data.title),
+      variant: 'success',
+    });
+  };
+
+  const handlePinEntryToDock = (entry: LibraryDisplayEntry) => {
+    const ok = addBookmarkToDock({ ...entry.data });
+    if (ok) {
+      showToast({
+        message: t.appLibraryPinnedToDockToast.replace(
+          '{name}',
+          entry.data.title
+        ),
+        variant: 'success',
+      });
+    } else {
+      showToast({
+        message: t.appLibraryDockFullToast,
+        variant: 'error',
+      });
     }
   };
 
-  const handleSearchChange = (val: string) => {
-    setSearchQuery(val);
-    if (isBrowserSourcePage) {
+  const buildPodFolderPayload = (
+    podId: string
+  ): BookmarkData | FolderData | null => {
+    const pod = allLibraryPods.find((p) => p.id === podId);
+    if (!pod || pod.entries.length === 0) return null;
+    if (pod.entries.length === 1) {
+      return { ...pod.entries[0].data };
+    }
+    return {
+      type: 'folder',
+      title: pod.title,
+      items: pod.entries.map((entry, idx) => ({
+        id: `pod_${podId}_${Date.now()}_${idx}`,
+        data: { ...entry.data },
+      })),
+    };
+  };
+
+  const handleAddPodFolderToDesktop = (podId: string) => {
+    const payload = buildPodFolderPayload(podId);
+    if (!payload) return;
+    triggerPush(`cat-folder-${podId}`);
+    addItemToActiveScreen(payload, 1, 1);
+    showToast({
+      message: t.appLibraryAddedToast.replace('{name}', payload.title),
+      variant: 'success',
+    });
+  };
+
+  const handlePinPodFolderToDock = (podId: string) => {
+    const payload = buildPodFolderPayload(podId);
+    if (!payload) return;
+    const ok = addBookmarkToDock(payload);
+    if (ok) {
+      showToast({
+        message: t.appLibraryPinnedToDockToast.replace('{name}', payload.title),
+        variant: 'success',
+      });
+    } else {
+      showToast({
+        message: t.appLibraryDockFullToast,
+        variant: 'error',
+      });
+    }
+  };
+
+  const handleDeleteCustomEntry = (entry: LibraryDisplayEntry) => {
+    if (entry.source !== 'custom' || !entry.customId) return;
+    const parentGroup =
+      libraryGroups.find((g) => g.id === entry.category) ?? undefined;
+    const removed = removeLibraryItem(entry.customId);
+    if (!removed) return;
+    showToast({
+      message: t.appLibraryRemovedToast.replace('{name}', removed.data.title),
+      undoLabel: t.undo,
+      onUndo: () => {
+        restoreLibraryItems([removed], parentGroup);
+      },
+    });
+  };
+
+  const handleDeleteCustomGroup = (groupId: string) => {
+    const removed = removeLibraryGroup(groupId);
+    if (!removed) return;
+    showToast({
+      message: t.appLibraryGroupRemovedToast.replace(
+        '{name}',
+        removed.group.title
+      ),
+      undoLabel: t.undo,
+      onUndo: () => {
+        restoreLibraryItems(removed.items, removed.group);
+      },
+    });
+  };
+
+  const openCustomNewModal = (prefill?: {
+    title?: string;
+    url?: string;
+    category?: string;
+  }) => {
+    setContextMenuState(null);
+    setEditingCustomId(null);
+    setBmTitle(prefill?.title ?? '');
+    setBmUrl(prefill?.url ?? '');
+    setBmUrlError('');
+    setBmBg(getRandomBookmarkColor());
+    setBmIcon(undefined);
+    setBmIconBg(undefined);
+    setBmPreviewType('icon');
+    setBmPreviewImageId(undefined);
+    setBmCategory(prefill?.category ?? activeCategoryId ?? 'favorites');
+    setAlsoAddToDesktop(false);
+    setSubModal('new');
+  };
+
+  const openEditCustomEntryModal = (entry: LibraryDisplayEntry) => {
+    if (entry.source !== 'custom' || !entry.customId) return;
+    setEditingCustomId(entry.customId);
+    setBmTitle(entry.data.title);
+    setBmUrl(entry.data.url);
+    setBmUrlError('');
+    setBmBg(entry.data.background || getRandomBookmarkColor());
+    setBmIcon(entry.data.icon);
+    setBmIconBg(entry.data.iconBg);
+    setBmPreviewType(entry.data.previewType || 'icon');
+    setBmPreviewImageId(entry.data.previewImageId);
+    setBmCategory(entry.category || 'favorites');
+    setAlsoAddToDesktop(false);
+    setSubModal('new');
+  };
+
+  const handleSaveManualBookmark = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bmUrl.trim()) {
+      setBmUrlError(
+        lang === 'zh-CN' ? '* 请填写网址' : '* Please, add the URL'
+      );
       return;
     }
-    if (val.trim()) {
-      if (activePage !== 'search') {
-        setPrevPage(activePage);
-        setActivePage('search');
-        setOpenWidget(null);
-      }
-    } else if (activePage === 'search') {
-      setActivePage(prevPage);
+    if (!isValidUrl(bmUrl)) {
+      setBmUrlError(
+        lang === 'zh-CN' ? '* 请输入有效的网址' : '* Enter valid url'
+      );
+      return;
     }
+    const normalized = normalizeUrl(bmUrl);
+    let fallbackTitle = bmTitle.trim();
+    if (!fallbackTitle) {
+      try {
+        fallbackTitle = new URL(normalized).hostname.replace(/^www\./, '');
+      } catch {
+        fallbackTitle = bmUrl.trim();
+      }
+    }
+    const data: BookmarkData = {
+      type: 'bookmark',
+      title: fallbackTitle,
+      url: normalized,
+      background: bmBg,
+      iconBg: bmIconBg || '#ffffff',
+      ...(bmIcon ? { icon: bmIcon } : {}),
+      previewType: bmPreviewType,
+      previewImageId: bmPreviewImageId,
+    };
+
+    if (editingCustomId) {
+      updateLibraryItem(editingCustomId, {
+        data,
+        category: bmCategory,
+      });
+      setEditingCustomId(null);
+      setSubModal(null);
+      return;
+    }
+
+    addLibraryItems([{ data, category: bmCategory }]);
+    if (alsoAddToDesktop) {
+      addItemToActiveScreen({ ...data }, 1, 1);
+    }
+    setSubModal(null);
+    showToast({
+      message: alsoAddToDesktop
+        ? t.appLibraryAddedToast.replace('{name}', data.title)
+        : t.appLibrarySavedToLibraryToast.replace('{name}', data.title),
+      variant: 'success',
+    });
   };
 
-  const handleAddSingleBrowserItem = (entry: BookmarkEntryInput, pushId: string) => {
+  const handleSubmitRenameGroup = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!renamingGroupState) return;
+    const clean = renamingGroupState.title.trim();
+    if (!clean) return;
+    renameLibraryGroup(renamingGroupState.groupId, clean);
+    setRenamingGroupState(null);
+    setSubModal(null);
+  };
+
+  const handleQuickSaveUrlToLibrary = () => {
+    if (!quickUrlCandidate) return;
+    const data: BookmarkData = {
+      type: 'bookmark',
+      title: quickUrlCandidate.title,
+      url: quickUrlCandidate.url,
+      background: getRandomBookmarkColor(),
+      iconBg: '#ffffff',
+      previewType: 'icon',
+    };
+    addLibraryItems([{ data, category: 'favorites' }]);
+    showToast({
+      message: t.appLibrarySavedToLibraryToast.replace('{name}', data.title),
+      variant: 'success',
+    });
+  };
+
+  // 浏览器导入面板：默认全部收入资源库（不直接塞乱桌面）
+  const handleSaveSingleBrowserToLibrary = (
+    entry: BookmarkEntryInput,
+    pushId: string
+  ) => {
     triggerPush(pushId);
     const payload = toBookmarkData(entry);
-    addItemToActiveScreen(payload, 1, 1);
-    showAddedFeedback(payload.title);
+    addLibraryItems([{ data: payload, category: 'favorites' }]);
+    showToast({
+      message: t.appLibrarySavedToLibraryToast.replace('{name}', payload.title),
+      variant: 'success',
+    });
   };
 
-  const handleAddFolderPayload = (
-    title: string,
+  const handleSaveEntriesAsLibraryGroup = (
+    groupTitle: string,
     entries: BookmarkEntryInput[],
     pushId: string
   ) => {
-    const payload = buildFolderOrBookmarkPayload(title, entries);
-    if (!payload) return;
+    const seen = new Set<string>();
+    const bookmarks: BookmarkData[] = [];
+    for (const item of entries) {
+      const norm = normalizeUrlForCompare(item.url);
+      if (!norm || seen.has(norm)) continue;
+      seen.add(norm);
+      bookmarks.push(toBookmarkData(item));
+    }
+    if (bookmarks.length === 0) return;
     triggerPush(pushId);
-    addItemToActiveScreen(payload, 1, 1);
-    showAddedFeedback(payload.title);
+    if (bookmarks.length === 1) {
+      addLibraryItems([{ data: bookmarks[0], category: 'favorites' }]);
+      showToast({
+        message: t.appLibrarySavedToLibraryToast.replace(
+          '{name}',
+          bookmarks[0].title
+        ),
+        variant: 'success',
+      });
+      return;
+    }
+    const cleanTitle = groupTitle.trim() || t.defaultBookmarksFolderTitle;
+    addLibraryGroupWithItems(cleanTitle, bookmarks);
+    showToast({
+      message: t.appLibraryGroupSavedToast.replace('{name}', cleanTitle),
+      variant: 'success',
+    });
   };
 
-  const handleBatchAddIndividually = () => {
+  const handleBatchSaveToCollection = () => {
     if (selectedItems.length === 0) return;
     const seen = new Set<string>();
-    let addedCount = 0;
+    const entries: Array<{ data: BookmarkData; category: string }> = [];
     for (const item of selectedItems) {
-      const normalizedKey = normalizeUrlForCompare(item.url);
-      if (!normalizedKey || seen.has(normalizedKey)) continue;
-      seen.add(normalizedKey);
-      addItemToActiveScreen(toBookmarkData(item), 1, 1);
-      addedCount += 1;
+      const norm = normalizeUrlForCompare(item.url);
+      if (!norm || seen.has(norm)) continue;
+      seen.add(norm);
+      entries.push({ data: toBookmarkData(item), category: 'favorites' });
     }
     setSelectedMap({});
-    if (addedCount > 0) {
-      showAddedFeedback(`${addedCount} ${t.batchAddedUnit}`);
+    if (entries.length > 0) {
+      addLibraryItems(entries);
+      showToast({
+        message: t.appLibraryBatchSavedToast.replace(
+          '{count}',
+          String(entries.length)
+        ),
+        variant: 'success',
+      });
     }
   };
 
-  const handleBatchMergeFolder = () => {
+  const handleBatchMergeLibraryGroup = () => {
     if (selectedItems.length === 0) return;
     const folderTitle =
-      activePage === 'bookmarks' && bookmarkPath.length > 0
+      browserTab === 'bookmarks' && bookmarkPath.length > 0
         ? bookmarkPath[bookmarkPath.length - 1].title
         : t.defaultSelectedFolderTitle;
-    const payload = buildFolderOrBookmarkPayload(folderTitle, selectedItems);
-    if (!payload) return;
-    addItemToActiveScreen(payload, 1, 1);
+    handleSaveEntriesAsLibraryGroup(folderTitle, selectedItems, 'batch-group');
     setSelectedMap({});
-    showAddedFeedback(payload.title);
   };
 
   const handleRequestHistoryPerm = async () => {
@@ -513,7 +2012,9 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
     }
   };
 
-  const handleBookmarksHtmlUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleBookmarksHtmlUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -534,88 +2035,17 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
     }
   };
 
-  const handleAddPresetSite = (site: PresetSite) => {
-    triggerPush(`site-${site.url}`);
-    const data: BookmarkData = {
-      type: 'bookmark',
-      title: site.title,
-      url: site.url,
-      background: site.background,
-      iconBg: site.iconBg || '#ffffff',
-      icon: site.icon,
-      previewType: 'icon',
-    };
-    addItemToActiveScreen(data, 1, 1);
-    showAddedFeedback(site.title);
-  };
-
-  const handleAddManualBookmark = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!bmUrl.trim()) {
-      setBmUrlError(lang === 'zh-CN' ? '* 请填写网址' : '* Please, add the URL');
-      return;
-    }
-    if (!isValidUrl(bmUrl)) {
-      setBmUrlError(lang === 'zh-CN' ? '* 请输入有效的网址' : '* Enter valid url');
-      return;
-    }
-    const normalized = normalizeUrl(bmUrl);
-    let fallbackTitle = bmTitle.trim();
-    if (!fallbackTitle) {
-      try {
-        fallbackTitle = new URL(normalized).hostname.replace(/^www\./, '');
-      } catch {
-        fallbackTitle = bmUrl.trim();
-      }
-    }
-    const data: BookmarkData = {
-      type: 'bookmark',
-      title: fallbackTitle,
-      url: normalized,
-      background: bmBg,
-      iconBg: '#ffffff',
-      previewType: bmPreviewType,
-      previewImageId: bmPreviewImageId,
-    };
-    addItemToActiveScreen(data, 1, 1);
-    onClose();
-  };
-
-  const handleAddWidgetVariant = (variant: WidgetSlideVariant, title: string) => {
-    triggerPush('slider-preview');
-    const cleanData = { ...variant.data };
-    if (cleanData.type === 'notepad' && 'previewData' in cleanData) {
-      delete cleanData.previewData;
-    }
-    addItemToActiveScreen(cleanData, variant.w, variant.h);
-    showAddedFeedback(title);
-  };
-
-  const searchPlaceholder =
-    activePage === 'tabs'
+  const browserSearchPlaceholder =
+    browserTab === 'tabs'
       ? t.searchTabsPlaceholder
-      : activePage === 'history'
+      : browserTab === 'history'
       ? t.searchHistoryPlaceholder
-      : activePage === 'bookmarks'
-      ? t.searchBookmarksPlaceholder
-      : lang === 'zh-CN'
-      ? '搜索书签...'
-      : 'Search bookmarks...';
-
-  const tabsBatchPayload = buildFolderOrBookmarkPayload(
-    t.defaultTabsFolderTitle,
-    filteredTabs.map((tab) => ({ title: tab.title, url: tab.url }))
-  );
+      : t.searchBookmarksPlaceholder;
 
   const currentFolderTitle =
     bookmarkPath.length > 0
       ? bookmarkPath[bookmarkPath.length - 1].title
       : t.defaultBookmarksFolderTitle;
-
-  const currentFolderPayload = buildFolderOrBookmarkPayload(
-    currentFolderTitle,
-    currentFolderBookmarks.map((bm) => ({ title: bm.title, url: bm.url }))
-  );
 
   const renderBookmarkListRow = (params: {
     rowKey: string;
@@ -623,13 +2053,22 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
     url: string;
     subtitle: string;
     iconSrc?: string;
+    allowMultiSelect?: boolean;
     extraAction?: React.ReactNode;
   }) => {
-    const { rowKey, title, url, subtitle, iconSrc, extraAction } = params;
-    const normalizedKey = normalizeUrlForCompare(url);
-    const isOnDesktop = normalizedKey ? existingUrlSet.has(normalizedKey) : false;
-    const isChecked = !!selectedMap[rowKey];
-    const inMultiSelectMode = selectedItems.length > 0;
+    const {
+      rowKey,
+      title,
+      url,
+      subtitle,
+      iconSrc,
+      allowMultiSelect = true,
+      extraAction,
+    } = params;
+    const norm = normalizeUrlForCompare(url);
+    const isInCustomLibrary = norm ? customLibraryUrlSet.has(norm) : false;
+    const isChecked = allowMultiSelect && !!selectedMap[rowKey];
+    const inMultiSelectMode = allowMultiSelect && selectedItems.length > 0;
 
     return (
       <div
@@ -641,31 +2080,59 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
             openLink(url, openCase);
           }
         }}
-        className={`group flex items-center gap-3 rounded-xl border px-3.5 py-2.5 transition cursor-pointer ${
+        className={`group flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 transition cursor-pointer ${
           isChecked
-            ? 'border-[#007aff]/50 bg-[#007aff]/8'
-            : 'border-slate-200/70 bg-white hover:border-slate-300/90 hover:bg-slate-50/70'
+            ? isDark
+              ? 'border-[#0a84ff]/65 bg-[#0a84ff]/16'
+              : 'border-[#007aff]/50 bg-[#007aff]/10'
+            : isDark
+            ? 'border-white/[0.08] bg-white/[0.05] hover:border-white/[0.15] hover:bg-white/[0.085]'
+            : 'border-black/[0.06] bg-white/80 hover:border-black/[0.12] hover:bg-white'
         } ${pushingKey === rowKey ? 'push-animation' : ''}`}
       >
-        <BrowserRowIcon
-          title={title}
-          url={url}
-          iconSrc={iconSrc}
-          useExtensionFavicon={hasFaviconPerm}
-          checked={isChecked}
-          hasAnySelected={inMultiSelectMode}
-          onToggleSelect={() =>
-            toggleSelectItem({
-              key: rowKey,
-              title,
-              url,
-            })
-          }
-        />
+        {allowMultiSelect ? (
+          <BrowserRowIcon
+            title={title}
+            url={url}
+            iconSrc={iconSrc}
+            useExtensionFavicon={hasFaviconPerm}
+            checked={isChecked}
+            hasAnySelected={inMultiSelectMode}
+            onToggleSelect={() =>
+              toggleSelectItem({
+                key: rowKey,
+                title,
+                url,
+              })
+            }
+          />
+        ) : (
+          <div
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg overflow-hidden border ${
+              isDark
+                ? 'border-white/[0.1] bg-white/[0.08] text-white/80'
+                : 'border-black/[0.06] bg-white text-[#3a3a3c]'
+            }`}
+          >
+            <Globe className="h-4 w-4 opacity-75" />
+          </div>
+        )}
 
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium text-[#363636]">{title}</div>
-          <div className="truncate text-[11px] text-slate-400">{subtitle}</div>
+          <div
+            className={`truncate text-[13px] font-medium ${
+              isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+            }`}
+          >
+            {title || formatDisplayDomain(url)}
+          </div>
+          <div
+            className={`truncate text-[11px] ${
+              isDark ? 'text-white/45' : 'text-[#6e6e73]'
+            }`}
+          >
+            {subtitle}
+          </div>
         </div>
 
         <div
@@ -673,17 +2140,30 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
           onClick={(e) => e.stopPropagation()}
         >
           {extraAction}
-          {isOnDesktop ? (
-            <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-400 select-none">
-              {t.alreadyOnDesktop}
+          {isInCustomLibrary ? (
+            <span
+              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-medium select-none ${
+                isDark
+                  ? 'bg-white/[0.08] text-white/48'
+                  : 'bg-black/[0.055] text-[#86868b]'
+              }`}
+            >
+              <Check className="h-3 w-3 text-[#34c759]" />
+              <span>{t.appLibraryTitle}</span>
             </span>
           ) : (
             <button
               type="button"
-              onClick={() => handleAddSingleBrowserItem({ title, url }, rowKey)}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#007aff]/10 hover:bg-[#007aff] px-2.5 py-1 text-[11px] font-medium text-[#007aff] hover:text-white transition cursor-pointer"
+              onClick={() =>
+                handleSaveSingleBrowserToLibrary({ title, url }, rowKey)
+              }
+              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11.5px] font-medium transition cursor-pointer ${
+                isDark
+                  ? 'bg-[#0a84ff]/20 text-[#64b5ff] hover:bg-[#0a84ff] hover:text-white'
+                  : 'bg-[#007aff]/12 text-[#007aff] hover:bg-[#007aff] hover:text-white'
+              }`}
             >
-              {t.addToDesktop}
+              {t.appLibraryImportSingleBtn}
             </button>
           )}
         </div>
@@ -691,704 +2171,1568 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
     );
   };
 
+  const pillActionClass = isDark
+    ? 'bg-white/[0.11] hover:bg-white/[0.17] active:scale-[0.96] text-white/92 border border-white/[0.12] shadow-[0_6px_18px_rgba(0,0,0,0.2)]'
+    : 'bg-white/62 hover:bg-white/82 active:scale-[0.96] text-[#1d1d1f] border border-white/75 shadow-[0_6px_18px_rgba(15,23,42,0.08)]';
+
+  const floatingModalSurfaceStyle: React.CSSProperties = isDark
+    ? {
+        backgroundColor: 'rgba(28, 29, 36, 0.84)',
+        backdropFilter: 'blur(42px) saturate(180%)',
+        WebkitBackdropFilter: 'blur(42px) saturate(180%)',
+        boxShadow: '0 28px 72px rgba(0, 0, 0, 0.56)',
+      }
+    : {
+        backgroundColor: 'rgba(246, 247, 251, 0.86)',
+        backdropFilter: 'blur(42px) saturate(180%)',
+        WebkitBackdropFilter: 'blur(42px) saturate(180%)',
+        boxShadow: '0 24px 68px rgba(15, 23, 42, 0.22)',
+      };
+
+  const isCategoryDimmingPods =
+    activeCategoryId !== null && !isCategoryClosing;
+
   return (
     <div
-      ref={backdropRef}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
-        fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''}`}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) requestClose();
+      style={{ fontFamily: MAC_SYSTEM_FONT }}
+      onContextMenu={(e) => {
+        if (e.target === e.currentTarget) e.preventDefault();
       }}
+      className={`fixed inset-0 z-[10000] select-none ${
+        isOverlayClosing ? 'pointer-events-none' : ''
+      }`}
     >
+      {/* 固定模糊半径的全屏毛玻璃底板（仅驱动 opacity 锁死满帧） */}
       <div
-        ref={dialogRef}
-        className={`relative flex bg-[#f5f5f7]/92 backdrop-blur-2xl text-[#1d1d1f] shadow-[0_24px_64px_rgba(0,0,0,0.3)] border border-white/65 overflow-hidden will-change-transform ${
-          fullscreen
-            ? 'h-screen w-screen rounded-none border-none'
-            : 'w-[min(90vmin,94vw)] min-w-[min(700px,94vw)] h-[min(66vmin,86vh)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[24px]'
-        }`}
+        ref={backdropBlurRef}
+        aria-hidden="true"
+        style={{
+          opacity: 0,
+          backdropFilter: 'blur(40px) saturate(165%)',
+          WebkitBackdropFilter: 'blur(40px) saturate(165%)',
+          backgroundColor: isDark
+            ? 'rgba(14, 15, 20, 0.66)'
+            : 'rgba(232, 236, 244, 0.58)',
+        }}
+        className="pointer-events-none fixed inset-0 will-change-[opacity]"
+      />
+
+      {/* 主舞台层 */}
+      <div
+        ref={stageContentRef}
+        style={{ opacity: 0 }}
+        onMouseDown={(e) => {
+          if (
+            e.button === 0 &&
+            e.target === e.currentTarget &&
+            !subModal &&
+            !activeCategoryId &&
+            !contextMenuState
+          ) {
+            requestClose();
+          }
+        }}
+        className="relative z-10 flex h-full w-full flex-col will-change-[transform,opacity]"
       >
-        {addedToast && (
-          <div
-            className={`pointer-events-none absolute right-5 z-30 animate-fade rounded-xl bg-[#202328]/90 px-3.5 py-2 text-xs font-medium text-white shadow-lg ${
-              selectedItems.length > 0 ? 'bottom-16' : 'bottom-4'
-            }`}
-          >
-            {addedToast}
-          </div>
-        )}
+        {/* iPadOS 纯净顶栏：居中搜索胶囊 + 右侧「新建」「浏览器导入」与关闭按钮 */}
+        <header
+          onMouseDown={(e) => {
+            if (
+              e.button === 0 &&
+              e.target === e.currentTarget &&
+              !subModal &&
+              !activeCategoryId &&
+              !contextMenuState
+            ) {
+              requestClose();
+            }
+          }}
+          className={`relative z-20 mx-auto flex w-full max-w-[1260px] shrink-0 flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3 sm:px-8 sm:pt-7 transition-opacity duration-200 ${
+            isCategoryDimmingPods
+              ? 'opacity-35 pointer-events-none'
+              : 'opacity-100'
+          }`}
+        >
+          <div className="hidden lg:block lg:w-[216px]" aria-hidden="true" />
 
-        {/* Left Sidebar */}
-        <aside className="flex w-[24vmin] min-w-[185px] shrink-0 flex-col bg-white border-r border-slate-200/70">
-          <div className="px-5 pt-4 pb-1">
-            <MacTrafficLights
-              onClose={requestClose}
-              onMinimize={requestClose}
-              onToggleFullscreen={() => setFullscreen((v) => !v)}
-              fullscreen={fullscreen}
+          <div className="relative mx-auto flex-1 min-w-[210px] max-w-[440px]">
+            <Search
+              className={`pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 ${
+                isDark ? 'text-white/52' : 'text-[#3a3a3c]/62'
+              }`}
             />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={librarySearch}
+              onChange={(e) => {
+                setLibrarySearch(e.target.value);
+                if (e.target.value.trim() && activeCategoryId) {
+                  stopCategoryRaf();
+                  setActiveCategoryId(null);
+                  setIsCategoryClosing(false);
+                }
+              }}
+              placeholder={t.appLibrarySearchPlaceholder}
+              className={`h-[40px] w-full rounded-full pl-10 pr-9 text-[13.5px] font-normal outline-none transition-all ${
+                isDark
+                  ? 'bg-white/[0.12] hover:bg-white/[0.15] focus:bg-white/[0.18] text-white placeholder:text-white/48 border border-white/[0.13] shadow-[0_6px_20px_rgba(0,0,0,0.22)]'
+                  : 'bg-white/64 hover:bg-white/78 focus:bg-white/92 text-[#1d1d1f] placeholder:text-[#3a3a3c]/55 border border-white/80 shadow-[0_6px_20px_rgba(15,23,42,0.08)]'
+              }`}
+            />
+            {librarySearch && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLibrarySearch('');
+                  searchInputRef.current?.focus();
+                }}
+                aria-label={t.clearFilter}
+                className={`absolute right-2.5 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded-full transition cursor-pointer ${
+                  isDark
+                    ? 'bg-white/16 text-white/80 hover:bg-white/26'
+                    : 'bg-black/10 text-[#3a3a3c] hover:bg-black/18'
+                }`}
+              >
+                <X className="h-3 w-3 stroke-[2.4]" />
+              </button>
+            )}
           </div>
-          <header className="px-5 pt-2 pb-3 text-[15px] font-semibold text-[#363636]">
-            {lang === 'zh-CN' ? '添加快捷方式' : 'Add Shortcut'}
-          </header>
 
-          <nav className="flex-1 overflow-y-auto px-3 pb-4 space-y-1">
+          <div className="flex items-center justify-end gap-2 lg:w-[216px]">
             <button
               type="button"
-              onClick={() => switchSidebarPage('new')}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition cursor-pointer ${
-                activePage === 'new'
-                  ? 'bg-[#007aff]/10 text-[#007aff]'
-                  : 'text-[#555b70] hover:bg-slate-50'
-              }`}
+              onClick={() => openCustomNewModal()}
+              className={`inline-flex h-[34px] items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium transition cursor-pointer ${pillActionClass}`}
             >
-              <img src="./static/svg/plus-square.svg" alt="" className="h-4 w-4 opacity-70" />
-              <span>{t.customBookmark}</span>
+              <Plus className="h-3.5 w-3.5 stroke-[2.3]" />
+              <span>{t.appLibraryNewBtn}</span>
             </button>
 
             <button
               type="button"
               onClick={() => {
-                if (onOpenWidgetGallery) {
-                  onOpenWidgetGallery();
-                } else {
-                  switchSidebarPage('widgets');
+                setContextMenuState(null);
+                setSelectedMap({});
+                setBrowserSearch('');
+                setSubModal('browser');
+              }}
+              className={`inline-flex h-[34px] items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium transition cursor-pointer ${pillActionClass}`}
+            >
+              <Download className="h-3.5 w-3.5 stroke-[2.1]" />
+              <span className="hidden sm:inline">
+                {t.appLibraryBrowserImportBtn}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => requestClose()}
+              aria-label={t.close}
+              className={`flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full transition cursor-pointer ${pillActionClass}`}
+            >
+              <X className="h-4 w-4 stroke-[2.2]" />
+            </button>
+          </div>
+        </header>
+
+        {/* 主体视口 */}
+        <div
+          onMouseDown={(e) => {
+            if (
+              e.button === 0 &&
+              e.target === e.currentTarget &&
+              !subModal &&
+              !activeCategoryId &&
+              !contextMenuState
+            ) {
+              requestClose();
+            }
+          }}
+          className="relative flex-1 overflow-y-auto overflow-x-hidden px-5 pt-3 pb-14 sm:px-10"
+        >
+          {trimmedLibraryQuery ? (
+            /* 全局搜索视图（左键直开网页，右键添加到主屏幕/编辑/删除） */
+            <div
+              onMouseDown={(e) => {
+                if (
+                  e.button === 0 &&
+                  e.target === e.currentTarget &&
+                  !contextMenuState
+                ) {
+                  requestClose();
                 }
               }}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition cursor-pointer ${
-                activePage === 'widgets'
-                  ? 'bg-[#007aff]/12 text-[#007aff]'
-                  : 'text-[#555b70] hover:bg-black/[0.04]'
-              }`}
+              className="mx-auto w-full max-w-[980px] space-y-7 pt-2"
             >
-              <img src="./static/svg/widget.svg" alt="" className="h-4 w-4 opacity-70" />
-              <span>{t.widgets}</span>
-            </button>
-
-            <div className="my-2 border-t border-slate-100" />
-
-            <button
-              type="button"
-              onClick={() => switchSidebarPage('tabs')}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition cursor-pointer ${
-                activePage === 'tabs'
-                  ? 'bg-[#007aff]/10 text-[#007aff]'
-                  : 'text-[#555b70] hover:bg-slate-50'
-              }`}
-            >
-              <AppWindow className="h-4 w-4 opacity-75 shrink-0" />
-              <span className="truncate">{t.openTabs}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => switchSidebarPage('history')}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition cursor-pointer ${
-                activePage === 'history'
-                  ? 'bg-[#007aff]/10 text-[#007aff]'
-                  : 'text-[#555b70] hover:bg-slate-50'
-              }`}
-            >
-              <History className="h-4 w-4 opacity-75 shrink-0" />
-              <span className="truncate">{t.browserHistory}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => switchSidebarPage('bookmarks')}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition cursor-pointer ${
-                activePage === 'bookmarks'
-                  ? 'bg-[#007aff]/10 text-[#007aff]'
-                  : 'text-[#555b70] hover:bg-slate-50'
-              }`}
-            >
-              <Bookmark className="h-4 w-4 opacity-75 shrink-0" />
-              <span className="truncate">{t.browserBookmarks}</span>
-            </button>
-
-            {activePage === 'search' && (
-              <div className="flex w-full items-center gap-2.5 rounded-xl bg-[#007aff]/10 px-3 py-2 text-[13px] font-medium text-[#007aff]">
-                <img src="./static/svg/search.svg" alt="" className="h-4 w-4" />
-                <span>{lang === 'zh-CN' ? '搜索' : 'Search'}</span>
-              </div>
-            )}
-
-            <div className="my-2 border-t border-slate-100" />
-
-            {PRESET_SITE_CATEGORIES.map((cat) => {
-              const active = activePage === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => switchSidebarPage(cat.id)}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition cursor-pointer ${
-                    active
-                      ? 'bg-[#007aff]/10 text-[#007aff]'
-                      : 'text-[#555b70] hover:bg-slate-50'
+              {quickUrlCandidate && (
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 ${
+                    isDark
+                      ? 'border-white/[0.14] bg-white/[0.09]'
+                      : 'border-white/80 bg-white/72 shadow-[0_10px_28px_rgba(15,23,42,0.08)]'
                   }`}
                 >
-                  <img src={cat.icon} alt="" className="h-4 w-4 opacity-65 shrink-0" />
-                  <span className="truncate">{lang === 'zh-CN' ? cat.labelZh : cat.labelEn}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                        isDark
+                          ? 'bg-[#0a84ff]/22 text-[#64b5ff]'
+                          : 'bg-[#007aff]/12 text-[#007aff]'
+                      }`}
+                    >
+                      <Globe className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div
+                        className={`text-[13.5px] font-semibold ${
+                          isDark ? 'text-white' : 'text-[#1d1d1f]'
+                        }`}
+                      >
+                        {t.appLibraryQuickCreateTitle}
+                      </div>
+                      <div
+                        className={`truncate text-[12px] ${
+                          isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                        }`}
+                      >
+                        {quickUrlCandidate.url}
+                      </div>
+                    </div>
+                  </div>
 
-        {/* Right Main Content */}
-        <main className="relative flex flex-1 flex-col overflow-hidden">
-          {/* Top Search Header (hidden only when inside WidgetSlider) */}
-          {!openWidget && (
-            <div className="px-7 pt-5 pb-3 shrink-0">
-              <div className="relative">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => handleSearchChange(e.target.value)}
-                  placeholder={searchPlaceholder}
-                  className="w-full rounded-xl border border-slate-200/80 bg-white pl-4 pr-10 py-2.5 text-sm text-[#363636] outline-none focus:border-[#007aff]"
-                />
-                {searchQuery ? (
-                  <button
-                    type="button"
-                    onClick={() => handleSearchChange('')}
-                    aria-label={t.clearFilter}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition cursor-pointer"
+                  <div className="flex flex-wrap shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openLink(quickUrlCandidate.url, openCase)}
+                      className={`inline-flex h-[34px] items-center gap-1.5 rounded-xl px-3.5 text-[12.5px] font-medium transition cursor-pointer ${
+                        isDark
+                          ? 'bg-white/[0.1] hover:bg-white/[0.16] text-white/90'
+                          : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#1d1d1f]'
+                      }`}
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>{t.appLibraryQuickCreateOpenNow}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openCustomNewModal({
+                          title: quickUrlCandidate.title,
+                          url: quickUrlCandidate.url,
+                        })
+                      }
+                      className={`inline-flex h-[34px] items-center gap-1.5 rounded-xl px-3.5 text-[12.5px] font-medium transition cursor-pointer ${
+                        isDark
+                          ? 'bg-white/[0.1] hover:bg-white/[0.16] text-white/90'
+                          : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#1d1d1f]'
+                      }`}
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      <span>{t.appLibraryQuickCreateCustomize}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleQuickSaveUrlToLibrary}
+                      className={`inline-flex h-[34px] items-center gap-1.5 rounded-xl px-4 text-[12.5px] font-medium text-white transition cursor-pointer ${
+                        isDark
+                          ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
+                          : 'bg-[#007aff] hover:bg-[#0066d6]'
+                      }`}
+                    >
+                      <Plus className="h-3.5 w-3.5 stroke-[2.3]" />
+                      <span>{t.appLibraryQuickCreateAddNow}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {matchedLibraryEntries.length > 0 && (
+                <section className="space-y-3.5">
+                  <h3
+                    className={`px-1 text-[12.5px] font-semibold tracking-wide ${
+                      isDark ? 'text-white/55' : 'text-[#3a3a3c]/75'
+                    }`}
                   >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                ) : (
-                  <img
-                    src="./static/svg/search.svg"
-                    alt=""
-                    className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 opacity-50"
-                  />
+                    {t.appLibraryPresetMatches}（{matchedLibraryEntries.length}）
+                  </h3>
+                  <div className="grid grid-cols-4 gap-x-5 gap-y-6 sm:grid-cols-6 md:grid-cols-7 lg:grid-cols-8">
+                    {matchedLibraryEntries.map((entry) => (
+                      <AppLibrarySiteTile
+                        key={`search-${entry.entryId}`}
+                        entry={entry}
+                        iconStyle={iconStyle}
+                        isDark={isDark}
+                        pushing={pushingKey === entry.entryId}
+                        onLaunch={(it) => handleLaunchEntry(it)}
+                        onContextMenuEntry={(it, pos) =>
+                          setContextMenuState({
+                            position: pos,
+                            target: { kind: 'entry', entry: it },
+                          })
+                        }
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {matchedBrowserEntries.length > 0 && (
+                <section className="space-y-2.5">
+                  <h3
+                    className={`px-1 text-[12.5px] font-semibold tracking-wide ${
+                      isDark ? 'text-white/55' : 'text-[#3a3a3c]/75'
+                    }`}
+                  >
+                    {t.appLibraryBrowserMatches}
+                  </h3>
+                  <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    {matchedBrowserEntries.map((item) =>
+                      renderBookmarkListRow({
+                        rowKey: item.key,
+                        title: item.title,
+                        url: item.url,
+                        subtitle: item.subtitle,
+                        iconSrc: item.iconSrc,
+                        allowMultiSelect: false,
+                      })
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {!quickUrlCandidate &&
+                matchedLibraryEntries.length === 0 &&
+                matchedBrowserEntries.length === 0 && (
+                  <div className="flex flex-col items-center justify-center gap-3 py-20 text-center">
+                    <p
+                      className={`text-[14px] ${
+                        isDark ? 'text-white/50' : 'text-[#6e6e73]'
+                      }`}
+                    >
+                      {t.appLibraryNoResults}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openCustomNewModal({ title: trimmedLibraryQuery })
+                      }
+                      className={`inline-flex h-[36px] items-center gap-1.5 rounded-full px-4 text-[12.5px] font-medium transition cursor-pointer ${pillActionClass}`}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{t.customBookmark}</span>
+                    </button>
+                  </div>
                 )}
-              </div>
+            </div>
+          ) : (
+            /* 首屏：置顶「我的收藏」+ 自定义分组 + 11 个预设分类 2×2 方块矩阵 */
+            <div
+              onMouseDown={(e) => {
+                if (
+                  e.button === 0 &&
+                  e.target === e.currentTarget &&
+                  !activeCategoryId &&
+                  !contextMenuState
+                ) {
+                  requestClose();
+                }
+              }}
+              className="mx-auto grid w-full max-w-[1040px] grid-cols-2 gap-x-5 gap-y-7 pt-2 sm:grid-cols-3 sm:gap-x-7 sm:gap-y-8 lg:grid-cols-4 lg:gap-x-8 lg:gap-y-9"
+            >
+              {allLibraryPods.map((pod) => (
+                <AppLibraryCategoryPod
+                  key={pod.id}
+                  categoryId={pod.id}
+                  title={pod.title}
+                  entries={pod.entries}
+                  iconStyle={iconStyle}
+                  isDark={isDark}
+                  pushingKey={pushingKey}
+                  hiddenAsMorphOrigin={activeCategoryId === pod.id}
+                  dimmed={isCategoryDimmingPods && activeCategoryId !== pod.id}
+                  onLaunchEntry={(it) => handleLaunchEntry(it)}
+                  onContextMenuEntry={(it, pos) =>
+                    setContextMenuState({
+                      position: pos,
+                      target: { kind: 'entry', entry: it },
+                    })
+                  }
+                  onContextMenuPod={(podId, pos) =>
+                    setContextMenuState({
+                      position: pos,
+                      target: {
+                        kind: 'pod',
+                        podId,
+                        title: pod.title,
+                        isCustomGroup: pod.isCustomGroup,
+                      },
+                    })
+                  }
+                  onExpandCategory={handleExpandCategory}
+                  registerPodEl={registerPodEl}
+                />
+              ))}
             </div>
           )}
+        </div>
+      </div>
 
-          {activePage === 'new' && (
+      {/* 原位物理弹簧展开的分类面板 */}
+      {activePod && (
+        <div
+          ref={categoryBackdropRef}
+          style={{ opacity: 0 }}
+          onMouseDown={(e) => {
+            if (
+              e.button === 0 &&
+              e.target === e.currentTarget &&
+              !contextMenuState
+            ) {
+              closeExpandedCategory();
+            }
+          }}
+          className={`fixed inset-0 z-[10030] flex items-center justify-center p-4 sm:p-8 ${
+            isCategoryClosing ? 'pointer-events-none' : ''
+          }`}
+        >
+          <div
+            ref={categoryPanelRef}
+            style={floatingModalSurfaceStyle}
+            className="relative flex max-h-[80vh] w-[min(680px,92vw)] flex-col overflow-hidden rounded-[30px] will-change-[transform,opacity]"
+          >
+            <div className="flex shrink-0 items-center justify-between gap-3 px-6 pt-5 pb-3.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <h2
+                  className={`truncate text-[22px] font-semibold tracking-[-0.02em] ${
+                    isDark ? 'text-white' : 'text-[#1d1d1f]'
+                  }`}
+                >
+                  {activePod.title}
+                </h2>
+                <span
+                  className={`text-[12.5px] font-medium ${
+                    isDark ? 'text-white/45' : 'text-[#86868b]'
+                  }`}
+                >
+                  {activePod.entries.length}
+                </span>
+                {activePod.isCustomGroup && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenamingGroupState({
+                        groupId: activePod.id,
+                        title: activePod.title,
+                      });
+                      setSubModal('rename-group');
+                    }}
+                    aria-label={t.appLibraryMenuRenameGroup}
+                    className={`ml-0.5 flex h-7 w-7 items-center justify-center rounded-full transition cursor-pointer ${
+                      isDark
+                        ? 'text-white/55 hover:bg-white/[0.1] hover:text-white'
+                        : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                    }`}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openCustomNewModal({ category: activePod.id })
+                  }
+                  className={`inline-flex h-[32px] items-center gap-1 rounded-full px-3 text-[12px] font-medium transition cursor-pointer ${
+                    isDark
+                      ? 'bg-white/[0.1] hover:bg-white/[0.16] text-white/90'
+                      : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#1d1d1f]'
+                  }`}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{t.appLibraryNewBtn}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleAddPodFolderToDesktop(activePod.id)}
+                  className={`inline-flex h-[32px] items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium text-white transition cursor-pointer ${
+                    isDark
+                      ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
+                      : 'bg-[#007aff] hover:bg-[#0066d6]'
+                  } ${
+                    pushingKey === `cat-folder-${activePod.id}`
+                      ? 'push-animation'
+                      : ''
+                  }`}
+                >
+                  <FolderPlus className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">
+                    {t.appLibraryAddCategoryFolder}
+                  </span>
+                </button>
+
+                {activePod.isCustomGroup && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCustomGroup(activePod.id)}
+                    aria-label={t.appLibraryMenuDeleteGroup}
+                    className={`flex h-[32px] w-[32px] items-center justify-center rounded-full transition cursor-pointer ${
+                      isDark
+                        ? 'bg-[#ff453a]/16 text-[#ff453a] hover:bg-[#ff453a] hover:text-white'
+                        : 'bg-[#ff3b30]/10 text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white'
+                    }`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={closeExpandedCategory}
+                  aria-label={t.close}
+                  className={`flex h-[32px] w-[32px] items-center justify-center rounded-full transition cursor-pointer ${
+                    isDark
+                      ? 'bg-white/[0.1] hover:bg-white/[0.18] text-white/80'
+                      : 'bg-black/[0.06] hover:bg-black/[0.12] text-[#3a3a3c]'
+                  }`}
+                >
+                  <X className="h-4 w-4 stroke-[2.2]" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 pt-2 pb-7">
+              <div className="grid grid-cols-4 gap-x-5 gap-y-6 sm:grid-cols-5 sm:gap-x-6">
+                {activePod.entries.map((entry) => (
+                  <AppLibrarySiteTile
+                    key={`expanded-${entry.entryId}`}
+                    entry={entry}
+                    iconStyle={iconStyle}
+                    isDark={isDark}
+                    pushing={pushingKey === entry.entryId}
+                    onLaunch={(it) => handleLaunchEntry(it)}
+                    onContextMenuEntry={(it, pos) =>
+                      setContextMenuState({
+                        position: pos,
+                        target: { kind: 'entry', entry: it },
+                      })
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 二级毛玻璃面板：新建 / 编辑资源库书签 */}
+      {subModal === 'new' && (
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setEditingCustomId(null);
+              setSubModal(null);
+            }
+          }}
+          className="animate-fade fixed inset-0 z-[10040] flex items-center justify-center bg-black/25 p-4"
+        >
+          <div
+            ref={newCardRef}
+            style={floatingModalSurfaceStyle}
+            className="relative w-full max-w-[440px] rounded-[26px] p-6"
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h2
+                className={`text-[17px] font-semibold tracking-[-0.01em] ${
+                  isDark ? 'text-white' : 'text-[#1d1d1f]'
+                }`}
+              >
+                {editingCustomId ? t.editBookmark : t.customBookmark}
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCustomId(null);
+                  setSubModal(null);
+                }}
+                aria-label={t.close}
+                className={`flex h-7 w-7 items-center justify-center rounded-full transition cursor-pointer ${
+                  isDark
+                    ? 'bg-white/[0.1] hover:bg-white/[0.18] text-white/80'
+                    : 'bg-black/[0.06] hover:bg-black/[0.12] text-[#3a3a3c]'
+                }`}
+              >
+                <X className="h-3.5 w-3.5 stroke-[2.3]" />
+              </button>
+            </div>
+
             <ManualBookmarkPane
+              mode={editingCustomId ? 'edit' : 'create'}
               lang={lang}
+              isDark={isDark}
               nameInputRef={nameInputRef}
               bmTitle={bmTitle}
               bmUrl={bmUrl}
               bmBg={bmBg}
+              bmIcon={bmIcon}
+              bmIconBg={bmIconBg}
               bmPreviewType={bmPreviewType}
               bmPreviewImageId={bmPreviewImageId}
+              bmCategory={bmCategory}
+              categoryOptions={categoryOptions}
+              alsoAddToDesktop={alsoAddToDesktop}
               bmUrlError={bmUrlError}
               onChangeTitle={setBmTitle}
               onChangeUrl={(val) => {
                 setBmUrl(val);
                 setBmUrlError('');
               }}
+              onChangeCategory={setBmCategory}
+              onChangeAlsoAddToDesktop={setAlsoAddToDesktop}
               onChangePreview={(patch) => {
                 setBmPreviewType(patch.previewType);
-                if (patch.previewImageId !== undefined) setBmPreviewImageId(patch.previewImageId);
+                if (patch.previewImageId !== undefined) {
+                  setBmPreviewImageId(patch.previewImageId);
+                }
+                if (patch.icon !== undefined) {
+                  setBmIcon(patch.icon);
+                }
               }}
-              onSubmit={handleAddManualBookmark}
-              onCancel={onClose}
+              onSubmit={handleSaveManualBookmark}
+              onCancel={() => {
+                setEditingCustomId(null);
+                setSubModal(null);
+              }}
             />
-          )}
+          </div>
+        </div>
+      )}
 
-          {activePage === 'widgets' && (
-            <WidgetCatalogPane
-              lang={lang}
-              openWidget={openWidget}
-              slideIdx={slideIdx}
-              cellSize={cellSize}
-              gap={gap}
-              pushingKey={pushingKey}
-              onSelectWidget={setOpenWidget}
-              onChangeSlide={setSlideIdx}
-              onAddWidget={handleAddWidgetVariant}
-            />
-          )}
-
-          {/* Page 3a: Open Tabs */}
-          {activePage === 'tabs' && (
-            <div className="flex flex-1 flex-col overflow-hidden px-7 pb-4">
-              {!isExt ? (
-                <div className="flex flex-1 items-center justify-center">
-                  <div className="max-w-sm rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-sm">
-                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/10 text-[#007aff]">
-                      <AppWindow className="h-5 w-5" />
-                    </div>
-                    <h4 className="text-sm font-semibold text-[#363636]">
-                      {t.extensionRequiredTitle}
-                    </h4>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500">{t.tabsWebTip}</p>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
-                    <div className="inline-flex rounded-xl bg-slate-200/60 p-0.5">
-                      {(['current', 'all'] as const).map((scope) => (
-                        <button
-                          key={scope}
-                          type="button"
-                          onClick={() => setTabScope(scope)}
-                          className={`rounded-[10px] px-3 py-1 text-xs font-medium transition cursor-pointer ${
-                            tabScope === scope
-                              ? 'bg-white text-[#007aff] shadow-sm'
-                              : 'text-[#555b70] hover:text-[#363636]'
-                          }`}
-                        >
-                          {scope === 'current' ? t.currentWindow : t.allWindows}
-                        </button>
-                      ))}
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={!tabsBatchPayload}
-                      onClick={() => {
-                        if (!tabsBatchPayload) return;
-                        triggerPush('tabs-batch');
-                        addItemToActiveScreen(tabsBatchPayload, 1, 1);
-                        showAddedFeedback(tabsBatchPayload.title);
-                      }}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
-                        tabsBatchPayload
-                          ? 'bg-[#007aff] hover:bg-[#0066d6] text-white cursor-pointer'
-                          : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                      } ${pushingKey === 'tabs-batch' ? 'push-animation' : ''}`}
-                    >
-                      <FolderPlus className="h-3.5 w-3.5" />
-                      <span>{t.saveAllAsFolder}</span>
-                    </button>
-                  </div>
-
-                  <div className="flex-1 overflow-y-auto pr-1 space-y-2 pb-14">
-                    {tabsLoading ? (
-                      <ListSkeletonRows />
-                    ) : filteredTabs.length === 0 ? (
-                      <div className="flex h-full flex-col items-center justify-center gap-2.5 text-center">
-                        <p className="text-sm text-slate-400">{t.emptyTabs}</p>
-                        {searchQuery.trim() && (
-                          <button
-                            type="button"
-                            onClick={() => setSearchQuery('')}
-                            className="rounded-lg bg-slate-100 hover:bg-slate-200 px-3 py-1.5 text-xs font-medium text-[#555b70] transition cursor-pointer"
-                          >
-                            {t.clearFilter}
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      filteredTabs.map((tab, idx) =>
-                        renderBookmarkListRow({
-                          rowKey: `tab-${tab.id ?? idx}-${tab.url}`,
-                          title: tab.title,
-                          url: tab.url,
-                          subtitle: formatDisplayDomain(tab.url),
-                          iconSrc: tab.favIconUrl,
-                          extraAction:
-                            tab.id !== undefined ? (
-                              <button
-                                type="button"
-                                onClick={() => void activateBrowserTab(tab.id!, tab.windowId)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-slate-200 px-2 py-1 text-[11px] font-medium text-[#555b70] transition cursor-pointer"
-                              >
-                                <ExternalLink className="h-3 w-3" />
-                                <span>{t.switchToTab}</span>
-                              </button>
-                            ) : null,
-                        })
-                      )
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {/* Page 3b: Browser History */}
-          {activePage === 'history' && (
-            <div className="flex flex-1 flex-col overflow-hidden px-7 pb-4">
-              {!isExt ? (
-                <div className="flex flex-1 items-center justify-center">
-                  <div className="max-w-sm rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-sm">
-                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/10 text-[#007aff]">
-                      <History className="h-5 w-5" />
-                    </div>
-                    <h4 className="text-sm font-semibold text-[#363636]">
-                      {t.extensionRequiredTitle}
-                    </h4>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                      {t.historyWebTip}
-                    </p>
-                  </div>
-                </div>
-              ) : historyPerm === null ? (
-                <div className="flex-1 overflow-y-auto pr-1">
-                  <ListSkeletonRows />
-                </div>
-              ) : historyPerm === false ? (
-                <div className="flex flex-1 items-center justify-center">
-                  <div className="max-w-sm rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-sm">
-                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/10 text-[#007aff]">
-                      <ShieldCheck className="h-5 w-5" />
-                    </div>
-                    <h4 className="text-sm font-semibold text-[#363636]">{t.historyAuthTitle}</h4>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                      {t.historyAuthDesc}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => void handleRequestHistoryPerm()}
-                      className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
-                    >
-                      {t.grantHistoryPermission}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
-                    <div className="inline-flex rounded-xl bg-slate-200/60 p-0.5">
-                      {(
-                        [
-                          { id: 'today', label: t.historyToday },
-                          { id: 'yesterday', label: t.historyYesterday },
-                          { id: 'week', label: t.historyLast7Days },
-                          { id: 'all', label: t.historyAll },
-                        ] as const
-                      ).map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => setHistoryRange(item.id)}
-                          className={`rounded-[10px] px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
-                            historyRange === item.id
-                              ? 'bg-white text-[#007aff] shadow-sm'
-                              : 'text-[#555b70] hover:text-[#363636]'
-                          }`}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="inline-flex rounded-xl bg-slate-200/60 p-0.5">
-                      {(
-                        [
-                          { id: 'recent', label: t.sortRecent },
-                          { id: 'frequent', label: t.sortFrequent },
-                        ] as const
-                      ).map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => setHistorySort(item.id)}
-                          className={`rounded-[10px] px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
-                            historySort === item.id
-                              ? 'bg-white text-[#007aff] shadow-sm'
-                              : 'text-[#555b70] hover:text-[#363636]'
-                          }`}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex-1 overflow-y-auto pr-1 space-y-2 pb-14">
-                    {historyLoading ? (
-                      <ListSkeletonRows />
-                    ) : historyList.length === 0 ? (
-                      <div className="flex h-full flex-col items-center justify-center gap-2.5 text-center">
-                        <p className="text-sm text-slate-400">{t.emptyHistory}</p>
-                        {(searchQuery.trim() || historyRange !== 'all') && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSearchQuery('');
-                              setHistoryRange('all');
-                            }}
-                            className="rounded-lg bg-slate-100 hover:bg-slate-200 px-3 py-1.5 text-xs font-medium text-[#555b70] transition cursor-pointer"
-                          >
-                            {t.clearFilter}
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      historyList.map((entry) => {
-                        const timeLabel = formatHistoryTime(entry.lastVisitTime);
-                        const subtitleParts = [formatDisplayDomain(entry.url)];
-                        if (timeLabel) subtitleParts.push(timeLabel);
-                        if (entry.visitCount > 0) {
-                          subtitleParts.push(`${entry.visitCount} ${t.visitCountSuffix}`);
-                        }
-                        return renderBookmarkListRow({
-                          rowKey: `hist-${entry.id}-${entry.url}`,
-                          title: entry.title,
-                          url: entry.url,
-                          subtitle: subtitleParts.join(' · '),
-                        });
-                      })
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {/* Page 3c: Browser Bookmarks */}
-          {activePage === 'bookmarks' && (
-            <div className="flex flex-1 flex-col overflow-hidden px-7 pb-4">
+      {/* 二级毛玻璃面板：重命名自定义分组 */}
+      {subModal === 'rename-group' && renamingGroupState && (
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setRenamingGroupState(null);
+              setSubModal(null);
+            }
+          }}
+          className="animate-fade fixed inset-0 z-[10040] flex items-center justify-center bg-black/25 p-4"
+        >
+          <div
+            ref={newCardRef}
+            style={floatingModalSurfaceStyle}
+            className="relative w-full max-w-[380px] rounded-[26px] p-6"
+          >
+            <h2
+              className={`mb-4 text-[16px] font-semibold ${
+                isDark ? 'text-white' : 'text-[#1d1d1f]'
+              }`}
+            >
+              {t.appLibraryMenuRenameGroup}
+            </h2>
+            <form onSubmit={handleSubmitRenameGroup} className="space-y-4">
               <input
-                ref={htmlFileInputRef}
-                type="file"
-                accept=".html,.htm,text/html"
-                onChange={handleBookmarksHtmlUpload}
-                className="hidden"
+                ref={renameInputRef}
+                type="text"
+                value={renamingGroupState.title}
+                onChange={(e) =>
+                  setRenamingGroupState((prev) =>
+                    prev ? { ...prev, title: e.target.value } : null
+                  )
+                }
+                placeholder={t.folderTitle}
+                className={`h-[42px] w-full rounded-[12px] border px-3.5 text-[14px] outline-none transition ${
+                  isDark
+                    ? 'border-white/[0.12] bg-white/[0.08] text-white focus:border-[#0a84ff]'
+                    : 'border-black/[0.09] bg-white/90 text-[#1d1d1f] focus:border-[#007aff]'
+                }`}
               />
-
-              {isExt && bookmarksPerm === null ? (
-                <div className="flex-1 overflow-y-auto pr-1">
-                  <ListSkeletonRows />
-                </div>
-              ) : isExt && bookmarksPerm === false ? (
-                <div className="flex flex-1 items-center justify-center">
-                  <div className="max-w-sm rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-sm">
-                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/10 text-[#007aff]">
-                      <ShieldCheck className="h-5 w-5" />
-                    </div>
-                    <h4 className="text-sm font-semibold text-[#363636]">
-                      {t.bookmarksAuthTitle}
-                    </h4>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                      {t.bookmarksAuthDesc}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => void handleRequestBookmarksPerm()}
-                      className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
-                    >
-                      {t.grantBookmarksPermission}
-                    </button>
-                  </div>
-                </div>
-              ) : !isExt && bookmarkTree.length === 0 ? (
-                <div className="flex flex-1 items-center justify-center">
-                  <div className="max-w-sm rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-sm">
-                    <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/10 text-[#007aff]">
-                      <Upload className="h-5 w-5" />
-                    </div>
-                    <h4 className="text-sm font-semibold text-[#363636]">
-                      {t.browserBookmarks}
-                    </h4>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                      {t.bookmarksWebTip}
-                    </p>
-                    {bookmarksHtmlError && (
-                      <p className="mt-2 text-xs text-rose-500">{bookmarksHtmlError}</p>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => htmlFileInputRef.current?.click()}
-                      className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
-                    >
-                      <Upload className="h-3.5 w-3.5" />
-                      <span>{t.importBookmarksHtml}</span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBookmarkPath([]);
-                          setSearchQuery('');
-                        }}
-                        className={`shrink-0 rounded-lg px-2 py-1 font-medium transition cursor-pointer ${
-                          bookmarkPath.length === 0
-                            ? 'bg-[#007aff]/10 text-[#007aff]'
-                            : 'text-[#555b70] hover:bg-slate-100'
-                        }`}
-                      >
-                        {t.rootBookmarks}
-                      </button>
-                      {bookmarkPath.map((folder, idx) => (
-                        <React.Fragment key={folder.id}>
-                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-300" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBookmarkPath((prev) => prev.slice(0, idx + 1));
-                              setSearchQuery('');
-                            }}
-                            className={`max-w-[140px] truncate rounded-lg px-2 py-1 font-medium transition cursor-pointer ${
-                              idx === bookmarkPath.length - 1
-                                ? 'bg-[#007aff]/10 text-[#007aff]'
-                                : 'text-[#555b70] hover:bg-slate-100'
-                            }`}
-                          >
-                            {folder.title}
-                          </button>
-                        </React.Fragment>
-                      ))}
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {!isExt && (
-                        <button
-                          type="button"
-                          onClick={() => htmlFileInputRef.current?.click()}
-                          className="inline-flex items-center gap-1 rounded-xl bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 text-xs font-medium text-[#555b70] transition cursor-pointer"
-                        >
-                          <Upload className="h-3.5 w-3.5" />
-                          <span>{t.reimportBookmarksHtml}</span>
-                        </button>
-                      )}
-                      {!searchQuery.trim() && (
-                        <button
-                          type="button"
-                          disabled={!currentFolderPayload}
-                          onClick={() => {
-                            if (!currentFolderPayload) return;
-                            triggerPush('bm-folder-batch');
-                            addItemToActiveScreen(currentFolderPayload, 1, 1);
-                            showAddedFeedback(currentFolderPayload.title);
-                          }}
-                          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
-                            currentFolderPayload
-                              ? 'bg-[#007aff] hover:bg-[#0066d6] text-white cursor-pointer'
-                              : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                          } ${pushingKey === 'bm-folder-batch' ? 'push-animation' : ''}`}
-                        >
-                          <FolderPlus className="h-3.5 w-3.5" />
-                          <span>{t.addFolderToDesktop}</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex-1 overflow-y-auto pr-1 space-y-2 pb-14">
-                    {bookmarksLoading ? (
-                      <ListSkeletonRows />
-                    ) : searchQuery.trim() ? (
-                      flattenedBookmarksSearch.length === 0 ? (
-                        <div className="flex h-full flex-col items-center justify-center gap-2.5 text-center">
-                          <p className="text-sm text-slate-400">{t.emptyBookmarks}</p>
-                          <button
-                            type="button"
-                            onClick={() => setSearchQuery('')}
-                            className="rounded-lg bg-slate-100 hover:bg-slate-200 px-3 py-1.5 text-xs font-medium text-[#555b70] transition cursor-pointer"
-                          >
-                            {t.clearFilter}
-                          </button>
-                        </div>
-                      ) : (
-                        flattenedBookmarksSearch.map((item) => {
-                          const domain = formatDisplayDomain(item.url);
-                          const pathLabel = item.folderPath.join(' / ');
-                          return renderBookmarkListRow({
-                            rowKey: `bm-search-${item.id}-${item.url}`,
-                            title: item.title,
-                            url: item.url,
-                            subtitle: pathLabel ? `${domain} · ${pathLabel}` : domain,
-                          });
-                        })
-                      )
-                    ) : currentFolderSubfolders.length === 0 &&
-                      currentFolderBookmarks.length === 0 ? (
-                      <div className="flex h-full items-center justify-center text-sm text-slate-400">
-                        {t.emptyBookmarks}
-                      </div>
-                    ) : (
-                      <>
-                        {currentFolderSubfolders.map((folder) => {
-                          const childCount = folder.children?.length ?? 0;
-                          return (
-                            <button
-                              key={folder.id}
-                              type="button"
-                              onClick={() => setBookmarkPath((prev) => [...prev, folder])}
-                              className="flex w-full items-center gap-3 rounded-xl border border-slate-200/70 bg-white hover:border-slate-300/90 hover:bg-slate-50/70 px-3.5 py-2.5 text-left transition cursor-pointer"
-                            >
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#007aff]/10 text-[#007aff]">
-                                <Folder className="h-4 w-4" />
-                              </span>
-                              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[#363636]">
-                                {folder.title || t.defaultBookmarksFolderTitle}
-                              </span>
-                              <span className="shrink-0 text-[11px] text-slate-400">
-                                {childCount} {t.folderItemUnit}
-                              </span>
-                              <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-                            </button>
-                          );
-                        })}
-
-                        {currentFolderBookmarks.map((bm) =>
-                          renderBookmarkListRow({
-                            rowKey: `bm-${bm.id}-${bm.url}`,
-                            title: bm.title,
-                            url: bm.url,
-                            subtitle: formatDisplayDomain(bm.url),
-                          })
-                        )}
-                      </>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {activePage !== 'new' && activePage !== 'widgets' && !isBrowserSourcePage && (
-            <PresetSitesPane
-              lang={lang}
-              sites={filteredSites}
-              pushingKey={pushingKey}
-              onAddSite={handleAddPresetSite}
-            />
-          )}
-
-          {/* Contextual Multi-Select Action Bar */}
-          {isBrowserSourcePage && selectedItems.length > 0 && (
-            <div className="animate-fade absolute inset-x-7 bottom-3 z-20 flex items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-md px-4 py-2.5 shadow-[0_12px_30px_rgba(15,23,42,0.14)]">
-              <span className="text-xs font-semibold text-[#363636]">
-                {t.selectedPrefix} {selectedItems.length} {t.selectedUnit}
-              </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setSelectedMap({})}
-                  className="rounded-xl bg-slate-100 hover:bg-slate-200 px-3 py-1.5 text-xs font-medium text-[#555b70] transition cursor-pointer"
+                  onClick={() => {
+                    setRenamingGroupState(null);
+                    setSubModal(null);
+                  }}
+                  className={`h-[36px] rounded-[10px] px-4 text-[13px] font-medium transition cursor-pointer ${
+                    isDark
+                      ? 'bg-white/[0.1] hover:bg-white/[0.16] text-white/85'
+                      : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#3a3a3c]'
+                  }`}
                 >
-                  {t.clearSelection}
+                  {t.cancel}
                 </button>
                 <button
-                  type="button"
-                  onClick={handleBatchAddIndividually}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#007aff]/10 hover:bg-[#007aff]/16 px-3 py-1.5 text-xs font-medium text-[#007aff] transition cursor-pointer"
+                  type="submit"
+                  className={`h-[36px] rounded-[10px] px-5 text-[13px] font-medium text-white transition cursor-pointer ${
+                    isDark
+                      ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
+                      : 'bg-[#007aff] hover:bg-[#0066d6]'
+                  }`}
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>{t.addSelectedIndividually}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleBatchMergeFolder}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-3 py-1.5 text-xs font-medium text-white transition cursor-pointer"
-                >
-                  <FolderPlus className="h-3.5 w-3.5" />
-                  <span>{t.mergeIntoFolder}</span>
+                  {t.save}
                 </button>
               </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 二级毛玻璃面板：浏览器导入（默认收入应用资源库） */}
+      {subModal === 'browser' && (
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setSelectedMap({});
+              setSubModal(null);
+            }
+          }}
+          className="animate-fade fixed inset-0 z-[10040] flex items-center justify-center bg-black/28 p-4"
+        >
+          <div
+            ref={browserCardRef}
+            style={floatingModalSurfaceStyle}
+            className="relative flex h-[min(640px,84vh)] w-[min(760px,94vw)] flex-col overflow-hidden rounded-[26px]"
+          >
+            <div
+              className={`flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-6 pt-4 pb-3.5 ${
+                isDark ? 'border-white/[0.08]' : 'border-black/[0.06]'
+              }`}
+            >
+              <div
+                className={`inline-flex rounded-xl p-1 ${
+                  isDark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
+                }`}
+              >
+                {(
+                  [
+                    {
+                      id: 'tabs' as const,
+                      label: t.openTabs,
+                      icon: <AppWindow className="h-3.5 w-3.5" />,
+                    },
+                    {
+                      id: 'history' as const,
+                      label: t.browserHistory,
+                      icon: <History className="h-3.5 w-3.5" />,
+                    },
+                    {
+                      id: 'bookmarks' as const,
+                      label: t.browserBookmarks,
+                      icon: <Bookmark className="h-3.5 w-3.5" />,
+                    },
+                  ] as const
+                ).map((item) => {
+                  const active = browserTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setBrowserTab(item.id);
+                        setSelectedMap({});
+                        setBrowserSearch('');
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[12.5px] font-medium transition cursor-pointer ${
+                        active
+                          ? isDark
+                            ? 'bg-white/[0.18] text-white shadow-xs'
+                            : 'bg-white text-[#1d1d1f] shadow-xs'
+                          : isDark
+                          ? 'text-white/62 hover:text-white/90'
+                          : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      }`}
+                    >
+                      {item.icon}
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedMap({});
+                  setSubModal(null);
+                }}
+                aria-label={t.close}
+                className={`flex h-7 w-7 items-center justify-center rounded-full transition cursor-pointer ${
+                  isDark
+                    ? 'bg-white/[0.1] hover:bg-white/[0.18] text-white/80'
+                    : 'bg-black/[0.06] hover:bg-black/[0.12] text-[#3a3a3c]'
+                }`}
+              >
+                <X className="h-3.5 w-3.5 stroke-[2.3]" />
+              </button>
             </div>
-          )}
-        </main>
-      </div>
+
+            <div className="shrink-0 px-6 pt-3.5 pb-2.5">
+              <div className="relative">
+                <Search
+                  className={`pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 ${
+                    isDark ? 'text-white/42' : 'text-black/40'
+                  }`}
+                />
+                <input
+                  type="text"
+                  value={browserSearch}
+                  onChange={(e) => setBrowserSearch(e.target.value)}
+                  placeholder={browserSearchPlaceholder}
+                  className={`h-[38px] w-full rounded-xl border pl-9 pr-8 text-[13px] outline-none transition ${
+                    isDark
+                      ? 'border-white/[0.1] bg-white/[0.07] text-white placeholder:text-white/38 focus:border-[#0a84ff]'
+                      : 'border-black/[0.08] bg-white/85 text-[#1d1d1f] placeholder:text-black/38 focus:border-[#007aff]'
+                  }`}
+                />
+                {browserSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setBrowserSearch('')}
+                    aria-label={t.clearFilter}
+                    className={`absolute right-2.5 top-1/2 -translate-y-1/2 flex h-4 w-4 items-center justify-center rounded-full cursor-pointer ${
+                      isDark
+                        ? 'text-white/55 hover:bg-white/15'
+                        : 'text-black/45 hover:bg-black/10'
+                    }`}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {browserTab === 'tabs' && (
+              <div className="flex flex-1 flex-col overflow-hidden px-6 pb-4">
+                {!isExt ? (
+                  <div className="flex flex-1 items-center justify-center">
+                    <div
+                      className={`max-w-sm rounded-2xl border p-6 text-center ${
+                        isDark
+                          ? 'border-white/[0.1] bg-white/[0.05]'
+                          : 'border-black/[0.06] bg-white/80'
+                      }`}
+                    >
+                      <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/14 text-[#0a84ff]">
+                        <AppWindow className="h-5 w-5" />
+                      </div>
+                      <h4
+                        className={`text-sm font-semibold ${
+                          isDark ? 'text-white' : 'text-[#1d1d1f]'
+                        }`}
+                      >
+                        {t.extensionRequiredTitle}
+                      </h4>
+                      <p
+                        className={`mt-1.5 text-xs leading-relaxed ${
+                          isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                        }`}
+                      >
+                        {t.tabsWebTip}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
+                      <div
+                        className={`inline-flex rounded-xl p-0.5 ${
+                          isDark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
+                        }`}
+                      >
+                        {(['current', 'all'] as const).map((scope) => (
+                          <button
+                            key={scope}
+                            type="button"
+                            onClick={() => setTabScope(scope)}
+                            className={`rounded-[10px] px-3 py-1 text-xs font-medium transition cursor-pointer ${
+                              tabScope === scope
+                                ? isDark
+                                  ? 'bg-white/[0.18] text-white shadow-2xs'
+                                  : 'bg-white text-[#007aff] shadow-2xs'
+                                : isDark
+                                ? 'text-white/60 hover:text-white'
+                                : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                            }`}
+                          >
+                            {scope === 'current'
+                              ? t.currentWindow
+                              : t.allWindows}
+                          </button>
+                        ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={filteredTabs.length === 0}
+                        onClick={() =>
+                          handleSaveEntriesAsLibraryGroup(
+                            t.defaultTabsFolderTitle,
+                            filteredTabs.map((tab) => ({
+                              title: tab.title,
+                              url: tab.url,
+                            })),
+                            'tabs-batch'
+                          )
+                        }
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+                          filteredTabs.length > 0
+                            ? 'bg-[#007aff] hover:bg-[#0066d6] text-white cursor-pointer'
+                            : isDark
+                            ? 'bg-white/[0.08] text-white/30 cursor-not-allowed'
+                            : 'bg-black/[0.06] text-black/30 cursor-not-allowed'
+                        } ${
+                          pushingKey === 'tabs-batch' ? 'push-animation' : ''
+                        }`}
+                      >
+                        <FolderPlus className="h-3.5 w-3.5" />
+                        <span>{t.appLibraryImportTabsAsGroup}</span>
+                      </button>
+                    </div>
+
+                    <div className="flex-1 space-y-2 overflow-y-auto pr-1 pb-14">
+                      {tabsLoading ? (
+                        <AdaptiveSkeletonRows isDark={isDark} />
+                      ) : filteredTabs.length === 0 ? (
+                        <div className="flex h-full flex-col items-center justify-center gap-2.5 text-center">
+                          <p
+                            className={`text-sm ${
+                              isDark ? 'text-white/45' : 'text-[#86868b]'
+                            }`}
+                          >
+                            {t.emptyTabs}
+                          </p>
+                          {browserSearch.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => setBrowserSearch('')}
+                              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                                isDark
+                                  ? 'bg-white/[0.1] hover:bg-white/[0.16] text-white/80'
+                                  : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#3a3a3c]'
+                              }`}
+                            >
+                              {t.clearFilter}
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        filteredTabs.map((tab, idx) =>
+                          renderBookmarkListRow({
+                            rowKey: `tab-${tab.id ?? idx}-${tab.url}`,
+                            title: tab.title,
+                            url: tab.url,
+                            subtitle: formatDisplayDomain(tab.url),
+                            iconSrc: tab.favIconUrl,
+                            extraAction:
+                              tab.id !== undefined ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void activateBrowserTab(
+                                      tab.id!,
+                                      tab.windowId
+                                    )
+                                  }
+                                  className={`inline-flex items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
+                                    isDark
+                                      ? 'bg-white/[0.08] hover:bg-white/[0.15] text-white/75'
+                                      : 'bg-black/[0.05] hover:bg-black/[0.1] text-[#3a3a3c]'
+                                  }`}
+                                >
+                                  <ExternalLink className="h-3 w-3" />
+                                  <span>{t.switchToTab}</span>
+                                </button>
+                              ) : null,
+                          })
+                        )
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {browserTab === 'history' && (
+              <div className="flex flex-1 flex-col overflow-hidden px-6 pb-4">
+                {!isExt ? (
+                  <div className="flex flex-1 items-center justify-center">
+                    <div
+                      className={`max-w-sm rounded-2xl border p-6 text-center ${
+                        isDark
+                          ? 'border-white/[0.1] bg-white/[0.05]'
+                          : 'border-black/[0.06] bg-white/80'
+                      }`}
+                    >
+                      <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/14 text-[#0a84ff]">
+                        <History className="h-5 w-5" />
+                      </div>
+                      <h4
+                        className={`text-sm font-semibold ${
+                          isDark ? 'text-white' : 'text-[#1d1d1f]'
+                        }`}
+                      >
+                        {t.extensionRequiredTitle}
+                      </h4>
+                      <p
+                        className={`mt-1.5 text-xs leading-relaxed ${
+                          isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                        }`}
+                      >
+                        {t.historyWebTip}
+                      </p>
+                    </div>
+                  </div>
+                ) : historyPerm === null ? (
+                  <div className="flex-1 overflow-y-auto pr-1">
+                    <AdaptiveSkeletonRows isDark={isDark} />
+                  </div>
+                ) : historyPerm === false ? (
+                  <div className="flex flex-1 items-center justify-center">
+                    <div
+                      className={`max-w-sm rounded-2xl border p-6 text-center ${
+                        isDark
+                          ? 'border-white/[0.1] bg-white/[0.05]'
+                          : 'border-black/[0.06] bg-white/80'
+                      }`}
+                    >
+                      <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/14 text-[#0a84ff]">
+                        <ShieldCheck className="h-5 w-5" />
+                      </div>
+                      <h4
+                        className={`text-sm font-semibold ${
+                          isDark ? 'text-white' : 'text-[#1d1d1f]'
+                        }`}
+                      >
+                        {t.historyAuthTitle}
+                      </h4>
+                      <p
+                        className={`mt-1.5 text-xs leading-relaxed ${
+                          isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                        }`}
+                      >
+                        {t.historyAuthDesc}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void handleRequestHistoryPerm()}
+                        className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
+                      >
+                        {t.grantHistoryPermission}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
+                      <div
+                        className={`inline-flex rounded-xl p-0.5 ${
+                          isDark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
+                        }`}
+                      >
+                        {(
+                          [
+                            { id: 'today', label: t.historyToday },
+                            { id: 'yesterday', label: t.historyYesterday },
+                            { id: 'week', label: t.historyLast7Days },
+                            { id: 'all', label: t.historyAll },
+                          ] as const
+                        ).map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setHistoryRange(item.id)}
+                            className={`rounded-[10px] px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+                              historyRange === item.id
+                                ? isDark
+                                  ? 'bg-white/[0.18] text-white shadow-2xs'
+                                  : 'bg-white text-[#007aff] shadow-2xs'
+                                : isDark
+                                ? 'text-white/60 hover:text-white'
+                                : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div
+                        className={`inline-flex rounded-xl p-0.5 ${
+                          isDark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
+                        }`}
+                      >
+                        {(
+                          [
+                            { id: 'recent', label: t.sortRecent },
+                            { id: 'frequent', label: t.sortFrequent },
+                          ] as const
+                        ).map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setHistorySort(item.id)}
+                            className={`rounded-[10px] px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+                              historySort === item.id
+                                ? isDark
+                                  ? 'bg-white/[0.18] text-white shadow-2xs'
+                                  : 'bg-white text-[#007aff] shadow-2xs'
+                                : isDark
+                                ? 'text-white/60 hover:text-white'
+                                : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex-1 space-y-2 overflow-y-auto pr-1 pb-14">
+                      {historyLoading ? (
+                        <AdaptiveSkeletonRows isDark={isDark} />
+                      ) : historyList.length === 0 ? (
+                        <div className="flex h-full flex-col items-center justify-center gap-2.5 text-center">
+                          <p
+                            className={`text-sm ${
+                              isDark ? 'text-white/45' : 'text-[#86868b]'
+                            }`}
+                          >
+                            {t.emptyHistory}
+                          </p>
+                          {(browserSearch.trim() || historyRange !== 'all') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBrowserSearch('');
+                                setHistoryRange('all');
+                              }}
+                              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                                isDark
+                                  ? 'bg-white/[0.1] hover:bg-white/[0.16] text-white/80'
+                                  : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#3a3a3c]'
+                              }`}
+                            >
+                              {t.clearFilter}
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        historyList.map((entry) => {
+                          const timeLabel = formatHistoryTime(
+                            entry.lastVisitTime
+                          );
+                          const subtitleParts = [
+                            formatDisplayDomain(entry.url),
+                          ];
+                          if (timeLabel) subtitleParts.push(timeLabel);
+                          if (entry.visitCount > 0) {
+                            subtitleParts.push(
+                              `${entry.visitCount} ${t.visitCountSuffix}`
+                            );
+                          }
+                          return renderBookmarkListRow({
+                            rowKey: `hist-${entry.id}-${entry.url}`,
+                            title: entry.title,
+                            url: entry.url,
+                            subtitle: subtitleParts.join(' · '),
+                          });
+                        })
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {browserTab === 'bookmarks' && (
+              <div className="flex flex-1 flex-col overflow-hidden px-6 pb-4">
+                <input
+                  ref={htmlFileInputRef}
+                  type="file"
+                  accept=".html,.htm,text/html"
+                  onChange={handleBookmarksHtmlUpload}
+                  className="hidden"
+                />
+
+                {isExt && bookmarksPerm === null ? (
+                  <div className="flex-1 overflow-y-auto pr-1">
+                    <AdaptiveSkeletonRows isDark={isDark} />
+                  </div>
+                ) : isExt && bookmarksPerm === false ? (
+                  <div className="flex flex-1 items-center justify-center">
+                    <div
+                      className={`max-w-sm rounded-2xl border p-6 text-center ${
+                        isDark
+                          ? 'border-white/[0.1] bg-white/[0.05]'
+                          : 'border-black/[0.06] bg-white/80'
+                      }`}
+                    >
+                      <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/14 text-[#0a84ff]">
+                        <ShieldCheck className="h-5 w-5" />
+                      </div>
+                      <h4
+                        className={`text-sm font-semibold ${
+                          isDark ? 'text-white' : 'text-[#1d1d1f]'
+                        }`}
+                      >
+                        {t.bookmarksAuthTitle}
+                      </h4>
+                      <p
+                        className={`mt-1.5 text-xs leading-relaxed ${
+                          isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                        }`}
+                      >
+                        {t.bookmarksAuthDesc}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void handleRequestBookmarksPerm()}
+                        className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
+                      >
+                        {t.grantBookmarksPermission}
+                      </button>
+                    </div>
+                  </div>
+                ) : !isExt && bookmarkTree.length === 0 ? (
+                  <div className="flex flex-1 items-center justify-center">
+                    <div
+                      className={`max-w-sm rounded-2xl border p-6 text-center ${
+                        isDark
+                          ? 'border-white/[0.1] bg-white/[0.05]'
+                          : 'border-black/[0.06] bg-white/80'
+                      }`}
+                    >
+                      <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#007aff]/14 text-[#0a84ff]">
+                        <Upload className="h-5 w-5" />
+                      </div>
+                      <h4
+                        className={`text-sm font-semibold ${
+                          isDark ? 'text-white' : 'text-[#1d1d1f]'
+                        }`}
+                      >
+                        {t.browserBookmarks}
+                      </h4>
+                      <p
+                        className={`mt-1.5 text-xs leading-relaxed ${
+                          isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                        }`}
+                      >
+                        {t.bookmarksWebTip}
+                      </p>
+                      {bookmarksHtmlError && (
+                        <p className="mt-2 text-xs text-[#ff453a]">
+                          {bookmarksHtmlError}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => htmlFileInputRef.current?.click()}
+                        className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>{t.importBookmarksHtml}</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBookmarkPath([]);
+                            setBrowserSearch('');
+                          }}
+                          className={`shrink-0 rounded-lg px-2 py-1 font-medium transition cursor-pointer ${
+                            bookmarkPath.length === 0
+                              ? isDark
+                                ? 'bg-[#0a84ff]/22 text-[#64b5ff]'
+                                : 'bg-[#007aff]/12 text-[#007aff]'
+                              : isDark
+                              ? 'text-white/65 hover:bg-white/[0.08]'
+                              : 'text-[#6e6e73] hover:bg-black/[0.05]'
+                          }`}
+                        >
+                          {t.rootBookmarks}
+                        </button>
+                        {bookmarkPath.map((folder, idx) => (
+                          <React.Fragment key={folder.id}>
+                            <ChevronRight
+                              className={`h-3.5 w-3.5 shrink-0 ${
+                                isDark ? 'text-white/30' : 'text-black/30'
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBookmarkPath((prev) =>
+                                  prev.slice(0, idx + 1)
+                                );
+                                setBrowserSearch('');
+                              }}
+                              className={`max-w-[140px] truncate rounded-lg px-2 py-1 font-medium transition cursor-pointer ${
+                                idx === bookmarkPath.length - 1
+                                  ? isDark
+                                    ? 'bg-[#0a84ff]/22 text-[#64b5ff]'
+                                    : 'bg-[#007aff]/12 text-[#007aff]'
+                                  : isDark
+                                  ? 'text-white/65 hover:bg-white/[0.08]'
+                                  : 'text-[#6e6e73] hover:bg-black/[0.05]'
+                              }`}
+                            >
+                              {folder.title}
+                            </button>
+                          </React.Fragment>
+                        ))}
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {!isExt && (
+                          <button
+                            type="button"
+                            onClick={() => htmlFileInputRef.current?.click()}
+                            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+                              isDark
+                                ? 'bg-white/[0.1] hover:bg-white/[0.16] text-white/80'
+                                : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#3a3a3c]'
+                            }`}
+                          >
+                            <Upload className="h-3.5 w-3.5" />
+                            <span>{t.reimportBookmarksHtml}</span>
+                          </button>
+                        )}
+                        {!browserSearch.trim() && (
+                          <button
+                            type="button"
+                            disabled={currentFolderBookmarks.length === 0}
+                            onClick={() =>
+                              handleSaveEntriesAsLibraryGroup(
+                                currentFolderTitle,
+                                currentFolderBookmarks.map((bm) => ({
+                                  title: bm.title,
+                                  url: bm.url,
+                                })),
+                                'bm-folder-batch'
+                              )
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+                              currentFolderBookmarks.length > 0
+                                ? 'bg-[#007aff] hover:bg-[#0066d6] text-white cursor-pointer'
+                                : isDark
+                                ? 'bg-white/[0.08] text-white/30 cursor-not-allowed'
+                                : 'bg-black/[0.06] text-black/30 cursor-not-allowed'
+                            } ${
+                              pushingKey === 'bm-folder-batch'
+                                ? 'push-animation'
+                                : ''
+                            }`}
+                          >
+                            <FolderPlus className="h-3.5 w-3.5" />
+                            <span>{t.appLibraryImportFolderAsGroup}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex-1 space-y-2 overflow-y-auto pr-1 pb-14">
+                      {bookmarksLoading ? (
+                        <AdaptiveSkeletonRows isDark={isDark} />
+                      ) : browserSearch.trim() ? (
+                        flattenedBookmarksSearch.length === 0 ? (
+                          <div className="flex h-full flex-col items-center justify-center gap-2.5 text-center">
+                            <p
+                              className={`text-sm ${
+                                isDark ? 'text-white/45' : 'text-[#86868b]'
+                              }`}
+                            >
+                              {t.emptyBookmarks}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setBrowserSearch('')}
+                              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                                isDark
+                                  ? 'bg-white/[0.1] hover:bg-white/[0.16] text-white/80'
+                                  : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#3a3a3c]'
+                              }`}
+                            >
+                              {t.clearFilter}
+                            </button>
+                          </div>
+                        ) : (
+                          flattenedBookmarksSearch.map((item) => {
+                            const domain = formatDisplayDomain(item.url);
+                            const pathLabel = item.folderPath.join(' / ');
+                            return renderBookmarkListRow({
+                              rowKey: `bm-search-${item.id}-${item.url}`,
+                              title: item.title,
+                              url: item.url,
+                              subtitle: pathLabel
+                                ? `${domain} · ${pathLabel}`
+                                : domain,
+                            });
+                          })
+                        )
+                      ) : currentFolderSubfolders.length === 0 &&
+                        currentFolderBookmarks.length === 0 ? (
+                        <div
+                          className={`flex h-full items-center justify-center text-sm ${
+                            isDark ? 'text-white/45' : 'text-[#86868b]'
+                          }`}
+                        >
+                          {t.emptyBookmarks}
+                        </div>
+                      ) : (
+                        <>
+                          {currentFolderSubfolders.map((folder) => {
+                            const childCount = folder.children?.length ?? 0;
+                            return (
+                              <button
+                                key={folder.id}
+                                type="button"
+                                onClick={() =>
+                                  setBookmarkPath((prev) => [...prev, folder])
+                                }
+                                className={`flex w-full items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition cursor-pointer ${
+                                  isDark
+                                    ? 'border-white/[0.08] bg-white/[0.05] hover:border-white/[0.15] hover:bg-white/[0.085]'
+                                    : 'border-black/[0.06] bg-white/80 hover:border-black/[0.12] hover:bg-white'
+                                }`}
+                              >
+                                <span
+                                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                                    isDark
+                                      ? 'bg-[#0a84ff]/20 text-[#64b5ff]'
+                                      : 'bg-[#007aff]/12 text-[#007aff]'
+                                  }`}
+                                >
+                                  <Folder className="h-4 w-4" />
+                                </span>
+                                <span
+                                  className={`min-w-0 flex-1 truncate text-[13px] font-medium ${
+                                    isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                                  }`}
+                                >
+                                  {folder.title ||
+                                    t.defaultBookmarksFolderTitle}
+                                </span>
+                                <span
+                                  className={`shrink-0 text-[11px] ${
+                                    isDark ? 'text-white/45' : 'text-[#86868b]'
+                                  }`}
+                                >
+                                  {childCount} {t.folderItemUnit}
+                                </span>
+                                <ChevronRight
+                                  className={`h-4 w-4 shrink-0 ${
+                                    isDark ? 'text-white/35' : 'text-black/35'
+                                  }`}
+                                />
+                              </button>
+                            );
+                          })}
+
+                          {currentFolderBookmarks.map((bm) =>
+                            renderBookmarkListRow({
+                              rowKey: `bm-${bm.id}-${bm.url}`,
+                              title: bm.title,
+                              url: bm.url,
+                              subtitle: formatDisplayDomain(bm.url),
+                            })
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {selectedItems.length > 0 && (
+              <div
+                className={`animate-fade absolute inset-x-6 bottom-3.5 z-20 flex items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 backdrop-blur-xl shadow-[0_14px_34px_rgba(0,0,0,0.28)] ${
+                  isDark
+                    ? 'border-white/[0.15] bg-[#24252e]/92'
+                    : 'border-black/[0.08] bg-white/95'
+                }`}
+              >
+                <span
+                  className={`text-xs font-semibold ${
+                    isDark ? 'text-white' : 'text-[#1d1d1f]'
+                  }`}
+                >
+                  {t.selectedPrefix} {selectedItems.length} {t.selectedUnit}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMap({})}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                      isDark
+                        ? 'bg-white/[0.1] hover:bg-white/[0.16] text-white/80'
+                        : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#3a3a3c]'
+                    }`}
+                  >
+                    {t.clearSelection}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBatchSaveToCollection}
+                    className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                      isDark
+                        ? 'bg-[#0a84ff]/20 hover:bg-[#0a84ff]/30 text-[#64b5ff]'
+                        : 'bg-[#007aff]/12 hover:bg-[#007aff]/18 text-[#007aff]'
+                    }`}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{t.appLibraryImportSelectedIndividually}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBatchMergeLibraryGroup}
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-3 py-1.5 text-xs font-medium text-white transition cursor-pointer"
+                  >
+                    <FolderPlus className="h-3.5 w-3.5" />
+                    <span>{t.appLibraryImportMergeGroup}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 应用资源库苹果风右键上下文菜单 */}
+      <LibraryContextMenu
+        state={contextMenuState}
+        isDark={isDark}
+        categoryOptions={categoryOptions}
+        onClose={() => setContextMenuState(null)}
+        onOpenEntry={(entry, mode) => handleLaunchEntry(entry, mode)}
+        onAddEntryToDesktop={handleAddEntryToDesktop}
+        onPinEntryToDock={handlePinEntryToDock}
+        onEditCustomEntry={openEditCustomEntryModal}
+        onMoveCustomEntryCategory={(customId, categoryId) =>
+          updateLibraryItem(customId, { category: categoryId })
+        }
+        onDeleteCustomEntry={handleDeleteCustomEntry}
+        onExpandPod={(podId) => handleExpandCategory(podId, null)}
+        onAddPodFolderToDesktop={handleAddPodFolderToDesktop}
+        onPinPodFolderToDock={handlePinPodFolderToDock}
+        onRenameCustomGroup={(groupId, currentTitle) => {
+          setRenamingGroupState({ groupId, title: currentTitle });
+          setSubModal('rename-group');
+        }}
+        onDeleteCustomGroup={handleDeleteCustomGroup}
+      />
     </div>
   );
 };

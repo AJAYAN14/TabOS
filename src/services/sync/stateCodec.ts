@@ -38,7 +38,9 @@ export type TombstoneCollection =
   | 'habits'
   | 'calendars'
   | 'calendarEvents'
-  | 'weatherCities';
+  | 'weatherCities'
+  | 'libraryItems'
+  | 'libraryGroups';
 
 export type SyncTombstones = Partial<Record<TombstoneCollection, Record<string, number>>>;
 
@@ -60,6 +62,8 @@ const TOMBSTONE_COLLECTIONS: readonly TombstoneCollection[] = [
   'calendars',
   'calendarEvents',
   'weatherCities',
+  'libraryItems',
+  'libraryGroups',
 ];
 
 type EphemeralWidgetEntry =
@@ -133,33 +137,56 @@ function sanitizeWidgetForCloud(data: WidgetData): WidgetData {
   return data;
 }
 
-function recordWidgetEphemeral(
-  map: Map<string, EphemeralWidgetEntry>,
-  key: string,
+interface StackEphemeralCandidate {
+  index: number;
+  signature: string;
+  entry: EphemeralWidgetEntry;
+  consumed: boolean;
+}
+
+interface LocalEphemeralSnapshot {
+  standalone: Map<string, EphemeralWidgetEntry>;
+  stacks: Map<string, StackEphemeralCandidate[]>;
+}
+
+function computeEphemeralWidgetSignature(widget: StackChildWidgetData): string {
+  if (widget.type === 'weather') {
+    return `weather:${widget.locationMode}:${widget.customLocationId ?? ''}:${widget.viewMode ?? ''}:${widget.detailSlot ?? ''}`;
+  }
+  if (widget.type === 'rss') {
+    return `rss:${widget.feedUrl}`;
+  }
+  if (widget.type === 'countdown') {
+    return `countdown:${widget.mode}:${widget.title ?? ''}:${widget.durationSec ?? ''}:${widget.targetDate ?? ''}`;
+  }
+  return widget.type;
+}
+
+function extractEphemeralEntry(
   widget: StackChildWidgetData | WidgetData
-): void {
+): EphemeralWidgetEntry | null {
   if (widget.type === 'weather') {
     if (widget.apiKey || widget.cached) {
-      map.set(key, {
+      return {
         type: 'weather',
         apiKey: widget.apiKey,
         cached: widget.cached,
         locationMode: widget.locationMode,
         customLocationId: widget.customLocationId,
-      });
+      };
     }
-    return;
+    return null;
   }
   if (widget.type === 'rss') {
     if (widget.cachedItems || widget.updatedAt !== undefined) {
-      map.set(key, {
+      return {
         type: 'rss',
         feedUrl: widget.feedUrl,
         cachedItems: widget.cachedItems,
         updatedAt: widget.updatedAt,
-      });
+      };
     }
-    return;
+    return null;
   }
   if (widget.type === 'countdown') {
     if (
@@ -170,7 +197,7 @@ function recordWidgetEphemeral(
       widget.stopwatchStartMs !== undefined ||
       widget.stopwatchLaps !== undefined
     ) {
-      map.set(key, {
+      return {
         type: 'countdown',
         mode: widget.mode,
         durationSec: widget.durationSec,
@@ -180,25 +207,42 @@ function recordWidgetEphemeral(
         stopwatchElapsedMs: widget.stopwatchElapsedMs,
         stopwatchStartMs: widget.stopwatchStartMs,
         stopwatchLaps: widget.stopwatchLaps,
-      });
+      };
     }
   }
+  return null;
 }
 
-function collectLocalWidgetEphemeral(screens: Screen[]): Map<string, EphemeralWidgetEntry> {
-  const map = new Map<string, EphemeralWidgetEntry>();
+function collectLocalWidgetEphemeral(screens: Screen[]): LocalEphemeralSnapshot {
+  const standalone = new Map<string, EphemeralWidgetEntry>();
+  const stacks = new Map<string, StackEphemeralCandidate[]>();
   for (const screen of screens) {
     for (const item of screen.layout) {
       if (item.data.type === 'stack') {
+        const pool: StackEphemeralCandidate[] = [];
         item.data.items.forEach((child, index) => {
-          recordWidgetEphemeral(map, `${item.id}#${index}`, child);
+          const entry = extractEphemeralEntry(child);
+          if (entry) {
+            pool.push({
+              index,
+              signature: computeEphemeralWidgetSignature(child),
+              entry,
+              consumed: false,
+            });
+          }
         });
+        if (pool.length > 0) {
+          stacks.set(item.id, pool);
+        }
       } else {
-        recordWidgetEphemeral(map, item.id, item.data);
+        const entry = extractEphemeralEntry(item.data);
+        if (entry) {
+          standalone.set(item.id, entry);
+        }
       }
     }
   }
-  return map;
+  return { standalone, stacks };
 }
 
 function restoreStackChildEphemeral(
@@ -242,18 +286,52 @@ function restoreStackChildEphemeral(
   return child;
 }
 
+function pickMatchingStackEphemeral(
+  pool: StackEphemeralCandidate[] | undefined,
+  child: StackChildWidgetData,
+  index: number
+): EphemeralWidgetEntry | undefined {
+  if (!pool || pool.length === 0) return undefined;
+  const sig = computeEphemeralWidgetSignature(child);
+
+  const exactSlot = pool.find((c) => !c.consumed && c.index === index && c.signature === sig);
+  if (exactSlot) {
+    exactSlot.consumed = true;
+    return exactSlot.entry;
+  }
+
+  const shiftedSameSig = pool.find((c) => !c.consumed && c.signature === sig);
+  if (shiftedSameSig) {
+    shiftedSameSig.consumed = true;
+    return shiftedSameSig.entry;
+  }
+
+  const fallbackSameSlot = pool.find(
+    (c) => !c.consumed && c.index === index && c.entry.type === child.type
+  );
+  if (fallbackSameSlot) {
+    fallbackSameSlot.consumed = true;
+    return fallbackSameSlot.entry;
+  }
+
+  return undefined;
+}
+
 function restoreLocalWidgetEphemeral(
   screens: Screen[],
-  savedMap: Map<string, EphemeralWidgetEntry>
+  saved: LocalEphemeralSnapshot
 ): Screen[] {
-  if (savedMap.size === 0) return screens;
+  if (saved.standalone.size === 0 && saved.stacks.size === 0) return screens;
   return screens.map((screen) => ({
     ...screen,
     layout: screen.layout.map((item) => {
       if (item.data.type === 'stack') {
+        const pool = saved.stacks.get(item.id);
+        if (!pool) return item;
         let changed = false;
         const nextItems = item.data.items.map((child, index) => {
-          const restored = restoreStackChildEphemeral(child, savedMap.get(`${item.id}#${index}`));
+          const matched = pickMatchingStackEphemeral(pool, child, index);
+          const restored = restoreStackChildEphemeral(child, matched);
           if (restored !== child) changed = true;
           return restored;
         });
@@ -264,7 +342,7 @@ function restoreLocalWidgetEphemeral(
         item.data.type === 'rss' ||
         item.data.type === 'countdown'
       ) {
-        const restored = restoreStackChildEphemeral(item.data, savedMap.get(item.id));
+        const restored = restoreStackChildEphemeral(item.data, saved.standalone.get(item.id));
         return restored !== item.data ? { ...item, data: restored } : item;
       }
       return item;
@@ -288,6 +366,12 @@ export function extractPersistedState(source: PersistedState): PersistedState {
     calendarPrefs: source.calendarPrefs,
     searchHistory: source.searchHistory,
     weatherCities: source.weatherCities,
+    ...(source.libraryItems && source.libraryItems.length > 0
+      ? { libraryItems: source.libraryItems }
+      : {}),
+    ...(source.libraryGroups && source.libraryGroups.length > 0
+      ? { libraryGroups: source.libraryGroups }
+      : {}),
     settings: source.settings,
   };
 }
@@ -607,6 +691,8 @@ function collectStateIds(state: PersistedState): Record<TombstoneCollection, Set
     calendars: new Set((state.calendars ?? []).map((it) => it.id)),
     calendarEvents: new Set((state.calendarEvents ?? []).map((it) => it.id)),
     weatherCities: new Set((state.weatherCities ?? []).map((it) => it.id)),
+    libraryItems: new Set((state.libraryItems ?? []).map((it) => it.id)),
+    libraryGroups: new Set((state.libraryGroups ?? []).map((it) => it.id)),
   };
 }
 
@@ -1160,6 +1246,18 @@ export function mergeTabosStates(
       remote.weatherCities ?? [],
       local.weatherCities ?? [],
       combinedTombstones.weatherCities
+    ),
+    libraryGroups: mergeById(
+      remote.libraryGroups ?? [],
+      local.libraryGroups ?? [],
+      combinedTombstones.libraryGroups,
+      pickNewerByTimestamp
+    ),
+    libraryItems: mergeById(
+      remote.libraryItems ?? [],
+      local.libraryItems ?? [],
+      combinedTombstones.libraryItems,
+      pickNewerByTimestamp
     ),
     settings: remote.settings,
   };

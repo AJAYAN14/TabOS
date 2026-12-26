@@ -169,6 +169,20 @@ export async function removeAuxDataByPrefix(prefix: string): Promise<void> {
 }
 
 const WIDGET_SNAPSHOT_PREFIX = 'tabos_widget_snap_v1:';
+const widgetSnapshotListeners = new Set<(key: string) => void>();
+
+function notifyWidgetSnapshotChange(key: string): void {
+  widgetSnapshotListeners.forEach((listener) => listener(key));
+}
+
+export function subscribeWidgetSnapshot(
+  listener: (key: string) => void
+): () => void {
+  widgetSnapshotListeners.add(listener);
+  return () => {
+    widgetSnapshotListeners.delete(listener);
+  };
+}
 
 /**
  * 同步读取小组件首屏快照，用于新标签页打开或刷新时立即呈现上次渲染内容（SWR 模式）。
@@ -195,7 +209,12 @@ export function readWidgetSnapshot<T>(
 export function writeWidgetSnapshot<T>(key: string, value: T): void {
   try {
     if (typeof localStorage === 'undefined') return;
-    localStorage.setItem(`${WIDGET_SNAPSHOT_PREFIX}${key}`, JSON.stringify(value));
+    const storageKey = `${WIDGET_SNAPSHOT_PREFIX}${key}`;
+    const nextRaw = JSON.stringify(value);
+    const prevRaw = localStorage.getItem(storageKey);
+    if (prevRaw === nextRaw) return;
+    localStorage.setItem(storageKey, nextRaw);
+    notifyWidgetSnapshotChange(key);
   } catch {
     // ignore private mode or storage quota errors
   }
@@ -204,7 +223,10 @@ export function writeWidgetSnapshot<T>(key: string, value: T): void {
 export function removeWidgetSnapshot(key: string): void {
   try {
     if (typeof localStorage === 'undefined') return;
-    localStorage.removeItem(`${WIDGET_SNAPSHOT_PREFIX}${key}`);
+    const storageKey = `${WIDGET_SNAPSHOT_PREFIX}${key}`;
+    if (localStorage.getItem(storageKey) === null) return;
+    localStorage.removeItem(storageKey);
+    notifyWidgetSnapshotChange(key);
   } catch {
     // ignore storage errors
   }
@@ -222,6 +244,7 @@ export function clearWidgetSnapshots(): void {
     }
     for (const k of keys) {
       localStorage.removeItem(k);
+      notifyWidgetSnapshotChange(k.slice(WIDGET_SNAPSHOT_PREFIX.length));
     }
   } catch {
     // ignore storage errors

@@ -650,3 +650,62 @@
   - 历史某轮提醒过的事项在下一轮若已被用户手动勾选消除，仅靠当前 `candidates` 反查历史无法识别上一轮刚做过轻推；已补充 `EXPLICIT_NUDGE_PHRASE_RE` 双重识别历史轻推轮次以保障冷却窗口稳定生效。
 - **偏离计划说明**：无偏离，未修改任何持久化结构（`tabos_state_v6`）、依赖配置或 `manifest.json` 权限。
 - **待复核问题**：当前会话冷却参数默认取「间隔 3 轮冷却、单会话最多 2 次普通轻推（30 分钟内紧急会议不限）」，可在日常实际对话中体验体感松紧度。
+
+
+## 堆叠小组件智能轮换全链路盲点闭环优化
+
+- **存储层快照去重广播与孤儿 `stackId` 运行时自动回收（[storage.ts](file:///e:/Web/TabOS/src/platform/storage.ts)、[smartRotateStorage.ts](file:///e:/Web/TabOS/src/platform/smartRotateStorage.ts)、[desktopSlice.ts](file:///e:/Web/TabOS/src/store/slices/desktopSlice.ts)、[settingsSlice.ts](file:///e:/Web/TabOS/src/store/slices/settingsSlice.ts)）**：
+  - `storage.ts` 新增 `subscribeWidgetSnapshot`，仅在 `writeWidgetSnapshot` / `removeWidgetSnapshot` / `clearWidgetSnapshots` 发生真实序列化内容变更（`prevRaw !== nextRaw`）时广播通知，避免定时写入相同快照触发重评风暴；`smartRotateStorage.ts` 监听 `downloads` 与 `screen_time_v1` 快照变化联动触发 `notifyChange()`。
+  - `smartRotateStorage.ts` 新增 `removeStackRuntimeEntry`、`collectActiveStackIds` 与 `pruneOrphanStackRuntime`；在 `removeScreenItem`、`mergeWidgetsIntoStack`（清理被并入项）、`unstackWidget`、`releaseStackChildToScreen`（剩余 1 张退化为单卡时）定点清理对应 `pins` 与 `lastAutoSwitchAt`，并在启动 `hydrate()`、`importBackupJSON()`、`resetDesktopLayout()` 时对账全屏活跃叠放集合自动回收历史残留孤儿记录。
+- **后台非顶层卡片静默保鲜链路（[smartRotateStorage.ts](file:///e:/Web/TabOS/src/platform/smartRotateStorage.ts)、[WidgetStack.tsx](file:///e:/Web/TabOS/src/components/widgets/WidgetStack.tsx)、[App.tsx](file:///e:/Web/TabOS/src/App.tsx)）**：
+  - 针对 `WidgetStack` 静止态仅挂载顶层单卡的设计，为处于后台未挂载槽位的 4 类自轮询组件补齐零弹窗打扰的静默保鲜：
+    - `downloads`：扩展环境下通过 `hasOptionalPermissions(['downloads'])` 只读校验后静默同步 `downloads` 快照（5 秒节流 + 单飞锁），并接入 `chrome.downloads.onCreated` / `onChanged` 事件防抖监听，实现新下载启动时秒级唤醒 `downloads_active` 紧急翻转且翻出首帧直接命中最新列表快照。
+    - `screen-time`：扩展环境下以 5 分钟节流静默计算今日/昨日访问量增量写入内存 `liveScreenTimeSignal`，不覆盖 `screen_time_v1` 首屏完整域名统计快照，杜绝切卡首帧闪空列表。
+    - `weather` 与 `rss`：通过 `App.tsx` 注入 `onUpdateChild`（桥接 `updateWidgetTarget`），对过期后台子卡执行带单飞锁与 10 分钟失败退避冷却的静默刷新（`auto` 定位无缓存坐标时仅在 `navigator.permissions.query({ name: 'geolocation' }) === 'granted'` 时静默拉取，RSS 固定 `requestPermissionIfNeeded: false`，写回前校验槽位组件身份防重排竞态）。
+- **细粒度业务指纹补齐（[useSmartRotate.ts](file:///e:/Web/TabOS/src/hooks/useSmartRotate.ts)）**：
+  - `buildSmartRotateStoreFingerprint` 补齐 `todoLists`、`todos.parentId`、`habits` 排期配置（`timeframe` / `dayPeriod` / `repeatFrom` / `weekDays` / `monthDays` / 最新打卡日期）、非空 `notes` 与置顶便签状态、`countdown` 多日期数组 `dates` 与 `repeat`、`weather` 天气文案/日出日落/分钟级降水标志以及 `rss` 订阅地址与首篇发布时间。
+- **全屏叠放编辑器全路径手动冷却锁与云同步缓存身份对齐（[WidgetStackModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetStackModal.tsx)、[stateCodec.ts](file:///e:/Web/TabOS/src/services/sync/stateCodec.ts)）**：
+  - `WidgetStackModal.tsx` 抽离统一 `pinManualSwitchFrom`，补齐键盘 `ArrowUp`/`ArrowDown` 切卡、拖拽/上下按钮重排卡片（`moveItem` / `handleCardPointerDown`）及从当前屏幕并入卡片（`onMergeFromScreen`，同时修正新焦点下标 `entriesRef.current.length - 1`）的 `setStackManualPin` 与 `activeIndex` 同步，防止关闭编辑器瞬间刚选定/排好的卡片被自动切走。
+  - `stateCodec.ts` 将叠放子卡的本地瞬态缓存（正在运行的番茄钟状态、天气 `apiKey`/快照、RSS 缓存）升级为「同槽位同配置签名 → 跨槽位同配置签名 → 同槽位同类型回退」三级匹配，解决跨端重排或前插叠放卡片后本地运行态计时器与缓存丢失或错配问题。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - **UI 首屏快照防污染**：后台屏幕使用时间嗅探未包含完整域名标题聚合与双小时分桶，若直接写回 `screen_time_v1` 快照会导致切卡挂载首帧闪空态；改为独立 `liveScreenTimeSignal` 内存缓存并在前台组件写入完整快照时自动让位清零。
+  - **异步拉取期间叠放重排竞态**：后台天气/RSS 请求返回写回前二次校验 `dataRef.current.items[idx]` 的类型与目标定位/订阅源签名，避免请求途中用户增删重排卡片导致写错槽位。
+  - **无感静默权限红线**：后台天气 `auto` 模式首次无缓存坐标时先经 Permissions API 探明已授权才拉取，后台下载/历史/RSS 一律只读检查已有权限，绝不在用户未主动交互时弹出浏览器或扩展授权框。
+- **Deviations**：无偏离，未新增或删除工程文件，未修改 `tabos_state_v6` 持久化结构、`package.json` 及 `public/manifest.json`。
+- **Questions for Review**：后台下载快照轮询间隔在无 `chrome.downloads.onChanged` 事件兜底时取 `6s`，天气/RSS 失败重试退避窗口取 `10min`，可在扩展日常使用中观察体感。
+
+
+## 多倒数日小组件可选自动轮播与双尺寸联动优化
+
+- **数据模型与持久化/云同步向后兼容（[types/index.ts](file:///e:/Web/TabOS/src/types/index.ts)、[stateCodec.ts](file:///e:/Web/TabOS/src/services/sync/stateCodec.ts)）**：
+  - 保持 `tabos_state_v6`（`version: 6`）不变，在 `CountdownWidgetData` 上增量扩展可选字段 `autoCarousel?: boolean`（默认关闭，不改变既有用户静态展示习惯）与 `carouselIntervalSec?: number`（预设 `3 / 5 / 8 / 12` 秒，默认 `5` 秒）；配置自动兼容本地持久化、JSON 导入/导出备份及云端状态同步。
+- **双尺寸轮播视图与节能防打扰调度（[CountdownWidget.tsx](file:///e:/Web/TabOS/src/components/widgets/CountdownWidget.tsx)）**：
+  - **轮播调度与交互防抢跳**：仅在 `mode === 'date'`、非组件画廊预览态（`!preview`）、条目数 `> 1`、`autoCarousel === true`、指针未悬停（`!isHovered`）且标签页前台可见（`document.visibilityState !== 'hidden'`）时启动定时器；当前轮播页码仅存于组件内存状态（零高频存储写入）；手动点击翻页箭头或指针移出卡片后自动重新起算完整间隔周期，避免刚点按就被定时器抢跳；首帧静态直出无闪烁，仅在发生切换后播放 `animate-fade` 并遵循 `motion-reduce:animate-none` 无障碍降级。
+  - **小尺寸（1×1）**：自动循环翻页切换当前展示的倒数日，保留底部左右翻页按钮与 `当前/总数` 页码供随时手动干预。
+  - **中尺寸（2×1）左右列表联动轮播**：关闭轮播时保持原有「左置顶 + 右前 3 项（超出显示 `+N`）」静态布局；开启轮播后，左侧大数字与强调色轮流聚焦每一项，右侧 3 行列表通过 `computeCountdownWideVisibleSlice` 滑动窗口同步跟随并以柔和圆角底衬高亮当前聚焦行（超过 3 项时右下角显示 `当前/总数` 进度，确保第 4 项及之后的倒数日也能完整轮播登场）。
+- **双编辑入口同步接入（[CountdownModal.tsx](file:///e:/Web/TabOS/src/components/modals/CountdownModal.tsx)、[WidgetAppearanceModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetAppearanceModal.tsx)、[zh/widgets.ts](file:///e:/Web/TabOS/src/i18n/locales/zh/widgets.ts)、[en/widgets.ts](file:///e:/Web/TabOS/src/i18n/locales/en/widgets.ts)）**：
+  - 在倒数日主编辑弹窗（倒数日列表满 2 项及以上时）与桌面右键「编辑“倒计时”…」就地毛玻璃浮层中同步提供「自动轮播」开关及 `3秒 / 5秒 / 8秒 / 12秒` 间隔选择；浮层展开间隔栏时自动触发 `recalcPosition` 校准锚定坐标。
+- **新发现的边界情况**：
+  - 首帧挂载若直接挂 `.animate-fade` 会在切屏或重挂载时造成卡片内容闪动，已通过 `stepCount > 0` 守卫限制仅在实际翻页/轮播推进时应用淡入过渡。
+  - 标签页隐藏至后台期间已通过 `visibilitychange` 暂停轮播定时器，避免新标签页长期驻留后台产生无效重渲染。
+- **偏离计划说明**：无偏离，未新增或删除工程文件，未改动构建脚本、依赖与 `manifest.json` 权限。
+- **待复核问题**：默认轮播间隔取 `5` 秒（提供 `3 / 5 / 8 / 12` 秒四档），可在日常桌面使用中观察节奏体感。
+
+
+## 添加快捷方式重构为 iPadOS 全屏沉浸应用资源库（直开启动器 + 独立资源库池 + 右键管理）
+
+- **独立持久化的资源库池、媒体保活与云同步兼容（[types/index.ts](file:///e:/Web/TabOS/src/types/index.ts)、[persistence.ts](file:///e:/Web/TabOS/src/store/slices/persistence.ts)、[desktopSlice.ts](file:///e:/Web/TabOS/src/store/slices/desktopSlice.ts)、[settingsSlice.ts](file:///e:/Web/TabOS/src/store/slices/settingsSlice.ts)、[useAppStore.ts](file:///e:/Web/TabOS/src/store/useAppStore.ts)、[stateCodec.ts](file:///e:/Web/TabOS/src/services/sync/stateCodec.ts)）**：
+  - 在保持 `tabos_state_v6` 向后兼容的前提下，增量扩展可选的 `libraryItems?: AppLibraryItem[]` 与 `libraryGroups?: AppLibraryGroup[]`；完整覆盖归一化、JSON 备份导入导出、以及 `stateCodec.ts` 的云端同步墓碑合并（空数组在云序列化时自动省略，确保出厂默认状态校验和不变）。
+  - `collectReferencedMediaIds` 与 `useAppStore` 提交钩子同步扫描 `libraryItems` 中的 `previewImageId`，防止仅保存在资源库但尚未放到主屏幕的本地上传图标或网页截图被 IndexedDB 孤儿媒体清理器误删。
+- **全屏毛玻璃覆层、程序坞入口升级与双物理弹簧动效（[AddWidgetModal.tsx](file:///e:/Web/TabOS/src/components/modals/AddWidgetModal.tsx)、[ManualAndPresetPane.tsx](file:///e:/Web/TabOS/src/components/modals/add-widget/ManualAndPresetPane.tsx)、[Dock.tsx](file:///e:/Web/TabOS/src/components/desktop/Dock.tsx)、[App.tsx](file:///e:/Web/TabOS/src/App.tsx)）**：
+  - **程序坞入口与纯净顶栏**：底部程序坞右侧入口升级为 iPadOS 应用资源库标志性四格图标（悬停提示“应用资源库”）；移除资源库顶栏多余的「小组件」按钮，仅保留居中搜索胶囊 + 右侧「新建」「浏览器导入」与关闭圆钮。
+  - **高帧率动效与桌面景深同步**：全屏底板固定 `backdrop-filter: blur(40px) saturate(165%)`，由 `120Hz` 可打断物理弹簧驱动进出场透明度与舞台缩放，联动 `App.tsx` 同步控制 `.folder-depth-active` 桌面下沉景深与程序坞退隐；分类方块展开与收回基于 `OriginRect` 原位几何生长弹簧。
+- **原生 iPadOS 启动器交互与苹果风右键菜单（[AddWidgetModal.tsx](file:///e:/Web/TabOS/src/components/modals/AddWidgetModal.tsx)、[ManualAndPresetPane.tsx](file:///e:/Web/TabOS/src/components/modals/add-widget/ManualAndPresetPane.tsx)、[zh/browser.ts](file:///e:/Web/TabOS/src/i18n/locales/zh/browser.ts)、[en/browser.ts](file:///e:/Web/TabOS/src/i18n/locales/en/browser.ts)）**：
+  - **纯净无角标与左键直开**：去掉图标右上角的绿色对勾角标；分类内条目 `<= 4` 时四格全部渲染可直接启动的大图标，`> 4` 时右下角第 4 格自动聚合为 `2×2` 迷你四宫格展开入口；左键单击任意预设或自建/导入图标直接打开网页（鼠标中键新标签页打开）。
+  - **分组排序与导入落点**：首屏置顶「我的收藏」方块与浏览器整夹/批量合并导入生成的自定义分组方块，其后排列 11 个预设分类方块；「浏览器导入」默认仅收入资源库不打乱主屏幕，「新建」默认存入资源库并支持所属分类选择与「同时添加到当前主屏幕」勾选项；主屏幕删除图标不影响资源库记录。
+  - **苹果风毛玻璃右键上下文菜单**：所有图标右键支持「打开网页」「在新标签页中打开」「添加到主屏幕」「固定到 Dock」（对齐原生 iPadOS 支持自由多次添加多副本，无多余限制提示）；仅自建/导入项额外提供「编辑快捷方式…」「移至分类」与「从资源库删除」（接入全局 `useToastStore` 支持一键撤销），内置预设项只读不可删；右键分类方块支持整组作为文件夹添加到主屏幕或固定到程序坞，自定义分组方块额外支持重命名与整组带撤销删除。
+- **新发现的边界情况**：
+  - 全局搜索时若自建/导入项与内置预设项网址相同，优先保留自建项，确保用户在搜索结果中右键仍能编辑或删除自己收录的条目。
+  - 自定义分组内最后一条书签被单独删除时，`removeLibraryItem` 自动清理空壳自定义分组并平滑收起当前展开面板，若点击通知栏「撤销」则同时恢复该自定义分组与书签条目。
+- **偏离计划说明**：无偏离，未新增或删除任何工程文件，未修改 `package.json`、构建配置及 `public/manifest.json` 权限。
+- **待复核问题**：可在日常使用中体验左键直开与右键多副本上桌、自定义导入分组管理的操作流顺畅度。

@@ -9,9 +9,17 @@ import {
 import {
   recordStackAutoSwitch,
   recordStackInteraction,
+  refreshBackgroundDownloadsSignal,
+  refreshBackgroundScreenTimeSignal,
   setStackManualPin,
   subscribeSmartRotateMeta,
 } from '../../platform/smartRotateStorage';
+import { isExtensionEnv } from '../../platform/browser';
+import { fetchRssFeed, PRESET_RSS_FEEDS } from '../../platform/rss';
+import {
+  fetchWeatherSnapshot,
+  isWeatherCacheFresh,
+} from '../../platform/weather';
 import {
   prefersReducedMotion,
   smoothstep,
@@ -28,7 +36,26 @@ interface WidgetStackProps {
   heightCells: number;
   preview?: boolean;
   onChangeIndex: (nextIndex: number, source?: 'user' | 'smart') => void;
+  onUpdateChild?: (childIndex: number, patch: Partial<StackChildWidgetData>) => void;
   renderChild: (childData: StackChildWidgetData, childIndex: number) => React.ReactNode;
+}
+
+const RSS_BG_TTL_MS = 15 * 60 * 1000;
+const BG_FETCH_RETRY_COOLDOWN_MS = 10 * 60 * 1000;
+const bgRefreshInFlightKeys = new Set<string>();
+const bgRefreshFailedAtByKey = new Map<string, number>();
+
+async function canFetchAutoWeatherSilently(hasCachedCoord: boolean): Promise<boolean> {
+  if (hasCachedCoord) return true;
+  if (typeof navigator === 'undefined' || !navigator.permissions?.query) {
+    return false;
+  }
+  try {
+    const status = await navigator.permissions.query({ name: 'geolocation' });
+    return status.state === 'granted';
+  } catch {
+    return false;
+  }
 }
 
 const DRUM_RESPONSE = 0.28;
@@ -172,6 +199,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
   data,
   preview = false,
   onChangeIndex,
+  onUpdateChild,
   renderChild,
 }) => {
   const hydrated = useAppStore((s) => s.hydrated);
@@ -189,6 +217,8 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
   stackIdRef.current = stackId;
   const autoRotateRef = useRef(autoRotate);
   autoRotateRef.current = autoRotate;
+  const onUpdateChildRef = useRef(onUpdateChild);
+  onUpdateChildRef.current = onUpdateChild;
   const smartEvalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cardHandlesRef = useRef<
     Map<number, { cardEl: HTMLDivElement; scrimEl: HTMLDivElement }>
@@ -608,6 +638,196 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
       }
     };
   }, [autoRotate, count, editMode, hydrated, openModalCount, preview, stepDrumBy]);
+
+  const childTypesSignature = items.map((c) => c.type).join(',');
+
+  // 为处于后台未挂载槽位的子组件（下载、屏幕使用时间、天气、RSS）执行静默数据保鲜
+  useEffect(() => {
+    if (preview || !hydrated || !autoRotate || count <= 1 || editMode || openModalCount > 0) {
+      return;
+    }
+
+    const syncUnmountedChildSignals = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (!autoRotateRef.current) return;
+      const latestData = dataRef.current;
+      const list = Array.isArray(latestData.items) ? latestData.items : [];
+      if (list.length <= 1) return;
+
+      const mountedIndices = new Set<number>(
+        resolveVisibleSlots(
+          list.length,
+          Math.round(drumSpringRef.current.value),
+          drumSpringRef.current.value,
+          peekSpringRef.current.value > 0.004
+        ).map((s) => s.childIdx)
+      );
+
+      let needDownloads = false;
+      let needScreenTime = false;
+      const nowMs = Date.now();
+      const sid = stackIdRef.current ?? 'stack';
+
+      list.forEach((child, idx) => {
+        if (mountedIndices.has(idx)) return;
+        if (child.type === 'downloads') {
+          needDownloads = true;
+          return;
+        }
+        if (child.type === 'screen-time') {
+          needScreenTime = true;
+          return;
+        }
+        if (child.type === 'weather' && onUpdateChildRef.current) {
+          if (isWeatherCacheFresh(child.cached)) return;
+          const locKey =
+            child.locationMode === 'custom'
+              ? `custom:${child.customLocationId ?? ''}`
+              : 'auto';
+          const taskKey = `weather:${sid}:${idx}:${locKey}`;
+          if (bgRefreshInFlightKeys.has(taskKey)) return;
+          const failedAt = bgRefreshFailedAtByKey.get(taskKey) ?? 0;
+          if (nowMs - failedAt < BG_FETCH_RETRY_COOLDOWN_MS) return;
+
+          bgRefreshInFlightKeys.add(taskKey);
+          void (async () => {
+            try {
+              if (child.locationMode === 'auto') {
+                const allowed = await canFetchAutoWeatherSilently(Boolean(child.cached?.coord));
+                if (!allowed) {
+                  bgRefreshFailedAtByKey.set(taskKey, Date.now());
+                  return;
+                }
+              }
+              const fresh = await fetchWeatherSnapshot({
+                locationMode: child.locationMode,
+                customLocationId: child.customLocationId,
+                customLocationName: child.customLocationName,
+                apiHost: child.apiHost,
+                apiKey: child.apiKey,
+                coord: child.cached?.coord,
+              });
+              bgRefreshFailedAtByKey.delete(taskKey);
+              const curChild = dataRef.current.items?.[idx];
+              if (
+                curChild &&
+                curChild.type === 'weather' &&
+                curChild.locationMode === child.locationMode &&
+                (curChild.customLocationId ?? '') === (child.customLocationId ?? '')
+              ) {
+                onUpdateChildRef.current?.(idx, { cached: fresh });
+              }
+            } catch {
+              bgRefreshFailedAtByKey.set(taskKey, Date.now());
+            } finally {
+              bgRefreshInFlightKeys.delete(taskKey);
+            }
+          })();
+          return;
+        }
+        if (child.type === 'rss' && onUpdateChildRef.current) {
+          const feedUrl = child.feedUrl || PRESET_RSS_FEEDS[0].url;
+          const fresh =
+            Array.isArray(child.cachedItems) &&
+            child.cachedItems.length > 0 &&
+            typeof child.updatedAt === 'number' &&
+            nowMs - child.updatedAt < RSS_BG_TTL_MS;
+          if (fresh) return;
+          const taskKey = `rss:${sid}:${idx}:${feedUrl}`;
+          if (bgRefreshInFlightKeys.has(taskKey)) return;
+          const failedAt = bgRefreshFailedAtByKey.get(taskKey) ?? 0;
+          if (nowMs - failedAt < BG_FETCH_RETRY_COOLDOWN_MS) return;
+
+          bgRefreshInFlightKeys.add(taskKey);
+          void (async () => {
+            try {
+              const res = await fetchRssFeed(feedUrl, { requestPermissionIfNeeded: false });
+              if (res.items.length > 0) {
+                bgRefreshFailedAtByKey.delete(taskKey);
+                const curChild = dataRef.current.items?.[idx];
+                if (
+                  curChild &&
+                  curChild.type === 'rss' &&
+                  (curChild.feedUrl || PRESET_RSS_FEEDS[0].url) === feedUrl
+                ) {
+                  onUpdateChildRef.current?.(idx, {
+                    cachedItems: res.items,
+                    updatedAt: Date.now(),
+                  });
+                }
+              } else {
+                bgRefreshFailedAtByKey.set(taskKey, Date.now());
+              }
+            } catch {
+              bgRefreshFailedAtByKey.set(taskKey, Date.now());
+            } finally {
+              bgRefreshInFlightKeys.delete(taskKey);
+            }
+          })();
+        }
+      });
+
+      if (needDownloads) {
+        void refreshBackgroundDownloadsSignal();
+      }
+      if (needScreenTime) {
+        void refreshBackgroundScreenTimeSignal();
+      }
+    };
+
+    const hasDownloadsChild = items.some((c) => c.type === 'downloads');
+    const hasBgPollTarget = items.some(
+      (c) =>
+        c.type === 'downloads' ||
+        c.type === 'screen-time' ||
+        c.type === 'weather' ||
+        c.type === 'rss'
+    );
+    if (!hasBgPollTarget) return;
+
+    const initialTimer = window.setTimeout(syncUnmountedChildSignals, 1200);
+    const pollIntervalMs = hasDownloadsChild ? 6_000 : 60_000;
+    const pollId = window.setInterval(syncUnmountedChildSignals, pollIntervalMs);
+
+    let dlEventDebounce: ReturnType<typeof setTimeout> | null = null;
+    const onChromeDownloadEvent = () => {
+      if (dlEventDebounce) clearTimeout(dlEventDebounce);
+      dlEventDebounce = setTimeout(() => {
+        dlEventDebounce = null;
+        void refreshBackgroundDownloadsSignal(true);
+      }, 250);
+    };
+
+    const canListenDownloads =
+      hasDownloadsChild &&
+      isExtensionEnv() &&
+      typeof chrome !== 'undefined' &&
+      Boolean(chrome.downloads?.onCreated && chrome.downloads?.onChanged);
+
+    if (canListenDownloads) {
+      chrome.downloads.onCreated.addListener(onChromeDownloadEvent);
+      chrome.downloads.onChanged.addListener(onChromeDownloadEvent);
+    }
+
+    const onVisible = () => {
+      if (!document.hidden) {
+        syncUnmountedChildSignals();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(pollId);
+      if (dlEventDebounce) clearTimeout(dlEventDebounce);
+      if (canListenDownloads) {
+        chrome.downloads.onCreated.removeListener(onChromeDownloadEvent);
+        chrome.downloads.onChanged.removeListener(onChromeDownloadEvent);
+      }
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRotate, childTypesSignature, count, editMode, hydrated, openModalCount, preview]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (count <= 1 || preview || editMode) return;

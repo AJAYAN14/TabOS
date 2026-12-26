@@ -53,6 +53,21 @@ export interface FolderData {
   items: FolderItem[];
 }
 
+export interface AppLibraryGroup {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+export interface AppLibraryItem {
+  id: string;
+  data: BookmarkData;
+  category: string;
+  createdAt: number;
+  updatedAt?: number;
+}
+
 export type ThemeMode = 'auto' | 'light' | 'dark';
 export type WidgetStyle = 'solid';
 
@@ -146,6 +161,8 @@ export interface CountdownWidgetData {
   targetDate?: string;
   repeat?: CountdownRepeat;
   dates?: CountdownDateItem[];
+  autoCarousel?: boolean;
+  carouselIntervalSec?: number;
   durationSec?: number;
   remainingSec?: number;
   endTime?: number | null;
@@ -647,5 +664,7 @@ export interface PersistedState {
   calendarPrefs?: CalendarPrefs;
   searchHistory?: string[];
   weatherCities?: SavedWeatherCity[];
+  libraryItems?: AppLibraryItem[];
+  libraryGroups?: AppLibraryGroup[];
   settings: AppSettings;
 }

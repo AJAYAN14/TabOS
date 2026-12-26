@@ -4,13 +4,16 @@ import {
   clearStackManualPin,
   getSmartRotateRuntime,
   getSmartRotateSignals,
+  pruneOrphanStackRuntime,
   readDownloadsSignal,
   readScreenTimeSignal,
   recordStackAutoSwitch,
   recordStackInteraction,
+  removeStackRuntimeEntry,
   setStackManualPin,
   SMART_ROTATE_RUNTIME_KEY,
   SMART_ROTATE_SIGNALS_KEY,
+  subscribeSmartRotateMeta,
 } from '../smartRotateStorage';
 import { writeWidgetSnapshot } from '../storage';
 
@@ -110,5 +113,52 @@ describe('smartRotateStorage', () => {
       totalVisits: 88,
       deltaPercent: 32,
     });
+  });
+
+  it('notifies meta subscribers only when downloads or screen-time snapshots actually change', () => {
+    let notifyCount = 0;
+    const unsub = subscribeSmartRotateMeta(() => {
+      notifyCount += 1;
+    });
+    try {
+      const payload = {
+        hasPerm: true,
+        items: [{ state: 'in_progress', startTime: '2026-05-06T14:00:00Z', exists: true }],
+      };
+      writeWidgetSnapshot('downloads', payload);
+      expect(notifyCount).toBe(1);
+
+      // 完全相同的快照重复写入不触发无意义重评风暴
+      writeWidgetSnapshot('downloads', payload);
+      expect(notifyCount).toBe(1);
+
+      // 无关快照键不触发智能轮换订阅
+      writeWidgetSnapshot('other_widget_key', { hello: 1 });
+      expect(notifyCount).toBe(1);
+
+      writeWidgetSnapshot('downloads', { hasPerm: true, items: [] });
+      expect(notifyCount).toBe(2);
+    } finally {
+      unsub();
+    }
+  });
+
+  it('removes individual and orphaned stack runtime entries cleanly', () => {
+    const now = new Date('2026-05-06T14:00:00');
+    setStackManualPin('stk-keep', now);
+    recordStackAutoSwitch('stk-keep', now.getTime());
+    setStackManualPin('stk-del', now);
+    recordStackAutoSwitch('stk-del', now.getTime());
+    recordStackAutoSwitch('stk-orphan', now.getTime());
+
+    removeStackRuntimeEntry('stk-del', now);
+    expect(getSmartRotateRuntime(now).pins['stk-del']).toBeUndefined();
+    expect(getSmartRotateRuntime(now).lastAutoSwitchAt['stk-del']).toBeUndefined();
+    expect(getSmartRotateRuntime(now).lastAutoSwitchAt['stk-keep']).toBe(now.getTime());
+
+    pruneOrphanStackRuntime(new Set(['stk-keep']), now);
+    expect(getSmartRotateRuntime(now).lastAutoSwitchAt['stk-orphan']).toBeUndefined();
+    expect(getSmartRotateRuntime(now).pins['stk-keep']).toBeDefined();
+    expect(getSmartRotateRuntime(now).lastAutoSwitchAt['stk-keep']).toBe(now.getTime());
   });
 });

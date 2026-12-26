@@ -20,7 +20,11 @@ import { useSquircle } from '../../hooks/useSquircle';
 import { prefersReducedMotion, sampleAnalyticSpring, smoothstep } from '../../utils/spring';
 import { isInsideMacPickerLayer } from '../ui/MacPickers';
 import { MacSegmentedControl } from '../ui/Modal';
-import { COUNTDOWN_COLORS } from '../widgets/CountdownWidget';
+import {
+  COUNTDOWN_CAROUSEL_INTERVALS,
+  COUNTDOWN_COLORS,
+  resolveCountdownCarouselIntervalSec,
+} from '../widgets/CountdownWidget';
 import {
   ALL_SEARCH_CATEGORIES,
   DEFAULT_SEARCH_CATEGORIES,
@@ -1042,7 +1046,10 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
               <MacSegmentedControl<CountdownMode>
                 dark={systemDark}
                 value={countdownData.mode}
-                onChange={(mode) => onUpdateData({ mode })}
+                onChange={(mode) => {
+                  onUpdateData({ mode });
+                  requestAnimationFrame(recalcPosition);
+                }}
                 options={[
                   { id: 'date', label: t.countdownModeDate },
                   { id: 'timer', label: t.countdownModeTimer },
@@ -1050,6 +1057,58 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                 ]}
               />
             </div>
+            {countdownData.mode === 'date' && (countdownData.dates?.length ?? 0) > 1 && (
+              <div className="px-3 py-2 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <span className={`text-[12.5px] font-medium shrink-0 ${rowTitleClass}`}>
+                    {t.countdownAutoCarousel}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label={t.countdownAutoCarousel}
+                    aria-checked={Boolean(countdownData.autoCarousel)}
+                    onClick={() => {
+                      onUpdateData({ autoCarousel: !countdownData.autoCarousel });
+                      requestAnimationFrame(recalcPosition);
+                    }}
+                    className={`relative inline-flex h-[18px] w-[32px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-150 cursor-pointer ${
+                      countdownData.autoCarousel
+                        ? systemDark
+                          ? 'bg-[#0a84ff]'
+                          : 'bg-[#007aff]'
+                        : systemDark
+                        ? 'bg-white/20'
+                        : 'bg-black/15'
+                    }`}
+                  >
+                    <span
+                      className={`h-[14px] w-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.28)] transition-transform duration-150 ${
+                        countdownData.autoCarousel ? 'translate-x-[14px]' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+                {countdownData.autoCarousel && (
+                  <div className="space-y-1">
+                    <div className={`text-[11px] font-medium ${labelClass}`}>
+                      {t.countdownCarouselInterval}
+                    </div>
+                    <MacSegmentedControl<string>
+                      dark={systemDark}
+                      value={String(
+                        resolveCountdownCarouselIntervalSec(countdownData.carouselIntervalSec)
+                      )}
+                      onChange={(val) => onUpdateData({ carouselIntervalSec: Number(val) })}
+                      options={COUNTDOWN_CAROUSEL_INTERVALS.map((sec) => ({
+                        id: String(sec),
+                        label: t.countdownCarouselSeconds.replace('{sec}', String(sec)),
+                      }))}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
             <div className="px-3 py-2.5 space-y-2">
               <div className={`text-[11.5px] font-medium ${labelClass}`}>
                 {t.countdownAccentColor}

@@ -237,6 +237,11 @@ export const App: React.FC = () => {
   const activeDropCleanupRef = useRef<(() => void) | null>(null);
 
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [addModalClosing, setAddModalClosing] = useState(false);
+  const openAddLibraryModal = useCallback(() => {
+    setAddModalClosing(false);
+    setAddModalOpen(true);
+  }, []);
   const [widgetGalleryOpen, setWidgetGalleryOpen] = useState(false);
   const prevEditModeRef = useRef(editMode);
   useEffect(() => {
@@ -1647,6 +1652,16 @@ export const App: React.FC = () => {
               widthCells={widthCells}
               heightCells={heightCells}
               onChangeIndex={(nextIdx) => setStackActiveIndex(activeScreen.id, itemId, nextIdx)}
+              onUpdateChild={(childIdx, patch) =>
+                updateWidgetTarget(
+                  {
+                    screenId: activeScreen.id,
+                    itemId,
+                    stackChildIndex: childIdx,
+                  },
+                  patch
+                )
+              }
               renderChild={(childData, childIdx) =>
                 renderWidgetDataNode(
                   childData,
@@ -2166,7 +2181,9 @@ export const App: React.FC = () => {
           onPointerUp={handleViewportPointerUp}
           onPointerCancel={handleViewportPointerCancel}
           className={`folder-depth-layer h-full w-full overflow-hidden ${
-            openFolderData && !folderClosing ? 'folder-depth-active' : ''
+            (openFolderData && !folderClosing) || (addModalOpen && !addModalClosing)
+              ? 'folder-depth-active'
+              : ''
           }`}
         >
           <div
@@ -2247,7 +2264,7 @@ export const App: React.FC = () => {
 
         <Dock
           editMode={editMode}
-          forceHidden={widgetGalleryOpen}
+          forceHidden={widgetGalleryOpen || (addModalOpen && !addModalClosing)}
           insertIndex={dockInsertIndex}
           hiddenFolderId={openFolderState?.location === 'dock' ? openFolderState.id : null}
           folderClosing={folderClosing}
@@ -2267,7 +2284,7 @@ export const App: React.FC = () => {
               setEditingBookmark({ location: 'dock', dockId, data: found.data });
             }
           }}
-          onOpenAddModal={() => setAddModalOpen(true)}
+          onOpenAddModal={openAddLibraryModal}
           onOpenSettings={() => {
             setSettingsInitialTab('general');
             setSettingsOpen(true);
@@ -2384,17 +2401,17 @@ export const App: React.FC = () => {
         {addModalOpen && (
           <AddWidgetModal
             open={addModalOpen}
-            onClose={() => setAddModalOpen(false)}
-            onOpenWidgetGallery={() => {
+            onExitStart={() => setAddModalClosing(true)}
+            onClose={() => {
+              setAddModalClosing(false);
               setAddModalOpen(false);
-              setWidgetGalleryOpen(true);
             }}
           />
         )}
         <WidgetGalleryPanel
           open={widgetGalleryOpen && openModalCount === 0 && !screensaverActive}
           onClose={() => setWidgetGalleryOpen(false)}
-          onOpenBookmarksModal={() => setAddModalOpen(true)}
+          onOpenBookmarksModal={openAddLibraryModal}
           onPreviewDropLayout={setPreviewLayout}
         />
         {settingsOpen && (
@@ -2711,7 +2728,7 @@ export const App: React.FC = () => {
         }}
         onOpenBookmarks={() => {
           setContextMenuPos(null);
-          setAddModalOpen(true);
+          openAddLibraryModal();
         }}
         onNextWallpaper={() => {
           setContextMenuPos(null);

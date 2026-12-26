@@ -1,6 +1,8 @@
 import type {
   AiConfigItem,
   AiSettings,
+  AppLibraryGroup,
+  AppLibraryItem,
   BookmarkData,
   CalendarEvent,
   CalendarGroup,
@@ -12,6 +14,7 @@ import type {
   TodoList,
   WidgetData,
 } from '../../types';
+import { PRESET_SITE_CATEGORIES } from '../../data/presets';
 import {
   getAiPlatformMeta,
   inferAiPlatformFromBaseUrl,
@@ -142,6 +145,102 @@ export function normalizeWeatherCities(raw: unknown): SavedWeatherCity[] {
   return result;
 }
 
+const VALID_PRESET_CATEGORY_IDS = new Set<string>(
+  PRESET_SITE_CATEGORIES.map((c) => c.id)
+);
+
+export function normalizeLibraryGroups(raw: unknown): AppLibraryGroup[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: AppLibraryGroup[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Partial<AppLibraryGroup>;
+    const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : uid('libgrp');
+    const title = typeof item.title === 'string' ? item.title.trim() : '';
+    if (!title || seen.has(id)) continue;
+    seen.add(id);
+    const createdAt =
+      typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+        ? item.createdAt
+        : Date.now();
+    out.push({
+      id,
+      title,
+      createdAt,
+      ...(typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt)
+        ? { updatedAt: item.updatedAt }
+        : {}),
+    });
+  }
+  return out;
+}
+
+export function normalizeLibraryItems(
+  raw: unknown,
+  validGroupIds: Set<string>
+): AppLibraryItem[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: AppLibraryItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Partial<AppLibraryItem>;
+    const data = item.data;
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      data.type !== 'bookmark' ||
+      typeof data.url !== 'string' ||
+      !data.url.trim()
+    ) {
+      continue;
+    }
+    const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : uid('libbm');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const rawCat = typeof item.category === 'string' ? item.category.trim() : 'favorites';
+    const category =
+      rawCat === 'favorites' ||
+      VALID_PRESET_CATEGORY_IDS.has(rawCat) ||
+      validGroupIds.has(rawCat)
+        ? rawCat
+        : 'favorites';
+    const createdAt =
+      typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+        ? item.createdAt
+        : Date.now();
+    const previewType =
+      data.previewType === 'text' ||
+      data.previewType === 'uploaded' ||
+      data.previewType === 'created'
+        ? data.previewType
+        : 'icon';
+    out.push({
+      id,
+      data: normalizeBookmarkData({
+        type: 'bookmark',
+        title: typeof data.title === 'string' ? data.title : '',
+        url: data.url.trim(),
+        background: typeof data.background === 'string' && data.background ? data.background : '#007aff',
+        iconBg: typeof data.iconBg === 'string' ? data.iconBg : '#ffffff',
+        previewType,
+        ...(typeof data.icon === 'string' && data.icon ? { icon: data.icon } : {}),
+        ...(typeof data.previewImageId === 'string' && data.previewImageId
+          ? { previewImageId: data.previewImageId }
+          : {}),
+        ...(typeof data.description === 'string' ? { description: data.description } : {}),
+      }),
+      category,
+      createdAt,
+      ...(typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt)
+        ? { updatedAt: item.updatedAt }
+        : {}),
+    });
+  }
+  return out;
+}
+
 const BUILTIN_ICON_BG_UPDATES: Record<string, string> = {
   './static/images/bookmarks/iqiyi.svg': '#42bc56',
   './static/images/bookmarks/github.svg': '#040000',
@@ -191,6 +290,8 @@ export function createDefaultState(): PersistedState & {
   calendarEvents: CalendarEvent[];
   calendarPrefs: CalendarPrefs;
   weatherCities: SavedWeatherCity[];
+  libraryItems: AppLibraryItem[];
+  libraryGroups: AppLibraryGroup[];
 } {
   return {
     version: CURRENT_SCHEMA_VERSION,
@@ -207,12 +308,14 @@ export function createDefaultState(): PersistedState & {
     calendarPrefs: { showHolidays: true, showReminders: true },
     searchHistory: [],
     weatherCities: [],
+    libraryItems: [],
+    libraryGroups: [],
     settings: {
       background: {
         type: 'preset',
         src: 'bg-1',
       },
-      backgroundBlur: 0,
+      backgroundBlur: 12,
       fontColor: '#FFFFFF',
       clockWidgetFontColor: '#FFFFFF',
       timeFormat: 24,
@@ -358,6 +461,8 @@ function buildPersistPayload(state: AppStore): PersistedState {
     calendarPrefs: state.calendarPrefs,
     searchHistory: state.searchHistory,
     weatherCities: state.weatherCities,
+    libraryItems: state.libraryItems,
+    libraryGroups: state.libraryGroups,
     settings: state.settings,
   };
 }
@@ -480,6 +585,8 @@ export function migrateAndNormalizePersistedState(
   calendarEvents: CalendarEvent[];
   calendarPrefs: CalendarPrefs;
   weatherCities: SavedWeatherCity[];
+  libraryItems: AppLibraryItem[];
+  libraryGroups: AppLibraryGroup[];
 }) | null {
   if (!raw || typeof raw !== 'object') return null;
   const migrated = runStateMigrations(raw as Record<string, unknown>) as Partial<PersistedState>;
@@ -528,6 +635,9 @@ export function migrateAndNormalizePersistedState(
     normalizedCalendars
   );
   const normalizedCalendarPrefs = normalizeCalendarPrefs(migrated.calendarPrefs);
+  const normalizedLibraryGroups = normalizeLibraryGroups(migrated.libraryGroups);
+  const validGroupIds = new Set(normalizedLibraryGroups.map((g) => g.id));
+  const normalizedLibraryItems = normalizeLibraryItems(migrated.libraryItems, validGroupIds);
 
   return {
     ...defaultStateSnapshot,
@@ -548,6 +658,8 @@ export function migrateAndNormalizePersistedState(
     calendarPrefs: normalizedCalendarPrefs,
     searchHistory: normalizeSearchHistory(migrated.searchHistory),
     weatherCities: normalizeWeatherCities(migrated.weatherCities),
+    libraryItems: normalizedLibraryItems,
+    libraryGroups: normalizedLibraryGroups,
     settings: {
       ...defaultStateSnapshot.settings,
       ...(migrated.settings || {}),
@@ -607,12 +719,14 @@ export function normalizePersistedState(
   calendarEvents: CalendarEvent[];
   calendarPrefs: CalendarPrefs;
   weatherCities: SavedWeatherCity[];
+  libraryItems: AppLibraryItem[];
+  libraryGroups: AppLibraryGroup[];
 } {
   return migrateAndNormalizePersistedState(saved) ?? createDefaultState();
 }
 
 function collectReferencedMediaIds(
-  state: Pick<PersistedState, 'screens' | 'dock' | 'settings'>
+  state: Pick<PersistedState, 'screens' | 'dock' | 'settings' | 'libraryItems'>
 ): Set<string> {
   const ids = new Set<string>();
   const addIfStored = (id?: string | null) => {
@@ -643,6 +757,10 @@ function collectReferencedMediaIds(
         addIfStored(sub.data.previewImageId);
       }
     }
+  }
+
+  for (const libItem of state.libraryItems ?? []) {
+    addIfStored(libItem.data.previewImageId);
   }
 
   return ids;

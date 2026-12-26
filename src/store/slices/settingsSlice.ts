@@ -10,7 +10,9 @@ import {
 import { clearAiSessions } from '../../platform/aiSessions';
 import {
   clearSmartRotateData,
+  collectActiveStackIds,
   hydrateSmartRotateStorage,
+  pruneOrphanStackRuntime,
 } from '../../platform/smartRotateStorage';
 import {
   createDefaultState,
@@ -43,7 +45,9 @@ export function createSettingsSlice(
           hydrateSmartRotateStorage(),
         ])
           .then(([saved]) => {
-            set({ ...normalizePersistedState(saved), hydrated: true });
+            const normalized = normalizePersistedState(saved);
+            set({ ...normalized, hydrated: true });
+            pruneOrphanStackRuntime(collectActiveStackIds(normalized.screens));
           })
           .finally(() => {
             hydratePromise = null;
@@ -147,6 +151,8 @@ export function createSettingsSlice(
           calendarPrefs: s.calendarPrefs,
           searchHistory: s.searchHistory,
           weatherCities: s.weatherCities,
+          libraryItems: s.libraryItems,
+          libraryGroups: s.libraryGroups,
           settings: sanitizedSettings,
         },
         images,
@@ -190,6 +196,7 @@ export function createSettingsSlice(
           });
         }
         commit(() => normalized);
+        pruneOrphanStackRuntime(collectActiveStackIds(normalized.screens));
         return true;
       } catch {
         return false;
@@ -203,6 +210,7 @@ export function createSettingsSlice(
         activeScreenId: defaults.activeScreenId,
         dock: defaults.dock,
       }));
+      pruneOrphanStackRuntime(collectActiveStackIds(defaults.screens));
     },
 
     resetAllData: async () => {

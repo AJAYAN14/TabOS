@@ -50,10 +50,11 @@ export function buildSmartRotateStoreFingerprint(
   state: AppStore,
   stackData: WidgetStackData
 ): string {
+  const todoListParts = state.todoLists.map((l) => l.id).join(',');
   const todoParts = state.todos
     .map(
       (it) =>
-        `${it.id}:${it.dueDate ?? ''}:${it.dueTime ?? ''}:${it.flagged ? 1 : 0}:${it.priority ?? ''}:${it.listId ?? ''}`
+        `${it.id}:${it.parentId ?? ''}:${it.dueDate ?? ''}:${it.dueTime ?? ''}:${it.flagged ? 1 : 0}:${it.priority ?? ''}:${it.listId ?? ''}`
     )
     .join('|');
   const eventParts = state.calendarEvents
@@ -64,25 +65,56 @@ export function buildSmartRotateStoreFingerprint(
     .join('|');
   const calParts = state.calendars.map((c) => `${c.id}:${c.visible ? 1 : 0}`).join('|');
   const habitParts = state.habits
-    .map(
-      (h) =>
-        `${h.id}:${h.completedDates?.length ?? 0}:${h.reminders.map((r) => `${r.hours}:${r.minutes}`).join(',')}`
-    )
+    .map((h) => {
+      const completed = h.completedDates ?? [];
+      const lastDone = completed.length > 0 ? completed[completed.length - 1] : '';
+      return [
+        h.id,
+        h.timeframe,
+        h.dayPeriod,
+        h.repeatFrom ?? 0,
+        h.weekDays.join(','),
+        h.monthDays.join(','),
+        completed.length,
+        lastDone,
+        h.reminders.map((r) => `${r.hours}:${r.minutes}`).join(','),
+      ].join(':');
+    })
     .join('|');
-  const noteLatest = state.notes.reduce(
-    (max, n) => Math.max(max, n.dateModified ?? n.dateAdded ?? 0),
-    0
-  );
-  const stackItemParts = (Array.isArray(stackData.items) ? stackData.items : [])
+  let nonEmptyNoteCount = 0;
+  let noteLatest = 0;
+  const pinnedNoteParts: string[] = [];
+  for (const n of state.notes) {
+    if (!n.text.trim()) continue;
+    nonEmptyNoteCount += 1;
+    const touched = n.dateModified ?? n.dateAdded ?? 0;
+    if (touched > noteLatest) noteLatest = touched;
+  }
+  const stackItems = Array.isArray(stackData.items) ? stackData.items : [];
+  for (const child of stackItems) {
+    if (child.type === 'notepad' && child.pinnedNoteId) {
+      const pinned = state.notes.find((n) => n.id === child.pinnedNoteId);
+      const nonEmpty = pinned && pinned.text.trim() ? 1 : 0;
+      const touched = pinned ? (pinned.dateModified ?? pinned.dateAdded ?? 0) : 0;
+      pinnedNoteParts.push(`${child.pinnedNoteId}:${nonEmpty}:${touched}`);
+    }
+  }
+  const stackItemParts = stackItems
     .map((child) => {
       if (child.type === 'countdown') {
-        return `cd:${child.mode}:${child.status ?? ''}:${child.endTime ?? 0}:${child.stopwatchStartMs ?? 0}:${child.targetDate ?? ''}`;
+        const datesPart = Array.isArray(child.dates)
+          ? child.dates.map((d) => `${d.targetDate}:${d.repeat ?? ''}`).join(',')
+          : '';
+        return `cd:${child.mode}:${child.status ?? ''}:${child.endTime ?? 0}:${child.stopwatchStartMs ?? 0}:${child.targetDate ?? ''}:${child.repeat ?? ''}:${datesPart}`;
       }
       if (child.type === 'weather') {
-        return `w:${child.viewMode ?? ''}:${child.cached?.updatedAt ?? 0}:${child.cached?.icon ?? ''}:${child.cached?.aqi ?? ''}`;
+        const c = child.cached;
+        const rainFlag = c?.minutely?.items?.some((m) => Number(m.precip) > 0) ? 1 : 0;
+        return `w:${child.viewMode ?? ''}:${c?.updatedAt ?? 0}:${c?.icon ?? ''}:${c?.text ?? ''}:${c?.aqi ?? ''}:${c?.sunrise ?? ''}:${c?.sunset ?? ''}:${rainFlag}`;
       }
       if (child.type === 'rss') {
-        return `r:${child.updatedAt ?? 0}:${child.cachedItems?.length ?? 0}`;
+        const firstPub = child.cachedItems?.[0]?.pubDate ?? '';
+        return `r:${child.feedUrl}:${child.updatedAt ?? 0}:${child.cachedItems?.length ?? 0}:${firstPub}`;
       }
       if (child.type === 'todo') {
         return `t:${child.filterMode ?? ''}:${child.smartView ?? ''}:${child.listId ?? ''}`;
@@ -96,14 +128,16 @@ export function buildSmartRotateStoreFingerprint(
 
   return [
     stackData.autoRotate === false ? '0' : '1',
-    stackData.items?.length ?? 0,
+    stackItems.length,
+    todoListParts,
     state.todos.length,
     todoParts,
     calParts,
     eventParts,
     habitParts,
-    state.notes.length,
+    nonEmptyNoteCount,
     noteLatest,
+    pinnedNoteParts.join(','),
     stackItemParts,
   ].join('#');
 }

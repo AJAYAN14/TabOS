@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { useDndContext, useDraggable, useDroppable } from '@dnd-kit/core';
-import { Minus, Plus } from 'lucide-react';
+import { Minus } from 'lucide-react';
 import { DOCK_MAX_LENGTH, useAppStore } from '../../store/useAppStore';
 import type { DockItem } from '../../types';
 import { useT } from '../../i18n';
@@ -650,7 +650,7 @@ export const Dock: React.FC<DockProps> = ({
               ref={addSlotRef}
               className="group/dock-item relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
             >
-              {canMagnify && <DockTooltip label={t.addWidget} />}
+              {canMagnify && <DockTooltip label={t.appLibraryTitle} />}
               <div
                 ref={addContentRef}
                 className="absolute bottom-0 left-0 h-full w-full"
@@ -659,14 +659,22 @@ export const Dock: React.FC<DockProps> = ({
                   ref={addButtonSquircleRef}
                   type="button"
                   onClick={onOpenAddModal}
-                  aria-label={t.addWidget}
+                  aria-label={t.appLibraryTitle}
                   style={{
                     ...systemButtonAppearance.style,
                     color: systemButtonAppearance.iconColor,
                   }}
                   className="mac-pressable relative flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] cursor-pointer"
                 >
-                  <Plus className="w-[40%] h-[40%] stroke-[2.2]" />
+                  <svg viewBox="0 0 24 24" fill="currentColor" className="w-[44%] h-[44%]">
+                    <rect x="3" y="3" width="7.6" height="7.6" rx="2.2" />
+                    <rect x="13.4" y="3" width="7.6" height="7.6" rx="2.2" />
+                    <rect x="3" y="13.4" width="7.6" height="7.6" rx="2.2" />
+                    <rect x="13.4" y="13.4" width="3.2" height="3.2" rx="1" fillOpacity="0.78" />
+                    <rect x="17.8" y="13.4" width="3.2" height="3.2" rx="1" fillOpacity="0.78" />
+                    <rect x="13.4" y="17.8" width="3.2" height="3.2" rx="1" fillOpacity="0.78" />
+                    <rect x="17.8" y="17.8" width="3.2" height="3.2" rx="1" fillOpacity="0.78" />
+                  </svg>
                   {systemButtonAppearance.overlayRingShadow && (
                     <span
                       aria-hidden="true"

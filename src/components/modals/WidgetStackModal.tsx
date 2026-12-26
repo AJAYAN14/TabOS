@@ -477,6 +477,26 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
   const dataRef = useRef(data);
   dataRef.current = data;
 
+  const pinManualSwitchFrom = useCallback((leavingIdx?: number) => {
+    if (!stackIdRef.current || !autoRotateRef.current || !dataRef.current) return;
+    if (typeof leavingIdx === 'number') {
+      const curDecision = evaluateSmartStackFromStore(
+        stackIdRef.current,
+        { ...dataRef.current, activeIndex: leavingIdx },
+        useAppStore.getState(),
+        new Date()
+      );
+      const leavingScore = curDecision.scores[leavingIdx];
+      setStackManualPin(
+        stackIdRef.current,
+        new Date(),
+        leavingScore?.urgent ? leavingScore.urgentKey : undefined
+      );
+      return;
+    }
+    setStackManualPin(stackIdRef.current);
+  }, []);
+
   // 同步外部 data.items 变更（如从当前屏幕并入卡片）并保持既有卡片的稳定 uid
   useLayoutEffect(() => {
     if (!open || !data) return;
@@ -1025,18 +1045,28 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         }
       } else if (e.key === 'ArrowDown' && !addSheetOpen) {
         e.preventDefault();
+        const prevIdx = focusedIdxRef.current;
         const maxIdx = Math.max(0, entriesRef.current.length - 1);
         const next = Math.min(maxIdx, Math.round(scrollTargetRef.current) + 1);
         scrollTargetRef.current = next;
         focusedIdxRef.current = next;
         setFocusedIdx(next);
+        if (next !== prevIdx) {
+          pinManualSwitchFrom(prevIdx);
+          onUpdateRef.current({ activeIndex: next });
+        }
         startPhysicsLoop();
       } else if (e.key === 'ArrowUp' && !addSheetOpen) {
         e.preventDefault();
+        const prevIdx = focusedIdxRef.current;
         const next = Math.max(0, Math.round(scrollTargetRef.current) - 1);
         scrollTargetRef.current = next;
         focusedIdxRef.current = next;
         setFocusedIdx(next);
+        if (next !== prevIdx) {
+          pinManualSwitchFrom(prevIdx);
+          onUpdateRef.current({ activeIndex: next });
+        }
         startPhysicsLoop();
       }
     };
@@ -1058,7 +1088,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('resize', handleResize);
     };
-  }, [open, addSheetOpen, requestClose, startPhysicsLoop]);
+  }, [open, addSheetOpen, pinManualSwitchFrom, requestClose, startPhysicsLoop]);
 
   // 顶部「向叠放中添加卡片」二级浮层弹簧开合动画
   useLayoutEffect(() => {
@@ -1290,24 +1320,11 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       );
       focusedIdxRef.current = nextTarget;
       setFocusedIdx(nextTarget);
-      if (stackIdRef.current && autoRotateRef.current && dataRef.current) {
-        const curDecision = evaluateSmartStackFromStore(
-          stackIdRef.current,
-          { ...dataRef.current, activeIndex: prevIdx },
-          useAppStore.getState(),
-          new Date()
-        );
-        const leavingScore = curDecision.scores[prevIdx];
-        setStackManualPin(
-          stackIdRef.current,
-          new Date(),
-          leavingScore?.urgent ? leavingScore.urgentKey : undefined
-        );
-      }
+      pinManualSwitchFrom(prevIdx);
       onUpdateRef.current({ activeIndex: nextTarget });
       startPhysicsLoop();
     },
-    [startPhysicsLoop]
+    [pinManualSwitchFrom, startPhysicsLoop]
   );
 
   const focusCardAt = useCallback(
@@ -1319,24 +1336,13 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       scrollTargetRef.current = safe;
       focusedIdxRef.current = safe;
       setFocusedIdx(safe);
-      if (stackIdRef.current && autoRotateRef.current && dataRef.current && safe !== prevIdx) {
-        const curDecision = evaluateSmartStackFromStore(
-          stackIdRef.current,
-          { ...dataRef.current, activeIndex: prevIdx },
-          useAppStore.getState(),
-          new Date()
-        );
-        const leavingScore = curDecision.scores[prevIdx];
-        setStackManualPin(
-          stackIdRef.current,
-          new Date(),
-          leavingScore?.urgent ? leavingScore.urgentKey : undefined
-        );
+      if (safe !== prevIdx) {
+        pinManualSwitchFrom(prevIdx);
       }
       onUpdate({ activeIndex: safe });
       startPhysicsLoop();
     },
-    [onUpdate, startPhysicsLoop]
+    [onUpdate, pinManualSwitchFrom, startPhysicsLoop]
   );
 
   useEffect(() => {
@@ -1446,13 +1452,14 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       scrollTargetRef.current = toIdx;
       focusedIdxRef.current = toIdx;
       setFocusedIdx(toIdx);
+      pinManualSwitchFrom();
       onUpdate({
         items: nextEntries.map((e) => e.child),
         activeIndex: toIdx,
       });
       startPhysicsLoop();
     },
-    [onUpdate, slotStride, startPhysicsLoop]
+    [onUpdate, pinManualSwitchFrom, slotStride, startPhysicsLoop]
   );
 
   const removeItem = useCallback(
@@ -1669,6 +1676,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         scrollTargetRef.current = toIdx;
         focusedIdxRef.current = toIdx;
         setFocusedIdx(toIdx);
+        pinManualSwitchFrom();
         onUpdate({
           items: nextEntries.map((ent) => ent.child),
           activeIndex: toIdx,
@@ -1680,7 +1688,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       window.addEventListener('pointerup', onEnd);
       window.addEventListener('pointercancel', onEnd);
     },
-    [onUpdate, removingUid, slotStride, startPhysicsLoop]
+    [onUpdate, pinManualSwitchFrom, removingUid, slotStride, startPhysicsLoop]
   );
 
   if (!open || !data) return null;
@@ -1801,9 +1809,10 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
                       type="button"
                       onClick={() => {
                         onMergeFromScreen(cand.id);
+                        pinManualSwitchFrom();
                         setAddSheetOpen(false);
                         requestAnimationFrame(() => {
-                          const nextIdx = Math.max(0, entriesRef.current.length);
+                          const nextIdx = Math.max(0, entriesRef.current.length - 1);
                           scrollTargetRef.current = nextIdx;
                           focusedIdxRef.current = nextIdx;
                           setFocusedIdx(nextIdx);

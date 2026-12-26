@@ -24,6 +24,41 @@ export const COUNTDOWN_COLORS = [
   '#ff2d55',
 ];
 
+export const COUNTDOWN_CAROUSEL_INTERVALS = [3, 5, 8, 12] as const;
+export const DEFAULT_COUNTDOWN_CAROUSEL_INTERVAL_SEC = 5;
+
+export function resolveCountdownCarouselIntervalSec(raw?: number): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+    return DEFAULT_COUNTDOWN_CAROUSEL_INTERVAL_SEC;
+  }
+  return Math.max(2, Math.min(60, Math.round(raw)));
+}
+
+export function computeCountdownWideVisibleSlice(
+  total: number,
+  activeIndex: number,
+  maxVisible = 3
+): { start: number; indices: number[]; hiddenCount: number } {
+  if (total <= 0) {
+    return { start: 0, indices: [], hiddenCount: 0 };
+  }
+  const safeMax = Math.max(1, Math.floor(maxVisible));
+  const clampedActive = Math.max(0, Math.min(total - 1, Math.floor(activeIndex)));
+  if (total <= safeMax) {
+    return {
+      start: 0,
+      indices: Array.from({ length: total }, (_, i) => i),
+      hiddenCount: 0,
+    };
+  }
+  const start = Math.max(0, Math.min(clampedActive - Math.floor(safeMax / 2), total - safeMax));
+  return {
+    start,
+    indices: Array.from({ length: safeMax }, (_, i) => start + i),
+    hiddenCount: total - safeMax,
+  };
+}
+
 export function formatDateInput(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -170,15 +205,53 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
   const surface = useWidgetSurface();
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [activeDateIndex, setActiveDateIndex] = useState(0);
+  const [stepCount, setStepCount] = useState(0);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isPageVisible, setIsPageVisible] = useState(() =>
+    typeof document === 'undefined' ? true : document.visibilityState !== 'hidden'
+  );
+  const [carouselResetNonce, setCarouselResetNonce] = useState(0);
   const notifiedEndRef = useRef<number | null>(null);
 
   const effectiveMode = data.mode === 'date' ? 'date' : 'timer';
+  const dateCount =
+    effectiveMode === 'date' ? (data.dates && data.dates.length > 0 ? data.dates.length : 1) : 0;
+  const carouselEnabled =
+    !preview && effectiveMode === 'date' && Boolean(data.autoCarousel) && dateCount > 1;
+  const carouselIntervalMs =
+    resolveCountdownCarouselIntervalSec(data.carouselIntervalSec) * 1000;
   const isRunning = effectiveMode === 'timer' && data.status === 'running' && typeof data.endTime === 'number';
   const totalSec = Math.max(60, data.durationSec ?? 1500);
   const remainingSec = getEffectiveRemainingSec(data, nowMs);
   const accent = data.accentColor || MAC_BLUE;
   const isWide = widthCells >= 2 && heightCells === 1;
   const isDarkSurface = surface.isDark;
+
+  useEffect(() => {
+    if (!carouselEnabled || typeof document === 'undefined') return;
+    const handleVisibility = () => {
+      setIsPageVisible(document.visibilityState !== 'hidden');
+    };
+    handleVisibility();
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [carouselEnabled]);
+
+  useEffect(() => {
+    if (!carouselEnabled || isHovered || !isPageVisible) return;
+    const id = window.setInterval(() => {
+      setActiveDateIndex((prev) => ((prev < dateCount ? prev : 0) + 1) % dateCount);
+      setStepCount((c) => c + 1);
+    }, carouselIntervalMs);
+    return () => window.clearInterval(id);
+  }, [
+    carouselEnabled,
+    isHovered,
+    isPageVisible,
+    dateCount,
+    carouselIntervalMs,
+    carouselResetNonce,
+  ]);
 
   useEffect(() => {
     if (preview) return;
@@ -270,11 +343,22 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
         const current = prev < dateItems.length ? prev : 0;
         return (current + delta + dateItems.length) % dateItems.length;
       });
+      setStepCount((c) => c + 1);
+      setCarouselResetNonce((n) => n + 1);
     };
+
+    const hoverHandlers = hasMultiple
+      ? {
+          onPointerEnter: () => setIsHovered(true),
+          onPointerLeave: () => setIsHovered(false),
+        }
+      : undefined;
 
     if (isWide) {
       if (hasMultiple) {
-        const primaryItem = dateItems[0];
+        const isCarouselMode = Boolean(data.autoCarousel);
+        const focusIndex = isCarouselMode ? safeActiveIndex : 0;
+        const primaryItem = dateItems[focusIndex];
         const primaryEffectiveDate =
           resolveEffectiveCountdownDate(primaryItem.targetDate, primaryItem.repeat, nowDate) ||
           primaryItem.targetDate;
@@ -286,16 +370,26 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
           isDarkSurface && primaryAccent.toLowerCase() === MAC_BLUE ? MAC_BLUE_DARK : primaryAccent;
         const primaryNumSize =
           primaryDigits >= 4 ? 'text-[5.2vmin]' : primaryDigits === 3 ? 'text-[6.4vmin]' : 'text-[7.8vmin]';
-        const visibleItems = dateItems.slice(0, 3);
-        const hiddenCount = Math.max(0, dateItems.length - visibleItems.length);
+        const visibleSlice = computeCountdownWideVisibleSlice(
+          dateItems.length,
+          focusIndex,
+          3
+        );
+        const animateFocus = isCarouselMode && stepCount > 0;
 
         return (
           <div
             onClick={onOpenModal}
+            {...hoverHandlers}
             className={`relative flex h-full w-full items-center gap-[2.2vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[2.6vmin] py-[1.6vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
             style={cardStyle}
           >
-            <div className="w-[34%] shrink-0 flex flex-col items-center justify-center text-center">
+            <div
+              key={animateFocus ? `${primaryItem.id}-${stepCount}` : 'primary-static'}
+              className={`w-[34%] shrink-0 flex flex-col items-center justify-center text-center ${
+                animateFocus ? 'animate-fade motion-reduce:animate-none' : ''
+              }`}
+            >
               <div className="flex items-baseline justify-center gap-[0.4vmin]">
                 {primaryDiff === 0 ? (
                   <span
@@ -329,8 +423,10 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
               style={{ backgroundColor: dividerColor }}
             />
 
-            <div className="min-w-0 flex-1 flex flex-col justify-center gap-[0.7vmin]">
-              {visibleItems.map((entry) => {
+            <div className="min-w-0 flex-1 flex flex-col justify-center gap-[0.55vmin]">
+              {visibleSlice.indices.map((entryIdx) => {
+                const entry = dateItems[entryIdx];
+                const isFocusedRow = isCarouselMode && entryIdx === focusIndex;
                 const entryEffectiveDate =
                   resolveEffectiveCountdownDate(entry.targetDate, entry.repeat, nowDate) ||
                   entry.targetDate;
@@ -342,17 +438,28 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
                     : entryDiff > 0
                     ? `${entryDiff}${shortUnit}`
                     : `${t.countdownDaysPassed}${Math.abs(entryDiff)}${shortUnit}`;
+                const rowHighlightClass = isFocusedRow
+                  ? isDarkSurface
+                    ? 'bg-white/[0.09]'
+                    : 'bg-black/[0.05]'
+                  : isCarouselMode
+                  ? 'opacity-78'
+                  : '';
                 return (
                   <div
                     key={entry.id}
-                    className="flex min-w-0 items-center justify-between gap-[1vmin]"
+                    className={`flex min-w-0 items-center justify-between gap-[1vmin] rounded-[0.65vmin] px-[0.65vmin] py-[0.2vmin] -mx-[0.65vmin] transition-colors duration-200 ${rowHighlightClass}`}
                   >
                     <div className="flex min-w-0 items-center gap-[0.75vmin]">
                       <span
                         className="h-[0.85vmin] w-[0.85vmin] shrink-0 rounded-full"
                         style={{ backgroundColor: entryDot }}
                       />
-                      <span className="truncate text-[1.55vmin] font-medium leading-tight">
+                      <span
+                        className={`truncate text-[1.55vmin] leading-tight ${
+                          isFocusedRow ? 'font-semibold' : 'font-medium'
+                        }`}
+                      >
                         {entry.title || t.countdownDefaultDateTitle}
                       </span>
                       {entry.repeat === 'yearly' && (
@@ -361,7 +468,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
                     </div>
                     <span
                       className={`shrink-0 text-[1.4vmin] font-semibold tabular-nums ${
-                        entryDiff === 0 ? '' : mutedTextClass
+                        entryDiff === 0 || isFocusedRow ? '' : mutedTextClass
                       }`}
                       style={
                         entryDiff === 0
@@ -379,9 +486,11 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
                   </div>
                 );
               })}
-              {hiddenCount > 0 && (
-                <div className={`text-right text-[1.15vmin] font-medium leading-none ${mutedTextClass}`}>
-                  +{hiddenCount}
+              {visibleSlice.hiddenCount > 0 && (
+                <div className={`text-right text-[1.15vmin] font-medium leading-none tabular-nums ${mutedTextClass}`}>
+                  {isCarouselMode
+                    ? `${focusIndex + 1}/${dateItems.length}`
+                    : `+${visibleSlice.hiddenCount}`}
                 </div>
               )}
             </div>
@@ -455,17 +564,29 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
     const navBtnClass = isDarkSurface
       ? 'text-white/55 hover:text-white hover:bg-white/12'
       : 'text-black/45 hover:text-black/80 hover:bg-black/8';
+    const animateSmall = hasMultiple && stepCount > 0;
     return (
       <div
         onClick={onOpenModal}
+        {...hoverHandlers}
         className={`relative flex h-full w-full flex-col items-center justify-between text-center ${MAC_WIDGET_RADIUS_CLASS} px-[1.5vmin] py-[1.6vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
         style={cardStyle}
       >
-        <div className="w-full truncate text-[1.55vmin] font-semibold leading-tight tracking-tight">
+        <div
+          key={animateSmall ? `title-${activeItem.id}-${stepCount}` : 'title-static'}
+          className={`w-full truncate text-[1.55vmin] font-semibold leading-tight tracking-tight ${
+            animateSmall ? 'animate-fade motion-reduce:animate-none' : ''
+          }`}
+        >
           {activeItem.title || t.countdownDefaultDateTitle}
         </div>
 
-        <div className="flex flex-col items-center justify-center">
+        <div
+          key={animateSmall ? `num-${activeItem.id}-${stepCount}` : 'num-static'}
+          className={`flex flex-col items-center justify-center ${
+            animateSmall ? 'animate-fade motion-reduce:animate-none' : ''
+          }`}
+        >
           {diffDays === 0 ? (
             <span
               className="text-[2.4vmin] font-bold leading-none tracking-tight"

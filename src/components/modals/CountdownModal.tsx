@@ -6,6 +6,7 @@ import { useSystemDark } from '../../hooks/useSystemDark';
 import { MacSegmentedControl, Modal, macFieldClass } from '../ui/Modal';
 import { MacDatePicker } from '../ui/MacPickers';
 import {
+  COUNTDOWN_CAROUSEL_INTERVALS,
   COUNTDOWN_COLORS,
   computeDaysDiff,
   createCountdownDateId,
@@ -14,6 +15,7 @@ import {
   getEffectiveRemainingSec,
   getOffsetDateString,
   getYearEndDateString,
+  resolveCountdownCarouselIntervalSec,
   resolveEffectiveCountdownDate,
   syncCountdownDatesPatch,
 } from '../widgets/CountdownWidget';
@@ -402,6 +404,86 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                   );
                 })}
               </div>
+
+              {dateItems.length > 1 && (
+                <div
+                  className={`rounded-[11px] border px-3 py-2 ${
+                    systemDark
+                      ? 'border-white/[0.08] bg-white/[0.04]'
+                      : 'border-black/[0.06] bg-black/[0.025]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <span
+                      className={`text-[12.5px] font-medium ${
+                        systemDark ? 'text-white/90' : 'text-[#1d1d1f]'
+                      }`}
+                    >
+                      {t.countdownAutoCarousel}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label={t.countdownAutoCarousel}
+                      aria-checked={Boolean(data.autoCarousel)}
+                      onClick={() => onUpdate({ autoCarousel: !data.autoCarousel })}
+                      className={`relative inline-flex h-[20px] w-[34px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-150 cursor-pointer ${
+                        data.autoCarousel
+                          ? systemDark
+                            ? 'bg-[#0a84ff]'
+                            : 'bg-[#007aff]'
+                          : systemDark
+                          ? 'bg-white/20'
+                          : 'bg-black/15'
+                      }`}
+                    >
+                      <span
+                        className={`h-[16px] w-[16px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.28)] transition-transform duration-150 ${
+                          data.autoCarousel ? 'translate-x-[14px]' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {data.autoCarousel && (
+                    <div
+                      className={`mt-2 flex items-center justify-between gap-2 border-t pt-2 ${
+                        systemDark ? 'border-white/[0.08]' : 'border-black/[0.06]'
+                      }`}
+                    >
+                      <span className={`text-[11.5px] font-medium shrink-0 ${labelClass}`}>
+                        {t.countdownCarouselInterval}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {COUNTDOWN_CAROUSEL_INTERVALS.map((sec) => {
+                          const currentSec = resolveCountdownCarouselIntervalSec(
+                            data.carouselIntervalSec
+                          );
+                          const active = currentSec === sec;
+                          return (
+                            <button
+                              key={sec}
+                              type="button"
+                              onClick={() => onUpdate({ carouselIntervalSec: sec })}
+                              className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-medium tabular-nums transition active:scale-[0.97] cursor-pointer ${
+                                active
+                                  ? systemDark
+                                    ? 'bg-[#0a84ff] text-white'
+                                    : 'bg-[#007aff] text-white'
+                                  : systemDark
+                                  ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
+                                  : 'bg-black/[0.06] text-[#3a3a3c] hover:bg-black/[0.1]'
+                              }`}
+                            >
+                              {t.countdownCarouselSeconds.replace('{sec}', String(sec))}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

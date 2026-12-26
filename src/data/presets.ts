@@ -208,6 +208,8 @@ export const PRESET_SITES: PresetSite[] = [
   { title: 'Google Sheets', url: 'https://sheets.google.com', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/google-sheets.svg', category: 'productivity' },
   { title: 'Google Slides', url: 'https://slides.google.com', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/google-slides.svg', category: 'productivity' },
   { title: 'Google Keep', url: 'https://keep.google.com', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/google-keep.svg', category: 'productivity' },
+  { title: '多邻国', url: 'https://www.duolingo.cn', background: '#50C800', iconBg: '#50c800', icon: './static/images/bookmarks/duolingo.svg', category: 'productivity' },
+  { title: 'Duolingo', url: 'https://www.duolingo.com', background: '#50C800', iconBg: '#50c800', icon: './static/images/bookmarks/duolingo.svg', category: 'productivity' },
   { title: 'Trello', url: 'https://trello.com', background: '#0079BF', iconBg: '#0079bf', category: 'productivity' },
   { title: 'LastPass', url: 'https://www.lastpass.com', background: '#D32D27', iconBg: '#d32d27', category: 'productivity' },
 

@@ -1,4 +1,7 @@
 import type {
+  AppLibraryGroup,
+  AppLibraryItem,
+  BookmarkData,
   CalendarWidgetData,
   DockItem,
   FolderData,
@@ -17,6 +20,7 @@ import {
   resolveGridInsert,
   resolveGridResize,
 } from '../../engine/grid';
+import { removeStackRuntimeEntry } from '../../platform/smartRotateStorage';
 import {
   DOCK_MAX_LENGTH,
   cleanupEmptyScreens,
@@ -301,13 +305,15 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
       return true;
     },
 
-    removeScreenItem: (screenId, itemId) =>
+    removeScreenItem: (screenId, itemId) => {
+      removeStackRuntimeEntry(itemId);
       commit((s) => {
         const nextScreens = s.screens.map((sc) =>
           sc.id !== screenId ? sc : { ...sc, layout: sc.layout.filter((it) => it.id !== itemId) }
         );
         return cleanupEmptyScreens(nextScreens, s.activeScreenId);
-      }),
+      });
+    },
 
     moveScreenItemToScreen: (fromScreenId, itemId, toScreenId, targetPos) => {
       const s = get();
@@ -458,6 +464,7 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
           activeIndex: Math.min(targetItems.length, mergedItems.length - 1),
           autoRotate: resolvedAutoRotate,
         };
+        removeStackRuntimeEntry(draggedId);
 
         return {
           screens: s.screens.map((x) =>
@@ -478,6 +485,7 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
       const sc = s.screens.find((x) => x.id === screenId);
       const stackItem = sc?.layout.find((i) => i.id === stackItemId);
       if (!sc || !stackItem || stackItem.data.type !== 'stack') return;
+      removeStackRuntimeEntry(stackItemId);
 
       const children = stackItem.data.items;
       if (children.length === 0) return;
@@ -540,6 +548,7 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
       const sc = s.screens.find((x) => x.id === screenId);
       const stackItem = sc?.layout.find((i) => i.id === stackItemId);
       if (!sc || !stackItem || stackItem.data.type !== 'stack') return;
+      removeStackRuntimeEntry(stackItemId);
 
       const children = stackItem.data.items;
       if (children.length <= 1 || childIndex < 0 || childIndex >= children.length) return;
@@ -564,6 +573,9 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
               activeIndex: nextActive,
               autoRotate: stackItem.data.autoRotate ?? true,
             };
+      if (remaining.length === 1) {
+        removeStackRuntimeEntry(stackItemId);
+      }
 
       const { w, h } = stackItem.position;
       const nextCurrentLayout: ScreenItem[] = sc.layout.map((it) =>
@@ -875,6 +887,144 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
         ),
       }));
       return true;
+    },
+
+    addBookmarkToDock: (data) => {
+      const s = get();
+      if (s.dock.length >= DOCK_MAX_LENGTH) return false;
+      const clonedData: BookmarkData | FolderData =
+        data.type === 'folder'
+          ? {
+              ...data,
+              items: data.items.map((sub) => ({
+                id: uid('bm'),
+                data: { ...sub.data },
+              })),
+            }
+          : { ...data };
+      const newDockEntry: DockItem = { id: uid('dock'), data: clonedData };
+      commit((state) => ({
+        dock: [...state.dock, newDockEntry],
+      }));
+      return true;
+    },
+
+    addLibraryItems: (entries) => {
+      if (entries.length === 0) return [];
+      const now = Date.now();
+      const created: AppLibraryItem[] = entries.map((entry, idx) => ({
+        id: uid('libbm'),
+        data: { ...entry.data },
+        category: entry.category?.trim() || 'favorites',
+        createdAt: now + idx,
+        updatedAt: now + idx,
+      }));
+      commit((state) => ({
+        libraryItems: [...created, ...state.libraryItems],
+      }));
+      return created.map((it) => it.id);
+    },
+
+    addLibraryGroupWithItems: (title, items) => {
+      const cleanTitle = title.trim();
+      if (!cleanTitle || items.length === 0) return null;
+      const now = Date.now();
+      const groupId = uid('libgrp');
+      const newGroup: AppLibraryGroup = {
+        id: groupId,
+        title: cleanTitle,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const newItems: AppLibraryItem[] = items.map((bm, idx) => ({
+        id: uid('libbm'),
+        data: { ...bm },
+        category: groupId,
+        createdAt: now + idx,
+        updatedAt: now + idx,
+      }));
+      commit((state) => ({
+        libraryGroups: [newGroup, ...state.libraryGroups],
+        libraryItems: [...newItems, ...state.libraryItems],
+      }));
+      return groupId;
+    },
+
+    updateLibraryItem: (id, patch) => {
+      const now = Date.now();
+      commit((state) => ({
+        libraryItems: state.libraryItems.map((it) =>
+          it.id !== id
+            ? it
+            : {
+                ...it,
+                ...(patch.category !== undefined ? { category: patch.category } : {}),
+                ...(patch.data !== undefined
+                  ? { data: { ...it.data, ...patch.data } }
+                  : {}),
+                updatedAt: now,
+              }
+        ),
+      }));
+    },
+
+    removeLibraryItem: (id) => {
+      const target = get().libraryItems.find((it) => it.id === id) ?? null;
+      if (!target) return null;
+      commit((state) => {
+        const nextItems = state.libraryItems.filter((it) => it.id !== id);
+        const stillHasGroupItems = nextItems.some(
+          (it) => it.category === target.category
+        );
+        const nextGroups = stillHasGroupItems
+          ? state.libraryGroups
+          : state.libraryGroups.filter((g) => g.id !== target.category);
+        return {
+          libraryItems: nextItems,
+          libraryGroups: nextGroups,
+        };
+      });
+      return target;
+    },
+
+    restoreLibraryItems: (items, group) => {
+      if (items.length === 0 && !group) return;
+      commit((state) => {
+        const existingGroupIds = new Set(state.libraryGroups.map((g) => g.id));
+        const nextGroups =
+          group && !existingGroupIds.has(group.id)
+            ? [group, ...state.libraryGroups]
+            : state.libraryGroups;
+        const existingItemIds = new Set(state.libraryItems.map((it) => it.id));
+        const toRestore = items.filter((it) => !existingItemIds.has(it.id));
+        return {
+          libraryGroups: nextGroups,
+          libraryItems: [...toRestore, ...state.libraryItems],
+        };
+      });
+    },
+
+    renameLibraryGroup: (groupId, title) => {
+      const clean = title.trim();
+      if (!clean) return;
+      const now = Date.now();
+      commit((state) => ({
+        libraryGroups: state.libraryGroups.map((g) =>
+          g.id === groupId ? { ...g, title: clean, updatedAt: now } : g
+        ),
+      }));
+    },
+
+    removeLibraryGroup: (groupId) => {
+      const s = get();
+      const group = s.libraryGroups.find((g) => g.id === groupId);
+      if (!group) return null;
+      const items = s.libraryItems.filter((it) => it.category === groupId);
+      commit((state) => ({
+        libraryGroups: state.libraryGroups.filter((g) => g.id !== groupId),
+        libraryItems: state.libraryItems.filter((it) => it.category !== groupId),
+      }));
+      return { group, items };
     },
   };
 }

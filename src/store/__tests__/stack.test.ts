@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { useAppStore } from '../useAppStore';
 import { migrateAndNormalizePersistedState } from '../slices/persistence';
-import type { ScreenItem } from '../../types';
+import { buildSmartRotateStoreFingerprint } from '../../hooks/useSmartRotate';
+import {
+  clearSmartRotateData,
+  getSmartRotateRuntime,
+  recordStackAutoSwitch,
+  setStackManualPin,
+} from '../../platform/smartRotateStorage';
+import type { ScreenItem, WidgetStackData } from '../../types';
 
 describe('widget stack store actions', () => {
   it('merges same-size functional widgets into a stack and unstacks cleanly', () => {
@@ -384,5 +391,143 @@ describe('widget stack store actions', () => {
       expect(stk.data.items[0].type === 'calendar' && stk.data.items[0].weekStartsOn).toBe(1);
       expect(stk.data.items[1].type === 'search' && stk.data.items[1].searchEngine).toBe('baidu');
     }
+  });
+
+  it('cleans up smartRotate runtime entries when a stack is unstacked, removed, or unwrapped to 1 card', async () => {
+    await clearSmartRotateData();
+    const now = new Date('2026-05-06T14:00:00');
+    const screenId = 'test-runtime-cleanup';
+
+    useAppStore.setState({
+      hydrated: false,
+      activeScreenId: screenId,
+      screens: [
+        {
+          id: screenId,
+          name: 'Cleanup',
+          layout: [
+            {
+              id: 'stk-unstack',
+              position: { x: 0, y: 0, w: 2, h: 1 },
+              data: {
+                type: 'stack',
+                activeIndex: 0,
+                items: [
+                  { type: 'clock', viewType: 'digital-1' },
+                  { type: 'weather', locationMode: 'auto' },
+                ],
+              },
+            },
+            {
+              id: 'stk-unwrap',
+              position: { x: 2, y: 0, w: 2, h: 1 },
+              data: {
+                type: 'stack',
+                activeIndex: 0,
+                items: [
+                  { type: 'clock', viewType: 'digital-1' },
+                  { type: 'calendar', weekStartsOn: 1 },
+                ],
+              },
+            },
+            {
+              id: 'stk-remove',
+              position: { x: 4, y: 0, w: 2, h: 1 },
+              data: {
+                type: 'stack',
+                activeIndex: 0,
+                items: [
+                  { type: 'clock', viewType: 'digital-1' },
+                  { type: 'todo', filterMode: 'smart', smartView: 'today' },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    for (const id of ['stk-unstack', 'stk-unwrap', 'stk-remove']) {
+      setStackManualPin(id, now);
+      recordStackAutoSwitch(id, now.getTime());
+    }
+
+    useAppStore.getState().unstackWidget(screenId, 'stk-unstack');
+    expect(getSmartRotateRuntime(now).lastAutoSwitchAt['stk-unstack']).toBeUndefined();
+    expect(getSmartRotateRuntime(now).pins['stk-unstack']).toBeUndefined();
+
+    useAppStore.getState().releaseStackChildToScreen(screenId, 'stk-unwrap', 0);
+    expect(getSmartRotateRuntime(now).lastAutoSwitchAt['stk-unwrap']).toBeUndefined();
+    expect(getSmartRotateRuntime(now).pins['stk-unwrap']).toBeUndefined();
+
+    useAppStore.getState().removeScreenItem(screenId, 'stk-remove');
+    expect(getSmartRotateRuntime(now).lastAutoSwitchAt['stk-remove']).toBeUndefined();
+    expect(getSmartRotateRuntime(now).pins['stk-remove']).toBeUndefined();
+  });
+
+  it('detects countdown multi-dates/repeat and habit schedule changes in smartRotate fingerprint', () => {
+    const baseStack: WidgetStackData = {
+      type: 'stack',
+      activeIndex: 0,
+      autoRotate: true,
+      items: [
+        {
+          type: 'countdown',
+          mode: 'date',
+          title: '里程碑',
+          accentColor: '#007aff',
+          targetDate: '2026-12-31',
+          dates: [{ id: 'd1', title: '节点A', targetDate: '2026-06-01', repeat: 'none' }],
+        },
+        { type: 'habits', name: 'slider' },
+      ],
+    };
+
+    const state = useAppStore.getState();
+    const fp1 = buildSmartRotateStoreFingerprint(state, baseStack);
+
+    const updatedDatesStack: WidgetStackData = {
+      ...baseStack,
+      items: [
+        {
+          ...(baseStack.items[0] as Extract<WidgetStackData['items'][number], { type: 'countdown' }>),
+          dates: [{ id: 'd1', title: '节点A', targetDate: '2026-05-06', repeat: 'yearly' }],
+        },
+        baseStack.items[1],
+      ],
+    };
+    const fp2 = buildSmartRotateStoreFingerprint(state, updatedDatesStack);
+    expect(fp2).not.toBe(fp1);
+
+    useAppStore.setState({
+      habits: [
+        {
+          id: 'hb-fp',
+          title: '阅读',
+          description: '',
+          icon: './static/images/habit-icons/1.png',
+          color: '#34c759',
+          timeframe: 'week',
+          dayPeriod: 1,
+          weekDays: [0, 2, 4],
+          monthDays: [],
+          reminders: [],
+          completedDates: ['2026-05-01'],
+          createdAt: 100,
+        },
+      ],
+    });
+    const fpHabit1 = buildSmartRotateStoreFingerprint(useAppStore.getState(), baseStack);
+
+    useAppStore.setState({
+      habits: [
+        {
+          ...useAppStore.getState().habits[0],
+          weekDays: [0, 2, 4, 5],
+        },
+      ],
+    });
+    const fpHabit2 = buildSmartRotateStoreFingerprint(useAppStore.getState(), baseStack);
+    expect(fpHabit2).not.toBe(fpHabit1);
   });
 });
