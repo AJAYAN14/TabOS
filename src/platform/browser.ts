@@ -796,10 +796,14 @@ export function warmUpOrigin(url: string): void {
   }
 }
 
-export function getSearchEngineOrigin(engine: SearchEngine): string {
+export function getBingOrigin(lang?: string): string {
+  return lang === 'zh-CN' ? 'https://cn.bing.com' : 'https://www.bing.com';
+}
+
+export function getSearchEngineOrigin(engine: SearchEngine, lang?: string): string {
   switch (engine) {
     case 'bing':
-      return 'https://www.bing.com';
+      return getBingOrigin(lang);
     case 'baidu':
       return 'https://www.baidu.com';
     case 'google':
@@ -825,16 +829,19 @@ export function openLink(url: string, openCase: 'current' | 'newTab'): void {
 export function buildSearchUrl(
   query: string,
   engine: SearchEngine,
-  category: SearchCategory
+  category: SearchCategory,
+  lang?: string
 ): string {
   const q = encodeURIComponent(query.trim());
   switch (engine) {
-    case 'bing':
-      if (category === 'ai') return `https://www.bing.com/copilotsearch?q=${q}`;
-      if (category === 'images') return `https://www.bing.com/images/search?q=${q}`;
-      if (category === 'news') return `https://www.bing.com/news/search?q=${q}`;
-      if (category === 'videos') return `https://www.bing.com/videos/search?q=${q}`;
-      return `https://www.bing.com/search?q=${q}`;
+    case 'bing': {
+      const bingOrigin = getBingOrigin(lang);
+      if (category === 'ai') return `${bingOrigin}/copilotsearch?q=${q}`;
+      if (category === 'images') return `${bingOrigin}/images/search?q=${q}`;
+      if (category === 'news') return `${bingOrigin}/news/search?q=${q}`;
+      if (category === 'videos') return `${bingOrigin}/videos/search?q=${q}`;
+      return `${bingOrigin}/search?q=${q}`;
+    }
     case 'baidu':
       if (category === 'ai') return `https://chat.baidu.com/search?word=${q}`;
       if (category === 'images') return `https://image.baidu.com/search/index?tn=baiduimage&word=${q}`;
@@ -854,11 +861,12 @@ export function buildSearchUrl(
 export function performSearch(
   query: string,
   engine: SearchEngine,
-  category: SearchCategory
+  category: SearchCategory,
+  lang?: string
 ): void {
   const trimmed = query.trim();
   if (!trimmed) return;
-  openLink(buildSearchUrl(trimmed, engine, category), 'current');
+  openLink(buildSearchUrl(trimmed, engine, category, lang), 'current');
 }
 
 interface BingSuggestionPayload {

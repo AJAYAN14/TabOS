@@ -8,6 +8,7 @@ import {
 } from '../../../platform/browser';
 import type { WidgetData } from '../../../types';
 import { getOffsetDateString } from '../../widgets/CountdownWidget';
+import { getDefaultSearchEngineByLang } from '../../widgets/SearchWidget';
 import { createDefaultShortcutItems } from '../../widgets/ShortcutsWidget';
 import { DEFAULT_TODO_LIST_ID } from '../../../engine/todo';
 import { PRESET_RSS_FEEDS } from '../../../platform/rss';
@@ -82,8 +83,29 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       h: 1,
       data: {
         type: 'search',
-        searchEngine: 'google',
+        searchEngine: 'baidu',
         searchCategory: 'web',
+        style: 'banner',
+      },
+    },
+    {
+      w: 2,
+      h: 1,
+      data: {
+        type: 'search',
+        searchEngine: 'baidu',
+        searchCategory: 'ai',
+        style: 'poster',
+      },
+    },
+    {
+      w: 2,
+      h: 1,
+      data: {
+        type: 'search',
+        searchEngine: 'baidu',
+        searchCategory: 'web',
+        style: 'tabs',
       },
     },
   ],
@@ -458,6 +480,20 @@ export const BrowserRowIcon: React.FC<{
     </button>
   );
 };
+
+export function resolveWidgetVariantForLang(
+  variant: WidgetSlideVariant,
+  lang?: string
+): WidgetSlideVariant {
+  if (variant.data.type !== 'search') return variant;
+  return {
+    ...variant,
+    data: {
+      ...variant.data,
+      searchEngine: getDefaultSearchEngineByLang(lang),
+    },
+  };
+}
 
 export const ListSkeletonRows: React.FC = () => (
   <div className="space-y-2.5 py-2">

@@ -235,7 +235,7 @@ export function applyPetAction(
 }
 
 export function derivePetEmotion(state: PetLifeState): PetEmotion {
-  if (state.mood < 42 || state.fullness < 26) return 'down';
+  if (state.mood < 42) return 'down';
   if (state.energy < 34) return 'tired';
   if (state.fullness < 45) return 'hungry';
   if (

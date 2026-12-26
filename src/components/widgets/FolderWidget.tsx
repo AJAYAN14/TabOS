@@ -154,9 +154,7 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
   const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
   const appearance = getIconTileAppearance(iconStyle);
   const iconBoxRef = useRef<HTMLDivElement | null>(null);
-  const folderSurfaceRef = useSquircle<HTMLDivElement>(null, {
-    radius: getAppleIconRadiusPx,
-  });
+  const folderSurfaceRef = useRef<HTMLDivElement | null>(null);
 
   const handleOpen = () => {
     onOpen(getElementOriginRect(iconBoxRef.current));

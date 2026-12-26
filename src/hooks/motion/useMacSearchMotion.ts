@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import type { SearchWidgetStyle } from '../../types';
 import { applyLiveSquircle, removeLiveSquircle } from '../useSquircle';
 import {
   prefersReducedMotion,
@@ -23,6 +24,8 @@ export interface UseMacSearchMotionOptions {
   getOriginRadiusPx: () => number;
   getTargetRadiusPx: () => number;
   surfaceTone: SearchSurfaceTone;
+  shellStyle?: SearchWidgetStyle;
+  shellGradient?: string;
   onExitStart?: () => void;
 }
 
@@ -119,7 +122,9 @@ function applySearchShellMaterial(
   surfaceEl: HTMLElement | null,
   tone: SearchSurfaceTone,
   radius: number,
-  cp: number
+  cp: number,
+  shellStyle: SearchWidgetStyle = 'banner',
+  shellGradient?: string
 ): void {
   const isLightTone = tone === 'light';
   const extY = 12 + 16 * cp;
@@ -137,10 +142,21 @@ function applySearchShellMaterial(
     applyLiveSquircle(surfaceEl, radius);
   }
 
-  targetEl.style.background = '';
   targetEl.style.backdropFilter = 'none';
   (targetEl.style as CSSStyleDeclaration & { webkitBackdropFilter?: string }).webkitBackdropFilter =
     'none';
+
+  if ((shellStyle === 'poster' || shellStyle === 'tabs') && shellGradient) {
+    targetEl.style.backgroundColor = '';
+    targetEl.style.background = shellGradient;
+    targetEl.style.boxShadow =
+      tone === 'dark'
+        ? 'inset 0 1px 0 rgba(255, 255, 255, 0.18)'
+        : 'inset 0 1px 0 rgba(255, 255, 255, 0.28)';
+    return;
+  }
+
+  targetEl.style.background = '';
 
   if (tone === 'dark') {
     targetEl.style.backgroundColor = '#1c1c1e';
@@ -167,6 +183,8 @@ export function useMacSearchMotion({
   getOriginRadiusPx,
   getTargetRadiusPx,
   surfaceTone,
+  shellStyle = 'banner',
+  shellGradient,
   onExitStart,
 }: UseMacSearchMotionOptions): UseMacSearchMotionResult {
   const panelAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -200,6 +218,8 @@ export function useMacSearchMotion({
   const getOriginRadiusPxRef = useRef(getOriginRadiusPx);
   const getTargetRadiusPxRef = useRef(getTargetRadiusPx);
   const surfaceToneRef = useRef(surfaceTone);
+  const shellStyleRef = useRef<SearchWidgetStyle>(shellStyle);
+  const shellGradientRef = useRef<string | undefined>(shellGradient);
 
   onCloseRef.current = onClose;
   onExitStartRef.current = onExitStart;
@@ -208,6 +228,8 @@ export function useMacSearchMotion({
   getOriginRadiusPxRef.current = getOriginRadiusPx;
   getTargetRadiusPxRef.current = getTargetRadiusPx;
   surfaceToneRef.current = surfaceTone;
+  shellStyleRef.current = shellStyle;
+  shellGradientRef.current = shellGradient;
 
   const stopMotionHandles = useCallback(() => {
     if (rafRef.current !== null) {
@@ -245,7 +267,9 @@ export function useMacSearchMotion({
         surfaceEl,
         surfaceToneRef.current,
         radius,
-        cp
+        cp,
+        shellStyleRef.current,
+        shellGradientRef.current
       );
     },
     []
@@ -333,8 +357,8 @@ export function useMacSearchMotion({
       }
 
       if (backdropEl) {
-        const backdropP = smoothstep(0.0, 0.86, cp);
-        backdropEl.style.opacity = backdropP.toFixed(4);
+        backdropEl.style.opacity =
+          mode === 'exit' ? smoothstep(0.0, 0.86, cp).toFixed(4) : '1';
       }
     },
     [syncGlassShellToRect]
@@ -396,7 +420,14 @@ export function useMacSearchMotion({
       ro?.disconnect();
       window.removeEventListener('resize', syncSettledGlassBounds);
     };
-  }, [open, isSettledOpen, surfaceTone, syncSettledGlassBounds]);
+  }, [
+    open,
+    isSettledOpen,
+    surfaceTone,
+    shellStyle,
+    shellGradient,
+    syncSettledGlassBounds,
+  ]);
 
   const startSpringLoop = useCallback(() => {
     if (rafRef.current !== null) {

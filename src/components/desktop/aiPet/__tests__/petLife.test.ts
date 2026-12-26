@@ -60,7 +60,7 @@ describe('petLife', () => {
   it('transitions emotions cleanly across down, hungry, tired, and fulfilled', () => {
     const base = createDefaultPetLifeState(1000);
     expect(derivePetEmotion({ ...base, mood: 30 })).toBe('down');
-    expect(derivePetEmotion({ ...base, fullness: 20, mood: 80 })).toBe('down');
+    expect(derivePetEmotion({ ...base, fullness: 20, mood: 80 })).toBe('hungry');
     expect(derivePetEmotion({ ...base, energy: 25, mood: 70, fullness: 70 })).toBe('tired');
     expect(derivePetEmotion({ ...base, fullness: 38, energy: 70, mood: 70 })).toBe('hungry');
     expect(
@@ -80,6 +80,10 @@ describe('petLife', () => {
     const comforted = applyPetAction(sad, 'comfort', 2000);
     expect(comforted.mood).toBeGreaterThanOrEqual(62);
     expect(comforted.fulfillment).toBeGreaterThan(sad.fulfillment);
+
+    const sadAndHungry = { ...base, mood: 28, fullness: 20, fulfillment: 25 };
+    const comfortedWhileHungry = applyPetAction(sadAndHungry, 'comfort', 2000);
+    expect(derivePetEmotion(comfortedWhileHungry)).toBe('hungry');
 
     const hungry = { ...base, fullness: 22 };
     const fed = applyPetAction(hungry, 'feed', 2000);

@@ -700,15 +700,12 @@ body.tabos-dragging * {
 
 @keyframes aiPetDanmakuIn {
   0% {
-    opacity: 0;
     transform: translate3d(0, 10px, 0) scale(0.86);
   }
   65% {
-    opacity: 1;
     transform: translate3d(0, -2px, 0) scale(1.03);
   }
   100% {
-    opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
   }
 }
@@ -770,7 +767,6 @@ body.tabos-dragging * {
 
 @keyframes aiPetArcItemIn {
   0% {
-    opacity: 0;
     transform: translate3d(
         calc(-50% + var(--arc-from-x, 0px)),
         calc(-50% + var(--arc-from-y, 0px)),
@@ -779,7 +775,6 @@ body.tabos-dragging * {
       scale(0.32);
   }
   100% {
-    opacity: 1;
     transform: translate3d(-50%, -50%, 0) scale(1);
   }
 }
@@ -797,11 +792,9 @@ body.tabos-dragging * {
 
 @keyframes aiPetSubPanelIn {
   0% {
-    opacity: 0;
     transform: translate3d(0, 4px, 0) scale(0.92);
   }
   100% {
-    opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
   }
 }
@@ -814,7 +807,7 @@ body.tabos-dragging * {
 .ai-pet-arc-item {
   transform: translate3d(-50%, -50%, 0);
   animation: aiPetArcItemIn 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
-  will-change: transform, opacity;
+  will-change: transform;
 }
 
 .ai-pet-arc-cta {
@@ -824,7 +817,7 @@ body.tabos-dragging * {
 
 .ai-pet-subpanel {
   animation: aiPetSubPanelIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
+  will-change: transform;
 }
 
 .ai-pet-confetti-piece {

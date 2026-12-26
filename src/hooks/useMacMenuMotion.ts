@@ -77,8 +77,12 @@ export function useMacMenuMotion({
     }
   }, []);
 
+  const posX = position?.x ?? null;
+  const posY = position?.y ?? null;
+  const hasPosition = posX !== null && posY !== null;
+
   useEffect(() => {
-    if (!open || !position) {
+    if (!open || !hasPosition) {
       const wasClosing = isClosingRef.current;
       lastTriggerKeyRef.current = null;
       isClosingRef.current = false;
@@ -92,18 +96,18 @@ export function useMacMenuMotion({
         onCloseRef.current();
       }
     }
-  }, [open, position, clearMotion]);
+  }, [open, hasPosition, clearMotion]);
 
   useLayoutEffect(() => {
-    if (!open || !position) return;
+    if (!open || posX === null || posY === null) return;
     const el = menuRef.current;
     const width = el?.offsetWidth || fallbackWidth;
     const height = el?.offsetHeight || fallbackHeight;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
-    let left = position.x;
-    let top = position.y;
+    let left = posX;
+    let top = posY;
     if (left + width + viewportPadding > vw) {
       left = Math.max(viewportPadding, vw - width - viewportPadding);
     }
@@ -111,14 +115,16 @@ export function useMacMenuMotion({
       top = Math.max(viewportPadding, vh - height - viewportPadding);
     }
 
-    const ox = Math.min(width, Math.max(0, position.x - left));
-    const oy = Math.min(height, Math.max(0, position.y - top));
+    const ox = Math.min(width, Math.max(0, posX - left));
+    const oy = Math.min(height, Math.max(0, posY - top));
     const origin = `${ox.toFixed(1)}px ${oy.toFixed(1)}px`;
 
-    setCoords({ left, top });
+    setCoords((prev) =>
+      prev.left === left && prev.top === top ? prev : { left, top }
+    );
     setTransformOrigin(origin);
 
-    const triggerKey = `${position.x},${position.y}`;
+    const triggerKey = `${posX},${posY}`;
     if (lastTriggerKeyRef.current === triggerKey) return;
     lastTriggerKeyRef.current = triggerKey;
 

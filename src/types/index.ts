@@ -81,12 +81,14 @@ export interface ClockData {
 
 export type SearchEngine = 'google' | 'bing' | 'baidu';
 export type SearchCategory = 'web' | 'ai' | 'images' | 'videos' | 'news';
+export type SearchWidgetStyle = 'banner' | 'poster' | 'tabs';
 
 export interface SearchData {
   type: 'search';
   searchEngine: SearchEngine;
   searchCategory: SearchCategory;
   searchCategories?: SearchCategory[];
+  style?: SearchWidgetStyle;
 }
 
 export type TodoSmartView = 'today' | 'scheduled' | 'all' | 'flagged';

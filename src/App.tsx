@@ -47,6 +47,7 @@ import { ScreenSaverOverlay } from './components/desktop/ScreenSaverOverlay';
 import { AiPetCompanion } from './components/desktop/AiPetCompanion';
 import { ToastContainer } from './components/ui/ToastContainer';
 import {
+  getScreenItemLabel,
   removeScreenItemWithUndo,
   removeScreenWithUndo,
   unstackWidgetWithUndo,
@@ -82,9 +83,9 @@ import {
 import {
   GRID_COLS,
   GRID_ROWS,
-  MAX_STACK_ITEMS,
   canStackWidgets,
-  getStackItemCount,
+  findStackLimitCandidate,
+  findStackMergeCandidate,
   resolveGridInsert,
   resolveGridMove,
 } from './engine/grid';
@@ -111,7 +112,10 @@ import type {
 } from './types';
 
 import { AddWidgetModal } from './components/modals/AddWidgetModal';
-import { WidgetGalleryPanel } from './components/modals/WidgetGalleryPanel';
+import {
+  WidgetGalleryPanel,
+  type WidgetReplaceTarget,
+} from './components/modals/WidgetGalleryPanel';
 import { BookmarkEditModal } from './components/modals/BookmarkEditModal';
 import { SettingsModal, type SettingsTab } from './components/modals/SettingsModal';
 import { TodoModal } from './components/modals/TodoModal';
@@ -159,6 +163,9 @@ export const App: React.FC = () => {
   const commitGridLayout = useAppStore((s) => s.commitGridLayout);
   const mergeBookmarkIntoTarget = useAppStore((s) => s.mergeBookmarkIntoTarget);
   const mergeWidgetsIntoStack = useAppStore((s) => s.mergeWidgetsIntoStack);
+  const mergeWidgetsIntoStackAcrossScreens = useAppStore(
+    (s) => s.mergeWidgetsIntoStackAcrossScreens
+  );
   const releaseStackChildToScreen = useAppStore((s) => s.releaseStackChildToScreen);
   const setStackActiveIndex = useAppStore((s) => s.setStackActiveIndex);
   const moveScreenItemToScreen = useAppStore((s) => s.moveScreenItemToScreen);
@@ -181,38 +188,21 @@ export const App: React.FC = () => {
   const [previewLayout, setPreviewLayout] = useState<ScreenItem[] | null>(null);
   const [mergeTargetId, setMergeTargetId] = useState<string | null>(null);
   const [mergeTargetKind, setMergeTargetKind] = useState<'folder' | 'stack' | null>(null);
+  const [dragHint, setDragHint] = useState<string | null>(null);
   const [dockInsertIndex, setDockInsertIndex] = useState<number | null>(null);
   const [activeDrag, setActiveDrag] = useState<
     | { kind: 'grid-item'; item: ScreenItem }
     | { kind: 'dock-item'; item: DockItem }
     | null
   >(null);
-  const [rightDrag, setRightDrag] = useState<{
-    screenId: string;
-    item: ScreenItem;
-    clientX: number;
-    clientY: number;
-    hint: string | null;
-  } | null>(null);
 
   useEffect(() => {
-    const dragging = Boolean(activeDrag || rightDrag);
+    const dragging = Boolean(activeDrag);
     document.body.classList.toggle('tabos-dragging', dragging);
     return () => {
       document.body.classList.remove('tabos-dragging');
     };
-  }, [activeDrag, rightDrag]);
-
-  const rightDragPendingRef = useRef<{
-    screenId: string;
-    item: ScreenItem;
-    startX: number;
-    startY: number;
-    active: boolean;
-    targetId: string | null;
-  } | null>(null);
-  const suppressContextMenuRef = useRef(false);
-  const suppressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  }, [activeDrag]);
 
   const dwellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dwellCandidateRef = useRef<string | null>(null);
@@ -225,7 +215,9 @@ export const App: React.FC = () => {
   } | null>(null);
   const edgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const edgeDirRef = useRef<'left' | 'right' | null>(null);
-  const crossScreenMovedRef = useRef(false);
+  const dragSourceScreenIdRef = useRef<string | null>(null);
+  const edgeCreatedScreenIdsRef = useRef<Set<string>>(new Set());
+  const dragHintRef = useRef<string | null>(null);
   const latestPreviewRef = useRef<ScreenItem[] | null>(null);
   const mergeTargetRef = useRef<string | null>(null);
   const mergeKindRef = useRef<'folder' | 'stack' | null>(null);
@@ -243,15 +235,17 @@ export const App: React.FC = () => {
     setAddModalOpen(true);
   }, []);
   const [widgetGalleryOpen, setWidgetGalleryOpen] = useState(false);
+  const [replaceWidgetTarget, setReplaceWidgetTarget] = useState<WidgetReplaceTarget | null>(null);
   const prevEditModeRef = useRef(editMode);
   useEffect(() => {
     if (prevEditModeRef.current && !editMode) {
       setWidgetGalleryOpen(false);
+      setReplaceWidgetTarget(null);
     }
     prevEditModeRef.current = editMode;
   }, [editMode]);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>('general');
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab | undefined>(undefined);
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [widgetContextMenu, setWidgetContextMenu] = useState<{
     screenId: string;
@@ -337,6 +331,7 @@ export const App: React.FC = () => {
     stackChildIndex?: number;
   } | null>(null);
 
+  const viewportRef = useRef<HTMLDivElement>(null);
   const screenTrackRef = useRef<HTMLDivElement>(null);
   const screenSpringRef = useRef<SpringState>({ value: 0, velocity: 0 });
   const screenTargetRef = useRef(0);
@@ -345,6 +340,13 @@ export const App: React.FC = () => {
   const screenInitializedRef = useRef(false);
   const edgePressRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const handleNextWallpaper = useNextWallpaper();
+
+  const resetViewportScroll = useCallback(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    if (vp.scrollLeft !== 0) vp.scrollLeft = 0;
+    if (vp.scrollTop !== 0) vp.scrollTop = 0;
+  }, []);
 
   useEffect(() => {
     hydrate();
@@ -388,6 +390,7 @@ export const App: React.FC = () => {
 
   useLayoutEffect(() => {
     if (!hydrated) return;
+    resetViewportScroll();
     const trackEl = screenTrackRef.current;
     screenTargetRef.current = activeIdx;
     if (!trackEl) return;
@@ -404,6 +407,12 @@ export const App: React.FC = () => {
     }
 
     if (screenRafRef.current !== null) return;
+
+    if (Math.abs(screenSpringRef.current.value - activeIdx) < 0.0008) {
+      screenSpringRef.current = { value: activeIdx, velocity: 0 };
+      trackEl.style.transform = `translate3d(-${activeIdx * 100}%, 0, 0)`;
+      return;
+    }
 
     screenLastTimeRef.current = performance.now();
     const tick = (now: number) => {
@@ -426,6 +435,7 @@ export const App: React.FC = () => {
       if (Math.abs(next.value - target) < 0.0008 && Math.abs(next.velocity) < 0.004) {
         screenSpringRef.current = { value: target, velocity: 0 };
         el.style.transform = `translate3d(-${target * 100}%, 0, 0)`;
+        resetViewportScroll();
         screenRafRef.current = null;
         return;
       }
@@ -436,7 +446,7 @@ export const App: React.FC = () => {
     };
 
     screenRafRef.current = requestAnimationFrame(tick);
-  }, [activeIdx, hydrated]);
+  }, [activeIdx, hydrated, screens.length, resetViewportScroll]);
 
   const triggerScreenBounce = useCallback((dir: 'prev' | 'next') => {
     if (prefersReducedMotion()) return;
@@ -498,7 +508,7 @@ export const App: React.FC = () => {
 
   useGlobalDesktopEffects({
     onEdgeBounce: triggerScreenBounce,
-    isDragging: Boolean(activeDrag || rightDrag),
+    isDragging: Boolean(activeDrag),
     isContextMenuOpen: Boolean(contextMenuPos || widgetContextMenu),
   });
 
@@ -512,7 +522,6 @@ export const App: React.FC = () => {
         openModalCount > 0 ||
         screensaverActive ||
         activeDrag ||
-        rightDrag ||
         contextMenuPos ||
         widgetContextMenu
       ) {
@@ -527,7 +536,6 @@ export const App: React.FC = () => {
       contextMenuPos,
       editMode,
       openModalCount,
-      rightDrag,
       screensaverActive,
       viewportMode,
       widgetContextMenu,
@@ -547,7 +555,6 @@ export const App: React.FC = () => {
         openModalCount > 0 ||
         screensaverActive ||
         activeDrag ||
-        rightDrag ||
         contextMenuPos ||
         widgetContextMenu
       ) {
@@ -573,7 +580,6 @@ export const App: React.FC = () => {
       gap,
       handleNavigateEdge,
       openModalCount,
-      rightDrag,
       screensaverActive,
       viewportMode,
       widgetContextMenu,
@@ -808,13 +814,17 @@ export const App: React.FC = () => {
     clearDwellTimer();
     clearGridMoveDwellTimer();
     clearEdgeTimer();
+    resetViewportScroll();
     pointerHistoryRef.current = [];
     lastDropMetaRef.current = null;
-    crossScreenMovedRef.current = false;
+    dragSourceScreenIdRef.current = null;
+    edgeCreatedScreenIdsRef.current.clear();
     setMergeTargetId(null);
     setMergeTargetKind(null);
     mergeTargetRef.current = null;
     mergeKindRef.current = null;
+    setDragHint(null);
+    dragHintRef.current = null;
     setDockInsertIndex(null);
     dockInsertIndexRef.current = null;
     dockPreviewKeyRef.current = null;
@@ -824,6 +834,7 @@ export const App: React.FC = () => {
       | { kind: 'dock-item'; dockId: string; item: DockItem }
       | undefined;
     if (activeData?.kind === 'grid-item') {
+      dragSourceScreenIdRef.current = activeData.screenId;
       setActiveDrag({ kind: 'grid-item', item: activeData.item });
       setPreviewLayout(activeScreen.layout);
       latestPreviewRef.current = activeScreen.layout;
@@ -840,8 +851,64 @@ export const App: React.FC = () => {
     }
   };
 
+  const getRawGridPosFromRect = (
+    screenId: string,
+    rect: { left: number; top: number } | null | undefined
+  ): { x: number; y: number } | null => {
+    const gridEl = document.getElementById(`screen-grid-${screenId}`);
+    const step = cellSize + gap;
+    if (!gridEl || !rect || step <= 0) return null;
+    const gRect = gridEl.getBoundingClientRect();
+    return {
+      x: (rect.left - gRect.left) / step,
+      y: (rect.top - gRect.top) / step,
+    };
+  };
+
+  const scheduleEdgePageStep = (dir: 'left' | 'right') => {
+    edgeTimerRef.current = setTimeout(() => {
+      const latest = useAppStore.getState();
+      const idx = latest.screens.findIndex((s) => s.id === latest.activeScreenId);
+      let switched = false;
+      if (dir === 'left' && idx > 0) {
+        latest.setActiveScreen(latest.screens[idx - 1].id);
+        switched = true;
+      } else if (dir === 'right') {
+        if (idx < latest.screens.length - 1) {
+          latest.setActiveScreen(latest.screens[idx + 1].id);
+          switched = true;
+        } else {
+          const isLastAndOnlySource =
+            latest.screens[idx].id === dragSourceScreenIdRef.current &&
+            latest.screens[idx].layout.length <= 1;
+          const alreadyCreatedEmpty = edgeCreatedScreenIdsRef.current.has(latest.screens[idx].id);
+          if (!isLastAndOnlySource && !alreadyCreatedEmpty) {
+            const newId = addScreen();
+            edgeCreatedScreenIdsRef.current.add(newId);
+            switched = true;
+          }
+        }
+      }
+      if (switched) {
+        clearDwellTimer();
+        clearGridMoveDwellTimer();
+        setMergeTargetId(null);
+        setMergeTargetKind(null);
+        mergeTargetRef.current = null;
+        mergeKindRef.current = null;
+        setDragHint(null);
+        dragHintRef.current = null;
+        setPreviewLayout(null);
+        latestPreviewRef.current = null;
+        gridPreviewKeyRef.current = null;
+        scheduleEdgePageStep(dir);
+      } else {
+        clearEdgeTimer();
+      }
+    }, 650);
+  };
+
   const handleDragMove = (e: DragMoveEvent) => {
-    if (crossScreenMovedRef.current) return;
     const activeData = e.active.data.current as
       | { kind: 'grid-item'; screenId: string; item: ScreenItem }
       | { kind: 'dock-item'; dockId: string; item: DockItem }
@@ -901,16 +968,23 @@ export const App: React.FC = () => {
     }
 
     const item = activeData.item;
+    const isSmallIcon = item.data.type === 'bookmark' || item.data.type === 'folder';
     const rect = e.active.rect.current.translated;
     const overKind = (e.over?.data.current as { kind?: string } | undefined)?.kind;
     const isOverDock = overKind === 'dock' || overKind === 'dock-slot';
-    const canInsertDock =
-      (item.data.type === 'bookmark' || item.data.type === 'folder') &&
-      dock.length < DOCK_MAX_LENGTH;
+    const canInsertDock = isSmallIcon && dock.length < DOCK_MAX_LENGTH;
+
+    const setNextDragHint = (hint: string | null) => {
+      if (dragHintRef.current !== hint) {
+        dragHintRef.current = hint;
+        setDragHint(hint);
+      }
+    };
 
     if (isOverDock && canInsertDock && rect) {
       clearDwellTimer();
       clearEdgeTimer();
+      setNextDragHint(null);
       if (mergeTargetRef.current) {
         mergeTargetRef.current = null;
         mergeKindRef.current = null;
@@ -933,13 +1007,20 @@ export const App: React.FC = () => {
       setDockInsertIndex(null);
     }
 
-    // Edge drag cross-screen paging (800ms)
+    const latestState = useAppStore.getState();
+    const targetScreen =
+      latestState.screens.find((sc) => sc.id === latestState.activeScreenId) ?? activeScreen;
+    const isCrossScreen = targetScreen.id !== activeData.screenId;
+
+    // 拖至网格左右边缘时连续翻页，保持拖拽态不中断，松手后再提交落位或堆叠
     if (rect) {
       const centerX = rect.left + rect.width / 2;
-      const gridEl = document.getElementById(`screen-grid-${activeScreen.id}`);
+      const gridEl = document.getElementById(`screen-grid-${targetScreen.id}`);
       const gridRect = gridEl?.getBoundingClientRect();
       const leftEdge = gridRect ? Math.max(40, gridRect.left) : 48;
-      const rightEdge = gridRect ? Math.min(window.innerWidth - 40, gridRect.right) : window.innerWidth - 48;
+      const rightEdge = gridRect
+        ? Math.min(window.innerWidth - 40, gridRect.right)
+        : window.innerWidth - 48;
 
       const dir: 'left' | 'right' | null =
         centerX < leftEdge ? 'left' : centerX > rightEdge ? 'right' : null;
@@ -947,50 +1028,22 @@ export const App: React.FC = () => {
         if (edgeDirRef.current !== dir) {
           clearEdgeTimer();
           edgeDirRef.current = dir;
-          edgeTimerRef.current = setTimeout(() => {
-            const latest = useAppStore.getState();
-            const idx = latest.screens.findIndex((s) => s.id === latest.activeScreenId);
-            let moved = false;
-            if (dir === 'left' && idx > 0) {
-              moved = moveScreenItemToScreen(activeData.screenId, item.id, latest.screens[idx - 1].id);
-            } else if (dir === 'right') {
-              const isLastAndOnlyItem =
-                idx === latest.screens.length - 1 && latest.screens[idx].layout.length <= 1;
-              if (!isLastAndOnlyItem) {
-                const targetId =
-                  idx < latest.screens.length - 1 ? latest.screens[idx + 1].id : addScreen();
-                moved = moveScreenItemToScreen(activeData.screenId, item.id, targetId);
-              }
-            }
-            if (moved) {
-              crossScreenMovedRef.current = true;
-              clearDwellTimer();
-              setActiveDrag(null);
-              setDockInsertIndex(null);
-              dockInsertIndexRef.current = null;
-              setMergeTargetId(null);
-              setMergeTargetKind(null);
-              mergeTargetRef.current = null;
-              mergeKindRef.current = null;
-              setPreviewLayout(null);
-              latestPreviewRef.current = null;
-              gridPreviewKeyRef.current = null;
-            }
-            clearEdgeTimer();
-          }, 800);
+          scheduleEdgePageStep(dir);
         }
       } else {
         clearEdgeTimer();
       }
     }
 
+    const rawFromRect = getRawGridPosFromRect(targetScreen.id, rect);
     const step = cellSize + gap;
-    const rawX = item.position.x + e.delta.x / step;
-    const rawY = item.position.y + e.delta.y / step;
+    const rawX = rawFromRect ? rawFromRect.x : item.position.x + e.delta.x / step;
+    const rawY = rawFromRect ? rawFromRect.y : item.position.y + e.delta.y / step;
 
-    if (item.data.type === 'bookmark') {
+    if (item.data.type === 'bookmark' && !isCrossScreen) {
+      setNextDragHint(null);
       const draggedBm = item.data;
-      const centerTarget = activeScreen.layout.find(
+      const centerTarget = targetScreen.layout.find(
         (other) =>
           other.id !== item.id &&
           (other.data.type === 'bookmark' || other.data.type === 'folder') &&
@@ -1010,7 +1063,7 @@ export const App: React.FC = () => {
             setMergeTargetId(centerTarget.id);
             setMergeTargetKind('folder');
 
-            const previewWithFolder: ScreenItem[] = activeScreen.layout.map((entry) => {
+            const previewWithFolder: ScreenItem[] = targetScreen.layout.map((entry) => {
               if (entry.id !== centerTarget.id) return entry;
               if (entry.data.type === 'folder') {
                 return {
@@ -1054,9 +1107,42 @@ export const App: React.FC = () => {
           setMergeTargetKind(null);
         }
       }
-    } else if (item.data.type !== 'folder') {
+    } else if (!isSmallIcon) {
       clearDwellTimer();
+      const stackCandidate = findStackMergeCandidate(targetScreen.layout, item, rawX, rawY);
+      if (stackCandidate) {
+        clearGridMoveDwellTimer();
+        setNextDragHint(null);
+        if (
+          mergeTargetRef.current !== stackCandidate.id ||
+          mergeKindRef.current !== 'stack'
+        ) {
+          mergeTargetRef.current = stackCandidate.id;
+          mergeKindRef.current = 'stack';
+          setMergeTargetId(stackCandidate.id);
+          setMergeTargetKind('stack');
+        }
+        if (gridPreviewKeyRef.current !== null || latestPreviewRef.current !== null) {
+          gridPreviewKeyRef.current = null;
+          latestPreviewRef.current = null;
+          setPreviewLayout(null);
+        }
+        return;
+      }
+
       if (mergeTargetRef.current && mergeKindRef.current === 'stack') {
+        mergeTargetRef.current = null;
+        mergeKindRef.current = null;
+        setMergeTargetId(null);
+        setMergeTargetKind(null);
+      }
+
+      const limitCandidate = findStackLimitCandidate(targetScreen.layout, item, rawX, rawY);
+      setNextDragHint(limitCandidate ? t.stackLimitHint : null);
+    } else {
+      clearDwellTimer();
+      setNextDragHint(null);
+      if (mergeTargetRef.current) {
         mergeTargetRef.current = null;
         mergeKindRef.current = null;
         setMergeTargetId(null);
@@ -1066,14 +1152,14 @@ export const App: React.FC = () => {
 
     const targetX = Math.max(0, Math.min(Math.round(rawX), GRID_COLS - item.position.w));
     const targetY = Math.max(0, Math.min(Math.round(rawY), GRID_ROWS - item.position.h));
-    const nextGridKey = `${activeScreen.id}:${item.id}:${targetX}:${targetY}`;
+    const nextGridKey = `${targetScreen.id}:${item.id}:${targetX}:${targetY}`;
     if (gridPreviewKeyRef.current === nextGridKey) {
       return;
     }
     const prevCandidate = gridMoveCandidateRef.current;
     if (
       prevCandidate &&
-      prevCandidate.screenId === activeScreen.id &&
+      prevCandidate.screenId === targetScreen.id &&
       prevCandidate.itemId === item.id &&
       prevCandidate.targetX === targetX &&
       prevCandidate.targetY === targetY
@@ -1082,24 +1168,37 @@ export const App: React.FC = () => {
     }
     clearGridMoveDwellTimer();
     gridMoveCandidateRef.current = {
-      screenId: activeScreen.id,
+      screenId: targetScreen.id,
       itemId: item.id,
       targetX,
       targetY,
     };
     const isInitialCell = gridPreviewKeyRef.current === null;
     const isImmediateMove =
-      targetX === item.position.x && targetY === item.position.y;
+      !isCrossScreen && targetX === item.position.x && targetY === item.position.y;
     const dwellMs = isInitialCell || isImmediateMove ? 0 : 120;
     const applyMovePreview = () => {
       gridMoveDwellTimerRef.current = null;
       gridMoveCandidateRef.current = null;
       if (gridPreviewKeyRef.current === nextGridKey) return;
       gridPreviewKeyRef.current = nextGridKey;
-      const next = resolveGridMove(activeScreen.layout, item.id, targetX, targetY);
-      if (next) {
-        latestPreviewRef.current = next;
-        setPreviewLayout(next);
+      if (isCrossScreen) {
+        const preview = resolveGridInsert(targetScreen.layout, {
+          id: '__cross_screen_preview__',
+          position: { x: targetX, y: targetY, w: item.position.w, h: item.position.h },
+          data: item.data,
+        });
+        if (preview) {
+          const existingOnly = preview.filter((it) => it.id !== '__cross_screen_preview__');
+          latestPreviewRef.current = existingOnly;
+          setPreviewLayout(existingOnly);
+        }
+      } else {
+        const next = resolveGridMove(targetScreen.layout, item.id, targetX, targetY);
+        if (next) {
+          latestPreviewRef.current = next;
+          setPreviewLayout(next);
+        }
       }
     };
     if (dwellMs === 0) {
@@ -1114,6 +1213,7 @@ export const App: React.FC = () => {
     clearDwellTimer();
     clearGridMoveDwellTimer();
     clearEdgeTimer();
+    resetViewportScroll();
     const activeData = e.active.data.current as
       | { kind: 'grid-item'; screenId: string; item: ScreenItem }
       | { kind: 'dock-item'; dockId: string }
@@ -1124,18 +1224,20 @@ export const App: React.FC = () => {
       | { kind: 'screen'; screenId: string }
       | undefined;
 
-    const wasCrossScreenMoved = crossScreenMovedRef.current;
-    crossScreenMovedRef.current = false;
-
     const finalMergeTarget = mergeTargetRef.current;
     const finalMergeKind = mergeKindRef.current;
     const finalPreview = latestPreviewRef.current;
     const finalDockInsertIndex = dockInsertIndexRef.current;
+    const createdEmptyIds = new Set(edgeCreatedScreenIdsRef.current);
+    edgeCreatedScreenIdsRef.current.clear();
+    dragSourceScreenIdRef.current = null;
     const releaseVelocity = computeReleaseVelocity();
     pointerHistoryRef.current = [];
     lastDropMetaRef.current = null;
 
     setActiveDrag(null);
+    setDragHint(null);
+    dragHintRef.current = null;
     setDockInsertIndex(null);
     dockInsertIndexRef.current = null;
     dockPreviewKeyRef.current = null;
@@ -1147,7 +1249,12 @@ export const App: React.FC = () => {
     setPreviewLayout(null);
     latestPreviewRef.current = null;
 
-    if (!activeData || wasCrossScreenMoved) return;
+    if (!activeData) {
+      if (createdEmptyIds.size > 0) {
+        useAppStore.getState().removeEmptyScreens();
+      }
+      return;
+    }
 
     // Dock item dragged: reorder in Dock OR move out to exact desktop cell under cursor
     if (activeData.kind === 'dock-item') {
@@ -1188,25 +1295,103 @@ export const App: React.FC = () => {
           insertIdx >= 0 && insertIdx < dock.length ? dock[insertIdx].id : undefined;
         moveScreenItemToDock(activeData.screenId, activeData.item.id, insertBeforeDockId);
       }
+      if (createdEmptyIds.size > 0) {
+        useAppStore.getState().removeEmptyScreens();
+      }
       return;
     }
 
-    if (finalMergeTarget) {
-      if (finalMergeKind === 'stack') {
-        mergeWidgetsIntoStack(activeData.screenId, activeData.item.id, finalMergeTarget);
-      } else {
-        mergeBookmarkIntoTarget(activeData.screenId, activeData.item.id, finalMergeTarget);
+    const latestState = useAppStore.getState();
+    const targetScreen =
+      latestState.screens.find((sc) => sc.id === latestState.activeScreenId) ?? activeScreen;
+    const isCrossScreen = targetScreen.id !== activeData.screenId;
+    const isSmallIcon =
+      activeData.item.data.type === 'bookmark' || activeData.item.data.type === 'folder';
+    const rect = e.active.rect.current.translated;
+    const rawPos = getRawGridPosFromRect(targetScreen.id, rect);
+
+    let resolvedMergeTarget = finalMergeTarget;
+    let resolvedMergeKind = finalMergeKind;
+    if (!isSmallIcon && rawPos) {
+      const freshStackCandidate = findStackMergeCandidate(
+        targetScreen.layout,
+        activeData.item,
+        rawPos.x,
+        rawPos.y
+      );
+      if (freshStackCandidate) {
+        resolvedMergeTarget = freshStackCandidate.id;
+        resolvedMergeKind = 'stack';
+      } else if (resolvedMergeKind === 'stack') {
+        resolvedMergeTarget = null;
+        resolvedMergeKind = null;
+      }
+    }
+
+    if (resolvedMergeTarget) {
+      if (resolvedMergeKind === 'stack') {
+        if (isCrossScreen) {
+          mergeWidgetsIntoStackAcrossScreens(
+            activeData.screenId,
+            activeData.item.id,
+            targetScreen.id,
+            resolvedMergeTarget
+          );
+        } else {
+          mergeWidgetsIntoStack(activeData.screenId, activeData.item.id, resolvedMergeTarget);
+        }
+      } else if (!isCrossScreen) {
+        mergeBookmarkIntoTarget(activeData.screenId, activeData.item.id, resolvedMergeTarget);
+      }
+      if (createdEmptyIds.size > 0) {
+        useAppStore.getState().removeEmptyScreens();
+      }
+      return;
+    }
+
+    if (isCrossScreen) {
+      const targetPos = rawPos
+        ? {
+            x: Math.max(0, Math.min(Math.round(rawPos.x), GRID_COLS - activeData.item.position.w)),
+            y: Math.max(0, Math.min(Math.round(rawPos.y), GRID_ROWS - activeData.item.position.h)),
+          }
+        : undefined;
+      const moved = moveScreenItemToScreen(
+        activeData.screenId,
+        activeData.item.id,
+        targetScreen.id,
+        targetPos
+      );
+      if (moved) {
+        const afterMove = useAppStore
+          .getState()
+          .screens.find((sc) => sc.id === targetScreen.id)
+          ?.layout.find((it) => it.id === activeData.item.id);
+        if (afterMove) {
+          lastDropMetaRef.current = {
+            kind: 'grid-settle',
+            screenId: targetScreen.id,
+            itemId: activeData.item.id,
+            targetPos: afterMove.position,
+            isSmallIcon,
+            initialScale: isSmallIcon ? 1.06 : 1.035,
+            velocityX: releaseVelocity.vx,
+            velocityY: releaseVelocity.vy,
+          };
+        }
+      }
+      if (createdEmptyIds.size > 0) {
+        useAppStore.getState().removeEmptyScreens();
       }
       return;
     }
 
     const resolvedFinalPreview =
       pendingGridMove &&
-      activeData?.kind === 'grid-item' &&
       pendingGridMove.screenId === activeData.screenId &&
       pendingGridMove.itemId === activeData.item.id
         ? resolveGridMove(
-            screens.find((sc) => sc.id === activeData.screenId)?.layout ?? activeScreen.layout,
+            targetScreen.layout,
             activeData.item.id,
             pendingGridMove.targetX,
             pendingGridMove.targetY
@@ -1216,8 +1401,6 @@ export const App: React.FC = () => {
     if (resolvedFinalPreview) {
       const targetItem = resolvedFinalPreview.find((it) => it.id === activeData.item.id);
       if (targetItem) {
-        const isSmallIcon =
-          activeData.item.data.type === 'bookmark' || activeData.item.data.type === 'folder';
         lastDropMetaRef.current = {
           kind: 'grid-settle',
           screenId: activeData.screenId,
@@ -1231,31 +1414,46 @@ export const App: React.FC = () => {
       }
       commitGridLayout(activeData.screenId, resolvedFinalPreview);
     }
+    if (createdEmptyIds.size > 0) {
+      useAppStore.getState().removeEmptyScreens();
+    }
   };
 
   const handleDragCancel = () => {
     clearDwellTimer();
     clearGridMoveDwellTimer();
     clearEdgeTimer();
+    resetViewportScroll();
     const releaseVelocity = computeReleaseVelocity();
     pointerHistoryRef.current = [];
-    if (activeDrag?.kind === 'grid-item' && !crossScreenMovedRef.current) {
+    const sourceScreenId = dragSourceScreenIdRef.current;
+    dragSourceScreenIdRef.current = null;
+    const createdEmptyIds = new Set(edgeCreatedScreenIdsRef.current);
+    edgeCreatedScreenIdsRef.current.clear();
+
+    if (activeDrag?.kind === 'grid-item' && sourceScreenId) {
       const isSmallIcon =
         activeDrag.item.data.type === 'bookmark' || activeDrag.item.data.type === 'folder';
-      lastDropMetaRef.current = {
-        kind: 'grid-settle',
-        screenId: activeScreen.id,
-        itemId: activeDrag.item.id,
-        targetPos: activeDrag.item.position,
-        isSmallIcon,
-        initialScale: isSmallIcon ? 1.06 : 1.035,
-        velocityX: releaseVelocity.vx,
-        velocityY: releaseVelocity.vy,
-      };
+      if (useAppStore.getState().activeScreenId !== sourceScreenId) {
+        setActiveScreen(sourceScreenId);
+      } else {
+        lastDropMetaRef.current = {
+          kind: 'grid-settle',
+          screenId: sourceScreenId,
+          itemId: activeDrag.item.id,
+          targetPos: activeDrag.item.position,
+          isSmallIcon,
+          initialScale: isSmallIcon ? 1.06 : 1.035,
+          velocityX: releaseVelocity.vx,
+          velocityY: releaseVelocity.vy,
+        };
+      }
     } else {
       lastDropMetaRef.current = null;
     }
     setActiveDrag(null);
+    setDragHint(null);
+    dragHintRef.current = null;
     setDockInsertIndex(null);
     dockInsertIndexRef.current = null;
     dockPreviewKeyRef.current = null;
@@ -1266,6 +1464,9 @@ export const App: React.FC = () => {
     mergeKindRef.current = null;
     setPreviewLayout(null);
     latestPreviewRef.current = null;
+    if (createdEmptyIds.size > 0) {
+      useAppStore.getState().removeEmptyScreens();
+    }
   };
 
   const updateWidgetTarget = useCallback(
@@ -1542,7 +1743,7 @@ export const App: React.FC = () => {
                 if (!editMode) setActiveShortcutsModal(targetRef);
               }}
               onOpenSettings={() => {
-                setSettingsInitialTab('general');
+                setSettingsInitialTab(undefined);
                 setSettingsOpen(true);
               }}
             />
@@ -1853,209 +2054,6 @@ export const App: React.FC = () => {
     });
   }, []);
 
-  useEffect(() => {
-    const clearSuppressSoon = () => {
-      if (suppressTimerRef.current) clearTimeout(suppressTimerRef.current);
-      suppressTimerRef.current = setTimeout(() => {
-        suppressContextMenuRef.current = false;
-        suppressTimerRef.current = null;
-      }, 180);
-    };
-
-    const resetRightDrag = () => {
-      rightDragPendingRef.current = null;
-      setRightDrag(null);
-      if (mergeKindRef.current === 'stack') {
-        mergeTargetRef.current = null;
-        mergeKindRef.current = null;
-        setMergeTargetId(null);
-        setMergeTargetKind(null);
-      }
-    };
-
-    const onContextMenuCapture = (e: MouseEvent) => {
-      if (suppressContextMenuRef.current) {
-        suppressContextMenuRef.current = false;
-        if (suppressTimerRef.current) {
-          clearTimeout(suppressTimerRef.current);
-          suppressTimerRef.current = null;
-        }
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-
-    const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 2) return;
-      if (viewportMode === 'mobile' || openModalCount > 0 || screensaverActive || activeDrag) {
-        return;
-      }
-      const targetEl = e.target as HTMLElement | null;
-      if (!targetEl) return;
-      if (
-        targetEl.tagName === 'INPUT' ||
-        targetEl.tagName === 'TEXTAREA' ||
-        targetEl.tagName === 'SELECT' ||
-        targetEl.isContentEditable ||
-        targetEl.closest('[data-widget-context-menu]')
-      ) {
-        return;
-      }
-      const gridEl = targetEl.closest('[data-draggable-grid-item="true"]') as HTMLElement | null;
-      const itemId = gridEl?.dataset.itemId;
-      if (!itemId) return;
-
-      const sourceItem = activeScreen.layout.find((it) => it.id === itemId);
-      if (
-        !sourceItem ||
-        sourceItem.data.type === 'bookmark' ||
-        sourceItem.data.type === 'folder'
-      ) {
-        return;
-      }
-
-      rightDragPendingRef.current = {
-        screenId: activeScreen.id,
-        item: sourceItem,
-        startX: e.clientX,
-        startY: e.clientY,
-        active: false,
-        targetId: null,
-      };
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      const pending = rightDragPendingRef.current;
-      if (!pending) return;
-
-      if ((e.buttons & 2) === 0) {
-        resetRightDrag();
-        return;
-      }
-
-      if (!pending.active) {
-        const dist = Math.hypot(e.clientX - pending.startX, e.clientY - pending.startY);
-        if (dist < 6) return;
-        pending.active = true;
-        suppressContextMenuRef.current = true;
-        setWidgetContextMenu(null);
-        setContextMenuPos(null);
-        window.getSelection()?.removeAllRanges();
-      }
-
-      const elUnder = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-      const targetEl = elUnder?.closest('[data-draggable-grid-item="true"]') as HTMLElement | null;
-      const hitId = targetEl?.dataset.itemId ?? null;
-
-      let nextTargetId: string | null = null;
-      let nextHint: string | null = null;
-
-      if (hitId && hitId !== pending.item.id) {
-        const latestScreen = useAppStore
-          .getState()
-          .screens.find((sc) => sc.id === pending.screenId);
-        const hitItem = latestScreen?.layout.find((it) => it.id === hitId);
-        if (
-          hitItem &&
-          hitItem.data.type !== 'bookmark' &&
-          hitItem.data.type !== 'folder'
-        ) {
-          if (canStackWidgets(pending.item, hitItem)) {
-            nextTargetId = hitItem.id;
-          } else if (
-            hitItem.position.w !== pending.item.position.w ||
-            hitItem.position.h !== pending.item.position.h
-          ) {
-            nextHint = t.stackSizeMismatchHint;
-          } else if (
-            getStackItemCount(pending.item.data) + getStackItemCount(hitItem.data) >
-            MAX_STACK_ITEMS
-          ) {
-            nextHint = t.stackLimitHint;
-          }
-        }
-      }
-
-      pending.targetId = nextTargetId;
-      if (nextTargetId) {
-        if (mergeTargetRef.current !== nextTargetId || mergeKindRef.current !== 'stack') {
-          mergeTargetRef.current = nextTargetId;
-          mergeKindRef.current = 'stack';
-          setMergeTargetId(nextTargetId);
-          setMergeTargetKind('stack');
-        }
-      } else if (mergeKindRef.current === 'stack') {
-        mergeTargetRef.current = null;
-        mergeKindRef.current = null;
-        setMergeTargetId(null);
-        setMergeTargetKind(null);
-      }
-
-      setRightDrag({
-        screenId: pending.screenId,
-        item: pending.item,
-        clientX: e.clientX,
-        clientY: e.clientY,
-        hint: nextHint,
-      });
-    };
-
-    const onPointerUp = (e: PointerEvent) => {
-      if (e.button !== 2) return;
-      const pending = rightDragPendingRef.current;
-      if (!pending) return;
-
-      if (pending.active) {
-        clearSuppressSoon();
-        if (pending.targetId) {
-          mergeWidgetsIntoStack(pending.screenId, pending.item.id, pending.targetId);
-        }
-      }
-      resetRightDrag();
-    };
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && rightDragPendingRef.current?.active) {
-        resetRightDrag();
-      }
-    };
-
-    const onBlur = () => {
-      if (rightDragPendingRef.current) {
-        resetRightDrag();
-      }
-    };
-
-    window.addEventListener('contextmenu', onContextMenuCapture, true);
-    window.addEventListener('pointerdown', onPointerDown, true);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onBlur);
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('blur', onBlur);
-
-    return () => {
-      if (suppressTimerRef.current) clearTimeout(suppressTimerRef.current);
-      window.removeEventListener('contextmenu', onContextMenuCapture, true);
-      window.removeEventListener('pointerdown', onPointerDown, true);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onBlur);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('blur', onBlur);
-    };
-  }, [
-    activeDrag,
-    activeScreen.id,
-    activeScreen.layout,
-    mergeWidgetsIntoStack,
-    openModalCount,
-    screensaverActive,
-    t.stackLimitHint,
-    t.stackSizeMismatchHint,
-    viewportMode,
-  ]);
-
   const handleOpenWidgetMenu = useCallback(
     (screenId: string) => (item: ScreenItem, x: number, y: number) => {
       if (openModalCount > 0 || screensaverActive || activeDrag) return;
@@ -2137,7 +2135,10 @@ export const App: React.FC = () => {
             />
             <button
               type="button"
-              onClick={() => setWidgetGalleryOpen((prev) => !prev)}
+              onClick={() => {
+                setReplaceWidgetTarget(null);
+                setWidgetGalleryOpen((prev) => !prev);
+              }}
               className={`relative z-10 inline-flex items-center gap-1 rounded-full px-3.5 h-[28px] text-[12.5px] font-medium active:scale-[0.96] transition-colors cursor-pointer ${
                 widgetGalleryOpen
                   ? systemDark
@@ -2155,6 +2156,7 @@ export const App: React.FC = () => {
               type="button"
               onClick={() => {
                 setWidgetGalleryOpen(false);
+                setReplaceWidgetTarget(null);
                 setEditMode(false);
               }}
               className={`relative z-10 rounded-full px-4 h-[28px] text-[12.5px] font-medium text-white active:scale-[0.96] transition-colors cursor-pointer ${
@@ -2177,6 +2179,8 @@ export const App: React.FC = () => {
         onDragCancel={handleDragCancel}
       >
         <div
+          ref={viewportRef}
+          onScroll={resetViewportScroll}
           onPointerDown={handleViewportPointerDown}
           onPointerUp={handleViewportPointerUp}
           onPointerCancel={handleViewportPointerCancel}
@@ -2224,7 +2228,10 @@ export const App: React.FC = () => {
                       editMode={editMode}
                       canDeleteScreen={screens.length > 1}
                       onSetEditMode={setEditMode}
-                      onAddWidget={() => setWidgetGalleryOpen(true)}
+                      onAddWidget={() => {
+                        setReplaceWidgetTarget(null);
+                        setWidgetGalleryOpen(true);
+                      }}
                       onDeleteScreen={(id) => removeScreenWithUndo(id)}
                       onEditWidget={(item) => openWidgetEditor(sc.id, item)}
                       onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
@@ -2241,14 +2248,14 @@ export const App: React.FC = () => {
                       }
                       mergeTargetId={sc.id === activeScreen.id ? mergeTargetId : null}
                       mergeTargetKind={sc.id === activeScreen.id ? mergeTargetKind : null}
-                      rightDragSourceId={
-                        rightDrag && rightDrag.screenId === sc.id ? rightDrag.item.id : null
-                      }
                       hiddenItemId={hiddenMorphItemId}
                       editMode={editMode}
                       canDeleteScreen={screens.length > 1}
                       onSetEditMode={setEditMode}
-                      onAddWidget={() => setWidgetGalleryOpen(true)}
+                      onAddWidget={() => {
+                        setReplaceWidgetTarget(null);
+                        setWidgetGalleryOpen(true);
+                      }}
                       onDeleteScreen={(id) => removeScreenWithUndo(id)}
                       onEditWidget={(item) => openWidgetEditor(sc.id, item)}
                       onResizeItem={(itemId, w, h) => resizeScreenItem(sc.id, itemId, w, h)}
@@ -2286,7 +2293,7 @@ export const App: React.FC = () => {
           }}
           onOpenAddModal={openAddLibraryModal}
           onOpenSettings={() => {
-            setSettingsInitialTab('general');
+            setSettingsInitialTab(undefined);
             setSettingsOpen(true);
           }}
         />
@@ -2329,6 +2336,13 @@ export const App: React.FC = () => {
                   {renderOverlayWidget(activeDrag.item)}
                 </SquircleClipBox>
                 {!isSmallIcon && <SquircleBorderOverlay />}
+                {dragHint && (
+                  <div className="pointer-events-none absolute inset-x-0 -bottom-6 flex justify-center">
+                    <span className="rounded-full bg-[#ff3b30]/92 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-md backdrop-blur-md whitespace-nowrap">
+                      {dragHint}
+                    </span>
+                  </div>
+                )}
               </div>
             );
           })() : activeDrag?.kind === 'dock-item' ? (
@@ -2351,53 +2365,6 @@ export const App: React.FC = () => {
         </DragOverlay>
       </DndContext>
 
-      {rightDrag && (
-        <div
-          className="pointer-events-none fixed z-[11100]"
-          style={{
-            left: `${rightDrag.clientX}px`,
-            top: `${rightDrag.clientY}px`,
-            transform: 'translate(-50%, -50%)',
-          }}
-        >
-          <div
-            className={`${
-              rightDrag.item.data.type !== 'bookmark' && rightDrag.item.data.type !== 'folder'
-                ? 'shadow-[0_18px_34px_rgba(15,23,42,0.28)]'
-                : 'opacity-90 drop-shadow-[0_18px_32px_rgba(15,23,42,0.28)]'
-            } transition-transform duration-100 ${MAC_WIDGET_RADIUS_CLASS}`}
-            style={{
-              width: `${
-                rightDrag.item.position.w * cellSize +
-                (rightDrag.item.position.w - 1) * gap
-              }px`,
-              height: `${
-                rightDrag.item.position.h * cellSize +
-                (rightDrag.item.position.h - 1) * gap
-              }px`,
-              transform: mergeTargetId && mergeTargetKind === 'stack' ? 'scale(0.76)' : 'scale(0.84)',
-            }}
-          >
-            <SquircleClipBox
-              enabled={
-                rightDrag.item.data.type !== 'bookmark' &&
-                rightDrag.item.data.type !== 'folder' &&
-                rightDrag.item.data.type !== 'stack'
-              }
-            >
-              {renderOverlayWidget(rightDrag.item)}
-            </SquircleClipBox>
-          </div>
-          {rightDrag.hint && (
-            <div className="mt-1 flex justify-center">
-              <span className="rounded-full bg-[#ff3b30]/92 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-md backdrop-blur-md whitespace-nowrap">
-                {rightDrag.hint}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
-
         {addModalOpen && (
           <AddWidgetModal
             open={addModalOpen}
@@ -2410,7 +2377,11 @@ export const App: React.FC = () => {
         )}
         <WidgetGalleryPanel
           open={widgetGalleryOpen && openModalCount === 0 && !screensaverActive}
-          onClose={() => setWidgetGalleryOpen(false)}
+          replaceTarget={replaceWidgetTarget}
+          onClose={() => {
+            setWidgetGalleryOpen(false);
+            setReplaceWidgetTarget(null);
+          }}
           onOpenBookmarksModal={openAddLibraryModal}
           onPreviewDropLayout={setPreviewLayout}
         />
@@ -2680,6 +2651,20 @@ export const App: React.FC = () => {
             openWidgetEditor(targetScreenId, targetItem);
           }
         }}
+        onReplaceWidget={(targetItem) => {
+          if (widgetContextMenu) {
+            const targetScreenId = widgetContextMenu.screenId;
+            setWidgetContextMenu(null);
+            setReplaceWidgetTarget({
+              screenId: targetScreenId,
+              itemId: targetItem.id,
+              w: targetItem.position.w,
+              h: targetItem.position.h,
+              label: getScreenItemLabel(targetItem) ?? t.widgetEditConfig,
+            });
+            setWidgetGalleryOpen(true);
+          }
+        }}
         onEditStack={(targetItem) => {
           if (widgetContextMenu) {
             const targetScreenId = widgetContextMenu.screenId;
@@ -2724,6 +2709,7 @@ export const App: React.FC = () => {
         onClose={() => setContextMenuPos(null)}
         onAddWidget={() => {
           setContextMenuPos(null);
+          setReplaceWidgetTarget(null);
           setWidgetGalleryOpen(true);
         }}
         onOpenBookmarks={() => {
@@ -2764,7 +2750,7 @@ export const App: React.FC = () => {
         }}
         onOpenSettings={() => {
           setContextMenuPos(null);
-          setSettingsInitialTab('general');
+          setSettingsInitialTab(undefined);
           setSettingsOpen(true);
         }}
       />

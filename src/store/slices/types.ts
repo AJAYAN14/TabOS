@@ -57,6 +57,7 @@ export interface DesktopSlice {
   ) => void;
   resizeScreenItem: (screenId: string, itemId: string, w: number, h: number) => boolean;
   removeScreenItem: (screenId: string, itemId: string) => void;
+  replaceScreenItem: (screenId: string, itemId: string, nextData: WidgetData) => boolean;
   moveScreenItemToScreen: (
     fromScreenId: string,
     itemId: string,
@@ -66,6 +67,12 @@ export interface DesktopSlice {
   commitGridLayout: (screenId: string, layout: ScreenItem[]) => void;
   mergeBookmarkIntoTarget: (screenId: string, draggedId: string, targetId: string) => void;
   mergeWidgetsIntoStack: (screenId: string, draggedId: string, targetId: string) => void;
+  mergeWidgetsIntoStackAcrossScreens: (
+    fromScreenId: string,
+    draggedId: string,
+    toScreenId: string,
+    targetId: string
+  ) => boolean;
   unstackWidget: (screenId: string, stackItemId: string) => void;
   releaseStackChildToScreen: (screenId: string, stackItemId: string, childIndex: number) => void;
   setStackActiveIndex: (screenId: string, stackItemId: string, index: number) => void;

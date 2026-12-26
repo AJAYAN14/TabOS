@@ -220,6 +220,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
     response: 0.28,
     dampingRatio: 1.0,
     exitDurationMs: 190,
+    animateBackdropOpacity: false,
   });
 
   useEffect(() => {

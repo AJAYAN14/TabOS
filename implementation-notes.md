@@ -48,10 +48,26 @@
   - `ScreenSaverOverlay` 还原 Digital 真实壁纸、Flip 纯黑 3D 翻页与弹窗打开拦截守卫（`openModalCount === 0`），移除底部退出提示。
   - `manifest.json` 补齐 `web_accessible_resources`；`background.ts` 修复 MV3 跨标签 `sendResponse` 隐患与习惯 10 分钟容错窗口/`OffscreenCanvas` 彩色通知图标；`previewMaker.js` 还原两段式交互（先顶部浮条自由浏览页面，点击后再截屏裁剪）。
 
+## Search Widget Visual Redesign (Banner / Poster / Tabs)
+
+- **数据模型与向后兼容**：保持 `tabos_state_v6`（`version: 6`）不变，在 [index.ts](file:///e:/Web/TabOS/src/types/index.ts) 新增 `SearchWidgetStyle = 'banner' | 'poster' | 'tabs'` 并在 `SearchData` 上增量添加可选字段 `style?: SearchWidgetStyle`；旧数据缺失 `style` 时自动回退到 `'banner'`。
+- **三套样式与同源预览**：
+  - [SearchWidget.tsx](file:///e:/Web/TabOS/src/components/widgets/SearchWidget.tsx) 重构为双层 `containerType: 'size'`（外层仅声明圆角、背景/阴影与事件，内层承载 `cqh` 比例布局），实现三套定稿样式并按 5 类搜索分类（网页/AI/图片/视频/新闻）统一配色与线性图标：`banner`（主题色横幅顶栏）、`poster`（全彩沉浸海报 + 右上独立裁切水印大图标）、`tabs`（精修浏览器文件夹页签 + SVG 反向圆角咬合，未选中项收敛为纯图标并移除多余文案行）。
+  - 抽取共用纯视图 `SearchWidgetView`，供桌面组件、`WidgetGalleryPanel` 画廊预览以及 `SearchWidgetModal` 形变交叉叠化层 `SearchWidgetCompactPreview` 同源复用；所有装饰水印均置于独立 `overflow-hidden rounded-[inherit]` 层中，防止裁切引擎切换下拉菜单。
+- **外观切换、画廊预设与多语言**：
+  - [WidgetAppearanceModal.tsx](file:///e:/Web/TabOS/src/components/modals/WidgetAppearanceModal.tsx) 为搜索小组件新增「样式」分段控制（横幅 / 海报 / 页签）；[constants.tsx](file:///e:/Web/TabOS/src/components/modals/add-widget/constants.tsx) 的 `WIDGET_VARIANTS.search` 扩展为 3 套预设变体；同步补齐 [zh/core.ts](file:///e:/Web/TabOS/src/i18n/locales/zh/core.ts) 与 [en/core.ts](file:///e:/Web/TabOS/src/i18n/locales/en/core.ts) 对称词条。
+- **已处理的边界情况**：修复内部子容器缺少 `rounded-[inherit]` 导致 `rounded-t-[inherit]` / `rounded-b-[inherit]` 继承为 `0px` 的风险；页签栏保留 `7.5cqh` 横向安全内边距以确保 4 项/5 项最外侧页签均落在卡片圆角安全区内；引擎下拉菜单支持根据布局方向向上或向下弹出（`banner` / `poster` 向下，`tabs` 向上）。
+- **搜索引擎图标与切换菜单升级**：
+  - `EngineSvg` 统一复用项目已有高清书签图标 `./static/images/bookmarks/google.svg` 与 `./static/images/bookmarks/baidu.svg`；[bing.svg](file:///e:/Web/TabOS/public/static/svg/bing.svg) 替换为 Wikimedia Commons 官方正版 `Bing_Fluent_Logo.svg`（经典蓝青渐变原稿路径未改，仅调整居中正方形 `viewBox` 对齐视觉体量）。
+  - 在 [SearchWidget.tsx](file:///e:/Web/TabOS/src/components/widgets/SearchWidget.tsx) 抽取共用 `SearchEngineMenu` 并同步接入 [SearchWidgetModal.tsx](file:///e:/Web/TabOS/src/components/modals/SearchWidgetModal.tsx)：精简为充沛留白的极简三行菜单（`p-2.5` 外边距、每行 `px-3 py-2.5`、`28px` 圆形图标 + 引擎名/域名 + 选中态清爽纯对勾，去掉冗余顶栏/底栏与键帽边框）；键盘 `↑`/`↓` 循环导航、`1`/`2`/`3` 非输入态直选、`Enter` 确认、`Escape` 关闭并恢复焦点，以及悬停/高亮时域名预热均保持静默可用。
+  - 根治超椭圆裁切隐患并接入原生弹簧动效：`ScreenGrid.tsx` 与 `WidgetStack.tsx` 外层容器通过 `useSquircle` 注入 `clip-path` 会裁切卡片内部下拉菜单；已将 `SearchEngineMenu` 改为 `createPortal(..., document.body)`（`z-[10980]`）并接入项目现有 `useMacMenuMotion`（移除抢跑的 `.animate-fade`），实现展开弹性弹出与关闭/选中后反向收拢退场及视口边缘自动翻转/防溢出。
+  - Bing 图标光学居中：[bing.svg](file:///e:/Web/TabOS/public/static/svg/bing.svg) 的 `viewBox` 由 `-283 -110 1244 1244` 微调为 `-338 -72 1280 1280`（官方路径与渐变未改），平衡左上实心杆与左下重弧的视觉重心。
+  - 默认搜索引擎与必应版本按语言联动：新增 `getDefaultSearchEngineByLang(lang)`（`zh-CN` 默认 `'baidu'`，其他语言默认 `'google'`），`resolveSearchEngine(engine, lang)` 仅在字段缺失或无效时回退不覆盖用户已选配置；同步更新 `defaultState.ts` 首屏预设与 `constants.tsx` 的 `resolveWidgetVariantForLang` 覆盖画廊/目录/堆叠弹窗。并在 [browser.ts](file:///e:/Web/TabOS/src/platform/browser.ts) 新增 `getBingOrigin(lang)`，`getSearchEngineOrigin` / `buildSearchUrl` / `performSearch` 及菜单副标域名统一按语言切换必应国内版（`cn.bing.com`）与国际版（`www.bing.com`）。
+  - 展开态大搜索弹窗三套样式同步：[SearchWidgetModal.tsx](file:///e:/Web/TabOS/src/components/modals/SearchWidgetModal.tsx) 与 [useMacSearchMotion.ts](file:///e:/Web/TabOS/src/hooks/motion/useMacSearchMotion.ts) 同步支持 `banner`（横幅顶栏）、`poster`（全彩沉浸海报 + 水印大图标）、`tabs`（渐变页签托盘 + SVG 反向圆角咬合）；形变外壳 `glassShellRef` 实时同步渐变背景杜绝海报闪白，结果/历史高亮色同步跟随当前搜索分类主题色，并保留全部快捷键与本地直达能力。
+
 ## Verification
 
-- `npm run build`（`tsc --noEmit` + `vite build` + `vite build --config vite.background.config.ts`）：通过。
-- `npm test`（Vitest）：5/5 测试通过。
+- `tsc --noEmit` + `vite build` + `vite build --config vite.background.config.ts`（扩大 Node 堆上限 `--max-old-space-size=4096` 分步执行）：全部通过（`dist/index.html`、`dist/assets/index-*.js`、`dist/background.js` 输出正常）。
 
 ## Audit Fixes Completed
 
@@ -709,3 +725,23 @@
   - 自定义分组内最后一条书签被单独删除时，`removeLibraryItem` 自动清理空壳自定义分组并平滑收起当前展开面板，若点击通知栏「撤销」则同时恢复该自定义分组与书签条目。
 - **偏离计划说明**：无偏离，未新增或删除任何工程文件，未修改 `package.json`、构建配置及 `public/manifest.json` 权限。
 - **待复核问题**：可在日常使用中体验左键直开与右键多副本上桌、自定义导入分组管理的操作流顺畅度。
+
+
+## 小组件左键连续跨屏、零等待堆叠与桌面横向偏移修复
+
+- **原因与根因记录**：
+  - 原先左键拖拽未接入 `findStackMergeCandidate`（显式清除 `stack` 合并态），而右键拖拽无跨屏翻页逻辑且 `pending.screenId` 锁死在起点屏；同时左键拖至边缘 `800ms` 后立即调用 `moveScreenItemToScreen` 并强行中断拖拽，导致无法从第三屏连续拖到第一屏直接堆叠。
+  - 原先 `findStackMergeCandidate` 热区为 `±50%`，且 `.folder-depth-layer`（`overflow-hidden`）缺少 `scrollLeft`/`scrollTop` 归零保护。
+- **核心改动**：
+  - [grid.ts](file:///e:/Web/TabOS/src/engine/grid.ts)：将 `findStackMergeCandidate` 中心热区收紧至 `±42%`，新增 `findStackLimitCandidate` 识别同尺寸但超 `MAX_STACK_ITEMS`（8）的不可堆叠目标。
+  - [types.ts](file:///e:/Web/TabOS/src/store/slices/types.ts)、[desktopSlice.ts](file:///e:/Web/TabOS/src/store/slices/desktopSlice.ts)：新增 `mergeWidgetsIntoStackAcrossScreens`，支持跨屏合并并在合并后清理变空的源屏（原 `mergeWidgetsIntoStack` 复用该实现，保持向后兼容）。
+  - [App.tsx](file:///e:/Web/TabOS/src/App.tsx)：
+    - 接入左键拖拽零等待堆叠：一旦进入同尺寸目标中心热区即刻冻结换位预览并亮起蓝色堆叠框；超出 8 张上限时在拖拽浮层下方显示 `t.stackLimitHint` 并按换位/挤开处理；不同尺寸静默走换位/挤开。
+    - 改造边缘跨屏为 `650ms` 连续翻页（拖拽全程不中断、不提前提交数据、不提前删空屏），松手时才按最新目标屏执行跨屏堆叠或跨屏落位，取消拖拽无损回退并清理未使用的临时新建空屏。
+    - 移除右键按住拖拽堆叠（`rightDrag` 状态、监听及浮层），统一收口至「左键拖拽 + 右键菜单」。
+    - 新增 `.folder-depth-layer` 的 `scrollLeft`/`scrollTop` 归零保护（`onScroll`、切屏 `useLayoutEffect` 与拖拽起止），并加固 `screenTrackRef` 在 `screens.length` 变化时的弹簧归位。
+  - [grid.test.ts](file:///e:/Web/TabOS/src/engine/grid.test.ts)、[stack.test.ts](file:///e:/Web/TabOS/src/store/__tests__/stack.test.ts)：同步更新 `±42%` 热区与超限候选断言，新增跨屏堆叠与空屏清理用例。
+- **新发现的边界情况**：
+  - 跨屏时若松手前刚完成翻页且尚未触发末次 `onDragMove`，`handleDragEnd` 会直接基于最新 `activeScreenId` 与 `e.active.rect.current.translated` 二次核算堆叠热区或目标格位，防止错屏落位。
+- **偏离计划说明**：无偏离；按用户要求保持最小范围，未改动书签合并文件夹逻辑（用户已规划后续独立做编辑模式多选建文件夹）。
+- **待复核问题**：请在桌面实机体验从第三屏连续拖到第一屏直接堆叠的手感、以及右键菜单保留的堆叠入口是否正常。

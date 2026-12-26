@@ -614,7 +614,7 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
             <span
               role="tooltip"
               aria-hidden="true"
-              className={`pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg border px-2 py-0.5 text-[11px] font-medium leading-tight opacity-0 transition-opacity duration-150 group-hover/arc-btn:opacity-100 group-focus-within/arc-btn:opacity-100 backdrop-blur-md ${tooltipClass} ${
+              className={`pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg border px-2 py-0.5 text-[11px] font-medium leading-tight opacity-0 transition-opacity duration-150 group-hover/arc-btn:opacity-100 group-focus-within/arc-btn:opacity-100 ${tooltipClass} ${
                 item.tooltipSide === 'left' ? 'right-full mr-2' : 'left-full ml-2'
               }`}
             >

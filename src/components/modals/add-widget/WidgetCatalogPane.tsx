@@ -41,7 +41,12 @@ import {
   getAppleShortWeekday,
   getLunarDateInfo,
 } from '../../../engine/calendar';
-import { WIDGET_VARIANTS, type WidgetKey, type WidgetSlideVariant } from './constants';
+import {
+  WIDGET_VARIANTS,
+  resolveWidgetVariantForLang,
+  type WidgetKey,
+  type WidgetSlideVariant,
+} from './constants';
 
 interface WidgetCatalogPaneProps {
   lang: 'zh-CN' | 'en';
@@ -579,8 +584,9 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
   }
 
   const activeVariants = WIDGET_VARIANTS[openWidget];
-  const currentVariant = activeVariants[slideIdx] ?? activeVariants[0];
-  if (!currentVariant) return null;
+  const rawVariant = activeVariants[slideIdx] ?? activeVariants[0];
+  if (!rawVariant) return null;
+  const currentVariant = resolveWidgetVariantForLang(rawVariant, lang);
 
   const currentTitle = widgetCatalog.find((w) => w.key === openWidget)?.title || t.widgets;
   const sizeBadge =

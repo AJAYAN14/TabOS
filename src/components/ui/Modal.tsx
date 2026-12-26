@@ -3,10 +3,8 @@ import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
-import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
-
-const getModalSquircleRadius = () => getViewportVminPx(3);
+import { GlassSurface } from './GlassSurface';
 
 export function macFieldClass(dark: boolean): string {
   return dark
@@ -265,11 +263,6 @@ export const Modal: React.FC<ModalProps> = ({
 
   const isDark = appearance === 'dark' ? true : appearance === 'light' ? false : systemDark;
 
-  const modalSurfaceRef = useSquircle<HTMLDivElement>(null, {
-    radius: getModalSquircleRadius,
-    enabled: open && !fullscreen,
-  });
-
   const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
     open,
     onClose,
@@ -279,6 +272,8 @@ export const Modal: React.FC<ModalProps> = ({
     response: 0.27,
     dampingRatio: 1.0,
     exitDurationMs: 185,
+    animateOpacity: false,
+    animateBackdropOpacity: false,
   });
 
   useEffect(() => {
@@ -304,12 +299,6 @@ export const Modal: React.FC<ModalProps> = ({
       ? 'border-b border-white/[0.08] bg-[#28282c]/78'
       : 'border-b border-black/[0.07] bg-white/75');
 
-  const surfaceThemeClass =
-    surfaceClassName ??
-    (isDark
-      ? 'backdrop-blur-2xl bg-[#1e1e22]/90 text-white/95 ring-1 ring-inset ring-white/[0.12]'
-      : 'backdrop-blur-2xl bg-[#f5f5f7]/92 text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07]');
-
   const footerNode =
     footer ??
     (showDoneFooter ? (
@@ -334,10 +323,56 @@ export const Modal: React.FC<ModalProps> = ({
       </div>
     ) : null);
 
+  const hasCustomSurface = Boolean(surfaceClassName);
+  const surfaceContent = (
+    <>
+      {!hideHeader && (
+        <div
+          className={`grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-5 py-3 shrink-0 ${resolvedHeaderClass}`}
+        >
+          <div className="flex items-center justify-start gap-3">
+            <MacTrafficLights
+              variant={isDark ? 'dark' : 'light'}
+              onClose={requestClose}
+              onToggleFullscreen={
+                allowFullscreen
+                  ? () =>
+                      setFullscreen((v) => {
+                        const next = !v;
+                        onFullscreenChange?.(next);
+                        return next;
+                      })
+                  : undefined
+              }
+              fullscreen={fullscreen}
+            />
+            {headerLeftExtra}
+          </div>
+          <div className="flex items-center justify-center min-w-0">
+            {headerCenter ??
+              (title ? (
+                <h2
+                  className={`truncate text-[13.5px] font-semibold tracking-tight ${
+                    isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                  }`}
+                >
+                  {title}
+                </h2>
+              ) : null)}
+          </div>
+          <div className="flex items-center justify-end">{headerRight}</div>
+        </div>
+      )}
+      <div className={`flex-1 min-h-0 overflow-y-auto ${bodyClassName}`}>{children}</div>
+      {footerNode}
+    </>
+  );
+
   return (
     <div
       ref={backdropRef}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
+      data-theme={isDark ? 'dark' : 'light'}
+      className={`mac-modal-glass fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing ? 'pointer-events-none' : ''}`}
       onMouseDown={(e) => {
@@ -349,57 +384,49 @@ export const Modal: React.FC<ModalProps> = ({
         className={`flex flex-col will-change-transform ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none'
-            : `w-full ${maxWidthClass} max-h-[90vh] drop-shadow-[0_24px_48px_rgba(0,0,0,0.32)]`
+            : `w-full ${maxWidthClass} max-h-[90vh]`
         }`}
       >
-        <div
-          ref={modalSurfaceRef}
-          data-theme={isDark ? 'dark' : 'light'}
-          style={{ fontFamily: MAC_SYSTEM_FONT }}
-          className={`mac-modal-glass flex min-h-0 flex-1 flex-col overflow-hidden ${surfaceThemeClass} ${
-            fullscreen ? 'rounded-none' : 'rounded-[3vmin]'
-          }`}
-        >
-          {!hideHeader && (
-            <div
-              className={`grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-5 py-3 shrink-0 ${resolvedHeaderClass}`}
-            >
-              <div className="flex items-center justify-start gap-3">
-                <MacTrafficLights
-                  variant={isDark ? 'dark' : 'light'}
-                  onClose={requestClose}
-                  onToggleFullscreen={
-                    allowFullscreen
-                      ? () =>
-                          setFullscreen((v) => {
-                            const next = !v;
-                            onFullscreenChange?.(next);
-                            return next;
-                          })
-                      : undefined
-                  }
-                  fullscreen={fullscreen}
-                />
-                {headerLeftExtra}
-              </div>
-              <div className="flex items-center justify-center min-w-0">
-                {headerCenter ??
-                  (title ? (
-                    <h2
-                      className={`truncate text-[13.5px] font-semibold tracking-tight ${
-                        isDark ? 'text-white/92' : 'text-[#1d1d1f]'
-                      }`}
-                    >
-                      {title}
-                    </h2>
-                  ) : null)}
-              </div>
-              <div className="flex items-center justify-end">{headerRight}</div>
-            </div>
-          )}
-          <div className={`flex-1 min-h-0 overflow-y-auto ${bodyClassName}`}>{children}</div>
-          {footerNode}
-        </div>
+        {hasCustomSurface ? (
+          <div
+            data-theme={isDark ? 'dark' : 'light'}
+            style={{
+              fontFamily: MAC_SYSTEM_FONT,
+              boxShadow: fullscreen ? undefined : '0 24px 48px rgba(0, 0, 0, 0.32)',
+            }}
+            className={`mac-modal-glass flex min-h-0 flex-1 flex-col overflow-hidden ${surfaceClassName} ${
+              fullscreen ? 'rounded-none' : 'rounded-[3vmin]'
+            }`}
+          >
+            {surfaceContent}
+          </div>
+        ) : (
+          <GlassSurface
+            theme={isDark ? 'dark' : 'light'}
+            radius={fullscreen ? 0 : '3vmin'}
+            blurPx={24}
+            saturate={180}
+            surfaceBackground={
+              isDark ? 'rgba(30, 30, 34, 0.90)' : 'rgba(245, 245, 247, 0.92)'
+            }
+            shadow={fullscreen ? undefined : '0 24px 48px rgba(0, 0, 0, 0.32)'}
+            borderColor={
+              fullscreen
+                ? undefined
+                : isDark
+                ? 'rgba(255, 255, 255, 0.12)'
+                : 'rgba(0, 0, 0, 0.07)'
+            }
+            clipContent
+            contentClassName="flex min-h-0 flex-1 flex-col"
+            style={{ fontFamily: MAC_SYSTEM_FONT }}
+            className={`flex min-h-0 flex-1 flex-col ${
+              isDark ? 'text-white/95' : 'text-[#1d1d1f]'
+            }`}
+          >
+            {surfaceContent}
+          </GlassSurface>
+        )}
       </div>
     </div>
   );

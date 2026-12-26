@@ -530,4 +530,90 @@ describe('widget stack store actions', () => {
     const fpHabit2 = buildSmartRotateStoreFingerprint(useAppStore.getState(), baseStack);
     expect(fpHabit2).not.toBe(fpHabit1);
   });
+
+  it('merges same-size widgets across screens and cleans up the emptied source screen', () => {
+    const targetItem: ScreenItem = {
+      id: 'w-target',
+      position: { x: 1, y: 1, w: 2, h: 1 },
+      data: { type: 'weather', locationMode: 'auto' },
+    };
+    const draggedItem: ScreenItem = {
+      id: 'w-drag',
+      position: { x: 0, y: 0, w: 2, h: 1 },
+      data: { type: 'search', searchEngine: 'baidu', searchCategory: 'web' },
+    };
+
+    useAppStore.setState({
+      hydrated: false,
+      activeScreenId: 'sc-1',
+      screens: [
+        { id: 'sc-1', name: 'Screen 1', layout: [targetItem] },
+        { id: 'sc-2', name: 'Screen 2', layout: [draggedItem] },
+      ],
+    });
+
+    const ok = useAppStore
+      .getState()
+      .mergeWidgetsIntoStackAcrossScreens('sc-2', 'w-drag', 'sc-1', 'w-target');
+    expect(ok).toBe(true);
+
+    const state = useAppStore.getState();
+    expect(state.screens).toHaveLength(1);
+    expect(state.activeScreenId).toBe('sc-1');
+    const merged = state.screens[0].layout[0];
+    expect(merged.data.type).toBe('stack');
+    if (merged.data.type === 'stack') {
+      expect(merged.data.items).toHaveLength(2);
+      expect(merged.data.items[0].type).toBe('weather');
+      expect(merged.data.items[1].type).toBe('search');
+      expect(merged.data.activeIndex).toBe(1);
+    }
+  });
+
+  it('rejects cross-screen stacking when sizes differ or combined cards exceed 8', () => {
+    const fullStack: ScreenItem = {
+      id: 'stk-8-cross',
+      position: { x: 0, y: 0, w: 2, h: 1 },
+      data: {
+        type: 'stack',
+        activeIndex: 0,
+        items: Array.from({ length: 8 }, () => ({
+          type: 'clock' as const,
+          viewType: 'digital-1' as const,
+        })),
+      },
+    };
+    const small: ScreenItem = {
+      id: 'w-small',
+      position: { x: 0, y: 0, w: 1, h: 1 },
+      data: { type: 'clock', viewType: 'analog' },
+    };
+    const wide: ScreenItem = {
+      id: 'w-wide',
+      position: { x: 0, y: 0, w: 2, h: 1 },
+      data: { type: 'weather', locationMode: 'auto' },
+    };
+
+    useAppStore.setState({
+      hydrated: false,
+      activeScreenId: 'sc-1',
+      screens: [
+        { id: 'sc-1', name: 'Screen 1', layout: [fullStack] },
+        { id: 'sc-2', name: 'Screen 2', layout: [small, wide] },
+      ],
+    });
+
+    expect(
+      useAppStore
+        .getState()
+        .mergeWidgetsIntoStackAcrossScreens('sc-2', 'w-small', 'sc-1', 'stk-8-cross')
+    ).toBe(false);
+    expect(
+      useAppStore
+        .getState()
+        .mergeWidgetsIntoStackAcrossScreens('sc-2', 'w-wide', 'sc-1', 'stk-8-cross')
+    ).toBe(false);
+    expect(useAppStore.getState().screens).toHaveLength(2);
+    expect(useAppStore.getState().screens[1].layout).toHaveLength(2);
+  });
 });

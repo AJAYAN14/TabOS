@@ -21,12 +21,12 @@ import { buildBingThumbUrl, buildBingWallpaperUrl } from '../../platform/bing';
 import { useStoredImage } from '../../hooks/useStoredImage';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useAccountDisplay } from '../../hooks/useAccountDisplay';
-import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useT } from '../../i18n';
 import { MAC_ROUNDED_FONT, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import { getAccountAvatarInitialStyle } from '../../services/supabase/accountPreview';
 import { AccountAvatar, AccountAvatarSkeleton } from '../ui/AccountAvatar';
+import { GlassSurface } from '../ui/GlassSurface';
 import { MacTrafficLights } from '../ui/Modal';
 import { AppearancePane } from './settings/AppearancePane';
 import { WallpaperPane } from './settings/WallpaperPane';
@@ -38,13 +38,42 @@ import type { SettingsStatusMsg } from './settings/settingsPrimitives';
 
 export type SettingsTab = 'account' | 'appearance' | 'background' | 'screensaver' | 'general' | 'ai';
 
+const SETTINGS_LAST_TAB_STORAGE_KEY = 'tabos_last_settings_tab';
+const DEFAULT_SETTINGS_TAB: SettingsTab = 'account';
+const SETTINGS_VALID_TABS = new Set<SettingsTab>([
+  'account',
+  'appearance',
+  'background',
+  'screensaver',
+  'general',
+  'ai',
+]);
+
+function readLastSettingsTab(): SettingsTab {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_LAST_TAB_STORAGE_KEY);
+    if (raw && SETTINGS_VALID_TABS.has(raw as SettingsTab)) {
+      return raw as SettingsTab;
+    }
+  } catch {
+    return DEFAULT_SETTINGS_TAB;
+  }
+  return DEFAULT_SETTINGS_TAB;
+}
+
+function writeLastSettingsTab(nextTab: SettingsTab): void {
+  try {
+    window.localStorage.setItem(SETTINGS_LAST_TAB_STORAGE_KEY, nextTab);
+  } catch {
+    // 忽略无痕模式或存储配额异常
+  }
+}
+
 interface SettingsModalProps {
   open: boolean;
   initialTab?: SettingsTab;
   onClose: () => void;
 }
-
-const getSettingsModalRadius = () => Math.max(20, Math.round(getViewportVminPx(2.4)));
 
 interface NavItemDef {
   id: SettingsTab;
@@ -63,7 +92,7 @@ interface SearchEntry {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
-  initialTab = 'general',
+  initialTab,
   onClose,
 }) => {
   const t = useT();
@@ -75,8 +104,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
 
-  const [tab, setTab] = useState<SettingsTab>(initialTab);
-  const [navHistory, setNavHistory] = useState<SettingsTab[]>([initialTab]);
+  const [tab, setTab] = useState<SettingsTab>(() => initialTab ?? readLastSettingsTab());
+  const [navHistory, setNavHistory] = useState<SettingsTab[]>(() => [
+    initialTab ?? readLastSettingsTab(),
+  ]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
@@ -84,11 +115,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [now, setNow] = useState(() => new Date());
 
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
-
-  const surfaceRef = useSquircle<HTMLDivElement>(null, {
-    radius: getSettingsModalRadius,
-    enabled: open && !fullscreen,
-  });
 
   const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
     open,
@@ -99,6 +125,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     response: 0.28,
     dampingRatio: 1.0,
     exitDurationMs: 190,
+    animateOpacity: false,
+    animateBackdropOpacity: false,
   });
 
   const handleStatusMsg = useCallback((msg: SettingsStatusMsg | null) => {
@@ -117,6 +145,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       }
       if (nextTab === tab) return;
       setTab(nextTab);
+      writeLastSettingsTab(nextTab);
       setNavHistory((prev) => {
         const sliced = prev.slice(0, historyIndex + 1);
         return [...sliced, nextTab];
@@ -129,8 +158,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleHistoryBack = useCallback(() => {
     if (historyIndex <= 0) return;
     const nextIdx = historyIndex - 1;
+    const targetTab = navHistory[nextIdx];
     setHistoryIndex(nextIdx);
-    setTab(navHistory[nextIdx]);
+    setTab(targetTab);
+    writeLastSettingsTab(targetTab);
     setContentScrolled(false);
     if (contentScrollRef.current) contentScrollRef.current.scrollTop = 0;
   }, [historyIndex, navHistory]);
@@ -138,8 +169,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleHistoryForward = useCallback(() => {
     if (historyIndex >= navHistory.length - 1) return;
     const nextIdx = historyIndex + 1;
+    const targetTab = navHistory[nextIdx];
     setHistoryIndex(nextIdx);
-    setTab(navHistory[nextIdx]);
+    setTab(targetTab);
+    writeLastSettingsTab(targetTab);
     setContentScrolled(false);
     if (contentScrollRef.current) contentScrollRef.current.scrollTop = 0;
   }, [historyIndex, navHistory]);
@@ -170,8 +203,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    setTab(initialTab);
-    setNavHistory([initialTab]);
+    const targetTab = initialTab ?? readLastSettingsTab();
+    setTab(targetTab);
+    setNavHistory([targetTab]);
+    writeLastSettingsTab(targetTab);
     setHistoryIndex(0);
     setSearchQuery('');
     setContentScrolled(false);
@@ -364,27 +399,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         className={`flex flex-col will-change-transform ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none'
-            : 'w-[min(800px,94vw)] h-[min(620px,86vh)] min-h-[min(480px,86vh)] drop-shadow-[0_26px_58px_rgba(0,0,0,0.32)]'
+            : 'w-[min(920px,94vw)] h-[min(720px,88vh)] min-h-[min(520px,88vh)]'
         }`}
       >
-        <div
-          ref={surfaceRef}
-          data-theme={isDark ? 'dark' : 'light'}
+        <GlassSurface
+          theme={isDark ? 'dark' : 'light'}
+          radius={fullscreen ? 0 : '2.4vmin'}
+          blurPx={28}
+          saturate={180}
+          surfaceBackground={
+            isDark ? 'rgba(29, 30, 34, 0.90)' : 'rgba(244, 244, 246, 0.94)'
+          }
+          shadow={fullscreen ? undefined : '0 26px 58px rgba(0, 0, 0, 0.32)'}
+          borderColor={
+            fullscreen
+              ? undefined
+              : isDark
+              ? 'rgba(255, 255, 255, 0.13)'
+              : 'rgba(0, 0, 0, 0.08)'
+          }
+          clipContent
+          contentClassName="flex h-full min-h-0 min-w-0 w-full flex-1 overflow-hidden"
           style={{ fontFamily: MAC_SYSTEM_FONT }}
-          className={`relative flex min-h-0 min-w-0 flex-1 overflow-hidden ${
-            isDark
-              ? 'text-white/92 ring-1 ring-inset ring-white/[0.13]'
-              : 'text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08]'
-          } ${fullscreen ? 'rounded-none' : 'rounded-[2.4vmin]'}`}
+          className={`flex min-h-0 min-w-0 flex-1 ${
+            isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+          }`}
         >
-          <div
-            aria-hidden="true"
-            data-theme={isDark ? 'dark' : 'light'}
-            className={`mac-modal-glass pointer-events-none absolute inset-0 backdrop-blur-[36px] backdrop-saturate-[180%] ${
-              isDark ? 'bg-[#1d1e22]/90' : 'bg-[#f4f4f6]/94'
-            }`}
-          />
-
           <div className="relative z-10 flex min-h-0 min-w-0 w-full flex-1 overflow-hidden">
             <aside
               className={`flex w-[224px] shrink-0 flex-col border-r select-none ${
@@ -723,7 +763,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </main>
           </div>
-        </div>
+        </GlassSurface>
       </div>
     </div>
   );

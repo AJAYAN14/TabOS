@@ -247,14 +247,22 @@ const BUILTIN_ICON_BG_UPDATES: Record<string, string> = {
 };
 
 function normalizeBookmarkData(data: BookmarkData): BookmarkData {
-  if (!data.icon) return data;
-  const targetBg = BUILTIN_ICON_BG_UPDATES[data.icon];
-  if (!targetBg) return data;
-  const currentBg = data.iconBg?.trim().toLowerCase();
-  if (currentBg && currentBg !== '#ffffff' && currentBg !== '#fff') {
-    return data;
+  let next = data;
+  if (
+    next.title === '小米MiMo' &&
+    typeof next.url === 'string' &&
+    next.url.replace(/\/+$/, '').toLowerCase() === 'https://mimo.mi.com'
+  ) {
+    next = { ...next, title: 'Mimo' };
   }
-  return { ...data, iconBg: targetBg };
+  if (!next.icon) return next;
+  const targetBg = BUILTIN_ICON_BG_UPDATES[next.icon];
+  if (!targetBg) return next;
+  const currentBg = next.iconBg?.trim().toLowerCase();
+  if (currentBg && currentBg !== '#ffffff' && currentBg !== '#fff') {
+    return next;
+  }
+  return { ...next, iconBg: targetBg };
 }
 
 function normalizeWidgetIconBg<T extends WidgetData>(data: T): T {

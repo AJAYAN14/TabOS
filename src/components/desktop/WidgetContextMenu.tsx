@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeftRight,
   Check,
   ChevronDown,
   ChevronRight,
@@ -13,8 +14,8 @@ import {
 import type { ScreenItem, WidgetType } from '../../types';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
-import { useSquircle } from '../../hooks/useSquircle';
 import { useMacMenuMotion } from '../../hooks/useMacMenuMotion';
+import { GlassSurface } from '../ui/GlassSurface';
 import { useToastStore } from '../../store/useToastStore';
 import {
   getStackSupportedSizes,
@@ -30,6 +31,7 @@ interface WidgetContextMenuProps {
   stackTargets?: Array<{ id: string; label: string }>;
   onClose: () => void;
   onEditWidget: (item: ScreenItem) => void;
+  onReplaceWidget?: (item: ScreenItem) => void;
   onEditStack?: (item: ScreenItem) => void;
   onResizeWidget: (item: ScreenItem, w: number, h: number) => boolean | void;
   onMergeIntoStack?: (sourceItem: ScreenItem, targetId: string) => void;
@@ -48,6 +50,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
   stackTargets = [],
   onClose,
   onEditWidget,
+  onReplaceWidget,
   onEditStack,
   onResizeWidget,
   onMergeIntoStack,
@@ -66,18 +69,6 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
     fallbackWidth: 210,
     fallbackHeight: 240,
     recalcKey: `${item?.id ?? ''}:${stackListOpen ? 1 : 0}`,
-  });
-  const menuSurfaceRef = useSquircle<HTMLDivElement>(null, {
-    radius: 14,
-    enabled: open && Boolean(position) && Boolean(item),
-  });
-  const menuBorderRef = useSquircle<HTMLDivElement>(null, {
-    radius: 14,
-    enabled: open && Boolean(position) && Boolean(item),
-    border: {
-      width: 1,
-      color: systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)',
-    },
   });
 
   useEffect(() => {
@@ -171,19 +162,6 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
 
   const menuSurfaceClass = systemDark ? 'text-white/92' : 'text-[#1d1d1f]';
 
-  const menuSurfaceStyle: React.CSSProperties = {
-    backgroundColor: systemDark ? 'rgba(32, 32, 36, 0.68)' : 'rgba(255, 255, 255, 0.72)',
-    backdropFilter: 'blur(28px) saturate(190%)',
-    WebkitBackdropFilter: 'blur(28px) saturate(190%)',
-    boxShadow: systemDark
-      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
-      : 'inset 0 1px 0 rgba(255, 255, 255, 0.75)',
-  };
-
-  const menuShadowClass = systemDark
-    ? 'shadow-[0_18px_36px_rgba(0,0,0,0.48)]'
-    : 'shadow-[0_16px_32px_rgba(15,23,42,0.18)]';
-
   const itemHoverClass = systemDark
     ? 'hover:bg-[#0a84ff] hover:text-white'
     : 'hover:bg-[#007aff] hover:text-white';
@@ -191,16 +169,38 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
   const dividerClass = systemDark ? 'bg-white/12' : 'bg-black/8';
 
   return (
-    <div
+    <GlassSurface
       ref={menuRef}
       role="menu"
       data-widget-context-menu="true"
+      theme={systemDark ? 'dark' : 'light'}
+      radius={14}
+      blurPx={24}
+      saturate={190}
+      surfaceBackground={
+        systemDark ? 'rgba(32, 32, 36, 0.68)' : 'rgba(255, 255, 255, 0.72)'
+      }
+      shadow={
+        systemDark
+          ? '0 18px 36px rgba(0, 0, 0, 0.48)'
+          : '0 16px 32px rgba(15, 23, 42, 0.18)'
+      }
+      borderColor={
+        systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)'
+      }
+      innerHighlight={
+        systemDark
+          ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
+          : 'inset 0 1px 0 rgba(255, 255, 255, 0.75)'
+      }
+      contentClassName={`p-1.5 ${menuSurfaceClass}`}
       onMouseDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
       }}
       style={{
+        position: 'fixed',
         left: `${coords.left}px`,
         top: `${coords.top}px`,
         transformOrigin,
@@ -210,20 +210,6 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
         isClosing ? 'pointer-events-none' : ''
       }`}
     >
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 rounded-[14px] ${menuShadowClass}`}
-      />
-      <div
-        ref={menuSurfaceRef}
-        style={menuSurfaceStyle}
-        className={`relative rounded-[14px] p-1.5 ${menuSurfaceClass}`}
-      >
-        <div
-          ref={menuBorderRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10"
-        />
       <button
         type="button"
         role="menuitem"
@@ -243,6 +229,18 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
         >
           <Layers className="h-3.5 w-3.5 shrink-0 opacity-80" />
           <span className="truncate">{t.stackEditMenu}</span>
+        </button>
+      )}
+
+      {onReplaceWidget && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => runAction(() => onReplaceWidget(item))}
+          className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+        >
+          <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 opacity-80" />
+          <span className="truncate">{t.widgetReplace}</span>
         </button>
       )}
 
@@ -373,7 +371,6 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
         <Trash2 className="h-3.5 w-3.5 shrink-0" />
         <span className="truncate">{t.widgetRemove}</span>
       </button>
-      </div>
-    </div>
+    </GlassSurface>
   );
 };

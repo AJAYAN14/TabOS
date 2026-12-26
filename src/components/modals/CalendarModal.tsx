@@ -159,6 +159,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     response: 0.27,
     dampingRatio: 1.0,
     exitDurationMs: 185,
+    animateBackdropOpacity: false,
   });
 
   const surfaceRef = useSquircle<HTMLDivElement>(null, {

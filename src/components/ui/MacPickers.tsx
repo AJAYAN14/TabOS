@@ -222,10 +222,9 @@ function usePickerPopover(align: 'start' | 'center' = 'start') {
       maxDurationMs: 320,
     });
     const frames: Keyframe[] = sample.values.map((p) => ({
-      opacity: Math.min(1, Math.max(0, p * 1.8)),
       transform: `scale(${(0.9 + 0.1 * p).toFixed(4)})`,
     }));
-    frames[frames.length - 1] = { opacity: 1, transform: 'scale(1)' };
+    frames[frames.length - 1] = { transform: 'scale(1)' };
     const anim = el.animate(frames, { duration: sample.durationMs, easing: 'linear' });
     anim.onfinish = () => {
       if (animRef.current === anim) animRef.current = null;
@@ -313,11 +312,12 @@ function usePickerPopover(align: 'start' | 'center' = 'start') {
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-[inherit]"
+          data-theme={dark ? 'dark' : 'light'}
+          className="mac-modal-glass pointer-events-none absolute inset-0 rounded-[inherit]"
           style={{
             background: dark ? 'rgba(38, 38, 42, 0.9)' : 'rgba(248, 248, 250, 0.9)',
-            backdropFilter: 'blur(28px) saturate(180%)',
-            WebkitBackdropFilter: 'blur(28px) saturate(180%)',
+            backdropFilter: 'blur(24px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(24px) saturate(180%)',
             boxShadow: dark
               ? 'inset 0 0 0 0.5px rgba(255,255,255,0.16), inset 0 0.5px 0 rgba(255,255,255,0.12)'
               : 'inset 0 0 0 0.5px rgba(0,0,0,0.12), inset 0 0.5px 0 rgba(255,255,255,0.9)',

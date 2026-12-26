@@ -1089,7 +1089,7 @@ export async function streamChatCompletion(params: {
 
 // 16x16 solid white PNG used for lightweight multimodal vision capability probing.
 const VISION_PROBE_PNG_BASE64 =
-  'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mP8z8BQz0BAwBhVOqoaAQB4/wMBW8T1vAAAAABJRU5ErkJggg==';
+  'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGP4TyJgGNUwqmH4agAAr639H708R/EAAAAASUVORK5CYII=';
 
 export function isLikelyVisionUnsupportedError(res: {
   ok: boolean;
@@ -1104,17 +1104,29 @@ export function isLikelyVisionUnsupportedError(res: {
   }
   const msg = (res.detail ?? '').toLowerCase();
   if (!msg) return res.statusCode === 415;
-  return (
+  const mentionsVisionTarget =
     msg.includes('image') ||
     msg.includes('vision') ||
     msg.includes('multimodal') ||
     msg.includes('inline_data') ||
     msg.includes('inlinedata') ||
-    msg.includes('image_url') ||
-    msg.includes('media') ||
-    msg.includes('does not support') ||
+    msg.includes('image_url');
+  if (!mentionsVisionTarget) return false;
+  if (res.statusCode === 415) return true;
+  return (
     msg.includes('not support') ||
-    msg.includes('unsupported')
+    msg.includes('does not support') ||
+    msg.includes('unsupported') ||
+    msg.includes('cannot read') ||
+    msg.includes('cannot process') ||
+    msg.includes('invalid content type') ||
+    msg.includes('invalid part') ||
+    msg.includes('unknown field') ||
+    msg.includes('invalid_argument') ||
+    msg.includes('not allowed') ||
+    msg.includes('only text') ||
+    msg.includes('text only') ||
+    msg.includes('text-only')
   );
 }
 
@@ -1168,7 +1180,7 @@ export async function testAiConnection(
       try {
         const visionRes = await requestChatCompletion({
           ai,
-          maxTokens: 16,
+          maxTokens: 64,
           signal: controller.signal,
           messages: [
             { role: 'system', content: 'Reply with OK only.' },

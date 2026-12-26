@@ -191,4 +191,8 @@ export const zhWidgets = {
   variantCalcCurrency: '汇率换算',
   variantHistoryRecent: '最近访问',
   variantHistoryFrequent: '常去站点',
+  widgetReplace: '替换小组件…',
+  widgetReplaceTitle: '替换「{name}」',
+  widgetReplaceHint: '仅显示同尺寸（{size}）小组件，点击即可原地替换',
+  widgetReplaceEmpty: '当前尺寸（{size}）下没有可匹配的小组件',
 };

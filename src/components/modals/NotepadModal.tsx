@@ -189,6 +189,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
     response: 0.28,
     dampingRatio: 1.0,
     exitDurationMs: 190,
+    animateBackdropOpacity: false,
   });
 
   useEffect(() => {

@@ -11,8 +11,8 @@ import {
 import { useAppStore } from '../../store/useAppStore';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useSystemDark } from '../../hooks/useSystemDark';
-import { useSquircle } from '../../hooks/useSquircle';
 import { useMacMenuMotion } from '../../hooks/useMacMenuMotion';
+import { GlassSurface } from '../ui/GlassSurface';
 import { useT } from '../../i18n';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import { removeScreenWithUndo } from '../../utils/undoableDesktop';
@@ -59,19 +59,6 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({ renameRequest })
     viewportPadding: MENU_VIEWPORT_PADDING,
     fallbackWidth: 184,
     fallbackHeight: 196,
-  });
-
-  const menuSurfaceRef = useSquircle<HTMLDivElement>(null, {
-    radius: 14,
-    enabled: menuOpen,
-  });
-  const menuBorderRef = useSquircle<HTMLDivElement>(null, {
-    radius: 14,
-    enabled: menuOpen,
-    border: {
-      width: 1,
-      color: systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)',
-    },
   });
 
   useEffect(() => {
@@ -293,16 +280,40 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({ renameRequest })
       )}
 
       {menuOpen && contextScreen && (
-        <div
+        <GlassSurface
           ref={menuRef}
           role="menu"
           data-screen-switcher-menu="true"
+          theme={systemDark ? 'dark' : 'light'}
+          radius={14}
+          blurPx={24}
+          saturate={190}
+          surfaceBackground={
+            systemDark ? 'rgba(32, 32, 36, 0.72)' : 'rgba(255, 255, 255, 0.78)'
+          }
+          shadow={
+            systemDark
+              ? '0 18px 36px rgba(0, 0, 0, 0.48)'
+              : '0 14px 30px rgba(0, 0, 0, 0.18)'
+          }
+          borderColor={
+            systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)'
+          }
+          innerHighlight={
+            systemDark
+              ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
+              : 'inset 0 1px 0 rgba(255, 255, 255, 0.75)'
+          }
+          contentClassName={`p-1.5 ${
+            systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
+          }`}
           onMouseDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
           }}
           style={{
+            position: 'fixed',
             left: `${coords.left}px`,
             top: `${coords.top}px`,
             transformOrigin,
@@ -312,35 +323,6 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({ renameRequest })
             isClosing ? 'pointer-events-none' : ''
           }`}
         >
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute inset-0 rounded-[14px] ${
-              systemDark
-                ? 'shadow-[0_18px_36px_rgba(0,0,0,0.48)]'
-                : 'shadow-[0_14px_30px_rgba(0,0,0,0.18)]'
-            }`}
-          />
-          <div
-            ref={menuSurfaceRef}
-            style={{
-              backgroundColor: systemDark
-                ? 'rgba(32, 32, 36, 0.72)'
-                : 'rgba(255, 255, 255, 0.78)',
-              backdropFilter: 'blur(28px) saturate(190%)',
-              WebkitBackdropFilter: 'blur(28px) saturate(190%)',
-              boxShadow: systemDark
-                ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
-                : 'inset 0 1px 0 rgba(255, 255, 255, 0.75)',
-            }}
-            className={`relative rounded-[14px] p-1.5 ${
-              systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
-            }`}
-          >
-            <div
-              ref={menuBorderRef}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-10"
-            />
             <div
               className={`px-2.5 py-1 text-[11px] font-semibold truncate ${
                 systemDark ? 'text-white/48' : 'text-[#86868b]'
@@ -414,8 +396,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({ renameRequest })
                 </button>
               </>
             )}
-          </div>
-        </div>
+        </GlassSurface>
       )}
     </>
   );

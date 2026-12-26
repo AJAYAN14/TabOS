@@ -315,6 +315,33 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
       });
     },
 
+    replaceScreenItem: (screenId, itemId, nextData) => {
+      if (nextData.type === 'bookmark' || nextData.type === 'folder') return false;
+      const s = get();
+      const targetScreen = s.screens.find((sc) => sc.id === screenId);
+      const targetItem = targetScreen?.layout.find((it) => it.id === itemId);
+      if (!targetItem) return false;
+      if (targetItem.data.type === 'bookmark' || targetItem.data.type === 'folder') return false;
+      if (targetItem.data.type === 'stack') {
+        removeStackRuntimeEntry(itemId);
+      }
+      commit((state) => ({
+        screens: state.screens.map((sc) =>
+          sc.id !== screenId
+            ? sc
+            : {
+                ...sc,
+                layout: sc.layout.map((it) =>
+                  it.id === itemId
+                    ? { ...it, data: structuredClone(nextData) }
+                    : it
+                ),
+              }
+        ),
+      }));
+      return true;
+    },
+
     moveScreenItemToScreen: (fromScreenId, itemId, toScreenId, targetPos) => {
       const s = get();
       if (fromScreenId === toScreenId) return false;
@@ -417,68 +444,91 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
         return {};
       }),
 
-    mergeWidgetsIntoStack: (screenId, draggedId, targetId) =>
-      commit((s) => {
-        if (draggedId === targetId) return {};
-        const sc = s.screens.find((x) => x.id === screenId);
-        if (!sc) return {};
-        const dragged = sc.layout.find((i) => i.id === draggedId);
-        const target = sc.layout.find((i) => i.id === targetId);
-        if (!dragged || !target) return {};
-        if (
-          dragged.data.type === 'bookmark' ||
-          dragged.data.type === 'folder' ||
-          target.data.type === 'bookmark' ||
-          target.data.type === 'folder'
-        ) {
-          return {};
+    mergeWidgetsIntoStack: (screenId, draggedId, targetId) => {
+      get().mergeWidgetsIntoStackAcrossScreens(screenId, draggedId, screenId, targetId);
+    },
+
+    mergeWidgetsIntoStackAcrossScreens: (fromScreenId, draggedId, toScreenId, targetId) => {
+      const s = get();
+      if (fromScreenId === toScreenId && draggedId === targetId) return false;
+      const fromSc = s.screens.find((x) => x.id === fromScreenId);
+      const toSc = s.screens.find((x) => x.id === toScreenId);
+      if (!fromSc || !toSc) return false;
+      const dragged = fromSc.layout.find((i) => i.id === draggedId);
+      const target = toSc.layout.find((i) => i.id === targetId);
+      if (!dragged || !target) return false;
+      if (
+        dragged.data.type === 'bookmark' ||
+        dragged.data.type === 'folder' ||
+        target.data.type === 'bookmark' ||
+        target.data.type === 'folder'
+      ) {
+        return false;
+      }
+      if (
+        dragged.position.w !== target.position.w ||
+        dragged.position.h !== target.position.h
+      ) {
+        return false;
+      }
+
+      const expandChildren = (data: WidgetData): StackChildWidgetData[] => {
+        if (data.type === 'stack') return data.items;
+        if (data.type === 'bookmark' || data.type === 'folder') return [];
+        return [data];
+      };
+
+      const targetItems = expandChildren(target.data);
+      const draggedItems = expandChildren(dragged.data);
+      if (targetItems.length + draggedItems.length > MAX_STACK_ITEMS) return false;
+      const mergedItems = [...targetItems, ...draggedItems];
+      if (mergedItems.length < 2) return false;
+
+      const resolvedAutoRotate =
+        target.data.type === 'stack'
+          ? (target.data.autoRotate ?? true)
+          : dragged.data.type === 'stack'
+          ? (dragged.data.autoRotate ?? true)
+          : true;
+      const nextStack: WidgetStackData = {
+        type: 'stack',
+        items: mergedItems,
+        activeIndex: Math.min(targetItems.length, mergedItems.length - 1),
+        autoRotate: resolvedAutoRotate,
+      };
+      removeStackRuntimeEntry(draggedId);
+
+      commit((state) => {
+        if (fromScreenId === toScreenId) {
+          return {
+            screens: state.screens.map((x) =>
+              x.id !== toScreenId
+                ? x
+                : {
+                    ...x,
+                    layout: x.layout
+                      .filter((i) => i.id !== draggedId)
+                      .map((i) => (i.id === targetId ? { ...i, data: nextStack } : i)),
+                  }
+            ),
+          };
         }
-        if (
-          dragged.position.w !== target.position.w ||
-          dragged.position.h !== target.position.h
-        ) {
-          return {};
-        }
-
-        const expandChildren = (data: WidgetData): StackChildWidgetData[] => {
-          if (data.type === 'stack') return data.items;
-          if (data.type === 'bookmark' || data.type === 'folder') return [];
-          return [data];
-        };
-
-        const targetItems = expandChildren(target.data);
-        const draggedItems = expandChildren(dragged.data);
-        if (targetItems.length + draggedItems.length > MAX_STACK_ITEMS) return {};
-        const mergedItems = [...targetItems, ...draggedItems];
-        if (mergedItems.length < 2) return {};
-
-        const resolvedAutoRotate =
-          target.data.type === 'stack'
-            ? (target.data.autoRotate ?? true)
-            : dragged.data.type === 'stack'
-            ? (dragged.data.autoRotate ?? true)
-            : true;
-        const nextStack: WidgetStackData = {
-          type: 'stack',
-          items: mergedItems,
-          activeIndex: Math.min(targetItems.length, mergedItems.length - 1),
-          autoRotate: resolvedAutoRotate,
-        };
-        removeStackRuntimeEntry(draggedId);
-
-        return {
-          screens: s.screens.map((x) =>
-            x.id !== screenId
-              ? x
-              : {
-                  ...x,
-                  layout: x.layout
-                    .filter((i) => i.id !== draggedId)
-                    .map((i) => (i.id === targetId ? { ...i, data: nextStack } : i)),
-                }
-          ),
-        };
-      }),
+        const nextScreens = state.screens.map((x) => {
+          if (x.id === fromScreenId) {
+            return { ...x, layout: x.layout.filter((i) => i.id !== draggedId) };
+          }
+          if (x.id === toScreenId) {
+            return {
+              ...x,
+              layout: x.layout.map((i) => (i.id === targetId ? { ...i, data: nextStack } : i)),
+            };
+          }
+          return x;
+        });
+        return cleanupEmptyScreens(nextScreens, toScreenId);
+      });
+      return true;
+    },
 
     unstackWidget: (screenId, stackItemId) => {
       const s = get();

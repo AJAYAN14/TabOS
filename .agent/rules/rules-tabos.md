@@ -73,3 +73,8 @@ description: "TabOS 项目专用开发约束：React 19 + TypeScript + Vite + Ta
    - 使用 `cqh` / `cqw` / `cqmin` / `cqmax` 单位的小组件必须采用**双层容器结构**：外层仅声明 `h-full w-full`、圆角、背景表面、`containerType: 'size'` 与交互事件，**严禁**在同一外层元素上使用任何 `cqh` / `cqw`（包括 `p-*`、`px-*`、`py-*`、`gap-*`、`text-*`、`m-*` 等）；
    - 原因：CSS 容器查询单位在自身元素上会回退到视口单位（`svh`/`svw`），导致 `padding` 被放大至视口比例、挤空 `content-box`，进而让所有子元素的 `cqh` 塌缩成数像素的小团。
    - 所有 `padding`、`flex`、`gap` 与 `cqh`/`cqw` 缩放样式必须放在外层的**内层子 `<div>`** 上（参见 `CalendarWidget.tsx` 的双层写法）。
+5. **毛玻璃（`backdrop-filter`）与超椭圆（`useSquircle`）防失效红线**：
+   - **禁止在 `backdrop-filter` 的自身或祖先节点上使用 `opacity < 1`、`filter: drop-shadow(...)`、`clip-path`、`mask` 或对应 `will-change`（如 `will-change-[opacity]`）**：在 W3C 规范下这些属性都会创建 Backdrop Root，截断内部毛玻璃对底层壁纸/舞台的采样，导致打开过程“先透明、动画结束才突然出现毛玻璃”；
+   - **新增毛玻璃弹窗、浮层、菜单与面板必须优先复用 `src/components/ui/GlassSurface.tsx` 四层物理隔离基元**：外层仅负责定位与 `transform` 位移缩放；阴影层仅用纯 `box-shadow`；毛玻璃底壳层为独立无子级兄弟节点且首帧保持 `opacity: 1`；描边层使用独立内阴影绘制；入场 `opacity` 淡入仅作用于内容层；
+   - **严禁在同一节点混用 `useSquircle` 与 `backdrop-filter`、`linear-gradient` 或 `box-shadow`**：`@cornerkit/core` 不传 `border` 时会注入 `clip-path: path(...)` 形成 Backdrop Root；传 `border` 时会清空 `clip-path`、注入 `z-index: -1` 的 SVG 与 `isolation: isolate`，并用 `!important` 抹空原生 `background-image` 与 `box-shadow`（纯圆角玻璃表面请使用 CSS `border-radius` 或 `<GlassSurface>`）；
+   - **控制全屏模糊半径与动态缩放叠层**：全屏遮罩模糊半径收敛在 `20px~28px`，避免在背景缩放过渡（如 `.folder-depth-active`）期间逐帧合成多层超大半径（`>= 36px`）毛玻璃。

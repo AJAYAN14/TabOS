@@ -136,10 +136,16 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
 
   const [timeBucketTick, setTimeBucketTick] = useState(0);
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setTimeBucketTick((prev) => prev + 1);
-    }, 10 * 60 * 1000);
-    return () => window.clearInterval(timer);
+    const bump = () => setTimeBucketTick((prev) => prev + 1);
+    const timer = window.setInterval(bump, 60 * 1000);
+    const onVisibility = () => {
+      if (!document.hidden) bump();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   const latestWeather = useMemo(
@@ -677,6 +683,30 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     };
   }, [clearDragPressTimers, clearMenuTimers, clearTransientTimers]);
 
+  const dynamicInputRef = useRef({
+    todos,
+    habits,
+    calendars,
+    calendarEvents,
+    latestWeather,
+    t,
+  });
+  dynamicInputRef.current = {
+    todos,
+    habits,
+    calendars,
+    calendarEvents,
+    latestWeather,
+    t,
+  };
+
+  const getFreshDynamicMessages = useCallback(() => {
+    return buildDynamicPetMessages({
+      ...dynamicInputRef.current,
+      now: new Date(),
+    });
+  }, []);
+
   const dynamicMessages = useMemo(() => {
     void timeBucketTick;
     return buildDynamicPetMessages({
@@ -686,6 +716,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       calendarEvents,
       latestWeather,
       t,
+      now: new Date(),
     });
   }, [calendarEvents, calendars, habits, latestWeather, t, timeBucketTick, todos]);
 
@@ -1060,27 +1091,38 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     m.morphPlayUntil = nowPerf + 1800;
     stateSeqRef.current += 1;
 
-    commitLifeUpdate(applyPetAction(lifeStateRef.current, 'comfort'));
-    emitAmbientBurst('heart');
-    spawnConfetti(wasDown ? 12 : 10);
+    const nextEmotion = commitLifeUpdate(applyPetAction(lifeStateRef.current, 'comfort'));
+    const recoveredFromDown = wasDown && nextEmotion !== 'down' && nextEmotion !== 'grumpy';
+    const stillHungry = nextEmotion === 'hungry';
+    emitAmbientBurst(recoveredFromDown ? 'heart' : stillHungry ? 'star' : 'heart');
+    spawnConfetti(recoveredFromDown ? 12 : stillHungry ? 6 : 10);
     impulseSquash(0.86, 1.15);
     const bot = botRef.current;
     if (bot) {
-      bot.setState(wasDown ? 'happy' : 'laughing');
-      bot.setExpression('happy', { throughBlink: true });
+      bot.setState(
+        stillHungry
+          ? 'confused'
+          : recoveredFromDown
+          ? 'happy'
+          : nextEmotion === 'down'
+          ? 'sad'
+          : 'laughing'
+      );
+      bot.setExpression(nextEmotion === 'down' ? 'sad' : 'happy', { throughBlink: true });
       bot.poke('bounce');
     }
-    speakWithPresence(
-      pickFreshLine(
-        wasDown
-          ? tRef.current.aiPetLines.comforted
-          : tRef.current.aiPetLines.longPress
-      ),
-      {
-        durationMs: 4400,
-        scene: 'comfort',
-      }
-    );
+    const linePool =
+      stillHungry
+        ? tRef.current.aiPetLines.hungry
+        : recoveredFromDown
+        ? tRef.current.aiPetLines.comforted
+        : nextEmotion === 'down'
+        ? tRef.current.aiPetLines.sadDown
+        : tRef.current.aiPetLines.longPress;
+    speakWithPresence(pickFreshLine(linePool), {
+      durationMs: 4400,
+      scene: stillHungry ? 'selfAction' : nextEmotion === 'down' ? 'down' : 'comfort',
+    });
   }, [commitLifeUpdate, emitAmbientBurst, impulseSquash, pickFreshLine, spawnConfetti, speakWithPresence]);
 
   const triggerCelebration = useCallback(
@@ -1202,7 +1244,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         return;
       }
 
-      const { priority, all } = dynamicMessagesRef.current;
+      const { priority, all } = getFreshDynamicMessages();
       const chosen = pickFreshEntry(priority.length > 0 ? priority : all);
       if (chosen) {
         const shouldGreetWithName =
@@ -1234,6 +1276,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     return () => window.clearTimeout(timer);
   }, [
     emitAmbientBurst,
+    getFreshDynamicMessages,
     impulseSquash,
     lookTowardCursor,
     pickFreshEntry,
@@ -1433,7 +1476,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
           motionRef.current.restMood !== 'sleeping' &&
           motionRef.current.restMood !== 'drowsy'
         ) {
-          const { all } = dynamicMessagesRef.current;
+          const { all } = getFreshDynamicMessages();
           const chosen = pickFreshEntry(all);
           if (chosen) {
             const hour = new Date().getHours();
@@ -1469,7 +1512,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
 
     scheduleNext();
     return () => window.clearTimeout(timerId);
-  }, [impulseSquash, pickFreshEntry, spawnConfetti, speakWithPresence, visible]);
+  }, [getFreshDynamicMessages, impulseSquash, pickFreshEntry, spawnConfetti, speakWithPresence, visible]);
 
   const tRef = useRef(t);
   useEffect(() => {

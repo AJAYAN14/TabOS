@@ -5,6 +5,7 @@ import {
   MAX_STACK_ITEMS,
   canStackWidgets,
   findFirstFreeSlot,
+  findStackLimitCandidate,
   findStackMergeCandidate,
   isWithinBounds,
   rectsOverlap,
@@ -139,21 +140,22 @@ describe('grid layout engine (Tabrr 1:1 rules)', () => {
     expect(res).toBeNull();
   });
 
-  it('matches the target stack cell across half-width/height so target does not flee in edit mode', () => {
+  it('matches the target stack center hot zone (±42%) accurately', () => {
     const smallA = makeClock('s1', 0, 0, 1, 1);
     const smallB = makeClock('s2', 1, 0, 1, 1);
-    expect(findStackMergeCandidate([smallA, smallB], smallA, 0.45, 0)?.id).toBeUndefined();
-    expect(findStackMergeCandidate([smallA, smallB], smallA, 0.55, 0)?.id).toBe('s2');
-    expect(findStackMergeCandidate([smallA, smallB], smallA, 0.9, 0.45)?.id).toBe('s2');
+    expect(findStackMergeCandidate([smallA, smallB], smallA, 0.55, 0)?.id).toBeUndefined();
+    expect(findStackMergeCandidate([smallA, smallB], smallA, 0.6, 0)?.id).toBe('s2');
+    expect(findStackMergeCandidate([smallA, smallB], smallA, 0.9, 0.4)?.id).toBe('s2');
+    expect(findStackMergeCandidate([smallA, smallB], smallA, 0.9, 0.45)?.id).toBeUndefined();
 
     const wideA = makeClock('w1', 0, 0, 2, 1);
     const wideB = makeClock('w2', 2, 0, 2, 1);
-    expect(findStackMergeCandidate([wideA, wideB], wideA, 0.95, 0)?.id).toBeUndefined();
-    expect(findStackMergeCandidate([wideA, wideB], wideA, 1.05, 0)?.id).toBe('w2');
-    expect(findStackMergeCandidate([wideA, wideB], wideA, 2.0, 0.55)?.id).toBeUndefined();
+    expect(findStackMergeCandidate([wideA, wideB], wideA, 1.1, 0)?.id).toBeUndefined();
+    expect(findStackMergeCandidate([wideA, wideB], wideA, 1.2, 0)?.id).toBe('w2');
+    expect(findStackMergeCandidate([wideA, wideB], wideA, 2.0, 0.45)?.id).toBeUndefined();
   });
 
-  it('rejects stacking when combined cards exceed MAX_STACK_ITEMS', () => {
+  it('rejects stacking and reports limit candidate when combined cards exceed MAX_STACK_ITEMS', () => {
     const fullStack: ScreenItem = {
       id: 'stk-full',
       position: { x: 2, y: 0, w: 2, h: 1 },
@@ -167,8 +169,11 @@ describe('grid layout engine (Tabrr 1:1 rules)', () => {
       },
     };
     const extra = makeClock('extra', 0, 0, 2, 1);
+    const mismatched = makeClock('small', 0, 0, 1, 1);
     expect(canStackWidgets(extra, fullStack)).toBe(false);
     expect(findStackMergeCandidate([extra, fullStack], extra, 2, 0)).toBeNull();
+    expect(findStackLimitCandidate([extra, fullStack], extra, 2, 0)?.id).toBe('stk-full');
+    expect(findStackLimitCandidate([mismatched, fullStack], mismatched, 2, 0)).toBeNull();
   });
 
   it('keeps every item in DEFAULT_SCREENS within grid bounds without overlaps', () => {

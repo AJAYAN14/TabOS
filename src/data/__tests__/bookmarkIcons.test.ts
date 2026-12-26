@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { PRESET_SITE_CATEGORIES, PRESET_SITES } from '../presets';
 
 const svgModules = import.meta.glob<string>('../../../public/static/images/bookmarks/*.svg', {
   query: '?raw',
   import: 'default',
   eager: true,
 });
+
+const allBookmarkAssetPaths = new Set(
+  Object.keys(
+    import.meta.glob('../../../public/static/images/bookmarks/*.{svg,png,webp,jpg,jpeg}', {
+      eager: false,
+    })
+  ).map((filePath) => filePath.split('/').pop() ?? filePath)
+);
 
 const svgEntries = Object.entries(svgModules).map(([filePath, content]) => ({
   fileName: filePath.split('/').pop() ?? filePath,
@@ -81,5 +90,63 @@ describe('built-in bookmark SVG assets', () => {
         ).toBe(false);
       }
     }
+  });
+});
+
+describe('PRESET_SITES icon hygiene', () => {
+  it('never references external tiles.tabrr.com icons', () => {
+    const external = PRESET_SITES.filter((s) => s.icon?.includes('tiles.tabrr.com'));
+    expect(external.map((s) => `${s.category}:${s.title}`)).toEqual([]);
+  });
+
+  it('assigns a local icon to every preset site', () => {
+    const missing = PRESET_SITES.filter((s) => !s.icon?.startsWith('./static/images/bookmarks/'));
+    expect(missing.map((s) => `${s.category}:${s.title}`)).toEqual([]);
+  });
+
+  it('references only existing local bookmark icon files', () => {
+    const missing: string[] = [];
+    for (const site of PRESET_SITES) {
+      if (!site.icon) continue;
+      const m = site.icon.match(/^\.\/static\/images\/bookmarks\/(.+)$/);
+      if (!m) continue;
+      if (!allBookmarkAssetPaths.has(m[1])) {
+        missing.push(`${site.title} -> ${site.icon}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('has no duplicate URLs within the same category', () => {
+    const duplicates: string[] = [];
+    for (const cat of PRESET_SITE_CATEGORIES) {
+      const seen = new Set<string>();
+      for (const site of PRESET_SITES.filter((s) => s.category === cat.id)) {
+        const key = site.url.replace(/\/+$/, '').toLowerCase();
+        if (seen.has(key)) {
+          duplicates.push(`${cat.id}:${site.title} (${site.url})`);
+        }
+        seen.add(key);
+      }
+    }
+    expect(duplicates).toEqual([]);
+  });
+
+  it('uses distinct icons across the first 7 visible slots of each category', () => {
+    const collisions: string[] = [];
+    for (const cat of PRESET_SITE_CATEGORIES) {
+      const top = PRESET_SITES.filter((s) => s.category === cat.id).slice(0, 7);
+      const seenIcons = new Map<string, string>();
+      for (const site of top) {
+        if (!site.icon) continue;
+        const prev = seenIcons.get(site.icon);
+        if (prev) {
+          collisions.push(`${cat.id}: ${prev} & ${site.title} share ${site.icon}`);
+        } else {
+          seenIcons.set(site.icon, site.title);
+        }
+      }
+    }
+    expect(collisions).toEqual([]);
   });
 });

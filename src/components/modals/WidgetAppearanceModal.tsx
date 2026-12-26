@@ -8,6 +8,7 @@ import type {
   ScreenItem,
   SearchCategory,
   SearchEngine,
+  SearchWidgetStyle,
   TodoSmartView,
   WeatherDetailSlot,
   WeatherWidgetViewMode,
@@ -16,8 +17,8 @@ import type {
 import { useT } from '../../i18n';
 import { useAppStore } from '../../store/useAppStore';
 import { useSystemDark } from '../../hooks/useSystemDark';
-import { useSquircle } from '../../hooks/useSquircle';
 import { prefersReducedMotion, sampleAnalyticSpring, smoothstep } from '../../utils/spring';
+import { GlassSurface } from '../ui/GlassSurface';
 import { isInsideMacPickerLayer } from '../ui/MacPickers';
 import { MacSegmentedControl } from '../ui/Modal';
 import {
@@ -30,6 +31,7 @@ import {
   DEFAULT_SEARCH_CATEGORIES,
   resolveActiveSearchCategory,
   resolveSearchCategories,
+  resolveSearchWidgetStyle,
 } from '../widgets/SearchWidget';
 import { getWidgetSupportedSizes, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import type { WidgetKey } from './add-widget/constants';
@@ -194,19 +196,6 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   const hasItem = Boolean(item);
   const itemId = item?.id ?? null;
 
-  const glassShellRef = useSquircle<HTMLDivElement>(null, {
-    radius: 20,
-    enabled: open && hasItem,
-  });
-  const borderShellRef = useSquircle<HTMLDivElement>(null, {
-    radius: 20,
-    enabled: open && hasItem,
-    border: {
-      width: 1,
-      color: systemDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.10)',
-    },
-  });
-
   const clearPopoverMotion = useCallback(() => {
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
@@ -344,11 +333,9 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
       velocityThreshold: 0.01,
     });
     const keyframes: Keyframe[] = sample.values.map((p) => ({
-      opacity: smoothstep(0, 0.35, p),
       transform: `scale(${(0.92 + p * 0.08).toFixed(4)})`,
     }));
     keyframes[keyframes.length - 1] = {
-      opacity: 1,
       transform: 'scale(1)',
     };
     const anim = el.animate(keyframes, {
@@ -504,15 +491,6 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   const surfaceBgColor = systemDark ? 'rgba(32, 32, 36, 0.92)' : 'rgba(248, 248, 250, 0.94)';
   const surfaceBorderColor = systemDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.10)';
 
-  const glassStyle: React.CSSProperties = {
-    backgroundColor: surfaceBgColor,
-    backdropFilter: 'blur(44px) saturate(185%)',
-    WebkitBackdropFilter: 'blur(44px) saturate(185%)',
-    boxShadow: systemDark
-      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.14)'
-      : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)',
-  };
-
   const renderPopoverBeak = () => {
     if (!placement.arrowSide) return null;
     const baseStyle: React.CSSProperties = {
@@ -556,17 +534,36 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   };
 
   return createPortal(
-    <div
+    <GlassSurface
       ref={popoverRef}
       role="dialog"
       aria-label={title}
       data-widget-appearance-popover="true"
+      theme={systemDark ? 'dark' : 'light'}
+      radius={20}
+      blurPx={26}
+      saturate={185}
+      surfaceBackground={surfaceBgColor}
+      shadow={
+        systemDark
+          ? '0 22px 52px rgba(0, 0, 0, 0.54)'
+          : '0 18px 44px rgba(15, 23, 42, 0.18)'
+      }
+      borderColor={surfaceBorderColor}
+      innerHighlight={
+        systemDark
+          ? 'inset 0 1px 0 rgba(255, 255, 255, 0.14)'
+          : 'inset 0 1px 0 rgba(255, 255, 255, 0.85)'
+      }
+      overlay={renderPopoverBeak()}
+      contentClassName="px-3.5 py-3 space-y-2.5"
       onMouseDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
       }}
       style={{
+        position: 'fixed',
         left: `${placement.left}px`,
         top: `${placement.top}px`,
         width: `${POPOVER_WIDTH}px`,
@@ -577,28 +574,6 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
         isClosing ? 'pointer-events-none' : ''
       } ${systemDark ? 'text-white/92' : 'text-[#1d1d1f]'}`}
     >
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 rounded-[20px] ${
-          systemDark
-            ? 'shadow-[0_22px_52px_rgba(0,0,0,0.54)]'
-            : 'shadow-[0_18px_44px_rgba(15,23,42,0.18)]'
-        }`}
-      />
-      <div
-        ref={glassShellRef}
-        aria-hidden="true"
-        style={glassStyle}
-        className="pointer-events-none absolute inset-0 rounded-[20px]"
-      />
-      <div
-        ref={borderShellRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-20 rounded-[20px]"
-      />
-      {renderPopoverBeak()}
-
-      <div className="relative z-10 px-3.5 py-3 space-y-2.5">
         <div className="flex items-center justify-between gap-2 px-0.5 pb-0.5">
           <div className="flex items-center gap-2 min-w-0">
             {appIconKey && (
@@ -1142,6 +1117,22 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
           <div className="space-y-2">
             <div className={`${groupCardClass} px-3 py-2.5 space-y-1.5`}>
               <div className={`text-[11.5px] font-medium ${labelClass}`}>
+                {t.searchStyleLabel}
+              </div>
+              <MacSegmentedControl<SearchWidgetStyle>
+                dark={systemDark}
+                value={resolveSearchWidgetStyle(searchData.style)}
+                onChange={(style) => onUpdateData({ style })}
+                options={[
+                  { id: 'banner', label: t.searchStyleBanner },
+                  { id: 'poster', label: t.searchStylePoster },
+                  { id: 'tabs', label: t.searchStyleTabs },
+                ]}
+              />
+            </div>
+
+            <div className={`${groupCardClass} px-3 py-2.5 space-y-1.5`}>
+              <div className={`text-[11.5px] font-medium ${labelClass}`}>
                 {t.searchDefaultEngineLabel}
               </div>
               <MacSegmentedControl<SearchEngine>
@@ -1275,8 +1266,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
             {resizeWarning}
           </div>
         )}
-      </div>
-    </div>,
+    </GlassSurface>,
     document.body
   );
 };

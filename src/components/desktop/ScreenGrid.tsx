@@ -226,7 +226,12 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
     : 'edit-jiggle-widget-sm';
 
   const shouldJiggle =
-    editMode && !isDragging && !isResizing && !isEditingTarget && !isStackMergeTarget;
+    editMode &&
+    !isDragging &&
+    !isResizing &&
+    !isEditingTarget &&
+    !isStackMergeTarget &&
+    !isMergeTarget;
 
   return (
     <div ref={rootCardRef} style={style} className={MAC_WIDGET_RADIUS_CLASS}>
@@ -282,20 +287,31 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
         }`}
       >
         <div
+          style={{
+            transform: isStackMergeTarget
+              ? 'scale(1.03)'
+              : isMergeTarget
+              ? 'scale(1.14)'
+              : isEditingTarget
+              ? 'scale(1.015)'
+              : 'scale(1)',
+            transition: isHiddenByMorph
+              ? 'none'
+              : isMergeTarget || isStackMergeTarget
+              ? 'transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1)'
+              : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transformOrigin: 'center center',
+            willChange: 'transform',
+          }}
+          className={`relative h-full w-full rounded-[inherit] ${
+            isHiddenByMorph ? 'opacity-0 pointer-events-none' : ''
+          }`}
+        >
+        <div
           style={shouldJiggle ? { animationDelay: computeGridJiggleDelay(item.id) } : undefined}
           className={`relative h-full w-full rounded-[inherit] ${
-            isHiddenByMorph
-              ? 'opacity-0 pointer-events-none transition-none'
-              : 'transition-transform duration-150'
-          } ${
-            isStackMergeTarget
-              ? 'scale-[1.03]'
-              : isMergeTarget
-              ? 'scale-105'
-              : isEditingTarget
-              ? 'scale-[1.015]'
-              : ''
-          } ${shouldJiggle ? jiggleClass : ''}`}
+            shouldJiggle ? jiggleClass : ''
+          }`}
         >
           {!isSmallIcon && (!isStack || isStackMergeTarget || isEditingTarget) && (
             <div
@@ -411,6 +427,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
               </svg>
             </button>
           )}
+        </div>
         </div>
       </div>
     </div>

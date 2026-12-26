@@ -2,8 +2,8 @@ import React, { useEffect } from 'react';
 import { BookmarkPlus, Check, Image, LayoutGrid, Monitor, Moon, Pencil, RefreshCw, Settings, Trash2 } from 'lucide-react';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
-import { useSquircle } from '../../hooks/useSquircle';
 import { useMacMenuMotion } from '../../hooks/useMacMenuMotion';
+import { GlassSurface } from '../ui/GlassSurface';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 
 interface DesktopContextMenuProps {
@@ -52,18 +52,6 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
     viewportPadding: VIEWPORT_PADDING,
     fallbackWidth: 196,
     fallbackHeight: 276,
-  });
-  const menuSurfaceRef = useSquircle<HTMLDivElement>(null, {
-    radius: 14,
-    enabled: open && Boolean(position),
-  });
-  const menuBorderRef = useSquircle<HTMLDivElement>(null, {
-    radius: 14,
-    enabled: open && Boolean(position),
-    border: {
-      width: 1,
-      color: systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)',
-    },
   });
 
   useEffect(() => {
@@ -199,30 +187,39 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
 
   const menuSurfaceClass = systemDark ? 'text-white/92' : 'text-[#1d1d1f]';
 
-  const menuSurfaceStyle: React.CSSProperties = {
-    backgroundColor: systemDark ? 'rgba(32, 32, 36, 0.68)' : 'rgba(255, 255, 255, 0.72)',
-    backdropFilter: 'blur(28px) saturate(190%)',
-    WebkitBackdropFilter: 'blur(28px) saturate(190%)',
-    boxShadow: systemDark
-      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
-      : 'inset 0 1px 0 rgba(255, 255, 255, 0.75)',
-  };
-
-  const menuShadowClass = systemDark
-    ? 'shadow-[0_18px_36px_rgba(0,0,0,0.48)]'
-    : 'shadow-[0_14px_30px_rgba(0,0,0,0.18)]';
-
   return (
-    <div
+    <GlassSurface
       ref={menuRef}
       role="menu"
       data-desktop-context-menu="true"
+      theme={systemDark ? 'dark' : 'light'}
+      radius={14}
+      blurPx={24}
+      saturate={190}
+      surfaceBackground={
+        systemDark ? 'rgba(32, 32, 36, 0.68)' : 'rgba(255, 255, 255, 0.72)'
+      }
+      shadow={
+        systemDark
+          ? '0 18px 36px rgba(0, 0, 0, 0.48)'
+          : '0 14px 30px rgba(0, 0, 0, 0.18)'
+      }
+      borderColor={
+        systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)'
+      }
+      innerHighlight={
+        systemDark
+          ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
+          : 'inset 0 1px 0 rgba(255, 255, 255, 0.75)'
+      }
+      contentClassName={`p-1.5 ${menuSurfaceClass}`}
       onMouseDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
       }}
       style={{
+        position: 'fixed',
         left: `${coords.left}px`,
         top: `${coords.top}px`,
         transformOrigin,
@@ -232,20 +229,6 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
         isClosing ? 'pointer-events-none' : ''
       }`}
     >
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 rounded-[14px] ${menuShadowClass}`}
-      />
-      <div
-        ref={menuSurfaceRef}
-        style={menuSurfaceStyle}
-        className={`relative rounded-[14px] p-1.5 ${menuSurfaceClass}`}
-      >
-        <div
-          ref={menuBorderRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10"
-        />
         {items.map((item) => (
           <React.Fragment key={item.key}>
             <button
@@ -272,7 +255,6 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
             )}
           </React.Fragment>
         ))}
-      </div>
-    </div>
+    </GlassSurface>
   );
 };

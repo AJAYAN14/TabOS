@@ -42,7 +42,11 @@ import {
 } from '../../utils/spring';
 import { WidgetErrorBoundary } from '../ui/WidgetErrorBoundary';
 import { MAC_SYSTEM_FONT, MAC_WIDGET_RADIUS_CLASS } from '../widgets/widgetTheme';
-import { WIDGET_VARIANTS, type WidgetKey } from './add-widget/constants';
+import {
+  WIDGET_VARIANTS,
+  resolveWidgetVariantForLang,
+  type WidgetKey,
+} from './add-widget/constants';
 import { renderWidgetLivePreview } from './add-widget/WidgetCatalogPane';
 
 interface WidgetStackModalProps {
@@ -345,6 +349,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
   const { cellSize, gap } = useGridMetrics();
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
+  const lang = useAppStore((s) => s.settings.lang);
 
   const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>(() =>
     typeof window !== 'undefined'
@@ -540,8 +545,11 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
     const focusIdx = focusedIdxRef.current;
 
     if (backdropRef.current) {
-      const bgAlpha = smoothstep(0.0, 0.85, clampedP);
-      backdropRef.current.style.opacity = bgAlpha.toFixed(4);
+      // 入场阶段保持毛玻璃底板首帧不透明就绪；退场阶段跟随平滑淡出
+      backdropRef.current.style.opacity =
+        morphModeRef.current === 'exit'
+          ? smoothstep(0.0, 0.85, clampedP).toFixed(4)
+          : '1';
     }
 
     const chromeAlpha =
@@ -608,12 +616,12 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       const chamberAlpha =
         morphModeRef.current === 'exit'
           ? smoothstep(0.32, 0.92, clampedP)
-          : smoothstep(0.14, 0.84, clampedP);
+          : 1;
       const chamberScaleX = (cardW / containerW) + (1 - cardW / containerW) * smoothstep(0.05, 0.95, clampedP);
       const chamberScaleY = (cardH / containerH) + (1 - cardH / containerH) * smoothstep(0.05, 0.95, clampedP);
       chamberShellRef.current.style.opacity = chamberAlpha.toFixed(4);
       chamberShellRef.current.style.transform =
-        chamberAlpha >= 0.999
+        morphModeRef.current !== 'exit' && Math.abs(1 - clampedP) < 0.001
           ? 'none'
           : `scale(${chamberScaleX.toFixed(4)}, ${chamberScaleY.toFixed(4)})`;
     }
@@ -1234,10 +1242,10 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         .filter((k) => k !== 'stack')
         .map((key) => {
           const match = WIDGET_VARIANTS[key].find((v) => v.w === widthCells && v.h === heightCells);
-          return match ? { key, variant: match } : null;
+          return match ? { key, variant: resolveWidgetVariantForLang(match, lang) } : null;
         })
         .filter((v): v is NonNullable<typeof v> => v !== null),
-    [widthCells, heightCells]
+    [widthCells, heightCells, lang]
   );
 
   const handleRollerWheel = useCallback(
@@ -1730,10 +1738,11 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
           backgroundColor: systemDark
             ? 'rgba(16, 20, 28, 0.36)'
             : 'rgba(255, 255, 255, 0.10)',
-          backdropFilter: 'blur(48px) saturate(185%)',
-          WebkitBackdropFilter: 'blur(48px) saturate(185%)',
+          backdropFilter: 'blur(26px) saturate(185%)',
+          WebkitBackdropFilter: 'blur(26px) saturate(185%)',
         }}
-        className="fixed inset-0 z-0 will-change-[opacity]"
+        className="mac-modal-glass fixed inset-0 z-0"
+        data-theme={systemDark ? 'dark' : 'light'}
       />
 
       <div ref={topBarRef} className="relative z-20 flex items-center justify-center will-change-transform">

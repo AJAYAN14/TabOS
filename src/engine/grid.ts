@@ -33,6 +33,8 @@ export function canStackWidgets(dragged: ScreenItem, target: ScreenItem): boolea
   return getStackItemCount(dragged.data) + getStackItemCount(target.data) <= MAX_STACK_ITEMS;
 }
 
+const STACK_CENTER_RATIO = 0.42;
+
 /**
  * Find the nearest stack-eligible widget whose center hot zone contains the dragged position.
  * Coordinates outside this zone are treated as swap / push-aside moves.
@@ -54,8 +56,52 @@ export function findStackMergeCandidate(
     if (!canStackWidgets(dragged, other)) continue;
     const dx = Math.abs(rawX - other.position.x);
     const dy = Math.abs(rawY - other.position.y);
-    const thresholdX = other.position.w * 0.5;
-    const thresholdY = other.position.h * 0.5;
+    const thresholdX = other.position.w * STACK_CENTER_RATIO;
+    const thresholdY = other.position.h * STACK_CENTER_RATIO;
+    if (dx <= thresholdX && dy <= thresholdY) {
+      const score = dx / thresholdX + dy / thresholdY;
+      if (score < bestScore) {
+        bestScore = score;
+        best = other;
+      }
+    }
+  }
+
+  return best;
+}
+
+/**
+ * Find a same-size widget under the center hot zone that cannot be stacked because the combined card count exceeds MAX_STACK_ITEMS.
+ */
+export function findStackLimitCandidate(
+  items: ScreenItem[],
+  dragged: ScreenItem,
+  rawX: number,
+  rawY: number
+): ScreenItem | null {
+  if (dragged.data.type === 'bookmark' || dragged.data.type === 'folder') {
+    return null;
+  }
+
+  let best: ScreenItem | null = null;
+  let bestScore = Infinity;
+
+  for (const other of items) {
+    if (other.id === dragged.id) continue;
+    if (other.data.type === 'bookmark' || other.data.type === 'folder') continue;
+    if (
+      other.position.w !== dragged.position.w ||
+      other.position.h !== dragged.position.h
+    ) {
+      continue;
+    }
+    if (getStackItemCount(dragged.data) + getStackItemCount(other.data) <= MAX_STACK_ITEMS) {
+      continue;
+    }
+    const dx = Math.abs(rawX - other.position.x);
+    const dy = Math.abs(rawY - other.position.y);
+    const thresholdX = other.position.w * STACK_CENTER_RATIO;
+    const thresholdY = other.position.h * STACK_CENTER_RATIO;
     if (dx <= thresholdX && dy <= thresholdY) {
       const score = dx / thresholdX + dy / thresholdY;
       if (score < bestScore) {

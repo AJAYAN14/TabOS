@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Bookmark, Check, ChevronDown, Globe, History, Search, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bookmark, ChevronDown, Globe, History, Search, X } from 'lucide-react';
 import type { SearchCategory, SearchData } from '../../types';
 import {
   activateBrowserTab,
@@ -36,18 +36,19 @@ import {
   smoothstep,
 } from '../../utils/spring';
 import {
+  CategoryIcon,
   EngineSvg,
+  SEARCH_CATEGORY_THEMES,
   SEARCH_ENGINE_LABELS,
-  SEARCH_ENGINES,
+  SearchEngineMenu,
   SearchWidgetCompactPreview,
   resolveActiveSearchCategory,
   resolveSearchCategories,
   resolveSearchEngine,
+  resolveSearchWidgetStyle,
   type SearchOriginRect,
 } from '../widgets/SearchWidget';
 import {
-  MAC_BLUE,
-  MAC_BLUE_DARK,
   MAC_SYSTEM_FONT,
   useWidgetSurface,
 } from '../widgets/widgetTheme';
@@ -172,6 +173,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
   const screens = useAppStore((s) => s.screens);
   const dock = useAppStore((s) => s.dock);
   const openCase = useAppStore((s) => s.settings.openCase);
+  const lang = useAppStore((s) => s.settings.lang);
   const searchHistory = useAppStore((s) => s.searchHistory);
   const addSearchHistory = useAppStore((s) => s.addSearchHistory);
   const removeSearchHistory = useAppStore((s) => s.removeSearchHistory);
@@ -192,6 +194,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const enginePickerRef = useRef<HTMLDivElement | null>(null);
+  const engineTriggerRef = useRef<HTMLButtonElement | null>(null);
   const dropdownCardRef = useRef<HTMLDivElement | null>(null);
   const dropdownAnimRef = useRef<Animation | null>(null);
   const prevDropdownOpenRef = useRef(false);
@@ -203,6 +206,23 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
   const isDark = widgetSurface.isDark;
   const surface: SearchSurfaceTone = isDark ? 'dark' : 'light';
   const isVisible = Boolean(open && data);
+  const resolvedStyle = resolveSearchWidgetStyle(data?.style);
+  const resolvedCategories = resolveSearchCategories(data?.searchCategories);
+  const resolvedCategory = resolveActiveSearchCategory(
+    data?.searchCategory ?? resolvedCategories[0],
+    resolvedCategories
+  );
+  const resolvedTheme = SEARCH_CATEGORY_THEMES[resolvedCategory];
+  const shellGradient =
+    resolvedStyle === 'poster'
+      ? `radial-gradient(circle at 88% 12%, rgba(255,255,255,0.24), transparent 52%), linear-gradient(135deg, ${
+          isDark ? resolvedTheme.deepFrom : resolvedTheme.gradFrom
+        } 0%, ${isDark ? resolvedTheme.deepTo : resolvedTheme.gradTo} 100%)`
+      : resolvedStyle === 'tabs'
+      ? `linear-gradient(135deg, ${
+          isDark ? resolvedTheme.deepFrom : resolvedTheme.gradFrom
+        } 0%, ${isDark ? resolvedTheme.deepTo : resolvedTheme.gradTo} 100%)`
+      : undefined;
 
   const resolveOriginRect = useCallback(
     () => getUnscaledElementOriginRect(getSearchOriginElement(originKey)) ?? originRect ?? null,
@@ -232,19 +252,10 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
     getOriginRadiusPx: getMacWidgetRadiusPx,
     getTargetRadiusPx: getSearchModalRadiusPx,
     surfaceTone: surface,
+    shellStyle: resolvedStyle,
+    shellGradient,
     onExitStart: handleExitStart,
   });
-
-  useEffect(() => {
-    if (!enginesOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (enginePickerRef.current && !enginePickerRef.current.contains(e.target as Node)) {
-        setEnginesOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onPointerDown, true);
-    return () => window.removeEventListener('mousedown', onPointerDown, true);
-  }, [enginesOpen]);
 
   const desktopBookmarks = useMemo(
     () => collectExistingBookmarks(screens, dock),
@@ -659,20 +670,26 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
     requestClose,
   ]);
 
-  const activeEngine = resolveSearchEngine(data?.searchEngine);
+  const activeEngine = resolveSearchEngine(data?.searchEngine, lang);
 
   useEffect(() => {
     if (!open) return;
-    warmUpOrigin(getSearchEngineOrigin(activeEngine));
-  }, [open, activeEngine]);
+    warmUpOrigin(getSearchEngineOrigin(activeEngine, lang));
+  }, [open, activeEngine, lang]);
 
   if (!isVisible || !data) return null;
 
-  const accentBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
-  const categories = resolveSearchCategories(data.searchCategories);
-  const activeCategory = resolveActiveSearchCategory(data.searchCategory, categories);
-  const activeCatIdx = Math.max(0, categories.indexOf(activeCategory));
-  const segmentedMaxWidth = Math.min(420, Math.max(180, categories.length * 90));
+  const widgetStyle = resolvedStyle;
+  const categories = resolvedCategories;
+  const activeCategory = resolvedCategory;
+  const activeTheme = resolvedTheme;
+  const accentColor = isDark ? activeTheme.accentDark : activeTheme.accent;
+  const accentSolid = activeTheme.accent;
+  const modalBodyBg = isDark ? '#1c1c1e' : '#ffffff';
+  const modalRadiusPx = getSearchModalRadiusPx();
+  const headerGrad = `linear-gradient(125deg, ${
+    isDark ? activeTheme.deepFrom : activeTheme.gradFrom
+  } 0%, ${isDark ? activeTheme.deepTo : activeTheme.gradTo} 100%)`;
 
   const catLabels: Record<SearchCategory, string> = {
     web: t.web,
@@ -680,6 +697,22 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
     images: t.images,
     news: t.news,
     videos: t.videos,
+  };
+
+  const catSubtitles: Record<SearchCategory, string> = {
+    web: t.searchSubtitleWeb,
+    ai: t.searchSubtitleAi,
+    images: t.searchSubtitleImages,
+    news: t.searchSubtitleNews,
+    videos: t.searchSubtitleVideos,
+  };
+
+  const catPlaceholders: Record<SearchCategory, string> = {
+    web: t.searchPlaceholderWeb,
+    ai: t.searchPlaceholderAi,
+    images: t.searchPlaceholderImages,
+    news: t.searchPlaceholderNews,
+    videos: t.searchPlaceholderVideos,
   };
 
   const sourceLabels: Record<LocalResultSource, string> = {
@@ -693,7 +726,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
     const trimmed = q.trim();
     if (!trimmed) return;
     addSearchHistory(trimmed);
-    const targetUrl = buildSearchUrl(trimmed, activeEngine, activeCategory);
+    const targetUrl = buildSearchUrl(trimmed, activeEngine, activeCategory, lang);
     let navigated = false;
     const go = () => {
       if (navigated) return;
@@ -817,6 +850,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
         <div ref={panelAnchorRef} className="relative z-30 mx-auto w-full will-change-transform">
           <div
             ref={contentClipRef}
+            style={{ borderRadius: `${modalRadiusPx}px` }}
             className={`relative w-full ${
               isSettledOpen && !isClosing ? 'overflow-visible' : 'overflow-hidden'
             } ${isDark ? 'text-white' : 'text-[#1d1d1f]'}`}
@@ -825,163 +859,464 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
               ref={compactPreviewRef}
               aria-hidden="true"
               className="pointer-events-none absolute left-1/2 top-1/2 z-20"
-              style={{ opacity: 0, visibility: 'hidden' }}
+              style={{ opacity: 0, visibility: 'hidden', borderRadius: `${modalRadiusPx}px` }}
             >
               <SearchWidgetCompactPreview data={data} isDark={isDark} />
             </div>
 
-            <div ref={expandedContentRef} className="relative z-10 p-[16px] sm:p-[20px]">
-              <div
-                style={{ maxWidth: `${segmentedMaxWidth}px` }}
-                className={`mb-[13px] relative w-full rounded-full p-[3.5px] select-none ${
-                  isDark ? 'bg-white/[0.09]' : 'bg-black/[0.06]'
-                }`}
-              >
-                <div
-                  className="relative grid items-center"
-                  style={{ gridTemplateColumns: `repeat(${categories.length}, minmax(0, 1fr))` }}
-                >
+            <div ref={expandedContentRef} className="relative z-10 rounded-[inherit]">
+              {widgetStyle === 'poster' ? (
+                <div className="relative flex flex-col gap-3.5 rounded-[inherit] p-[18px] sm:p-[22px]">
                   <div
-                    className={`pointer-events-none absolute inset-y-0 left-0 rounded-full shadow-xs transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      isDark ? 'bg-white/22' : 'bg-white'
-                    }`}
-                    style={{
-                      width: `${100 / categories.length}%`,
-                      transform: `translateX(${activeCatIdx * 100}%)`,
-                    }}
-                  />
-                  {categories.map((cat) => {
-                    const active = activeCategory === cat;
-                    return (
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+                  >
+                    <div className="absolute -right-8 -top-10 h-[180px] w-[180px] rotate-[10deg] text-white/14 transition-colors duration-200">
+                      <CategoryIcon category={activeCategory} strokeWidth={1.5} />
+                    </div>
+                  </div>
+
+                  <div className="relative z-10 flex items-center justify-between gap-3">
+                    <div ref={enginePickerRef} className="relative flex min-w-0 items-center gap-3">
                       <button
-                        key={cat}
+                        ref={engineTriggerRef}
                         type="button"
-                        onClick={() => {
-                          onUpdate({ searchCategory: cat });
+                        onClick={() => setEnginesOpen((v) => !v)}
+                        aria-label={t.searchEngine}
+                        aria-haspopup="listbox"
+                        aria-expanded={enginesOpen}
+                        className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full bg-white p-[4px] shadow-md transition-transform duration-150 hover:scale-[1.03] active:scale-[0.94] cursor-pointer focus:outline-none"
+                      >
+                        <EngineSvg engine={activeEngine} className="h-full w-full" />
+                      </button>
+                      <div className="min-w-0 leading-tight text-white">
+                        <div className="truncate text-[16px] font-semibold tracking-[-0.01em]">
+                          {catLabels[activeCategory]}
+                        </div>
+                        <div className="truncate text-[12px] text-white/80">
+                          {SEARCH_ENGINE_LABELS[activeEngine]} · {catSubtitles[activeCategory]}
+                        </div>
+                      </div>
+                      <SearchEngineMenu
+                        open={enginesOpen}
+                        activeEngine={activeEngine}
+                        isDark={isDark}
+                        anchorRef={engineTriggerRef}
+                        placement="bottom"
+                        onSelect={(eng) => onUpdate({ searchEngine: eng })}
+                        onClose={() => {
+                          setEnginesOpen(false);
                           inputRef.current?.focus();
                         }}
-                        className={`relative z-10 truncate whitespace-nowrap rounded-full py-[6.5px] px-1 text-center text-[13.5px] leading-none tracking-[-0.01em] transition-colors duration-150 cursor-pointer focus:outline-none ${
-                          active
-                            ? isDark
-                              ? 'text-white font-semibold'
-                              : 'text-[#1d1d1f] font-semibold'
-                            : isDark
-                            ? 'text-white/62 hover:text-white/92 font-medium'
-                            : 'text-[#6e6e73] hover:text-[#1d1d1f] font-medium'
-                        }`}
-                      >
-                        {catLabels[cat]}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                      />
+                    </div>
 
-              <div
-                className={`relative flex h-[54px] sm:h-[58px] w-full items-center rounded-[15px] px-[10px] sm:px-[12px] ${
-                  isDark
-                    ? 'bg-white/[0.1] ring-1 ring-white/[0.11]'
-                    : 'bg-black/[0.05] ring-1 ring-black/[0.06]'
-                }`}
-              >
-                <div ref={enginePickerRef} className="relative flex items-center shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setEnginesOpen((v) => !v)}
-                    aria-label={t.searchEngine}
-                    aria-expanded={enginesOpen}
-                    className={`flex h-[38px] items-center gap-[5px] rounded-[11px] px-[8px] transition duration-150 active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/50 ${
-                      enginesOpen
-                        ? isDark
-                          ? 'bg-white/12'
-                          : 'bg-black/[0.07]'
-                        : isDark
-                        ? 'hover:bg-white/10'
-                        : 'hover:bg-black/[0.06]'
-                    }`}
-                  >
-                    <EngineSvg engine={activeEngine} className="h-[21px] w-[21px]" />
-                    <ChevronDown
-                      className={`h-[14px] w-[14px] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                        enginesOpen ? 'rotate-180' : ''
-                      } ${isDark ? 'text-white/75' : 'text-[#6e6e73]'}`}
-                    />
-                  </button>
-                  <span
-                    aria-hidden="true"
-                    className={`ml-1.5 h-[20px] w-px shrink-0 ${
-                      isDark ? 'bg-white/14' : 'bg-black/[0.1]'
-                    }`}
-                  />
-
-                  {enginesOpen && (
                     <div
-                      className={`animate-fade absolute left-0 top-full mt-2 z-30 min-w-[156px] origin-top-left rounded-[14px] p-1.5 ${
-                        isDark
-                          ? 'border border-white/16 bg-[#242428] text-white shadow-[0_16px_40px_rgba(0,0,0,0.48)]'
-                          : 'border border-black/8 bg-white text-[#1d1d1f] shadow-[0_14px_36px_rgba(15,23,42,0.18)]'
-                      }`}
+                      className="flex shrink-0 items-center gap-1 rounded-full bg-white/18 p-1"
+                      style={{ boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22)' }}
                     >
-                      {SEARCH_ENGINES.map((eng) => {
-                        const selected = activeEngine === eng;
+                      {categories.map((cat) => {
+                        const active = activeCategory === cat;
+                        const catTheme = SEARCH_CATEGORY_THEMES[cat];
                         return (
                           <button
-                            key={eng}
+                            key={cat}
                             type="button"
+                            title={catLabels[cat]}
+                            aria-label={catLabels[cat]}
                             onClick={() => {
-                              onUpdate({ searchEngine: eng });
-                              setEnginesOpen(false);
+                              onUpdate({ searchCategory: cat });
                               inputRef.current?.focus();
                             }}
-                            className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-3 py-2 text-[12.5px] font-medium transition-colors cursor-pointer ${
-                              isDark
-                                ? 'hover:bg-[#0a84ff] hover:text-white'
-                                : 'hover:bg-[#007aff] hover:text-white'
+                            style={
+                              active
+                                ? {
+                                    backgroundColor: '#ffffff',
+                                    color: catTheme.accent,
+                                    boxShadow: '0 3px 8px rgba(0,0,0,0.18)',
+                                  }
+                                : undefined
+                            }
+                            className={`flex h-[32px] items-center justify-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium leading-none transition duration-150 cursor-pointer focus:outline-none ${
+                              active ? 'font-semibold' : 'text-white/90 hover:bg-white/14'
                             }`}
                           >
-                            <span className="flex items-center gap-2">
-                              <EngineSvg engine={eng} className="h-4 w-4" />
-                              <span>{SEARCH_ENGINE_LABELS[eng]}</span>
+                            <CategoryIcon category={cat} className="h-[14.5px] w-[14.5px] shrink-0" strokeWidth={2.1} />
+                            <span className={active ? 'hidden sm:inline' : 'hidden md:inline'}>
+                              {catLabels[cat]}
                             </span>
-                            {selected && <Check className="h-3.5 w-3.5 stroke-[2.4]" />}
                           </button>
                         );
                       })}
                     </div>
-                  )}
+                  </div>
+
+                  <div
+                    style={{
+                      backgroundColor: isDark ? 'rgba(18,18,22,0.88)' : 'rgba(255,255,255,0.96)',
+                      boxShadow: '0 10px 26px rgba(0,0,0,0.18)',
+                    }}
+                    className="relative z-10 flex h-[56px] sm:h-[60px] w-full items-center gap-3 rounded-[17px] pl-4 pr-2"
+                  >
+                    <Search
+                      className="h-[19px] w-[19px] shrink-0"
+                      style={{ color: accentColor }}
+                      strokeWidth={2.2}
+                    />
+                    <input
+                      ref={inputRef}
+                      type="text"
+                      value={query}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        queryRef.current = val;
+                        setQuery(val);
+                        setOriginalQuery(val);
+                        setActiveIdx(-1);
+                        scheduleSuggestions(val);
+                      }}
+                      onKeyDown={handleKeyDown}
+                      placeholder={catPlaceholders[activeCategory]}
+                      className={`min-w-0 flex-1 bg-transparent text-[18px] sm:text-[19.5px] font-normal tracking-[-0.015em] outline-none ${
+                        isDark
+                          ? 'text-white placeholder:text-white/44'
+                          : 'text-[#1d1d1f] placeholder:text-[#8e8e93]'
+                      }`}
+                    />
+                    {query && (
+                      <button
+                        type="button"
+                        onClick={clearSearchInput}
+                        aria-label={t.close}
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                          isDark
+                            ? 'text-white/45 hover:bg-white/12 hover:text-white'
+                            : 'text-[#8e8e93] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                        }`}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleSubmit(query)}
+                      aria-label={t.searchActionLabel}
+                      style={{
+                        background: `linear-gradient(135deg, ${activeTheme.gradFrom}, ${activeTheme.gradTo})`,
+                        boxShadow: `0 4px 14px ${activeTheme.accent}4a`,
+                      }}
+                      className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[13px] text-white transition duration-150 hover:opacity-92 active:scale-[0.95] cursor-pointer"
+                    >
+                      <ArrowRight className="h-[19px] w-[19px]" strokeWidth={2.4} />
+                    </button>
+                  </div>
                 </div>
+              ) : widgetStyle === 'tabs' ? (
+                <div className="relative flex flex-col rounded-[inherit]">
+                  <div className="flex h-[52px] items-end gap-1.5 px-4 pt-2.5 select-none">
+                    {categories.map((cat, idx) => {
+                      const active = activeCategory === cat;
+                      const catTheme = SEARCH_CATEGORY_THEMES[cat];
+                      const catAccent = isDark ? catTheme.accentDark : catTheme.accent;
 
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={query}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    queryRef.current = val;
-                    setQuery(val);
-                    setOriginalQuery(val);
-                    setActiveIdx(-1);
-                    scheduleSuggestions(val);
-                  }}
-                  onKeyDown={handleKeyDown}
-                  placeholder={t.searchPlaceholder}
-                  className={`ml-3 min-w-0 flex-1 bg-transparent text-[18px] sm:text-[19.5px] font-normal tracking-[-0.015em] outline-none ${
-                    isDark
-                      ? 'text-white placeholder:text-white/44'
-                      : 'text-[#1d1d1f] placeholder:text-[#8e8e93]'
-                  }`}
-                />
+                      if (active) {
+                        return (
+                          <div
+                            key={cat}
+                            style={{ backgroundColor: modalBodyBg, color: catAccent }}
+                            className="relative z-10 flex h-[41px] min-w-0 flex-[1.35] sm:flex-none sm:px-5 items-center justify-center rounded-t-[15px]"
+                          >
+                            {idx > 0 && (
+                              <svg
+                                aria-hidden="true"
+                                viewBox="0 0 12 12"
+                                className="pointer-events-none absolute -left-[11.5px] bottom-0 h-[12px] w-[12px]"
+                              >
+                                <path d="M12 0v12H0a12 12 0 0 0 12-12Z" fill={modalBodyBg} />
+                              </svg>
+                            )}
+                            {idx < categories.length - 1 && (
+                              <svg
+                                aria-hidden="true"
+                                viewBox="0 0 12 12"
+                                className="pointer-events-none absolute -right-[11.5px] bottom-0 h-[12px] w-[12px]"
+                              >
+                                <path d="M0 0v12h12A12 12 0 0 1 0 0Z" fill={modalBodyBg} />
+                              </svg>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onUpdate({ searchCategory: cat });
+                                inputRef.current?.focus();
+                              }}
+                              className="flex h-full w-full items-center justify-center gap-2 px-3 sm:px-1 text-[13.5px] font-semibold leading-none cursor-pointer focus:outline-none"
+                            >
+                              <CategoryIcon category={cat} className="h-[15.5px] w-[15.5px] shrink-0" strokeWidth={2.2} />
+                              <span className="truncate">{catLabels[cat]}</span>
+                            </button>
+                          </div>
+                        );
+                      }
 
-                <button
-                  type="button"
-                  onClick={() => handleSubmit(query)}
-                  aria-label={t.searchPlaceholder}
-                  style={{ backgroundColor: accentBlue }}
-                  className="ml-2 flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] text-white transition duration-150 hover:opacity-92 active:scale-[0.95] cursor-pointer"
-                >
-                  <Search className="h-[18px] w-[18px]" />
-                </button>
-              </div>
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          title={catLabels[cat]}
+                          aria-label={catLabels[cat]}
+                          onClick={() => {
+                            onUpdate({ searchCategory: cat });
+                            inputRef.current?.focus();
+                          }}
+                          className="flex h-[36px] min-w-0 flex-1 sm:flex-none sm:px-4 items-center justify-center gap-1.5 rounded-t-[11px] text-[13px] font-medium text-white/82 transition-colors duration-150 hover:bg-white/12 hover:text-white cursor-pointer focus:outline-none"
+                        >
+                          <CategoryIcon category={cat} className="h-[15px] w-[15px] shrink-0" strokeWidth={2.05} />
+                          <span className="hidden sm:inline truncate">{catLabels[cat]}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div
+                    style={{ backgroundColor: modalBodyBg }}
+                    className="rounded-b-[inherit] px-4 py-4 sm:px-5 sm:py-[18px]"
+                  >
+                    <div
+                      className={`relative flex h-[56px] sm:h-[60px] w-full items-center rounded-[17px] pl-2.5 pr-2 ${
+                        isDark
+                          ? 'bg-white/[0.08] ring-1 ring-white/[0.08]'
+                          : 'bg-[#f4f5f7] ring-1 ring-black/[0.05]'
+                      }`}
+                    >
+                      <div ref={enginePickerRef} className="relative flex shrink-0 items-center">
+                        <button
+                          ref={engineTriggerRef}
+                          type="button"
+                          onClick={() => setEnginesOpen((v) => !v)}
+                          aria-label={t.searchEngine}
+                          aria-haspopup="listbox"
+                          aria-expanded={enginesOpen}
+                          className={`flex h-[40px] items-center gap-1.5 rounded-[12px] px-2 transition duration-150 active:scale-[0.97] cursor-pointer focus:outline-none ${
+                            enginesOpen
+                              ? isDark
+                                ? 'bg-white/14'
+                                : 'bg-black/[0.07]'
+                              : isDark
+                              ? 'hover:bg-white/10'
+                              : 'hover:bg-black/[0.05]'
+                          }`}
+                        >
+                          <EngineSvg engine={activeEngine} className="h-[22px] w-[22px]" />
+                          <ChevronDown
+                            className={`h-[14px] w-[14px] transition-transform duration-200 ${
+                              enginesOpen ? 'rotate-180' : ''
+                            } ${isDark ? 'text-white/70' : 'text-[#6e6e73]'}`}
+                          />
+                        </button>
+                        <span
+                          aria-hidden="true"
+                          className={`mx-2 h-[22px] w-px shrink-0 ${
+                            isDark ? 'bg-white/14' : 'bg-black/[0.1]'
+                          }`}
+                        />
+                        <SearchEngineMenu
+                          open={enginesOpen}
+                          activeEngine={activeEngine}
+                          isDark={isDark}
+                          anchorRef={engineTriggerRef}
+                          placement="bottom"
+                          onSelect={(eng) => onUpdate({ searchEngine: eng })}
+                          onClose={() => {
+                            setEnginesOpen(false);
+                            inputRef.current?.focus();
+                          }}
+                        />
+                      </div>
+
+                      <input
+                        ref={inputRef}
+                        type="text"
+                        value={query}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          queryRef.current = val;
+                          setQuery(val);
+                          setOriginalQuery(val);
+                          setActiveIdx(-1);
+                          scheduleSuggestions(val);
+                        }}
+                        onKeyDown={handleKeyDown}
+                        placeholder={catPlaceholders[activeCategory]}
+                        className={`ml-1 min-w-0 flex-1 bg-transparent text-[18px] sm:text-[19.5px] font-normal tracking-[-0.015em] outline-none ${
+                          isDark
+                            ? 'text-white placeholder:text-white/44'
+                            : 'text-[#1d1d1f] placeholder:text-[#8e8e93]'
+                        }`}
+                      />
+                      {query && (
+                        <button
+                          type="button"
+                          onClick={clearSearchInput}
+                          aria-label={t.close}
+                          className={`mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                            isDark
+                              ? 'text-white/45 hover:bg-white/12 hover:text-white'
+                              : 'text-[#8e8e93] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                          }`}
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleSubmit(query)}
+                        aria-label={t.searchActionLabel}
+                        style={{ backgroundColor: accentSolid }}
+                        className="ml-1 flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[13px] text-white transition duration-150 hover:opacity-92 active:scale-[0.95] cursor-pointer"
+                      >
+                        <Search className="h-[19px] w-[19px]" strokeWidth={2.2} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="relative flex flex-col rounded-[inherit]">
+                  <div
+                    style={{ background: headerGrad }}
+                    className="flex items-center justify-between gap-3 rounded-t-[inherit] px-4 py-3.5 sm:px-5 text-white"
+                  >
+                    <div ref={enginePickerRef} className="relative flex min-w-0 items-center gap-3">
+                      <button
+                        ref={engineTriggerRef}
+                        type="button"
+                        onClick={() => setEnginesOpen((v) => !v)}
+                        aria-label={t.searchEngine}
+                        aria-haspopup="listbox"
+                        aria-expanded={enginesOpen}
+                        className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-white p-[3px] shadow-sm transition-transform duration-150 hover:scale-[1.03] active:scale-[0.94] cursor-pointer focus:outline-none"
+                      >
+                        <EngineSvg engine={activeEngine} className="h-full w-full" />
+                      </button>
+                      <div className="min-w-0 leading-tight">
+                        <div className="truncate text-[15px] font-semibold">
+                          {catLabels[activeCategory]}
+                        </div>
+                        <div className="truncate text-[12px] text-white/82">
+                          {SEARCH_ENGINE_LABELS[activeEngine]}
+                        </div>
+                      </div>
+                      <SearchEngineMenu
+                        open={enginesOpen}
+                        activeEngine={activeEngine}
+                        isDark={isDark}
+                        anchorRef={engineTriggerRef}
+                        placement="bottom"
+                        onSelect={(eng) => onUpdate({ searchEngine: eng })}
+                        onClose={() => {
+                          setEnginesOpen(false);
+                          inputRef.current?.focus();
+                        }}
+                      />
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1 rounded-full bg-black/15 p-1">
+                      {categories.map((cat) => {
+                        const active = activeCategory === cat;
+                        const catTheme = SEARCH_CATEGORY_THEMES[cat];
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            title={catLabels[cat]}
+                            aria-label={catLabels[cat]}
+                            onClick={() => {
+                              onUpdate({ searchCategory: cat });
+                              inputRef.current?.focus();
+                            }}
+                            style={
+                              active
+                                ? {
+                                    backgroundColor: '#ffffff',
+                                    color: catTheme.accent,
+                                    boxShadow: '0 2px 6px rgba(0,0,0,0.16)',
+                                  }
+                                : undefined
+                            }
+                            className={`flex h-[32px] items-center justify-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium leading-none transition duration-150 cursor-pointer focus:outline-none ${
+                              active ? 'font-semibold' : 'text-white/90 hover:bg-white/14'
+                            }`}
+                          >
+                            <CategoryIcon category={cat} className="h-[14.5px] w-[14.5px] shrink-0" strokeWidth={2.1} />
+                            <span className={active ? 'hidden sm:inline' : 'hidden md:inline'}>
+                              {catLabels[cat]}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="rounded-b-[inherit] px-4 py-4 sm:px-5">
+                    <div
+                      className={`flex h-[54px] sm:h-[58px] w-full items-center gap-3 rounded-[16px] pl-4 pr-2 ${
+                        isDark
+                          ? 'bg-white/[0.08] ring-1 ring-white/[0.08]'
+                          : 'bg-[#f4f5f7] ring-1 ring-black/[0.05]'
+                      }`}
+                    >
+                      <Search
+                        className="h-[19px] w-[19px] shrink-0"
+                        style={{ color: accentColor }}
+                        strokeWidth={2.2}
+                      />
+                      <input
+                        ref={inputRef}
+                        type="text"
+                        value={query}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          queryRef.current = val;
+                          setQuery(val);
+                          setOriginalQuery(val);
+                          setActiveIdx(-1);
+                          scheduleSuggestions(val);
+                        }}
+                        onKeyDown={handleKeyDown}
+                        placeholder={catPlaceholders[activeCategory]}
+                        className={`min-w-0 flex-1 bg-transparent text-[18px] sm:text-[19.5px] font-normal tracking-[-0.015em] outline-none ${
+                          isDark
+                            ? 'text-white placeholder:text-white/44'
+                            : 'text-[#1d1d1f] placeholder:text-[#8e8e93]'
+                        }`}
+                      />
+                      {query && (
+                        <button
+                          type="button"
+                          onClick={clearSearchInput}
+                          aria-label={t.close}
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                            isDark
+                              ? 'text-white/45 hover:bg-white/12 hover:text-white'
+                              : 'text-[#8e8e93] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                          }`}
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleSubmit(query)}
+                        style={{ backgroundColor: accentSolid }}
+                        className="flex h-[40px] shrink-0 items-center gap-1.5 rounded-[12px] px-4 text-[13.5px] font-semibold text-white transition duration-150 hover:opacity-92 active:scale-[0.96] cursor-pointer"
+                      >
+                        <span>{t.searchActionLabel}</span>
+                        <ArrowRight className="h-4 w-4" strokeWidth={2.4} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1047,7 +1382,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                             ? 'hover:bg-white/10'
                             : 'hover:bg-black/[0.05]'
                         }`}
-                        style={isActive ? { backgroundColor: accentBlue } : undefined}
+                        style={isActive ? { backgroundColor: accentSolid } : undefined}
                       >
                         <button
                           type="button"
@@ -1128,7 +1463,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                             ? 'hover:bg-white/10'
                             : 'hover:bg-black/[0.05]'
                         }`}
-                        style={isActive ? { backgroundColor: accentBlue } : undefined}
+                        style={isActive ? { backgroundColor: accentSolid } : undefined}
                       >
                         <LocalResultIcon
                           item={item}
@@ -1207,7 +1542,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                             ? 'hover:bg-white/10'
                             : 'hover:bg-black/[0.05]'
                         }`}
-                        style={isActive ? { backgroundColor: accentBlue } : undefined}
+                        style={isActive ? { backgroundColor: accentSolid } : undefined}
                       >
                         <Search
                           className={`h-4 w-4 shrink-0 ${

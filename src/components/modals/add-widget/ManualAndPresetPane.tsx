@@ -247,6 +247,23 @@ interface BookmarkArtworkProps {
   useSquircleMask?: boolean;
 }
 
+function isLightHexColor(hex?: string): boolean {
+  if (!hex) return false;
+  const clean = hex.replace('#', '').trim();
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return false;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 186;
+}
+
 const BookmarkIconArtwork: React.FC<BookmarkArtworkProps> = ({
   data,
   appearance,
@@ -279,6 +296,10 @@ const BookmarkIconArtwork: React.FC<BookmarkArtworkProps> = ({
     !showFullImage && (data.previewType === 'text' || stage === 'letter');
 
   const fallbackBg = data.iconBg || data.background || '#ffffff';
+  const letterBg =
+    data.background && !/^#fff(?:fff)?$/i.test(data.background.trim())
+      ? data.background
+      : '#007aff';
   const isPrimaryFullBleed =
     !showFullImage &&
     !showLetter &&
@@ -288,8 +309,14 @@ const BookmarkIconArtwork: React.FC<BookmarkArtworkProps> = ({
   const resolvedBg = showFullImage
     ? '#1e2025'
     : showLetter
-    ? appearance.tileBg ?? (data.background || '#007aff')
+    ? appearance.tileBg ?? letterBg
     : appearance.tileBg ?? (isPrimaryFullBleed ? 'transparent' : fallbackBg);
+
+  const resolvedLetterColor = appearance.tileBg
+    ? appearance.letterFill
+    : isLightHexColor(letterBg)
+    ? '#1d1d1f'
+    : '#ffffff';
 
   const imgSrc = showFullImage
     ? storedPreview!
@@ -311,6 +338,13 @@ const BookmarkIconArtwork: React.FC<BookmarkArtworkProps> = ({
       style={{
         borderRadius: '25.6%',
         backgroundColor: resolvedBg,
+        containerType: 'size',
+        ...(showLetter && !appearance.tileBg
+          ? {
+              backgroundImage:
+                'linear-gradient(160deg, rgba(255,255,255,0.16) 0%, rgba(0,0,0,0.08) 100%)',
+            }
+          : {}),
         ...(showFullImage ? {} : appearance.tileStyle),
       }}
       className="relative flex h-full w-full items-center justify-center overflow-hidden shadow-[0_4px_12px_rgba(0,0,0,0.14)]"
@@ -319,9 +353,10 @@ const BookmarkIconArtwork: React.FC<BookmarkArtworkProps> = ({
         <span
           style={{
             fontFamily: MAC_ROUNDED_FONT,
-            color: appearance.letterFill,
+            color: resolvedLetterColor,
+            fontSize: '48cqw',
           }}
-          className="text-[44%] font-semibold leading-none select-none"
+          className="font-semibold leading-none select-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.14)]"
         >
           {initial}
         </span>
@@ -335,8 +370,15 @@ const BookmarkIconArtwork: React.FC<BookmarkArtworkProps> = ({
           className={
             isFullCover
               ? 'h-full w-full object-cover select-none'
-              : 'h-[62%] w-[62%] object-contain select-none'
+              : 'h-[72%] w-[72%] rounded-[14%] object-contain select-none'
           }
+          onLoad={(e) => {
+            if (showFullImage || stage !== 'favicon') return;
+            const img = e.currentTarget;
+            if (img.naturalWidth < 48 || img.naturalHeight < 48) {
+              setStage('letter');
+            }
+          }}
           onError={() => {
             if (showFullImage) return;
             if (stage === 'primary') {
@@ -345,6 +387,12 @@ const BookmarkIconArtwork: React.FC<BookmarkArtworkProps> = ({
               setStage('letter');
             }
           }}
+        />
+      )}
+      {!showFullImage && !showLetter && !isFullCover && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-[25.6%] ring-1 ring-inset ring-black/[0.06]"
         />
       )}
       {appearance.overlayRingShadow && (
@@ -362,6 +410,7 @@ export interface AppLibrarySiteTileProps {
   entry: LibraryDisplayEntry;
   iconStyle: IconStyle;
   isDark: boolean;
+  iconSize?: number;
   pushing?: boolean;
   showLabel?: boolean;
   onLaunch: (entry: LibraryDisplayEntry) => void;
@@ -375,6 +424,7 @@ export const AppLibrarySiteTile: React.FC<AppLibrarySiteTileProps> = ({
   entry,
   iconStyle,
   isDark,
+  iconSize,
   pushing = false,
   showLabel = true,
   onLaunch,
@@ -402,11 +452,16 @@ export const AppLibrarySiteTile: React.FC<AppLibrarySiteTileProps> = ({
         e.stopPropagation();
         onContextMenuEntry(entry, { x: e.clientX, y: e.clientY });
       }}
-      className={`group/tile relative flex flex-col items-center gap-1.5 focus:outline-none cursor-pointer ${
+      className={`group/tile relative flex w-full flex-col items-center gap-1.5 focus:outline-none cursor-pointer ${
         pushing ? 'push-animation' : ''
       }`}
     >
-      <div className="relative aspect-square w-full transition-transform duration-150 ease-out group-hover/tile:scale-[1.045] group-active/tile:scale-[0.93]">
+      <div
+        style={iconSize ? { width: iconSize, height: iconSize } : undefined}
+        className={`relative transition-transform duration-150 ease-out group-hover/tile:scale-[1.045] group-active/tile:scale-[0.93] ${
+          iconSize ? 'shrink-0' : 'aspect-square w-full'
+        }`}
+      >
         <BookmarkIconArtwork data={entry.data} appearance={appearance} />
       </div>
 
@@ -425,14 +480,13 @@ export const AppLibrarySiteTile: React.FC<AppLibrarySiteTileProps> = ({
   );
 };
 
-const getPodSquircleRadius = (w: number, h: number) => Math.min(w, h) * 0.225;
-
 export interface AppLibraryCategoryPodProps {
   categoryId: string;
   title: string;
   entries: LibraryDisplayEntry[];
   iconStyle: IconStyle;
   isDark: boolean;
+  iconSize?: number;
   pushingKey: string | null;
   hiddenAsMorphOrigin?: boolean;
   dimmed?: boolean;
@@ -455,6 +509,7 @@ export const AppLibraryCategoryPod: React.FC<AppLibraryCategoryPodProps> = ({
   entries,
   iconStyle,
   isDark,
+  iconSize,
   pushingKey,
   hiddenAsMorphOrigin = false,
   dimmed = false,
@@ -466,14 +521,6 @@ export const AppLibraryCategoryPod: React.FC<AppLibraryCategoryPodProps> = ({
 }) => {
   const podBoxRef = useRef<HTMLDivElement | null>(null);
   const appearance = getIconTileAppearance(iconStyle);
-
-  useSquircle<HTMLDivElement>(podBoxRef, {
-    radius: getPodSquircleRadius,
-    border: {
-      width: 1,
-      color: isDark ? 'rgba(255, 255, 255, 0.13)' : 'rgba(255, 255, 255, 0.68)',
-    },
-  });
 
   const setPodRef = (el: HTMLDivElement | null) => {
     podBoxRef.current = el;
@@ -496,21 +543,27 @@ export const AppLibraryCategoryPod: React.FC<AppLibraryCategoryPodProps> = ({
   const directEntries = hasMiniCluster ? entries.slice(0, 3) : entries.slice(0, 4);
   const miniEntries = hasMiniCluster ? entries.slice(3, 7) : [];
 
+  const podSize = iconSize ? Math.round(iconSize / (0.4425 * 0.73)) : undefined;
+
   const podSurfaceStyle: React.CSSProperties = isDark
     ? {
         background:
-          'linear-gradient(155deg, rgba(255, 255, 255, 0.125) 0%, rgba(255, 255, 255, 0.075) 100%)',
+          'linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.08) 100%)',
         boxShadow: '0 14px 32px rgba(0, 0, 0, 0.24)',
+        border: '1px solid rgba(255, 255, 255, 0.16)',
+        ...(podSize ? { maxWidth: podSize } : {}),
       }
     : {
         background:
-          'linear-gradient(155deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.44) 100%)',
-        boxShadow: '0 12px 28px rgba(15, 23, 42, 0.09)',
+          'linear-gradient(155deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.50) 100%)',
+        boxShadow: '0 12px 28px rgba(15, 23, 42, 0.10)',
+        border: '1px solid rgba(255, 255, 255, 0.85)',
+        ...(podSize ? { maxWidth: podSize } : {}),
       };
 
   return (
     <div
-      className={`flex flex-col items-center gap-2.5 transition-[transform,opacity] duration-250 ease-out ${
+      className={`flex w-full flex-col items-center gap-2.5 transition-[transform,opacity] duration-250 ease-out ${
         hiddenAsMorphOrigin
           ? 'opacity-0 pointer-events-none'
           : dimmed

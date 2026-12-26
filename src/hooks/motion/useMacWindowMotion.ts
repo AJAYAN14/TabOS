@@ -28,6 +28,7 @@ export interface UseMacWindowMotionOptions {
   fullscreen?: boolean;
   autoCaptureOrigin?: boolean;
   animateOpacity?: boolean;
+  animateBackdropOpacity?: boolean;
   onExitStart?: () => void;
   onEnterComplete?: () => void;
 }
@@ -73,6 +74,7 @@ export function useMacWindowMotion({
   fullscreen = false,
   autoCaptureOrigin = true,
   animateOpacity = true,
+  animateBackdropOpacity = true,
   onExitStart,
   onEnterComplete,
 }: UseMacWindowMotionOptions): UseMacWindowMotionResult {
@@ -103,6 +105,7 @@ export function useMacWindowMotion({
     exitDurationMs,
     autoCaptureOrigin,
     animateOpacity,
+    animateBackdropOpacity,
   });
 
   onCloseRef.current = onClose;
@@ -121,6 +124,7 @@ export function useMacWindowMotion({
     exitDurationMs,
     autoCaptureOrigin,
     animateOpacity,
+    animateBackdropOpacity,
   };
 
   const clearPendingAnimations = useCallback(() => {
@@ -292,7 +296,11 @@ export function useMacWindowMotion({
       onEnterCompleteRef.current?.();
     };
 
-    if (backdropEl && typeof backdropEl.animate === 'function') {
+    if (
+      backdropEl &&
+      cfg.animateBackdropOpacity &&
+      typeof backdropEl.animate === 'function'
+    ) {
       anims.push(
         backdropEl.animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: Math.min(260, durationMs),

@@ -1,5 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Eye, EyeOff, Loader2, Pencil, Plug, Plus, Sparkles, Trash2, Zap } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import {
+  Check,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  Loader2,
+  Plug,
+  Plus,
+  Sparkles,
+  Trash2,
+  X,
+  Zap,
+} from 'lucide-react';
 import type { AiConfigItem, AiPlatformConfig, AiPlatformId } from '../../../types';
 import { generateAiPetSelfName, hasUsableAiConfig } from '../../../platform/ai';
 import {
@@ -31,11 +44,13 @@ import {
   clampAiPetSize,
   normalizeAiPetColor,
 } from '../../desktop/AiPetCompanion';
+import { createGrokBot, type GrokBotInstance } from '../../../engine/grokBotEngine';
+import { BOT_VIEWBOX_SIZE, buildBotTheme } from '../../desktop/aiPet/petTypesAndUtils';
+import { prefersReducedMotion } from '../../../utils/spring';
 import {
   ColorSwatches,
-  SettingsGroup,
-  SettingsRow,
   getSettingsButtonClasses,
+  getSettingsFieldClass,
   type SettingsStatusMsg,
 } from './settingsPrimitives';
 
@@ -66,19 +81,18 @@ const AI_PLATFORM_ICON_SRC: Partial<Record<AiPlatformId, string>> = {
 
 const AiPlatformLogo: React.FC<{
   platform: AiPlatformId;
-  isDark: boolean;
   size?: 'sm' | 'md';
 }> = ({ platform, size = 'md' }) => {
   const src = AI_PLATFORM_ICON_SRC[platform];
   if (!src) {
     return (
       <Plug
-        className={size === 'sm' ? 'h-3.5 w-3.5' : 'h-5 w-5'}
+        className={size === 'sm' ? 'h-3.5 w-3.5 shrink-0' : 'h-5 w-5 shrink-0'}
         style={{ color: getAiPlatformMeta('custom').accentColor }}
       />
     );
   }
-  const dim = size === 'sm' ? 'h-3.5 w-3.5 rounded-[3px]' : 'h-7 w-7 rounded-[7px]';
+  const dim = size === 'sm' ? 'h-4 w-4 rounded-[4px]' : 'h-6 w-6 rounded-[6px]';
   return (
     <img
       src={src}
@@ -87,6 +101,224 @@ const AiPlatformLogo: React.FC<{
       draggable={false}
       className={`${dim} shrink-0 object-contain select-none`}
     />
+  );
+};
+
+const AiPetPreviewOrb: React.FC<{
+  color: string;
+  size: number;
+  enabled: boolean;
+}> = ({ color, size, enabled }) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const botRef = useRef<GrokBotInstance | null>(null);
+  const reducedMotion = prefersReducedMotion();
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const bot = createGrokBot(host, {
+      size: BOT_VIEWBOX_SIZE,
+      zoomMul: 1.05,
+      state: 'idle',
+      seed: 42,
+      follow: false,
+      gazeAlways: true,
+      reducedMotion,
+      theme: buildBotTheme(color),
+      glow: null,
+      recipesUrl: './static/grok-recipes.json',
+    });
+    void bot.ready.then(() => {
+      const svg = bot.el;
+      if (svg) {
+        svg.style.width = '100%';
+        svg.style.height = '100%';
+      }
+    });
+    botRef.current = bot;
+    return () => {
+      bot.destroy();
+      botRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    botRef.current?.setTheme(buildBotTheme(color));
+  }, [color]);
+
+  useEffect(() => {
+    botRef.current?.setResting(!enabled);
+  }, [enabled]);
+
+  return (
+    <div
+      ref={hostRef}
+      aria-hidden="true"
+      className="pointer-events-none shrink-0 transition-all duration-150"
+      style={{
+        width: size,
+        height: size,
+        opacity: enabled ? 1 : 0.35,
+        filter: 'drop-shadow(0 10px 20px rgba(15, 23, 42, 0.22))',
+      }}
+    />
+  );
+};
+
+interface ModelComboBoxProps {
+  id: string;
+  value: string;
+  presets: string[];
+  placeholder: string;
+  isDark: boolean;
+  onChange: (value: string) => void;
+}
+
+const ModelComboBox: React.FC<ModelComboBoxProps> = ({
+  id,
+  value,
+  presets,
+  placeholder,
+  isDark,
+  onChange,
+}) => {
+  const [open, setOpen] = useState(false);
+  const [filtering, setFiltering] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const fieldClass = getSettingsFieldClass(isDark);
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setFiltering(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [open]);
+
+  const query = value.trim().toLowerCase();
+  const filteredPresets = useMemo(() => {
+    if (!filtering || !query) return presets;
+    const matched = presets.filter((item) => item.toLowerCase().includes(query));
+    return matched;
+  }, [filtering, presets, query]);
+
+  const hasPresets = presets.length > 0;
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="relative flex items-center">
+        <input
+          id={id}
+          type="text"
+          role="combobox"
+          aria-expanded={open && hasPresets}
+          aria-autocomplete="list"
+          value={value}
+          onFocus={() => {
+            if (hasPresets) {
+              setOpen(true);
+              setFiltering(false);
+            }
+          }}
+          onChange={(e) => {
+            onChange(e.target.value);
+            if (hasPresets) {
+              setOpen(true);
+              setFiltering(true);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && open) {
+              e.preventDefault();
+              e.stopPropagation();
+              setOpen(false);
+              setFiltering(false);
+            }
+          }}
+          placeholder={placeholder}
+          autoComplete="off"
+          className={`${fieldClass} h-[40px] w-full rounded-[12px] px-3.5 text-[13px] ${
+            hasPresets ? 'pr-9' : ''
+          }`}
+        />
+        {hasPresets && (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={open ? '收起预设模型' : '展开预设模型'}
+            onClick={() => {
+              setOpen((prev) => !prev);
+              setFiltering(false);
+            }}
+            className={`absolute right-1.5 flex h-6 w-6 items-center justify-center rounded-[5px] transition-colors cursor-pointer ${
+              isDark
+                ? 'text-white/50 hover:bg-white/[0.08] hover:text-white/88'
+                : 'text-[#86868b] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+            }`}
+          >
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`}
+            />
+          </button>
+        )}
+      </div>
+
+      {open && hasPresets && (
+        <div
+          role="listbox"
+          className={`absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-[188px] overflow-y-auto rounded-[14px] p-1.5 backdrop-blur-2xl backdrop-saturate-150 ${
+            isDark
+              ? 'bg-[#2c2c2e]/95 shadow-[0_18px_44px_rgba(0,0,0,0.48),0_0_0_0.5px_rgba(255,255,255,0.16),inset_0_0.5px_0_rgba(255,255,255,0.12)]'
+              : 'bg-white/95 shadow-[0_18px_44px_rgba(0,0,0,0.14),0_0_0_0.5px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)]'
+          }`}
+        >
+          {filteredPresets.length > 0 ? (
+            filteredPresets.map((modelName) => {
+              const selected = value.trim() === modelName;
+              return (
+                <button
+                  key={modelName}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onChange(modelName);
+                    setOpen(false);
+                    setFiltering(false);
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-3 py-2 text-left text-[12.5px] transition-colors cursor-pointer ${
+                    selected
+                      ? isDark
+                        ? 'bg-[#0a84ff]/22 font-medium text-[#64d2ff]'
+                        : 'bg-[#007aff]/10 font-medium text-[#007aff]'
+                      : isDark
+                      ? 'text-white/88 hover:bg-white/[0.08]'
+                      : 'text-[#1d1d1f] hover:bg-black/[0.045]'
+                  }`}
+                >
+                  <span className="truncate">{modelName}</span>
+                  {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                </button>
+              );
+            })
+          ) : (
+            <div
+              className={`px-3 py-2.5 text-[12px] ${
+                isDark ? 'text-white/52' : 'text-[#86868b]'
+              }`}
+            >
+              未匹配到预设，可直接使用当前输入名称
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -99,12 +331,16 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
   const normalizedAi = useMemo(() => normalizeAiSettings(settings.ai), [settings.ai]);
   const configs = normalizedAi.configs ?? [];
   const activeConfigId = normalizedAi.activeConfigId ?? '';
+  const activeConfig = configs.find((c) => c.id === activeConfigId) ?? configs[0] ?? null;
 
   const [remotePlatforms, setRemotePlatforms] = useState<Record<string, AiPlatformConfig>>({});
+  const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
   const [editingConfig, setEditingConfig] = useState<AiConfigItem | null>(null);
   const [showAiKey, setShowAiKey] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmDeleteInModal, setConfirmDeleteInModal] = useState(false);
+  const [editorError, setEditorError] = useState<string | null>(null);
 
   const savedPetName = normalizeAiPetCallName(settings.aiPetName);
   const savedUserCallName = normalizeAiPetCallName(settings.aiPetUserCallName);
@@ -113,6 +349,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
   const [namingPet, setNamingPet] = useState(false);
   const [triedPetNames, setTriedPetNames] = useState<string[]>([]);
   const mountedRef = useRef(true);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -146,6 +383,38 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
     };
   }, []);
 
+  useEffect(() => {
+    if (!modelDropdownOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setModelDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModelDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [modelDropdownOpen]);
+
+  useEffect(() => {
+    if (!editingConfig) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (e.key === 'Escape' && testingId !== editingConfig.id) {
+        setEditingConfig(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [editingConfig, testingId]);
+
   const sanitizeDraftName = (raw: string) =>
     Array.from(raw.replace(/[\u0000-\u001f\u007f]/g, ''))
       .slice(0, AI_PET_NAME_MAX_LENGTH)
@@ -165,6 +434,19 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
     if (normalized !== savedUserCallName) {
       updateSettings({ aiPetUserCallName: normalized });
     }
+  };
+
+  const mapTestError = (res: { error?: string; detail?: string }) => {
+    if (res.error === 'missing_config') return t.translateMissingKeyTip;
+    if (res.error === 'invalid_url') return t.translateErrorInvalidUrl;
+    if (res.error === 'permission_denied') return t.translateErrorPermissionDenied;
+    if (res.error === 'unauthorized') return t.translateErrorUnauthorized;
+    if (res.error === 'rate_limited') return t.translateErrorRateLimited;
+    if (res.error === 'empty_response') return t.translateErrorEmpty;
+    if (res.error === 'api_error') {
+      return res.detail ? `${t.translateErrorApi}: ${res.detail}` : t.translateErrorApi;
+    }
+    return t.translateErrorNetwork;
   };
 
   const handleAutoNamePet = async () => {
@@ -212,34 +494,13 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
     });
   };
 
-  const { primaryBtnClass, secondaryBtnClass } = getSettingsButtonClasses(isDark);
-
-  const inlineInputClass = `w-full min-w-0 bg-transparent py-1 text-[13px] outline-none ${
-    isDark
-      ? 'text-white/92 placeholder:text-white/32'
-      : 'text-[#1d1d1f] placeholder:text-[#86868b]'
-  }`;
-
-  const dividerClass = `relative before:pointer-events-none before:absolute before:top-0 before:left-3.5 before:right-3.5 before:h-px ${
-    isDark ? 'before:bg-white/[0.075]' : 'before:bg-black/[0.06]'
-  }`;
-
-  const mapTestError = (res: { error?: string; detail?: string }) => {
-    if (res.error === 'missing_config') return t.translateMissingKeyTip;
-    if (res.error === 'invalid_url') return t.translateErrorInvalidUrl;
-    if (res.error === 'permission_denied') return t.translateErrorPermissionDenied;
-    if (res.error === 'unauthorized') return t.translateErrorUnauthorized;
-    if (res.error === 'rate_limited') return t.translateErrorRateLimited;
-    if (res.error === 'empty_response') return t.translateErrorEmpty;
-    if (res.error === 'api_error') {
-      return res.detail ? `${t.translateErrorApi}: ${res.detail}` : t.translateErrorApi;
-    }
-    return t.translateErrorNetwork;
-  };
-
   const openCreateEditor = () => {
     const defaultPlatform = resolveAiPlatform('gemini', remotePlatforms);
+    setModelDropdownOpen(false);
     setShowAiKey(false);
+    setAdvancedOpen(false);
+    setConfirmDeleteInModal(false);
+    setEditorError(null);
     setEditingConfig({
       id: `ai_${Date.now()}`,
       name: '',
@@ -251,23 +512,34 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
   };
 
   const openEditEditor = (cfg: AiConfigItem) => {
+    setModelDropdownOpen(false);
     setShowAiKey(false);
+    setAdvancedOpen(cfg.platform === 'custom');
+    setConfirmDeleteInModal(false);
+    setEditorError(null);
     setEditingConfig({ ...cfg });
   };
 
   const handleSelectPlatformInEditor = (platformId: AiPlatformId) => {
     if (!editingConfig) return;
     const resolved = resolveAiPlatform(platformId, remotePlatforms);
+    if (platformId === 'custom') {
+      setAdvancedOpen(true);
+    }
     setEditingConfig({
       ...editingConfig,
       platform: resolved.id,
       baseUrl: resolved.defaultUrl,
       model: resolved.models[0] ?? '',
+      supportsVision: undefined,
     });
   };
 
   const validateDraft = (draft: AiConfigItem): AiConfigItem | null => {
-    const finalName = draft.name.trim() || getPlatformDisplayName(draft.platform, settings.lang) || t.aiConfigUnnamed;
+    const finalName =
+      draft.name.trim() ||
+      getPlatformDisplayName(draft.platform, settings.lang) ||
+      t.aiConfigUnnamed;
     const finalKey = draft.apiKey.trim();
     const resolved = resolveAiPlatform(draft.platform, remotePlatforms);
     const finalBaseUrl = draft.baseUrl.trim() || resolved.defaultUrl;
@@ -277,6 +549,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
       (c) => c.id !== draft.id && c.name.trim().toLowerCase() === finalName.toLowerCase()
     );
     if (duplicateName) {
+      setEditorError(t.aiConfigDuplicateName);
       onStatusMsg({ type: 'err', text: t.aiConfigDuplicateName });
       return null;
     }
@@ -286,6 +559,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
         (c) => c.id !== draft.id && c.apiKey.trim() === finalKey
       );
       if (duplicateKey) {
+        setEditorError(t.aiConfigDuplicateKey);
         onStatusMsg({ type: 'err', text: t.aiConfigDuplicateKey });
         return null;
       }
@@ -301,8 +575,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
   };
 
   const persistConfigList = (nextConfigs: AiConfigItem[], nextActiveId: string) => {
-    const active =
-      nextConfigs.find((c) => c.id === nextActiveId) ?? nextConfigs[0];
+    const active = nextConfigs.find((c) => c.id === nextActiveId) ?? nextConfigs[0];
     updateAiSettings({
       configs: nextConfigs,
       activeConfigId: active?.id ?? '',
@@ -322,24 +595,26 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
     });
   };
 
-  const handleSaveEditor = (e?: React.FormEvent) => {
+  const handleTestEditor = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    void handleTestEditor();
-  };
-
-  const handleTestEditor = async () => {
     if (!editingConfig) return;
+    setEditorError(null);
     const validated = validateDraft(editingConfig);
     if (!validated) return;
 
     setTestingId(validated.id);
     const res = await testAiConnection(validated, 15_000, { probeVision: true });
+    if (!mountedRef.current) return;
     setTestingId(null);
+
     if (res.ok) {
+      const { supportsVision: prevSupportsVision, ...validatedRest } = validated;
       const savedConfig: AiConfigItem = {
-        ...validated,
+        ...validatedRest,
         ...(typeof res.supportsVision === 'boolean'
           ? { supportsVision: res.supportsVision }
+          : typeof prevSupportsVision === 'boolean'
+          ? { supportsVision: prevSupportsVision }
           : {}),
       };
       const existingIdx = configs.findIndex((c) => c.id === savedConfig.id);
@@ -352,6 +627,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
       const nextActiveId =
         existingIdx >= 0 && activeConfigId ? activeConfigId : savedConfig.id;
       persistConfigList(nextConfigs, nextActiveId);
+      setEditorError(null);
       setEditingConfig(null);
       const visionTip =
         res.supportsVision === true
@@ -362,13 +638,17 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
       onStatusMsg({ type: 'ok', text: `${t.aiTestSuccess}${visionTip}` });
       return;
     }
-    onStatusMsg({ type: 'err', text: mapTestError(res) });
+    const errText = mapTestError(res);
+    setEditorError(errText);
+    onStatusMsg({ type: 'err', text: errText });
   };
 
   const handleTestSavedConfig = async (cfg: AiConfigItem) => {
     setTestingId(cfg.id);
     const res = await testAiConnection(cfg, 15_000, { probeVision: true });
+    if (!mountedRef.current) return;
     setTestingId(null);
+
     if (res.ok) {
       if (typeof res.supportsVision === 'boolean' && res.supportsVision !== cfg.supportsVision) {
         const nextConfigs = configs.map((item) =>
@@ -397,6 +677,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
   };
 
   const handleActivateConfig = (id: string) => {
+    setModelDropdownOpen(false);
     if (id === activeConfigId) return;
     persistConfigList(configs, id);
   };
@@ -408,652 +689,761 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
     if (editingConfig?.id === id) {
       setEditingConfig(null);
     }
-    setConfirmDeleteId(null);
+    setConfirmDeleteInModal(false);
   };
 
+  const petEnabled = settings.aiPetEnabled !== false;
+  const petRoaming = settings.aiPetRoamPaused !== true;
+  const petColor = normalizeAiPetColor(settings.aiPetColor);
+  const petSize = clampAiPetSize(settings.aiPetSize);
+  const previewOrbSize = petSize;
+  const canResetPet =
+    petEnabled &&
+    (petSize !== AI_PET_DEFAULT_SIZE ||
+      petColor !== AI_PET_DEFAULT_COLOR ||
+      savedPetName !== '' ||
+      savedUserCallName !== '');
+
+  const greetingText = (() => {
+    if (!petEnabled) return '桌宠已隐藏，开启后回到桌面陪伴';
+    const u = userCallNameDraft.trim() || '你';
+    const n = petNameDraft.trim();
+    return n ? `嗨，${u}！我是${n}～` : `嗨，${u}！随时喊我哦～`;
+  })();
+
+  const { primaryBtnClass, secondaryBtnClass, destructiveSubtleBtnClass, destructiveSolidBtnClass } =
+    getSettingsButtonClasses(isDark);
+  const fieldClass = getSettingsFieldClass(isDark);
+
+  const surfaceCardClass = isDark
+    ? 'rounded-[20px] bg-white/[0.065] backdrop-blur-xl shadow-[0_6px_24px_rgba(0,0,0,0.22),inset_0_0.5px_0_rgba(255,255,255,0.12)] ring-1 ring-inset ring-white/[0.08]'
+    : 'rounded-[20px] bg-white/82 backdrop-blur-xl shadow-[0_2px_10px_rgba(15,23,42,0.045),0_1px_2px_rgba(15,23,42,0.03),inset_0_1px_0_rgba(255,255,255,0.92)] ring-1 ring-inset ring-black/[0.05]';
+
+  const pillPrimaryClass = isDark
+    ? 'inline-flex h-[36px] items-center justify-center gap-1.5 rounded-full bg-[#0a84ff] px-5 text-[13px] font-medium text-white shadow-[0_2px_10px_rgba(10,132,255,0.34),inset_0_0.5px_0_rgba(255,255,255,0.32)] transition-[transform,background-color] duration-100 hover:bg-[#1a8eff] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer'
+    : 'inline-flex h-[36px] items-center justify-center gap-1.5 rounded-full bg-[#007aff] px-5 text-[13px] font-medium text-white shadow-[0_2px_10px_rgba(0,122,255,0.28),inset_0_1px_0_rgba(255,255,255,0.35)] transition-[transform,background-color] duration-100 hover:bg-[#006ee6] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer';
+
+  const pillSecondaryClass = isDark
+    ? 'inline-flex h-[36px] items-center justify-center gap-1.5 rounded-full bg-white/[0.11] px-4 text-[13px] font-medium text-white/92 shadow-[inset_0_0.5px_0_rgba(255,255,255,0.14)] transition-[transform,background-color] duration-100 hover:bg-white/[0.17] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer'
+    : 'inline-flex h-[36px] items-center justify-center gap-1.5 rounded-full bg-black/[0.055] px-4 text-[13px] font-medium text-[#1d1d1f] transition-[transform,background-color] duration-100 hover:bg-black/[0.095] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer';
+
+  const mutedTextClass = isDark ? 'text-white/50' : 'text-[#86868b]';
+  const accentTextClass = isDark
+    ? 'text-[#0a84ff] hover:text-[#409cff]'
+    : 'text-[#007aff] hover:text-[#0062cc]';
+
+  const isEditingExisting = Boolean(
+    editingConfig && configs.some((c) => c.id === editingConfig.id)
+  );
   const editorPlatform = editingConfig
     ? resolveAiPlatform(editingConfig.platform, remotePlatforms)
     : null;
   const editorIsCustomLocal =
     editingConfig?.platform === 'custom' &&
     isLocalAiEndpoint(buildChatCompletionsUrl(editingConfig.baseUrl));
-
-  const cnPlatforms = BUILTIN_AI_PLATFORMS.filter((p) => p.group === 'cn');
-  const globalPlatforms = BUILTIN_AI_PLATFORMS.filter((p) => p.group === 'global');
-  const customPlatforms = BUILTIN_AI_PLATFORMS.filter((p) => p.group === 'custom');
+  const showAdvancedFields = Boolean(
+    editingConfig && (advancedOpen || editingConfig.platform === 'custom')
+  );
 
   return (
     <div className="min-w-0 space-y-5">
-      <SettingsGroup
-        title={t.aiPetSectionTitle}
-        dark={isDark}
-        trailing={
-          settings.aiPetEnabled !== false &&
-          (clampAiPetSize(settings.aiPetSize) !== AI_PET_DEFAULT_SIZE ||
-            normalizeAiPetColor(settings.aiPetColor) !== AI_PET_DEFAULT_COLOR ||
-            savedPetName !== '' ||
-            savedUserCallName !== '') ? (
-            <button
-              type="button"
-              onClick={() => {
-                setPetNameDraft('');
-                setUserCallNameDraft('');
-                updateSettings({
-                  aiPetSize: AI_PET_DEFAULT_SIZE,
-                  aiPetColor: AI_PET_DEFAULT_COLOR,
-                  aiPetName: '',
-                  aiPetUserCallName: '',
-                });
-              }}
-              className={`text-[11.5px] font-medium transition-colors cursor-pointer ${
-                isDark
-                  ? 'text-[#0a84ff] hover:text-[#409cff]'
-                  : 'text-[#007aff] hover:text-[#0062cc]'
-              }`}
-            >
-              {t.aiPetSizeReset}
-            </button>
-          ) : null
-        }
+      <section
+        className={`relative flex flex-col items-center justify-center rounded-[24px] px-5 py-6 transition-colors ${
+          isDark
+            ? 'bg-[radial-gradient(circle_at_50%_34%,rgba(255,255,255,0.11),rgba(255,255,255,0.025))] shadow-[0_8px_28px_rgba(0,0,0,0.26),inset_0_0.5px_0_rgba(255,255,255,0.14)] ring-1 ring-inset ring-white/[0.08]'
+            : 'bg-[radial-gradient(circle_at_50%_34%,#ffffff,#eef0f4)] shadow-[0_4px_16px_rgba(15,23,42,0.045),inset_0_1px_0_rgba(255,255,255,0.95)] ring-1 ring-inset ring-black/[0.05]'
+        }`}
       >
-        <SettingsRow
-          label={t.aiPetEnableLabel}
-          description={t.aiPetEnableDesc}
-          dark={isDark}
-        >
+        <div className="absolute right-3.5 top-3.5 flex items-center gap-2">
+          <span className={`text-[11.5px] ${mutedTextClass}`}>{t.aiPetEnableLabel}</span>
           <LiquidSwitch
-            checked={settings.aiPetEnabled !== false}
+            checked={petEnabled}
             onChange={(enabled) => updateSettings({ aiPetEnabled: enabled })}
             ariaLabel={t.aiPetEnableLabel}
             dark={isDark}
           />
-        </SettingsRow>
+        </div>
 
-        {settings.aiPetEnabled !== false && (
-          <>
-            <div
-              className={`${dividerClass} flex min-h-[42px] min-w-0 items-center justify-between gap-3 px-3.5 py-2`}
-            >
-              <div className="w-[148px] shrink-0">
-                <label
-                  htmlFor="tabos-ai-pet-name"
-                  className={`block whitespace-nowrap text-[13px] leading-snug ${
-                    isDark ? 'text-white/88' : 'text-[#1d1d1f]'
-                  }`}
-                >
-                  {t.aiPetNameLabel}
-                </label>
-                <div
-                  className={`mt-0.5 text-[11px] leading-snug ${
-                    isDark ? 'text-white/46' : 'text-[#86868b]'
-                  }`}
-                >
-                  {t.aiPetNameDesc}
-                </div>
-              </div>
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <input
-                  id="tabos-ai-pet-name"
-                  type="text"
-                  value={petNameDraft}
-                  onChange={(e) => setPetNameDraft(sanitizeDraftName(e.target.value))}
-                  onBlur={commitPetName}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      commitPetName();
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  placeholder={t.aiPetNamePlaceholder}
-                  className={inlineInputClass}
-                />
-                {petNameDraft.length > 0 && (
-                  <span
-                    className={`shrink-0 text-[11px] tabular-nums ${
-                      isDark ? 'text-white/38' : 'text-[#86868b]'
-                    }`}
-                  >
-                    {Array.from(petNameDraft).length}/{AI_PET_NAME_MAX_LENGTH}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  disabled={namingPet}
-                  onClick={() => void handleAutoNamePet()}
-                  title={t.aiPetAutoNameBtn}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-[6px] px-2 py-1 text-[11.5px] font-medium transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-60 ${
-                    isDark
-                      ? 'bg-white/[0.08] text-white/86 hover:bg-white/[0.14]'
-                      : 'bg-black/[0.05] text-[#1d1d1f] hover:bg-black/[0.09]'
-                  }`}
-                >
-                  {namingPet ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Sparkles className="h-3 w-3" />
-                  )}
-                  <span className="whitespace-nowrap">
-                    {namingPet ? t.aiPetAutoNameLoading : t.aiPetAutoNameBtn}
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            <div
-              className={`${dividerClass} flex min-h-[42px] min-w-0 items-center justify-between gap-3 px-3.5 py-2`}
-            >
-              <div className="w-[148px] shrink-0">
-                <label
-                  htmlFor="tabos-ai-pet-user-call-name"
-                  className={`block whitespace-nowrap text-[13px] leading-snug ${
-                    isDark ? 'text-white/88' : 'text-[#1d1d1f]'
-                  }`}
-                >
-                  {t.aiPetUserCallNameLabel}
-                </label>
-                <div
-                  className={`mt-0.5 text-[11px] leading-snug ${
-                    isDark ? 'text-white/46' : 'text-[#86868b]'
-                  }`}
-                >
-                  {t.aiPetUserCallNameDesc}
-                </div>
-              </div>
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <input
-                  id="tabos-ai-pet-user-call-name"
-                  type="text"
-                  value={userCallNameDraft}
-                  onChange={(e) => setUserCallNameDraft(sanitizeDraftName(e.target.value))}
-                  onBlur={commitUserCallName}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      commitUserCallName();
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  placeholder={t.aiPetUserCallNamePlaceholder}
-                  className={inlineInputClass}
-                />
-                {userCallNameDraft.length > 0 && (
-                  <span
-                    className={`shrink-0 text-[11px] tabular-nums ${
-                      isDark ? 'text-white/38' : 'text-[#86868b]'
-                    }`}
-                  >
-                    {Array.from(userCallNameDraft).length}/{AI_PET_NAME_MAX_LENGTH}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <SettingsRow
-              label={t.aiPetRoamLabel}
-              description={t.aiPetRoamDesc}
-              dark={isDark}
-              divided
-            >
-              <LiquidSwitch
-                checked={settings.aiPetRoamPaused !== true}
-                onChange={(roaming) => updateSettings({ aiPetRoamPaused: !roaming })}
-                ariaLabel={t.aiPetRoamLabel}
-                dark={isDark}
-              />
-            </SettingsRow>
-
-            <SettingsRow
-              label={t.aiPetColorLabel}
-              description={t.aiPetColorDesc}
-              dark={isDark}
-              divided
-            >
-              <ColorSwatches
-                colors={AI_PET_PRESET_COLORS}
-                value={normalizeAiPetColor(settings.aiPetColor)}
-                onChange={(aiPetColor) =>
-                  updateSettings({
-                    aiPetColor: normalizeAiPetColor(aiPetColor),
-                  })
-                }
-                dark={isDark}
-              />
-            </SettingsRow>
-
-            <div className={`${dividerClass} space-y-2 px-3.5 py-3`}>
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div
-                    className={`text-[13px] font-normal leading-snug ${
-                      isDark ? 'text-white/92' : 'text-[#1d1d1f]'
-                    }`}
-                  >
-                    {t.aiPetSizeLabel}
-                  </div>
-                  <div
-                    className={`mt-0.5 text-[11px] leading-snug ${
-                      isDark ? 'text-white/46' : 'text-[#86868b]'
-                    }`}
-                  >
-                    {t.aiPetSizeDesc}
-                  </div>
-                </div>
-                <span
-                  className={`shrink-0 text-[12px] tabular-nums ${
-                    isDark ? 'text-white/62' : 'text-[#6e6e73]'
-                  }`}
-                >
-                  {clampAiPetSize(settings.aiPetSize)} px
-                </span>
-              </div>
-              <LiquidSlider
-                min={AI_PET_MIN_SIZE}
-                max={AI_PET_MAX_SIZE}
-                step={2}
-                value={clampAiPetSize(settings.aiPetSize)}
-                onChange={(aiPetSize) =>
-                  updateSettings({ aiPetSize: clampAiPetSize(aiPetSize) })
-                }
-                ariaLabel={t.aiPetSizeLabel}
-                className="w-full"
-                dark={isDark}
-              />
-            </div>
-          </>
-        )}
-      </SettingsGroup>
-
-      <SettingsGroup
-        title={t.settingsSectionAiConnection}
-        dark={isDark}
-        footer={`${t.aiSettingsDesc} ${t.aiApiKeySecurityNote}`}
-        trailing={
+        {canResetPet && (
           <button
             type="button"
-            onClick={openCreateEditor}
-            className={`inline-flex items-center gap-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
-              isDark
-                ? 'text-[#0a84ff] hover:text-[#409cff]'
-                : 'text-[#007aff] hover:text-[#0062cc]'
-            }`}
+            onClick={() => {
+              setPetNameDraft('');
+              setUserCallNameDraft('');
+              updateSettings({
+                aiPetSize: AI_PET_DEFAULT_SIZE,
+                aiPetColor: AI_PET_DEFAULT_COLOR,
+                aiPetName: '',
+                aiPetUserCallName: '',
+              });
+            }}
+            className={`absolute left-3.5 top-3.5 text-[11.5px] font-medium transition-colors cursor-pointer ${accentTextClass}`}
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span>{t.aiConfigAdd}</span>
+            {t.aiPetSizeReset}
           </button>
-        }
+        )}
+
+        <div
+          className={`mt-4 mb-3 max-w-[90%] truncate rounded-full px-3 py-1 text-[12px] font-medium ${
+            isDark
+              ? 'bg-[#3a3a3c]/95 text-white/92 ring-1 ring-inset ring-white/[0.1]'
+              : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08] shadow-sm'
+          }`}
+        >
+          {greetingText}
+        </div>
+
+        <div className="flex h-[148px] items-center justify-center">
+          <AiPetPreviewOrb color={petColor} size={previewOrbSize} enabled={petEnabled} />
+        </div>
+
+        <div className={`mt-2 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11.5px] ${mutedTextClass}`}>
+          <span>{petEnabled ? (petRoaming ? '自主漫游中' : '已驻留') : '已隐藏'}</span>
+          <span aria-hidden="true">·</span>
+          <span className="tabular-nums">{petSize} px</span>
+          {petEnabled && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => updateSettings({ aiPetRoamPaused: petRoaming })}
+                className={`font-medium transition-colors cursor-pointer ${accentTextClass}`}
+              >
+                {petRoaming ? t.aiPetActionPause : t.aiPetActionResume}
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+
+      <div
+        className={`grid grid-cols-1 gap-3.5 md:grid-cols-2 transition-opacity ${
+          petEnabled ? '' : 'pointer-events-none opacity-50'
+        }`}
       >
-        {configs.length === 0 ? (
-          <div
-            className={`px-3.5 py-5 text-center text-[12.5px] ${
-              isDark ? 'text-white/48' : 'text-[#86868b]'
+        <section className={`${surfaceCardClass} space-y-3 p-4`}>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className={`text-[12px] font-semibold ${mutedTextClass}`}>称呼</h3>
+            <button
+              type="button"
+              disabled={namingPet || !petEnabled}
+              onClick={() => void handleAutoNamePet()}
+              title={t.aiPetAutoNameBtn}
+              className={`inline-flex items-center gap-1 text-[11.5px] font-medium transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-60 ${accentTextClass}`}
+            >
+              {namingPet ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Sparkles className="h-3 w-3" />
+              )}
+              <span>{namingPet ? t.aiPetAutoNameLoading : t.aiPetAutoNameBtn}</span>
+            </button>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="tabos-ai-pet-name"
+                className={`text-[11.5px] ${mutedTextClass}`}
+              >
+                {t.aiPetNameLabel}
+              </label>
+              {petNameDraft.length > 0 && (
+                <span className={`text-[10.5px] tabular-nums ${mutedTextClass}`}>
+                  {Array.from(petNameDraft).length}/{AI_PET_NAME_MAX_LENGTH}
+                </span>
+              )}
+            </div>
+            <input
+              id="tabos-ai-pet-name"
+              type="text"
+              value={petNameDraft}
+              onChange={(e) => setPetNameDraft(sanitizeDraftName(e.target.value))}
+              onBlur={commitPetName}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitPetName();
+                  e.currentTarget.blur();
+                }
+              }}
+              placeholder={t.aiPetNamePlaceholder}
+              className={`${fieldClass} h-[36px] w-full rounded-[11px] px-3`}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="tabos-ai-pet-user-call-name"
+                className={`text-[11.5px] ${mutedTextClass}`}
+              >
+                {t.aiPetUserCallNameLabel}
+              </label>
+              {userCallNameDraft.length > 0 && (
+                <span className={`text-[10.5px] tabular-nums ${mutedTextClass}`}>
+                  {Array.from(userCallNameDraft).length}/{AI_PET_NAME_MAX_LENGTH}
+                </span>
+              )}
+            </div>
+            <input
+              id="tabos-ai-pet-user-call-name"
+              type="text"
+              value={userCallNameDraft}
+              onChange={(e) => setUserCallNameDraft(sanitizeDraftName(e.target.value))}
+              onBlur={commitUserCallName}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitUserCallName();
+                  e.currentTarget.blur();
+                }
+              }}
+              placeholder={t.aiPetUserCallNamePlaceholder}
+              className={`${fieldClass} h-[36px] w-full rounded-[11px] px-3`}
+            />
+          </div>
+        </section>
+
+        <section className={`${surfaceCardClass} flex flex-col justify-between space-y-3.5 p-4`}>
+          <h3 className={`text-[12px] font-semibold ${mutedTextClass}`}>外观</h3>
+
+          <div className="space-y-2">
+            <div className={`text-[11.5px] ${mutedTextClass}`}>{t.aiPetColorLabel}</div>
+            <ColorSwatches
+              colors={AI_PET_PRESET_COLORS}
+              value={petColor}
+              onChange={(aiPetColor) =>
+                updateSettings({
+                  aiPetColor: normalizeAiPetColor(aiPetColor),
+                })
+              }
+              dark={isDark}
+            />
+          </div>
+
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between text-[11.5px]">
+              <span className={mutedTextClass}>{t.aiPetSizeLabel}</span>
+              <span
+                className={`font-medium tabular-nums ${
+                  isDark ? 'text-white/82' : 'text-[#1d1d1f]'
+                }`}
+              >
+                {petSize} px
+              </span>
+            </div>
+            <LiquidSlider
+              min={AI_PET_MIN_SIZE}
+              max={AI_PET_MAX_SIZE}
+              step={2}
+              value={petSize}
+              onChange={(aiPetSize) =>
+                updateSettings({ aiPetSize: clampAiPetSize(aiPetSize) })
+              }
+              ariaLabel={t.aiPetSizeLabel}
+              className="w-full"
+              dark={isDark}
+            />
+          </div>
+        </section>
+      </div>
+
+      <section className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <h3
+            className={`text-[12px] font-semibold ${
+              isDark ? 'text-white/82' : 'text-[#1d1d1f]/86'
             }`}
           >
-            {t.aiConfigsEmpty}
-          </div>
-        ) : (
-          configs.map((cfg, idx) => {
-            const isActive = cfg.id === activeConfigId;
-            const isTestingThis = testingId === cfg.id;
-            const isConfirmingDelete = confirmDeleteId === cfg.id;
-            return (
-              <div
-                key={cfg.id}
-                className={`${idx > 0 ? dividerClass : ''} flex min-h-[54px] min-w-0 items-center justify-between gap-2.5 px-3.5 py-2.5 transition-colors`}
-              >
+            {t.settingsSectionAiConnection}
+          </h3>
+          <span className={`text-[11px] ${mutedTextClass}`}>
+            {configs.length > 0 ? `共 ${configs.length} 个配置` : '尚未配置'}
+          </span>
+        </div>
+
+        <div className={`${surfaceCardClass} p-3.5`}>
+          {activeConfig ? (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div ref={dropdownRef} className="relative min-w-[200px] flex-1">
                 <button
                   type="button"
-                  onClick={() => handleActivateConfig(cfg.id)}
-                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
+                  aria-haspopup="listbox"
+                  aria-expanded={modelDropdownOpen}
+                  onClick={() => setModelDropdownOpen((prev) => !prev)}
+                  className={`flex w-full items-center justify-between gap-2.5 rounded-[14px] px-3 py-2.5 text-left transition-[transform,background-color] duration-100 active:scale-[0.99] cursor-pointer ${
+                    isDark
+                      ? 'bg-white/[0.065] ring-1 ring-inset ring-white/[0.11] hover:bg-white/[0.1]'
+                      : 'bg-black/[0.032] ring-1 ring-inset ring-black/[0.06] hover:bg-black/[0.055]'
+                  }`}
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center">
-                    <AiPlatformLogo platform={cfg.platform} isDark={isDark} size="md" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`truncate text-[13px] font-medium ${
-                          isDark ? 'text-white/92' : 'text-[#1d1d1f]'
-                        }`}
-                      >
-                        {cfg.name}
-                      </span>
-                      {isActive && (
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <AiPlatformLogo platform={activeConfig.platform} size="md" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
                         <span
-                          className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
-                            isDark
-                              ? 'bg-[#0a84ff]/20 text-[#5ac8fa]'
-                              : 'bg-[#007aff]/12 text-[#007aff]'
+                          className={`truncate text-[12.5px] font-semibold ${
+                            isDark ? 'text-white/92' : 'text-[#1d1d1f]'
                           }`}
                         >
-                          <Check className="h-2.5 w-2.5" />
-                          {t.aiConfigActiveBadge}
+                          {activeConfig.name}
                         </span>
-                      )}
+                        {activeConfig.supportsVision === true && (
+                          <span
+                            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                              isDark
+                                ? 'bg-white/[0.1] text-white/75'
+                                : 'bg-black/[0.055] text-[#48484a]'
+                            }`}
+                          >
+                            视觉
+                          </span>
+                        )}
+                      </div>
+                      <div className={`truncate text-[11px] ${mutedTextClass}`}>
+                        {getPlatformDisplayName(activeConfig.platform, settings.lang)} ·{' '}
+                        {activeConfig.model}
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 transition-transform ${mutedTextClass} ${
+                      modelDropdownOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {modelDropdownOpen && (
+                  <div
+                    role="listbox"
+                    className={`absolute bottom-[calc(100%+6px)] left-0 right-0 z-20 overflow-hidden rounded-[12px] py-1 shadow-2xl ${
+                      isDark
+                        ? 'bg-[#2c2c2e] ring-1 ring-white/[0.14]'
+                        : 'bg-white ring-1 ring-black/[0.09]'
+                    }`}
+                  >
+                    <div className="max-h-[220px] overflow-y-auto">
+                      {configs.map((cfg) => {
+                        const isAct = cfg.id === activeConfig.id;
+                        return (
+                          <button
+                            key={cfg.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isAct}
+                            onClick={() => handleActivateConfig(cfg.id)}
+                            className={`flex w-full items-center justify-between gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer ${
+                              isAct
+                                ? isDark
+                                  ? 'bg-[#0a84ff]/16'
+                                  : 'bg-[#007aff]/[0.08]'
+                                : isDark
+                                ? 'hover:bg-white/[0.06]'
+                                : 'hover:bg-black/[0.04]'
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <AiPlatformLogo platform={cfg.platform} size="sm" />
+                              <div className="min-w-0">
+                                <div
+                                  className={`truncate text-[12.5px] font-medium ${
+                                    isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                                  }`}
+                                >
+                                  {cfg.name}
+                                </div>
+                                <div className={`truncate text-[11px] ${mutedTextClass}`}>
+                                  {cfg.model}
+                                </div>
+                              </div>
+                            </div>
+                            {isAct && (
+                              <Check
+                                className={`h-3.5 w-3.5 shrink-0 ${
+                                  isDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
+                                }`}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                     <div
-                      className={`mt-0.5 truncate text-[11px] ${
-                        isDark ? 'text-white/46' : 'text-[#86868b]'
+                      className={`my-1 h-px ${
+                        isDark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={openCreateEditor}
+                      className={`flex w-full items-center gap-2 px-3 py-2 text-[12px] font-medium transition-colors cursor-pointer ${
+                        isDark
+                          ? 'text-[#0a84ff] hover:bg-[#0a84ff]/12'
+                          : 'text-[#007aff] hover:bg-[#007aff]/[0.07]'
                       }`}
                     >
-                      {getPlatformDisplayName(cfg.platform, settings.lang)} · {cfg.model}
-                    </div>
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{t.aiConfigAdd}…</span>
+                    </button>
                   </div>
-                </button>
-
-                <div className="flex shrink-0 items-center gap-1">
-                  {isConfirmingDelete ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteConfig(cfg.id)}
-                        className="rounded-[6px] bg-[#ff3b30] px-2 py-1 text-[11px] font-medium text-white hover:bg-[#ff453a] cursor-pointer"
-                      >
-                        {t.aiConfigDelete}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(null)}
-                        className={`rounded-[6px] px-2 py-1 text-[11px] font-medium cursor-pointer ${
-                          isDark
-                            ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
-                            : 'bg-black/[0.05] text-[#48484a] hover:bg-black/[0.09]'
-                        }`}
-                      >
-                        {t.aiConfigCancel}
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        disabled={isTestingThis}
-                        onClick={() => void handleTestSavedConfig(cfg)}
-                        title={t.aiConfigTestOne}
-                        aria-label={t.aiConfigTestOne}
-                        className={`flex h-7 w-7 items-center justify-center rounded-[7px] transition-colors cursor-pointer disabled:opacity-50 ${
-                          isDark
-                            ? 'text-white/62 hover:bg-white/[0.09] hover:text-white/92'
-                            : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
-                        }`}
-                      >
-                        {isTestingThis ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Zap className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditEditor(cfg)}
-                        title={t.aiConfigEdit}
-                        aria-label={t.aiConfigEdit}
-                        className={`flex h-7 w-7 items-center justify-center rounded-[7px] transition-colors cursor-pointer ${
-                          isDark
-                            ? 'text-white/62 hover:bg-white/[0.09] hover:text-white/92'
-                            : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
-                        }`}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(cfg.id)}
-                        title={t.aiConfigDelete}
-                        aria-label={t.aiConfigDelete}
-                        className={`flex h-7 w-7 items-center justify-center rounded-[7px] transition-colors cursor-pointer ${
-                          isDark
-                            ? 'text-white/48 hover:bg-[#ff453a]/16 hover:text-[#ff6961]'
-                            : 'text-[#86868b] hover:bg-[#ff3b30]/10 hover:text-[#ff3b30]'
-                        }`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })
-        )}
-      </SettingsGroup>
-
-      {editingConfig && editorPlatform && (
-        <form onSubmit={handleSaveEditor} className="min-w-0">
-          <SettingsGroup
-            title={
-              configs.some((c) => c.id === editingConfig.id)
-                ? t.aiConfigEdit
-                : t.aiConfigAdd
-            }
-            dark={isDark}
-          >
-            <div className="space-y-2.5 px-3.5 py-3">
-              {(
-                [
-                  { label: t.aiPlatformGroupCn, items: cnPlatforms },
-                  { label: t.aiPlatformGroupGlobal, items: globalPlatforms },
-                  { label: t.aiPlatformGroupCustom, items: customPlatforms },
-                ] as const
-              ).map((group) => (
-                <div key={group.label} className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className={`w-[58px] shrink-0 text-[11px] ${
-                      isDark ? 'text-white/45' : 'text-[#86868b]'
-                    }`}
-                  >
-                    {group.label}
-                  </span>
-                  <div className="flex flex-1 flex-wrap gap-1">
-                    {group.items.map((platform) => {
-                      const selected = editingConfig.platform === platform.id;
-                      const label =
-                        settings.lang === 'en' ? platform.labelEn : platform.labelZh;
-                      return (
-                        <button
-                          key={platform.id}
-                          type="button"
-                          onClick={() => handleSelectPlatformInEditor(platform.id)}
-                          className={`inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
-                            selected
-                              ? isDark
-                                ? 'bg-white/[0.16] text-white ring-1 ring-white/25'
-                                : 'bg-white text-[#1d1d1f] shadow-sm ring-1 ring-black/10'
-                              : isDark
-                              ? 'bg-white/[0.05] text-white/70 hover:bg-white/[0.11] hover:text-white/95'
-                              : 'bg-black/[0.04] text-[#48484a] hover:bg-black/[0.08] hover:text-[#1d1d1f]'
-                          }`}
-                        >
-                          <AiPlatformLogo platform={platform.id} isDark={isDark} size="sm" />
-                          <span>{label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div
-              className={`${dividerClass} flex min-h-[42px] min-w-0 items-center gap-3 px-3.5 py-1.5`}
-            >
-              <label
-                htmlFor="tabos-ai-cfg-name"
-                className={`w-[128px] shrink-0 whitespace-nowrap text-[13px] ${
-                  isDark ? 'text-white/88' : 'text-[#1d1d1f]'
-                }`}
-              >
-                {t.aiConfigNameLabel}
-              </label>
-              <input
-                id="tabos-ai-cfg-name"
-                type="text"
-                value={editingConfig.name}
-                onChange={(e) =>
-                  setEditingConfig({ ...editingConfig, name: e.target.value })
-                }
-                placeholder={t.aiConfigNamePlaceholder}
-                className={inlineInputClass}
-              />
-            </div>
-
-            <div
-              className={`${dividerClass} flex min-h-[42px] min-w-0 items-center gap-3 px-3.5 py-1.5`}
-            >
-              <label
-                htmlFor="tabos-ai-base-url"
-                className={`w-[128px] shrink-0 whitespace-nowrap text-[13px] ${
-                  isDark ? 'text-white/88' : 'text-[#1d1d1f]'
-                }`}
-              >
-                {t.aiBaseUrlLabel}
-              </label>
-              <input
-                id="tabos-ai-base-url"
-                type="url"
-                value={editingConfig.baseUrl}
-                onChange={(e) =>
-                  setEditingConfig({ ...editingConfig, baseUrl: e.target.value })
-                }
-                placeholder={editorPlatform.defaultUrl || t.aiBaseUrlPlaceholder}
-                className={inlineInputClass}
-              />
-            </div>
-
-            <div
-              className={`${dividerClass} flex min-h-[42px] min-w-0 items-center gap-3 px-3.5 py-1.5`}
-            >
-              <div className="w-[128px] shrink-0">
-                <label
-                  htmlFor="tabos-ai-api-key"
-                  className={`block whitespace-nowrap text-[13px] ${
-                    isDark ? 'text-white/88' : 'text-[#1d1d1f]'
-                  }`}
-                >
-                  {t.aiApiKeyLabel}
-                </label>
-                {editorIsCustomLocal && (
-                  <span
-                    className={`block text-[10.5px] leading-tight ${
-                      isDark ? 'text-white/44' : 'text-[#86868b]'
-                    }`}
-                  >
-                    {t.aiApiKeyLocalOptional}
-                  </span>
                 )}
               </div>
-              <div className="relative flex min-w-0 flex-1 items-center">
-                <input
-                  id="tabos-ai-api-key"
-                  type={showAiKey ? 'text' : 'password'}
-                  value={editingConfig.apiKey}
-                  onChange={(e) =>
-                    setEditingConfig({ ...editingConfig, apiKey: e.target.value })
-                  }
-                  placeholder={t.aiApiKeyPlaceholder}
-                  autoComplete="off"
-                  className={`${inlineInputClass} pr-7`}
-                />
+
+              <div className="flex shrink-0 items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowAiKey((v) => !v)}
-                  aria-label={showAiKey ? t.aiHideKey : t.aiShowKey}
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] transition-colors cursor-pointer ${
-                    isDark
-                      ? 'text-white/46 hover:bg-white/[0.08] hover:text-white/86'
-                      : 'text-[#86868b] hover:bg-black/[0.05] hover:text-[#1d1d1f]'
-                  }`}
+                  disabled={testingId === activeConfig.id}
+                  onClick={() => void handleTestSavedConfig(activeConfig)}
+                  className={`${pillSecondaryClass} h-[38px]`}
                 >
-                  {showAiKey ? (
-                    <EyeOff className="h-3.5 w-3.5" />
+                  {testingId === activeConfig.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Eye className="h-3.5 w-3.5" />
+                    <Zap className="h-3.5 w-3.5" />
                   )}
+                  <span>{t.aiConfigTestOne}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openEditEditor(activeConfig)}
+                  className={`${pillSecondaryClass} h-[38px]`}
+                >
+                  编辑
+                </button>
+                <button
+                  type="button"
+                  onClick={openCreateEditor}
+                  className={`${pillPrimaryClass} h-[38px] px-4`}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>新增</span>
                 </button>
               </div>
             </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 py-1">
+              <div className={`text-[12.5px] ${mutedTextClass}`}>{t.aiConfigsEmpty}</div>
+              <button
+                type="button"
+                onClick={openCreateEditor}
+                className={primaryBtnClass}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{t.aiConfigAdd}</span>
+              </button>
+            </div>
+          )}
+        </div>
 
-            <div className={`${dividerClass} space-y-2 px-3.5 py-2.5`}>
-              <div className="flex min-w-0 items-center gap-3">
-                <label
-                  htmlFor="tabos-ai-model"
-                  className={`w-[128px] shrink-0 whitespace-nowrap text-[13px] ${
-                    isDark ? 'text-white/88' : 'text-[#1d1d1f]'
+        <p className={`px-1 pt-0.5 text-[11.5px] leading-relaxed ${mutedTextClass}`}>
+          {t.aiApiKeySecurityNote}
+        </p>
+      </section>
+
+      {editingConfig &&
+        editorPlatform &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tabos-ai-editor-title"
+            className="fixed inset-0 z-[10050] flex items-center justify-center bg-black/28 p-5 backdrop-blur-[10px]"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget && testingId !== editingConfig.id) {
+                setEditingConfig(null);
+              }
+            }}
+          >
+            <form
+              onSubmit={(e) => void handleTestEditor(e)}
+              className={`w-full max-w-[580px] rounded-[26px] p-6 sm:p-7 backdrop-blur-2xl backdrop-saturate-180 space-y-5 ${
+                isDark
+                  ? 'bg-[#242529]/92 text-white shadow-[0_32px_80px_rgba(0,0,0,0.58),0_0_0_0.5px_rgba(255,255,255,0.16),inset_0_1px_0_rgba(255,255,255,0.14)]'
+                  : 'bg-white/90 text-[#1d1d1f] shadow-[0_32px_84px_rgba(15,23,42,0.22),0_0_0_0.5px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.95)]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2
+                    id="tabos-ai-editor-title"
+                    className="text-[18px] font-semibold tracking-[-0.02em] leading-tight"
+                  >
+                    {isEditingExisting ? t.aiConfigEdit : t.aiConfigAdd}
+                  </h2>
+                  <p className={`mt-1 text-[12px] ${mutedTextClass}`}>
+                    选择平台并填写密钥，支持下拉快选或自定义输入模型名
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={testingId === editingConfig.id}
+                  onClick={() => setEditingConfig(null)}
+                  aria-label={t.aiConfigCancel}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-[transform,background-color] duration-100 active:scale-[0.94] cursor-pointer disabled:opacity-45 ${
+                    isDark
+                      ? 'bg-white/[0.1] text-white/78 hover:bg-white/[0.18]'
+                      : 'bg-black/[0.06] text-[#6e6e73] hover:bg-black/[0.1]'
                   }`}
                 >
-                  {t.aiModelLabel}
-                </label>
-                <input
-                  id="tabos-ai-model"
-                  type="text"
-                  value={editingConfig.model}
-                  onChange={(e) =>
-                    setEditingConfig({ ...editingConfig, model: e.target.value })
-                  }
-                  placeholder={t.aiModelPlaceholder}
-                  className={inlineInputClass}
-                />
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              {editorPlatform.models.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1 pl-0 sm:pl-[140px]">
-                  <span
-                    className={`mr-1 text-[10.5px] ${
-                      isDark ? 'text-white/42' : 'text-[#86868b]'
-                    }`}
-                  >
-                    {t.aiConfigRecommendedModels}:
-                  </span>
-                  {editorPlatform.models.map((modelName) => {
-                    const active = editingConfig.model.trim() === modelName;
+
+              <div className="space-y-2">
+                <div className={`text-[12px] font-medium tracking-[0.01em] ${mutedTextClass}`}>
+                  {t.aiProviderPresets}
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  {BUILTIN_AI_PLATFORMS.map((platform) => {
+                    const selected = editingConfig.platform === platform.id;
+                    const label =
+                      settings.lang === 'en' ? platform.labelEn : platform.labelZh;
                     return (
                       <button
-                        key={modelName}
+                        key={platform.id}
                         type="button"
-                        onClick={() =>
-                          setEditingConfig({ ...editingConfig, model: modelName })
-                        }
-                        className={`rounded-[5px] px-2 py-0.5 text-[11px] transition-colors cursor-pointer ${
-                          active
+                        onClick={() => handleSelectPlatformInEditor(platform.id)}
+                        className={`flex h-[38px] items-center justify-center gap-1.5 rounded-[12px] px-2.5 text-[12px] font-medium transition-[transform,background-color,box-shadow] duration-100 active:scale-[0.96] cursor-pointer ${
+                          selected
                             ? isDark
-                              ? 'bg-white/[0.18] text-white font-medium'
-                              : 'bg-black/[0.1] text-[#1d1d1f] font-medium'
+                              ? 'bg-[#0a84ff]/20 text-[#64d2ff] shadow-[0_0_0_1.5px_rgba(10,132,255,0.65),inset_0_0.5px_0_rgba(255,255,255,0.16)]'
+                              : 'bg-[#007aff]/[0.1] text-[#007aff] shadow-[0_0_0_1.5px_rgba(0,122,255,0.45),inset_0_1px_0_rgba(255,255,255,0.75)]'
                             : isDark
-                            ? 'bg-white/[0.04] text-white/60 hover:bg-white/[0.09] hover:text-white/88'
-                            : 'bg-black/[0.03] text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                            ? 'bg-white/[0.06] text-white/82 hover:bg-white/[0.11]'
+                            : 'bg-black/[0.04] text-[#3a3a3c] hover:bg-black/[0.075]'
                         }`}
                       >
-                        {modelName}
+                        <AiPlatformLogo platform={platform.id} size="sm" />
+                        <span className="truncate">{label}</span>
                       </button>
                     );
                   })}
                 </div>
-              )}
-            </div>
+              </div>
 
-            <div className={`${dividerClass} flex flex-wrap items-center justify-end gap-2 px-3.5 py-2.5`}>
-              <button
-                type="button"
-                onClick={() => setEditingConfig(null)}
-                className={secondaryBtnClass}
+              <div className="space-y-3.5">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="tabos-ai-api-key"
+                      className={`text-[12px] font-medium ${mutedTextClass}`}
+                    >
+                      {t.aiApiKeyLabel}
+                    </label>
+                    {editorIsCustomLocal && (
+                      <span className={`text-[11px] ${mutedTextClass}`}>
+                        {t.aiApiKeyLocalOptional}
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative flex items-center">
+                    <input
+                      id="tabos-ai-api-key"
+                      type={showAiKey ? 'text' : 'password'}
+                      value={editingConfig.apiKey}
+                      onChange={(e) =>
+                        setEditingConfig({ ...editingConfig, apiKey: e.target.value })
+                      }
+                      placeholder={t.aiApiKeyPlaceholder}
+                      autoComplete="off"
+                      className={`${fieldClass} h-[40px] w-full rounded-[12px] px-3.5 pr-10 text-[13px]`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAiKey((v) => !v)}
+                      aria-label={showAiKey ? t.aiHideKey : t.aiShowKey}
+                      className={`absolute right-2 flex h-7 w-7 items-center justify-center rounded-[8px] transition-colors cursor-pointer ${
+                        isDark
+                          ? 'text-white/50 hover:bg-white/[0.08] hover:text-white/88'
+                          : 'text-[#86868b] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                      }`}
+                    >
+                      {showAiKey ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="tabos-ai-model"
+                    className={`block text-[12px] font-medium ${mutedTextClass}`}
+                  >
+                    {t.aiModelLabel}
+                  </label>
+                  <ModelComboBox
+                    id="tabos-ai-model"
+                    value={editingConfig.model}
+                    presets={editorPlatform.models}
+                    placeholder={t.aiModelPlaceholder}
+                    isDark={isDark}
+                    onChange={(model) =>
+                      setEditingConfig({
+                        ...editingConfig,
+                        model,
+                        supportsVision: undefined,
+                      })
+                    }
+                  />
+                </div>
+
+                <div
+                  className={`overflow-hidden rounded-[14px] ${
+                    isDark
+                      ? 'bg-white/[0.045] ring-1 ring-inset ring-white/[0.08]'
+                      : 'bg-black/[0.03] ring-1 ring-inset ring-black/[0.055]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    disabled={editingConfig.platform === 'custom'}
+                    onClick={() => setAdvancedOpen((prev) => !prev)}
+                    className="flex w-full items-center justify-between px-3.5 py-2.5 text-[12px] font-medium transition-colors hover:bg-black/[0.02] cursor-pointer disabled:cursor-default disabled:hover:bg-transparent"
+                  >
+                    <span className={mutedTextClass}>高级选项 · 配置名称与接口地址</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform ${mutedTextClass} ${
+                        showAdvancedFields ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {showAdvancedFields && (
+                    <div
+                      className={`grid grid-cols-1 gap-3 border-t px-3.5 py-3 sm:grid-cols-2 ${
+                        isDark ? 'border-white/[0.08]' : 'border-black/[0.06]'
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="tabos-ai-cfg-name"
+                          className={`block text-[11.5px] ${mutedTextClass}`}
+                        >
+                          {t.aiConfigNameLabel}
+                        </label>
+                        <input
+                          id="tabos-ai-cfg-name"
+                          type="text"
+                          value={editingConfig.name}
+                          onChange={(e) =>
+                            setEditingConfig({ ...editingConfig, name: e.target.value })
+                          }
+                          placeholder={t.aiConfigNamePlaceholder}
+                          className={`${fieldClass} h-[36px] w-full rounded-[10px] px-3`}
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="tabos-ai-base-url"
+                          className={`block text-[11.5px] ${mutedTextClass}`}
+                        >
+                          {t.aiBaseUrlLabel}
+                        </label>
+                        <input
+                          id="tabos-ai-base-url"
+                          type="url"
+                          value={editingConfig.baseUrl}
+                          onChange={(e) =>
+                            setEditingConfig({
+                              ...editingConfig,
+                              baseUrl: e.target.value,
+                              supportsVision: undefined,
+                            })
+                          }
+                          placeholder={editorPlatform.defaultUrl || t.aiBaseUrlPlaceholder}
+                          className={`${fieldClass} h-[36px] w-full rounded-[10px] px-3`}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {editorError && (
+                <div
+                  role="alert"
+                  className={`rounded-[12px] px-3.5 py-2.5 text-[12px] leading-snug ${
+                    isDark
+                      ? 'bg-[#ff453a]/16 text-[#ff8b84] ring-1 ring-inset ring-[#ff453a]/28'
+                      : 'bg-[#ff3b30]/[0.08] text-[#d70015] ring-1 ring-inset ring-[#ff3b30]/22'
+                  }`}
+                >
+                  {editorError}
+                </div>
+              )}
+
+              <div
+                className={`flex items-center justify-between gap-3 border-t pt-4 ${
+                  isDark ? 'border-white/[0.08]' : 'border-black/[0.06]'
+                }`}
               >
-                {t.aiConfigCancel}
-              </button>
-              <button
-                type="submit"
-                disabled={testingId === editingConfig.id}
-                className={primaryBtnClass}
-              >
-                {testingId === editingConfig.id && (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                )}
-                <span>
-                  {testingId === editingConfig.id ? t.aiTesting : t.aiTestAndSave}
-                </span>
-              </button>
-            </div>
-          </SettingsGroup>
-        </form>
-      )}
+                <div className="flex items-center gap-1.5">
+                  {isEditingExisting ? (
+                    confirmDeleteInModal ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteConfig(editingConfig.id)}
+                          className={`${destructiveSolidBtnClass} h-[34px] rounded-full px-4`}
+                        >
+                          确认删除
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteInModal(false)}
+                          className={`${pillSecondaryClass} h-[34px] px-3.5 text-[12.5px]`}
+                        >
+                          {t.aiConfigCancel}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteInModal(true)}
+                        className={`${destructiveSubtleBtnClass} h-[34px] rounded-full px-4`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>{t.aiConfigDelete}</span>
+                      </button>
+                    )
+                  ) : (
+                    <span className={`text-[11.5px] ${mutedTextClass}`}>密钥仅保存在本机浏览器</span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={testingId === editingConfig.id}
+                    onClick={() => setEditingConfig(null)}
+                    className={pillSecondaryClass}
+                  >
+                    {t.aiConfigCancel}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={testingId === editingConfig.id}
+                    className={pillPrimaryClass}
+                  >
+                    {testingId === editingConfig.id && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    )}
+                    <span>
+                      {testingId === editingConfig.id ? t.aiTesting : t.aiTestAndSave}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

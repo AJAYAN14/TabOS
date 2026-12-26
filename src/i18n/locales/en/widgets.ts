@@ -193,4 +193,8 @@ export const enWidgets: typeof zhWidgets = {
   variantCalcCurrency: 'Currency',
   variantHistoryRecent: 'Recent',
   variantHistoryFrequent: 'Most Visited',
+  widgetReplace: 'Replace Widget…',
+  widgetReplaceTitle: 'Replace "{name}"',
+  widgetReplaceHint: 'Showing same-size ({size}) widgets. Click to replace in place.',
+  widgetReplaceEmpty: 'No matching widgets for size {size}',
 };

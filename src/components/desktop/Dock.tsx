@@ -8,7 +8,7 @@ import { useAccountDisplay } from '../../hooks/useAccountDisplay';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useViewportMode } from '../../hooks/useViewportMode';
-import { getAppleIconRadiusPx, getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
+import { getAppleIconRadiusPx, useSquircle } from '../../hooks/useSquircle';
 import { getAccountAvatarInitialStyle } from '../../services/supabase/accountPreview';
 import { AccountAvatar, AccountAvatarSkeleton } from '../ui/AccountAvatar';
 import { BookmarkWidget } from '../widgets/BookmarkWidget';
@@ -19,8 +19,6 @@ import { solveAnalyticSpring } from '../../utils/spring';
 import { removeDockItemWithUndo } from '../../utils/undoableDesktop';
 
 const DOCK_BOTTOM_OFFSET_VMIN = 1;
-
-const getDesktopDockRadius = () => getViewportVminPx(3.2);
 
 const DockInsertSlot: React.FC<{ style: React.CSSProperties }> = ({ style }) => {
   const slotRef = useSquircle<HTMLDivElement>(null, {
@@ -42,7 +40,7 @@ const DockTooltip: React.FC<{ label: string }> = ({ label }) => (
     style={{
       bottom: 'calc(var(--dock-item-size) * var(--dock-scale, 1) + 12px)',
     }}
-    className="pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 translate-y-1 opacity-0 transition-all duration-150 ease-out group-hover/dock-item:translate-y-0 group-hover/dock-item:opacity-100 whitespace-nowrap rounded-lg bg-[#1d1d1f]/82 px-2.5 py-1 text-[12px] font-medium leading-tight text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.28)] backdrop-blur-xl select-none"
+    className="pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 translate-y-1 opacity-0 transition-all duration-150 ease-out group-hover/dock-item:translate-y-0 group-hover/dock-item:opacity-100 whitespace-nowrap rounded-lg bg-[#1d1d1f]/90 px-2.5 py-1 text-[12px] font-medium leading-tight text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.28)] select-none"
   >
     {label}
   </span>
@@ -264,10 +262,7 @@ export const Dock: React.FC<DockProps> = ({
     data: { kind: 'dock' },
   });
 
-  const dockRadius = isMobile ? 16 : getDesktopDockRadius;
-  const dockSurfaceRef = useSquircle<HTMLDivElement>(null, {
-    radius: dockRadius,
-  });
+  const dockSurfaceRef = useRef<HTMLDivElement | null>(null);
   const addButtonSquircleRef = useSquircle<HTMLButtonElement>(null, {
     radius: getAppleIconRadiusPx,
   });

@@ -217,11 +217,11 @@ export function useMacFolderMotion({
     []
   );
 
-  const applyBackdropProgress = useCallback((cp: number) => {
+  const applyBackdropProgress = useCallback((cp: number, mode: 'enter' | 'exit') => {
     const backdropEl = backdropRef.current;
     if (!backdropEl) return;
-    const backdropP = smoothstep(0.0, 0.86, cp);
-    backdropEl.style.opacity = backdropP.toFixed(4);
+    backdropEl.style.opacity =
+      mode === 'exit' ? smoothstep(0.0, 0.86, cp).toFixed(4) : '1';
   }, []);
 
   const applyFrame = useCallback(
@@ -303,7 +303,7 @@ export function useMacFolderMotion({
         titleEl.style.transform = `translate3d(0, ${titleY.toFixed(2)}px, 0) scale(${titleScale.toFixed(4)})`;
       }
 
-      applyBackdropProgress(cp);
+      applyBackdropProgress(cp, mode);
     },
     [applyBackdropProgress, syncGlassShellToRect]
   );

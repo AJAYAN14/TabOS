@@ -1,4 +1,4 @@
-import type { ScreenItem } from '../types';
+import type { ScreenItem, WidgetData } from '../types';
 import { useAppStore } from '../store/useAppStore';
 import { useToastStore } from '../store/useToastStore';
 import type { DesktopSnapshot } from '../store/slices/types';
@@ -29,7 +29,7 @@ function showUndoableDesktopToast(message: string, snapshot: DesktopSnapshot): v
   });
 }
 
-function getScreenItemLabel(item: ScreenItem): string | null {
+export function getScreenItemLabel(item: ScreenItem): string | null {
   const d = item.data;
   if (d.type === 'bookmark' || d.type === 'folder') {
     return d.title?.trim() || null;
@@ -74,6 +74,29 @@ export function removeScreenItemWithUndo(screenId: string, itemId: string): void
     ? t.toastRemovedItem.replace('{name}', label)
     : t.toastRemovedWidget;
   showUndoableDesktopToast(message, snapshot);
+}
+
+export function replaceScreenItemWithUndo(
+  screenId: string,
+  itemId: string,
+  nextData: WidgetData
+): boolean {
+  const state = useAppStore.getState();
+  const screen = state.screens.find((sc) => sc.id === screenId);
+  const target = screen?.layout.find((it) => it.id === itemId);
+  if (!target) return false;
+  const snapshot = captureDesktopSnapshot();
+  const fromLabel = getScreenItemLabel(target);
+  const toLabel = getScreenItemLabel({ ...target, data: nextData });
+  const ok = state.replaceScreenItem(screenId, itemId, nextData);
+  if (!ok) return false;
+  const t = getT();
+  const message =
+    fromLabel && toLabel
+      ? t.toastReplacedItem.replace('{from}', fromLabel).replace('{to}', toLabel)
+      : t.toastReplacedWidget;
+  showUndoableDesktopToast(message, snapshot);
+  return true;
 }
 
 export function removeDockItemWithUndo(dockId: string): void {
