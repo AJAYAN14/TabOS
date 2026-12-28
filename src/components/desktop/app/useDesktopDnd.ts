@@ -609,7 +609,7 @@ export function useDesktopDnd({
         if (dwellCandidateRef.current !== centerTarget.id) {
           clearDwellTimer();
           dwellCandidateRef.current = centerTarget.id;
-          // Exact Tabrr delays: 70ms to add into existing folder, 350ms to create new folder
+          // Delays: 70ms to add into existing folder, 350ms to create new folder
           const delayMs = centerTarget.data.type === 'folder' ? 70 : 350;
           dwellTimerRef.current = setTimeout(() => {
             mergeTargetRef.current = centerTarget.id;

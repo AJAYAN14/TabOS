@@ -404,13 +404,28 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
                     className={`flex items-center gap-[4.5cqh] border-t pt-[3.2cqh] first:border-t-0 first:pt-0 ${dividerClass}`}
                   >
                     {renderCheckCircle(item, 'h-[9.5cqh] w-[9.5cqh]', true)}
-                    <span
-                      className={`truncate text-[8.8cqh] leading-tight transition-opacity ${itemTextClass} ${
-                        done ? 'opacity-50' : ''
-                      }`}
-                    >
-                      {item.title}
-                    </span>
+                    <div className="min-w-0 flex-1 flex items-center gap-[3cqh]">
+                      {item.icon && (
+                        <span
+                          className={`flex h-[11cqh] w-[11cqh] shrink-0 items-center justify-center rounded-full text-white ${
+                            done ? 'opacity-50' : ''
+                          }`}
+                          style={{ backgroundColor: item.color || accentColor }}
+                        >
+                          <TodoListGlyph
+                            icon={item.icon}
+                            className="h-[6.4cqh] w-[6.4cqh]"
+                          />
+                        </span>
+                      )}
+                      <span
+                        className={`truncate text-[8.8cqh] leading-tight transition-opacity ${itemTextClass} ${
+                          done ? 'opacity-50' : ''
+                        }`}
+                      >
+                        {item.title}
+                      </span>
+                    </div>
                   </div>
                 );
               })
@@ -474,6 +489,19 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
                     >
                       {renderCheckCircle(item, 'h-[10.5cqh] w-[10.5cqh]')}
                       <div className="min-w-0 flex-1 flex items-center gap-[3cqh]">
+                        {item.icon && (
+                          <span
+                            className={`flex h-[11cqh] w-[11cqh] shrink-0 items-center justify-center rounded-full text-white ${
+                              done ? 'opacity-50' : ''
+                            }`}
+                            style={{ backgroundColor: item.color || accentColor }}
+                          >
+                            <TodoListGlyph
+                              icon={item.icon}
+                              className="h-[6.4cqh] w-[6.4cqh]"
+                            />
+                          </span>
+                        )}
                         {priorityStr && (
                           <span
                             className="shrink-0 text-[8.2cqh] font-bold"
@@ -629,6 +657,19 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-[1.8cqh]">
+                        {item.icon && (
+                          <span
+                            className={`flex h-[5.8cqh] w-[5.8cqh] shrink-0 items-center justify-center rounded-full text-white ${
+                              done ? 'opacity-50' : ''
+                            }`}
+                            style={{ backgroundColor: item.color || accentColor }}
+                          >
+                            <TodoListGlyph
+                              icon={item.icon}
+                              className="h-[3.4cqh] w-[3.4cqh]"
+                            />
+                          </span>
+                        )}
                         {priorityStr && (
                           <span
                             className="shrink-0 text-[4.1cqh] font-bold"

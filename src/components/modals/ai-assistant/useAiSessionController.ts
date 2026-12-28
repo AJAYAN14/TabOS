@@ -14,11 +14,13 @@ import {
 import {
   collectBookmarkSummaries,
   collectCountdownWidgets,
+  collectLibrarySummaries,
   collectRssWidgets,
   collectWeatherWidgets,
   readScreenTimeSummary,
   runAiAssistantTurn,
 } from '../../../engine/aiTools';
+import { getAllMailAccountStatuses } from '../../../platform/mail/service';
 import {
   clearAiSessions,
   createAiMessageId,
@@ -40,6 +42,7 @@ import { formatMessageContentForHistory } from './aiAssistantUtils';
 
 interface UseAiSessionControllerParams {
   open: boolean;
+  minimized?: boolean;
   initialPrompt?: string;
   initialDraftOnly: boolean;
   onConsumeInitialPrompt?: () => void;
@@ -65,6 +68,7 @@ interface UseAiSessionControllerParams {
 
 export function useAiSessionController({
   open,
+  minimized = false,
   initialPrompt,
   initialDraftOnly,
   onConsumeInitialPrompt,
@@ -99,6 +103,9 @@ export function useAiSessionController({
 
   const abortRef = useRef<AbortController | null>(null);
   const hasOpenedOnceRef = useRef(false);
+  const wasMinimizedRef = useRef(false);
+  const minimizedRef = useRef(minimized);
+  minimizedRef.current = minimized;
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const createdAtRef = useRef<number>(Date.now());
@@ -136,12 +143,20 @@ export function useAiSessionController({
     [t]
   );
 
-  // 每次打开弹窗默认呈现干净新对话，同时后台加载最近 10 次暂存历史并恢复未发送草稿
+  // 每次打开弹窗默认呈现干净新对话；若为最小化恢复则保留当前会话与后台请求状态
   useEffect(() => {
     if (!open) {
       if (draftLoadedRef.current && draftDirtyRef.current) {
         void saveAiDraft(inputValueRef.current);
       }
+      if (minimizedRef.current) {
+        wasMinimizedRef.current = true;
+        clearWelcomeTimers();
+        hoveredPromptRef.current = false;
+        setOpenSessionReady(false);
+        return;
+      }
+      wasMinimizedRef.current = false;
       abortRef.current?.abort();
       abortRef.current = null;
       clearWelcomeTimers();
@@ -156,18 +171,23 @@ export function useAiSessionController({
       return;
     }
 
-    setSessionId(createAiSessionId());
-    createdAtRef.current = Date.now();
-    setMessages([]);
-    setHistoryQuery('');
-    setSidebarOpen(true);
-    setStatusHint('');
-    setOpenSessionReady(true);
-    if (hasOpenedOnceRef.current) {
-      setPromptSeed((s) => s + 1);
-    } else {
-      hasOpenedOnceRef.current = true;
+    const isRestoring = wasMinimizedRef.current;
+    wasMinimizedRef.current = false;
+
+    if (!isRestoring) {
+      setSessionId(createAiSessionId());
+      createdAtRef.current = Date.now();
+      setMessages([]);
+      setHistoryQuery('');
+      setSidebarOpen(true);
+      setStatusHint('');
+      if (hasOpenedOnceRef.current) {
+        setPromptSeed((s) => s + 1);
+      } else {
+        hasOpenedOnceRef.current = true;
+      }
     }
+    setOpenSessionReady(true);
     void loadAiSessions().then(setSessions);
 
     let cancelled = false;
@@ -181,6 +201,9 @@ export function useAiSessionController({
     }
 
     const timer = window.setTimeout(() => {
+      if (isRestoring) {
+        scrollEndRef.current?.scrollIntoView({ block: 'end' });
+      }
       const el = inputRef.current;
       if (el && !el.disabled) {
         el.focus();
@@ -275,7 +298,13 @@ export function useAiSessionController({
       const countdownWidgets = collectCountdownWidgets(storeState.screens);
       const rssWidgets = collectRssWidgets(storeState.screens);
       const bookmarks = collectBookmarkSummaries(storeState.screens, storeState.dock);
+      const libraryEntries = collectLibrarySummaries(
+        storeState.libraryItems,
+        storeState.libraryGroups,
+        lang
+      );
       const screenTime = readScreenTimeSummary();
+      const mailStatuses = await getAllMailAccountStatuses();
       const res = await runAiAssistantTurn({
         ai: aiSettings,
         history: baseMessages.map((m) => ({
@@ -297,7 +326,13 @@ export function useAiSessionController({
           countdownWidgets,
           rssWidgets,
           bookmarks,
+          libraryEntries,
           screenTime,
+          mailSettings: storeState.settings.mail,
+          mailStatus: {
+            gmailConnected: mailStatuses.gmail.connected && !mailStatuses.gmail.expired,
+            outlookConnected: mailStatuses.outlook.connected && !mailStatuses.outlook.expired,
+          },
           lang,
           petName: normalizeAiPetCallName(storeState.settings.aiPetName),
           userCallName: normalizeAiPetCallName(storeState.settings.aiPetUserCallName),

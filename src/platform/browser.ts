@@ -8,7 +8,14 @@ import type {
 } from '../types';
 import { getRandomBookmarkColor } from '../data/presets';
 
-export type BrowserPermissionName = 'history' | 'bookmarks' | 'favicon' | 'downloads';
+export type BrowserPermissionName =
+  | 'history'
+  | 'bookmarks'
+  | 'favicon'
+  | 'downloads'
+  | 'system.cpu'
+  | 'system.memory'
+  | 'system.storage';
 export type HistoryTimeRange = 'today' | 'yesterday' | 'week' | 'all';
 export type HistorySortBy = 'recent' | 'frequent';
 
@@ -812,7 +819,109 @@ export function getSearchEngineOrigin(engine: SearchEngine, lang?: string): stri
   }
 }
 
+export type BrowserKind =
+  | 'chrome'
+  | 'edge'
+  | 'brave'
+  | 'opera'
+  | 'vivaldi'
+  | 'firefox'
+  | 'generic';
+
+export interface BrowserPasswordManagerInfo {
+  browser: BrowserKind;
+  url: string;
+  icon: string;
+}
+
+const NON_CHROME_CHROMIUM_UA_RE =
+  /\b(YaBrowser|SamsungBrowser|UCBrowser|QQBrowser|MicroMessenger|MetaSr|360|QIHU|2345Explorer|LieBaoFast|Maxthon|SogouMobileBrowser|Quark|Alipay|DingTalk)\b/i;
+
+export function detectBrowserKind(): BrowserKind {
+  if (typeof navigator === 'undefined') return 'generic';
+  const ua = navigator.userAgent || '';
+  const nav = navigator as Navigator & {
+    userAgentData?: { brands?: Array<{ brand?: string }> };
+    brave?: { isBrave?: () => Promise<boolean> };
+  };
+  const brands = Array.isArray(nav.userAgentData?.brands) ? nav.userAgentData.brands : [];
+  const hasBrand = (pattern: RegExp) => brands.some((b) => pattern.test(b.brand ?? ''));
+
+  if (/\bEdg\//i.test(ua) || hasBrand(/Microsoft Edge/i)) return 'edge';
+  if (/\bOPR\//i.test(ua) || hasBrand(/\bOpera\b/i)) return 'opera';
+  if (/\bVivaldi\//i.test(ua) || hasBrand(/\bVivaldi\b/i)) return 'vivaldi';
+  if (/\bFirefox\//i.test(ua)) return 'firefox';
+  if (/\bBrave\//i.test(ua) || hasBrand(/\bBrave\b/i) || typeof nav.brave !== 'undefined') {
+    return 'brave';
+  }
+  if (!NON_CHROME_CHROMIUM_UA_RE.test(ua) && (hasBrand(/Google Chrome/i) || /\bChrome\//i.test(ua))) {
+    return 'chrome';
+  }
+  return 'generic';
+}
+
+export function getBrowserPasswordManagerInfo(): BrowserPasswordManagerInfo {
+  switch (detectBrowserKind()) {
+    case 'edge':
+      return {
+        browser: 'edge',
+        url: 'edge://wallet/passwords',
+        icon: './static/images/bookmarks/microsoft-edge.svg',
+      };
+    case 'brave':
+      return {
+        browser: 'brave',
+        url: 'brave://password-manager/passwords',
+        icon: './static/images/bookmarks/brave.svg',
+      };
+    case 'opera':
+      return {
+        browser: 'opera',
+        url: 'opera://password-manager/passwords',
+        icon: './static/images/bookmarks/opera.svg',
+      };
+    case 'vivaldi':
+      return {
+        browser: 'vivaldi',
+        url: 'vivaldi://settings/privacy',
+        icon: './static/images/bookmarks/vivaldi.svg',
+      };
+    case 'firefox':
+      return {
+        browser: 'firefox',
+        url: 'about:logins',
+        icon: './static/images/bookmarks/firefox.svg',
+      };
+    case 'chrome':
+      return {
+        browser: 'chrome',
+        url: 'chrome://password-manager/passwords',
+        icon: './static/images/bookmarks/google-password-manager.svg',
+      };
+    case 'generic':
+    default:
+      return {
+        browser: 'generic',
+        url: 'chrome://password-manager/passwords',
+        icon: './static/images/bookmarks/password-manager-generic.svg',
+      };
+  }
+}
+
+function isInternalBrowserUrl(url: string): boolean {
+  return /^(chrome|edge|brave|opera|vivaldi|about):/i.test(url.trim());
+}
+
 export function openLink(url: string, openCase: 'current' | 'newTab'): void {
+  const raw = url.trim();
+  if (raw === 'tabos://app/notes') {
+    window.dispatchEvent(new CustomEvent('tabos:open-notes'));
+    return;
+  }
+  if (raw === 'tabos://app/reminders') {
+    window.dispatchEvent(new CustomEvent('tabos:open-reminders'));
+    return;
+  }
   const target = normalizeUrl(url);
   if (!target) return;
   if (openCase === 'newTab') {
@@ -821,6 +930,10 @@ export function openLink(url: string, openCase: 'current' | 'newTab'): void {
     } else {
       window.open(target, '_blank', 'noopener,noreferrer');
     }
+  } else if (isExtensionEnv() && isInternalBrowserUrl(target) && chrome.tabs?.update) {
+    chrome.tabs.update({ url: target }).catch(() => {
+      window.location.href = target;
+    });
   } else {
     window.location.href = target;
   }
@@ -1175,5 +1288,167 @@ export async function requestNotificationPermission(): Promise<boolean> {
 export function notifyWeb(title: string, body: string): void {
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     new Notification(title, { body });
+  }
+}
+
+export interface SystemCpuUsageSnapshot {
+  total: number;
+  idle: number;
+}
+
+export interface SystemCpuSnapshot {
+  numOfProcessors: number;
+  modelName: string;
+  usage: SystemCpuUsageSnapshot[];
+}
+
+export interface SystemMemorySnapshot {
+  capacity: number;
+  availableCapacity: number;
+}
+
+export interface SystemStorageSnapshot {
+  totalBytes: number;
+  partitionCount: number;
+  name: string;
+}
+
+export interface SystemBatterySnapshot {
+  supported: boolean;
+  percent: number;
+  charging: boolean;
+}
+
+interface ChromeSystemApiLike {
+  cpu?: {
+    getInfo?: (
+      cb: (info: {
+        numOfProcessors?: number;
+        modelName?: string;
+        processors?: Array<{
+          usage?: { user?: number; kernel?: number; idle?: number; total?: number };
+        }>;
+      }) => void
+    ) => void;
+  };
+  memory?: {
+    getInfo?: (cb: (info: { capacity?: number; availableCapacity?: number }) => void) => void;
+  };
+  storage?: {
+    getInfo?: (
+      cb: (units: Array<{ name?: string; capacity?: number; type?: string }>) => void
+    ) => void;
+  };
+}
+
+interface NavigatorBatteryLike {
+  level?: number;
+  charging?: boolean;
+  chargingTime?: number;
+  dischargingTime?: number;
+}
+
+function getChromeSystemApi(): ChromeSystemApiLike | null {
+  if (!isExtensionEnv()) return null;
+  const host = chrome as unknown as { system?: ChromeSystemApiLike };
+  return host.system ?? null;
+}
+
+export async function getSystemCpuInfo(): Promise<SystemCpuSnapshot | null> {
+  const sys = getChromeSystemApi();
+  const getInfo = sys?.cpu?.getInfo;
+  if (!getInfo) return null;
+  return new Promise((resolve) => {
+    try {
+      getInfo((info) => {
+        if (chrome.runtime?.lastError || !info) {
+          resolve(null);
+          return;
+        }
+        const usage = (info.processors ?? []).map((p) => ({
+          total: Math.max(0, Number(p.usage?.total ?? 0)),
+          idle: Math.max(0, Number(p.usage?.idle ?? 0)),
+        }));
+        resolve({
+          numOfProcessors: Math.max(1, Number(info.numOfProcessors ?? usage.length ?? 1)),
+          modelName: String(info.modelName ?? ''),
+          usage,
+        });
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function getSystemMemoryInfo(): Promise<SystemMemorySnapshot | null> {
+  const sys = getChromeSystemApi();
+  const getInfo = sys?.memory?.getInfo;
+  if (!getInfo) return null;
+  return new Promise((resolve) => {
+    try {
+      getInfo((info) => {
+        if (chrome.runtime?.lastError || !info || !info.capacity) {
+          resolve(null);
+          return;
+        }
+        resolve({
+          capacity: Math.max(0, Number(info.capacity)),
+          availableCapacity: Math.max(0, Number(info.availableCapacity ?? 0)),
+        });
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function getSystemStorageInfo(): Promise<SystemStorageSnapshot | null> {
+  const sys = getChromeSystemApi();
+  const getInfo = sys?.storage?.getInfo;
+  if (!getInfo) return null;
+  return new Promise((resolve) => {
+    try {
+      getInfo((units) => {
+        if (chrome.runtime?.lastError || !Array.isArray(units) || units.length === 0) {
+          resolve(null);
+          return;
+        }
+        const fixed = units.filter((u) => u.type === 'fixed' && Number(u.capacity ?? 0) > 0);
+        const targets = fixed.length > 0 ? fixed : units.filter((u) => Number(u.capacity ?? 0) > 0);
+        const totalBytes = targets.reduce((sum, u) => sum + Math.max(0, Number(u.capacity ?? 0)), 0);
+        if (totalBytes <= 0) {
+          resolve(null);
+          return;
+        }
+        resolve({
+          totalBytes,
+          partitionCount: targets.length,
+          name: String(targets[0]?.name ?? ''),
+        });
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function getSystemBatteryInfo(): Promise<SystemBatterySnapshot | null> {
+  const nav = navigator as Navigator & {
+    getBattery?: () => Promise<NavigatorBatteryLike>;
+  };
+  if (typeof nav.getBattery !== 'function') return null;
+  try {
+    const bat = await nav.getBattery();
+    if (!bat || typeof bat.level !== 'number') return null;
+    const level = Math.max(0, Math.min(1, bat.level));
+    const charging = Boolean(bat.charging);
+    return {
+      supported: true,
+      percent: Math.round(level * 100),
+      charging,
+    };
+  } catch {
+    return null;
   }
 }

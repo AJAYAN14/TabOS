@@ -9,6 +9,7 @@ import type { AiProposedAction } from '../../../engine/aiTools';
 import type { CalendarGroup, TodoList } from '../../../types';
 import type { DisplayAccountState } from '../../../services/supabase/accountPreview';
 import type { useT } from '../../../i18n';
+import type { MailAttachmentInput } from '../../../platform/mail/types';
 import { AiActionCard } from '../AiActionCard';
 import { AiMarkdownContent } from '../AiMarkdownContent';
 import {
@@ -40,7 +41,7 @@ interface AiMessageItemProps {
   onCopyMessage: (msgId: string, text: string) => void;
   onRegenerate: (assistantMsgId: string) => void;
   onUpdateAction: (msgId: string, nextAction: AiProposedAction) => void;
-  onConfirmAction: (msgId: string, actionId: string) => void;
+  onConfirmAction: (msgId: string, actionId: string, attachments?: MailAttachmentInput[]) => void;
   onCancelAction: (msgId: string, actionId: string) => void;
   onUndoAction: (msgId: string, actionId: string) => void;
   onConfirmAll: (msgId: string) => void;
@@ -227,7 +228,7 @@ export const AiMessageItem: React.FC<AiMessageItemProps> = ({
                   todoLists={todoLists}
                   isDark={isDark}
                   onUpdate={(nextAct) => onUpdateAction(msg.id, nextAct)}
-                  onConfirm={(actId) => onConfirmAction(msg.id, actId)}
+                  onConfirm={(actId, attachments) => onConfirmAction(msg.id, actId, attachments)}
                   onCancel={(actId) => onCancelAction(msg.id, actId)}
                   onUndo={(actId) => onUndoAction(msg.id, actId)}
                 />

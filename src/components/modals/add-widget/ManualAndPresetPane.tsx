@@ -20,6 +20,7 @@ import {
   type IconTileAppearance,
 } from '../../widgets/widgetTheme';
 import { BookmarkPreviewSelect } from '../BookmarkPreviewSelect';
+import { MacSelect } from '../../ui/MacPickers';
 
 export interface LibraryCategoryOption {
   id: string;
@@ -155,21 +156,19 @@ export const ManualBookmarkPane: React.FC<ManualBookmarkPaneProps> = ({
         >
           {t.appLibraryCategoryLabel}
         </span>
-        <select
+        <MacSelect
           value={bmCategory}
-          onChange={(e) => onChangeCategory(e.target.value)}
-          className={`h-[36px] min-w-[160px] max-w-[230px] flex-1 rounded-[11px] border px-3 text-[13px] outline-none transition-colors cursor-pointer ${
-            isDark
-              ? 'bg-[#252630] border-white/[0.12] text-white focus:border-[#0a84ff]'
-              : 'bg-white/90 border-black/[0.09] text-[#1d1d1f] focus:border-[#007aff]'
-          }`}
-        >
-          {categoryOptions.map((opt) => (
-            <option key={opt.id} value={opt.id}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+          onChange={onChangeCategory}
+          dark={isDark}
+          size="md"
+          variant="bordered"
+          className="min-w-[160px] max-w-[230px] flex-1 justify-between"
+          options={categoryOptions.map((opt) => ({
+            value: opt.id,
+            label: opt.label,
+          }))}
+          ariaLabel={t.appLibraryCategoryLabel}
+        />
       </div>
 
       <div className="pt-0.5">

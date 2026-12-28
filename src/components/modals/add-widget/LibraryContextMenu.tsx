@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AppWindow,
   Check,
   ChevronDown,
   ChevronRight,
@@ -121,6 +122,10 @@ export const LibraryContextMenu: React.FC<LibraryContextMenuProps> = ({
     fn();
   };
 
+  const isBuiltinApp =
+    state.target.kind === 'entry' &&
+    state.target.entry.data.url.trim().startsWith('tabos://app/');
+
   const iconTone = isDark
     ? 'text-white/75 group-hover/mitem:text-white'
     : 'text-[#5b6472] group-hover/mitem:text-white';
@@ -189,26 +194,34 @@ export const LibraryContextMenu: React.FC<LibraryContextMenuProps> = ({
             }
             className={rowClass}
           >
-            <Globe className={`h-4 w-4 shrink-0 ${iconTone}`} />
-            <span className="truncate">{t.appLibraryMenuOpen}</span>
+            {isBuiltinApp ? (
+              <AppWindow className={`h-4 w-4 shrink-0 ${iconTone}`} />
+            ) : (
+              <Globe className={`h-4 w-4 shrink-0 ${iconTone}`} />
+            )}
+            <span className="truncate">
+              {isBuiltinApp ? t.appLibraryMenuOpenApp : t.appLibraryMenuOpen}
+            </span>
           </button>
 
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() =>
-              runAndClose(() =>
-                onOpenEntry(
-                  (state.target as { kind: 'entry'; entry: LibraryDisplayEntry }).entry,
-                  'newTab'
+          {!isBuiltinApp && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() =>
+                runAndClose(() =>
+                  onOpenEntry(
+                    (state.target as { kind: 'entry'; entry: LibraryDisplayEntry }).entry,
+                    'newTab'
+                  )
                 )
-              )
-            }
-            className={rowClass}
-          >
-            <ExternalLink className={`h-4 w-4 shrink-0 ${iconTone}`} />
-            <span className="truncate">{t.appLibraryMenuOpenNewTab}</span>
-          </button>
+              }
+              className={rowClass}
+            >
+              <ExternalLink className={`h-4 w-4 shrink-0 ${iconTone}`} />
+              <span className="truncate">{t.appLibraryMenuOpenNewTab}</span>
+            </button>
+          )}
 
           <div className={dividerClass} />
 

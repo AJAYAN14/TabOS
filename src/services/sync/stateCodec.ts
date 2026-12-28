@@ -3,6 +3,7 @@ import type {
   DockItem,
   FolderData,
   HabitItem,
+  MailWidgetData,
   PersistedState,
   RssWidgetData,
   Screen,
@@ -81,6 +82,13 @@ type EphemeralWidgetEntry =
       updatedAt?: number;
     }
   | {
+      type: 'mail';
+      provider?: MailWidgetData['provider'];
+      filter?: MailWidgetData['filter'];
+      cachedMessages?: MailWidgetData['cachedMessages'];
+      updatedAt?: number;
+    }
+  | {
       type: 'countdown';
       mode: CountdownWidgetData['mode'];
       durationSec?: number;
@@ -109,6 +117,14 @@ function sanitizeStackChildForCloud(data: StackChildWidgetData): StackChildWidge
     };
     return cleaned;
   }
+  if (data.type === 'mail') {
+    const cleaned: MailWidgetData = {
+      ...data,
+      cachedMessages: undefined,
+      updatedAt: undefined,
+    };
+    return cleaned;
+  }
   if (data.type === 'countdown') {
     const cleaned: CountdownWidgetData = {
       ...data,
@@ -131,7 +147,12 @@ function sanitizeWidgetForCloud(data: WidgetData): WidgetData {
       items: data.items.map((child) => sanitizeStackChildForCloud(child)),
     };
   }
-  if (data.type === 'weather' || data.type === 'rss' || data.type === 'countdown') {
+  if (
+    data.type === 'weather' ||
+    data.type === 'rss' ||
+    data.type === 'mail' ||
+    data.type === 'countdown'
+  ) {
     return sanitizeStackChildForCloud(data);
   }
   return data;
@@ -155,6 +176,9 @@ function computeEphemeralWidgetSignature(widget: StackChildWidgetData): string {
   }
   if (widget.type === 'rss') {
     return `rss:${widget.feedUrl}`;
+  }
+  if (widget.type === 'mail') {
+    return `mail:${widget.provider ?? 'all'}:${widget.filter ?? 'all'}`;
   }
   if (widget.type === 'countdown') {
     return `countdown:${widget.mode}:${widget.title ?? ''}:${widget.durationSec ?? ''}:${widget.targetDate ?? ''}`;
@@ -183,6 +207,18 @@ function extractEphemeralEntry(
         type: 'rss',
         feedUrl: widget.feedUrl,
         cachedItems: widget.cachedItems,
+        updatedAt: widget.updatedAt,
+      };
+    }
+    return null;
+  }
+  if (widget.type === 'mail') {
+    if (widget.cachedMessages || widget.updatedAt !== undefined) {
+      return {
+        type: 'mail',
+        provider: widget.provider,
+        filter: widget.filter,
+        cachedMessages: widget.cachedMessages,
         updatedAt: widget.updatedAt,
       };
     }
@@ -270,6 +306,14 @@ function restoreStackChildEphemeral(
       updatedAt: saved.updatedAt ?? child.updatedAt,
     };
   }
+  if (child.type === 'mail' && saved.type === 'mail') {
+    if (!saved.cachedMessages && saved.updatedAt === undefined) return child;
+    return {
+      ...child,
+      cachedMessages: saved.cachedMessages ?? child.cachedMessages,
+      updatedAt: saved.updatedAt ?? child.updatedAt,
+    };
+  }
   if (child.type === 'countdown' && saved.type === 'countdown') {
     if (child.mode !== saved.mode) return child;
     if (child.mode === 'timer' && child.durationSec !== saved.durationSec) return child;
@@ -340,6 +384,7 @@ function restoreLocalWidgetEphemeral(
       if (
         item.data.type === 'weather' ||
         item.data.type === 'rss' ||
+        item.data.type === 'mail' ||
         item.data.type === 'countdown'
       ) {
         const restored = restoreStackChildEphemeral(item.data, saved.standalone.get(item.id));

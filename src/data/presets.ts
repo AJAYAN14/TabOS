@@ -86,6 +86,8 @@ export const PRESET_SITES: PresetSite[] = [
   { title: 'MiniMax Agent', url: 'https://agent.minimax.io/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/minimax.svg', category: 'ai' },
 
   // Productivity
+  { title: '备忘录', url: 'tabos://app/notes', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/svg/widgets/notes.svg', category: 'productivity' },
+  { title: '提醒事项', url: 'tabos://app/reminders', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/svg/widgets/reminders.svg', category: 'productivity' },
   { title: 'Notion', url: 'https://www.notion.so', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/notion.svg', category: 'productivity' },
   { title: '语雀', url: 'https://www.yuque.com', background: '#25B864', iconBg: '#07b26a', icon: './static/images/bookmarks/yuque.svg', category: 'productivity' },
   { title: '腾讯文档', url: 'https://docs.qq.com', background: '#1E6FFF', iconBg: '#1e6fff', icon: './static/images/bookmarks/qq-docs.png', category: 'productivity' },
@@ -126,7 +128,7 @@ export const PRESET_SITES: PresetSite[] = [
   { title: '贴吧', url: 'https://tieba.baidu.com', background: '#3385FF', iconBg: '#ffffff', icon: './static/images/bookmarks/tieba.svg', category: 'social' },
   { title: '即刻', url: 'https://web.okjike.com', background: '#FFE411', iconBg: '#ffe411', icon: './static/images/bookmarks/jike.svg', category: 'social' },
   { title: 'Instagram', url: 'https://www.instagram.com', background: '#FFDD59', iconBg: '#000000', icon: './static/images/bookmarks/instagram.png', category: 'social' },
-  { title: 'Twitter', url: 'https://twitter.com', background: '#000000', iconBg: '#000000', icon: './static/images/bookmarks/x.webp', category: 'social' },
+  { title: 'X', url: 'https://x.com', background: '#000000', iconBg: '#000000', icon: './static/images/bookmarks/x.webp', category: 'social' },
   { title: 'Discord', url: 'https://discord.com', background: '#5758BB', iconBg: '#5865f2', icon: './static/images/bookmarks/discord.svg', category: 'social' },
   { title: 'Telegram', url: 'https://web.telegram.org', background: '#26A5E4', iconBg: '#26a5e4', icon: './static/images/bookmarks/telegram.svg', category: 'social' },
   { title: 'Linkedin', url: 'https://www.linkedin.com', background: '#4BCFFA', iconBg: '#0068a7', icon: './static/images/bookmarks/linkedin.png', category: 'social' },
@@ -259,7 +261,6 @@ export const PRESET_SITES: PresetSite[] = [
   { title: 'App Store', url: 'https://www.apple.com.cn/app-store/', background: '#2072F3', iconBg: '#2072f3', icon: './static/images/bookmarks/app-store.svg', category: 'search_apps' },
 ];
 
-// Exact 36-color random bookmark background palette from Tabrr wn()
 export const BOOKMARK_RANDOM_COLORS = [
   '#FFC312', '#C4E538', '#12CBC4', '#FDA7DF', '#ED4C67', '#F79F1F',
   '#A3CB38', '#1289A7', '#D980FA', '#B53471', '#EE5A24', '#009432',

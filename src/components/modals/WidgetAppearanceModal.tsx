@@ -177,6 +177,10 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const beakRef = useRef<HTMLSpanElement | null>(null);
+  const arrowSideRef = useRef<ArrowSide>(null);
+  const followRafRef = useRef<number | null>(null);
+  const prevTrackSizeRef = useRef<{ itemId: string | null; w: number; h: number } | null>(null);
   const animRef = useRef<Animation | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
@@ -196,7 +200,15 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   const hasItem = Boolean(item);
   const itemId = item?.id ?? null;
 
+  const clearFollowRaf = useCallback(() => {
+    if (followRafRef.current !== null) {
+      window.cancelAnimationFrame(followRafRef.current);
+      followRafRef.current = null;
+    }
+  }, []);
+
   const clearPopoverMotion = useCallback(() => {
+    clearFollowRaf();
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
@@ -205,7 +217,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
       animRef.current.cancel();
       animRef.current = null;
     }
-  }, []);
+  }, [clearFollowRaf]);
 
   const requestClose = useCallback(() => {
     if (isClosingRef.current) return;
@@ -269,35 +281,53 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
     closeTimerRef.current = window.setTimeout(finishClose, sample.durationMs + 60);
   }, [clearPopoverMotion]);
 
+  const applyPosition = useCallback(
+    (syncState: boolean) => {
+      const el = popoverRef.current;
+      const width = el?.offsetWidth || POPOVER_WIDTH;
+      const height = el?.offsetHeight || 168;
+      const targetId = anchorItemId ?? itemId;
+      const escapedId =
+        targetId && typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+          ? CSS.escape(targetId)
+          : targetId?.replace(/["\\]/g, '\\$&') ?? null;
+      const anchorEl = escapedId
+        ? document.querySelector<HTMLElement>(`[data-item-id="${escapedId}"]`)
+        : null;
+      const rect = anchorEl ? anchorEl.getBoundingClientRect() : null;
+      const next = computePopoverPlacement(rect, width, height);
+      if (el) {
+        el.style.left = `${next.left}px`;
+        el.style.top = `${next.top}px`;
+        el.style.transformOrigin = next.transformOrigin;
+      }
+      const beakEl = beakRef.current;
+      if (beakEl && next.arrowSide === arrowSideRef.current) {
+        if (next.arrowSide === 'left' || next.arrowSide === 'right') {
+          beakEl.style.top = `${next.arrowOffset - 6}px`;
+        } else if (next.arrowSide === 'top' || next.arrowSide === 'bottom') {
+          beakEl.style.left = `${next.arrowOffset - 6}px`;
+        }
+      }
+      if (syncState || next.arrowSide !== arrowSideRef.current) {
+        arrowSideRef.current = next.arrowSide;
+        setPlacement((prev) =>
+          prev.left === next.left &&
+          prev.top === next.top &&
+          prev.transformOrigin === next.transformOrigin &&
+          prev.arrowSide === next.arrowSide &&
+          prev.arrowOffset === next.arrowOffset
+            ? prev
+            : next
+        );
+      }
+    },
+    [anchorItemId, itemId]
+  );
+
   const recalcPosition = useCallback(() => {
-    const el = popoverRef.current;
-    const width = el?.offsetWidth || POPOVER_WIDTH;
-    const height = el?.offsetHeight || 168;
-    const targetId = anchorItemId ?? itemId;
-    const escapedId =
-      targetId && typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-        ? CSS.escape(targetId)
-        : targetId?.replace(/["\\]/g, '\\$&') ?? null;
-    const anchorEl = escapedId
-      ? document.querySelector<HTMLElement>(`[data-item-id="${escapedId}"]`)
-      : null;
-    const rect = anchorEl ? anchorEl.getBoundingClientRect() : null;
-    const next = computePopoverPlacement(rect, width, height);
-    if (el) {
-      el.style.left = `${next.left}px`;
-      el.style.top = `${next.top}px`;
-      el.style.transformOrigin = next.transformOrigin;
-    }
-    setPlacement((prev) =>
-      prev.left === next.left &&
-      prev.top === next.top &&
-      prev.transformOrigin === next.transformOrigin &&
-      prev.arrowSide === next.arrowSide &&
-      prev.arrowOffset === next.arrowOffset
-        ? prev
-        : next
-    );
-  }, [anchorItemId, itemId]);
+    applyPosition(true);
+  }, [applyPosition]);
 
   useEffect(() => {
     if (!open || !hasItem) return;
@@ -360,11 +390,44 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   }, [open, hasItem, itemId, recalcPosition, clearPopoverMotion]);
 
   useEffect(() => {
-    if (!open || !hasItem) return;
-    recalcPosition();
-    const timer = window.setTimeout(recalcPosition, 270);
-    return () => window.clearTimeout(timer);
-  }, [open, hasItem, item?.position.w, item?.position.h, recalcPosition]);
+    if (!open || !hasItem) {
+      prevTrackSizeRef.current = null;
+      clearFollowRaf();
+      return;
+    }
+    const w = item?.position.w ?? 0;
+    const h = item?.position.h ?? 0;
+    const prev = prevTrackSizeRef.current;
+    prevTrackSizeRef.current = { itemId, w, h };
+
+    if (!prev || prev.itemId !== itemId || (prev.w === w && prev.h === h)) {
+      return;
+    }
+
+    if (prefersReducedMotion()) {
+      applyPosition(true);
+      return;
+    }
+
+    clearFollowRaf();
+    const startTime = performance.now();
+    const followDurationMs = 320;
+    const step = (now: number) => {
+      if (isClosingRef.current) {
+        followRafRef.current = null;
+        return;
+      }
+      const done = now - startTime >= followDurationMs;
+      applyPosition(done);
+      if (done) {
+        followRafRef.current = null;
+      } else {
+        followRafRef.current = window.requestAnimationFrame(step);
+      }
+    };
+    followRafRef.current = window.requestAnimationFrame(step);
+    return clearFollowRaf;
+  }, [open, hasItem, itemId, item?.position.w, item?.position.h, applyPosition, clearFollowRaf]);
 
   useEffect(() => {
     if (!open || !hasItem) return;
@@ -429,6 +492,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   const notepadData = item.data.type === 'notepad' ? item.data : null;
   const habitsData = item.data.type === 'habits' ? item.data : null;
   const countdownData = item.data.type === 'countdown' ? item.data : null;
+  const systemMonitorData = item.data.type === 'system-monitor' ? item.data : null;
   const activeCategories = searchData
     ? resolveSearchCategories(searchData.searchCategories)
     : DEFAULT_SEARCH_CATEGORIES;
@@ -500,6 +564,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
     if (placement.arrowSide === 'left') {
       return (
         <span
+          ref={beakRef}
           aria-hidden="true"
           style={{ ...baseStyle, top: `${placement.arrowOffset - 6}px` }}
           className="pointer-events-none absolute -left-[6px] z-20 h-3 w-3 rotate-45 rounded-bl-[3px] border-b border-l"
@@ -509,6 +574,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
     if (placement.arrowSide === 'right') {
       return (
         <span
+          ref={beakRef}
           aria-hidden="true"
           style={{ ...baseStyle, top: `${placement.arrowOffset - 6}px` }}
           className="pointer-events-none absolute -right-[6px] z-20 h-3 w-3 rotate-45 rounded-tr-[3px] border-t border-r"
@@ -518,6 +584,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
     if (placement.arrowSide === 'top') {
       return (
         <span
+          ref={beakRef}
           aria-hidden="true"
           style={{ ...baseStyle, left: `${placement.arrowOffset - 6}px` }}
           className="pointer-events-none absolute -top-[6px] z-20 h-3 w-3 rotate-45 rounded-tl-[3px] border-t border-l"
@@ -526,6 +593,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
     }
     return (
       <span
+        ref={beakRef}
         aria-hidden="true"
         style={{ ...baseStyle, left: `${placement.arrowOffset - 6}px` }}
         className="pointer-events-none absolute -bottom-[6px] z-20 h-3 w-3 rotate-45 rounded-br-[3px] border-b border-r"
@@ -1110,6 +1178,23 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                 })}
               </div>
             </div>
+          </div>
+        )}
+
+        {systemMonitorData && onUpdateData && (
+          <div className={`${groupCardClass} px-3 py-2.5 space-y-1.5`}>
+            <div className={`text-[11.5px] font-medium ${labelClass}`}>
+              {t.systemMonitorSurfaceLabel}
+            </div>
+            <MacSegmentedControl<'glass' | 'solid'>
+              dark={systemDark}
+              value={systemMonitorData.surfaceStyle === 'solid' ? 'solid' : 'glass'}
+              onChange={(surfaceStyle) => onUpdateData({ surfaceStyle })}
+              options={[
+                { id: 'glass', label: t.systemMonitorSurfaceGlass },
+                { id: 'solid', label: t.systemMonitorSurfaceSolid },
+              ]}
+            />
           </div>
         )}
 

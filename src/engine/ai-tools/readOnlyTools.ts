@@ -6,7 +6,7 @@ import type {
   WeatherWidgetData,
 } from '../../types';
 import { addDaysToDateKey, getOccurrencesForDate } from '../calendar';
-import { getLocalDateKey } from '../todo';
+import { computeTodoCounts, getLocalDateKey, isTodoOverdue } from '../todo';
 import { isHabitScheduledToday } from '../habits';
 import type { AiToolCall } from '../../platform/ai';
 import { fetchWeatherSnapshot, searchWeatherCities } from '../../platform/weather';
@@ -14,9 +14,21 @@ import { fetchRssFeed } from '../../platform/rss';
 import {
   flattenBookmarkTree,
   getBrowserBookmarkTree,
+  getSystemBatteryInfo,
+  getSystemCpuInfo,
+  getSystemMemoryInfo,
   hasOptionalPermissions,
   isExtensionEnv,
+  queryBrowserTabs,
+  type SystemCpuUsageSnapshot,
 } from '../../platform/browser';
+import {
+  listMailFolders,
+  queryMailMessages,
+  readMailMessage,
+  readMailThread,
+} from '../../platform/mail/service';
+import type { MailFolder, MailProvider } from '../../platform/mail/types';
 import type { AiRssUpdateEvent, AiWeatherUpdateEvent, AiWorkspaceSnapshot } from './types';
 import {
   expandCountdownEntries,
@@ -405,6 +417,110 @@ async function executeQueryBrowserBookmarksTool(
   });
 }
 
+async function executeQuerySystemStatusTool(): Promise<string> {
+  const inExtension = isExtensionEnv();
+  const batteryPromise = getSystemBatteryInfo();
+
+  if (!inExtension) {
+    const bat = await batteryPromise;
+    return JSON.stringify({
+      ok: true,
+      isExtension: false,
+      cpu: null,
+      memory: null,
+      battery: bat
+        ? {
+            supported: bat.supported,
+            percent: Math.round(bat.percent),
+            charging: bat.charging,
+          }
+        : { supported: false },
+      tabs: null,
+      message: '当前为 Web 预览环境，无法读取处理器、内存和标签页数量（请在 Chrome 扩展中使用）。',
+    });
+  }
+
+  const [hasCpuMemPerm, tabs] = await Promise.all([
+    hasOptionalPermissions(['system.cpu', 'system.memory']),
+    queryBrowserTabs('all'),
+  ]);
+
+  let cpu: { percent: number; cores: number; modelName?: string } | null = null;
+  let memory: { percent: number; usedGB: number; totalGB: number } | null = null;
+
+  if (hasCpuMemPerm) {
+    const computeDeltaPercent = (
+      prev: SystemCpuUsageSnapshot[],
+      next: SystemCpuUsageSnapshot[]
+    ): number | null => {
+      if (next.length === 0) return null;
+      let deltaTotal = 0;
+      let deltaIdle = 0;
+      const useDelta = prev.length === next.length;
+      for (let i = 0; i < next.length; i += 1) {
+        deltaTotal += Math.max(0, useDelta ? next[i].total - prev[i].total : next[i].total);
+        deltaIdle += Math.max(0, useDelta ? next[i].idle - prev[i].idle : next[i].idle);
+      }
+      if (deltaTotal <= 0) return null;
+      return Math.max(0, Math.min(100, (1 - deltaIdle / deltaTotal) * 100));
+    };
+
+    const [cpuFirst, memInfo] = await Promise.all([getSystemCpuInfo(), getSystemMemoryInfo()]);
+    let cpuSecond = cpuFirst;
+    if (cpuFirst) {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      cpuSecond = await getSystemCpuInfo();
+    }
+
+    if (cpuFirst && cpuSecond) {
+      const pct = computeDeltaPercent(cpuFirst.usage, cpuSecond.usage);
+      if (pct !== null) {
+        cpu = {
+          percent: Math.round(pct),
+          cores: cpuSecond.numOfProcessors,
+          ...(cpuSecond.modelName ? { modelName: cpuSecond.modelName } : {}),
+        };
+      }
+    }
+
+    if (memInfo && memInfo.capacity > 0) {
+      const bytesPerGB = 1024 * 1024 * 1024;
+      const usedBytes = Math.max(0, memInfo.capacity - memInfo.availableCapacity);
+      memory = {
+        percent: Math.round((usedBytes / memInfo.capacity) * 100),
+        usedGB: Number((usedBytes / bytesPerGB).toFixed(1)),
+        totalGB: Number((memInfo.capacity / bytesPerGB).toFixed(1)),
+      };
+    }
+  }
+
+  const bat = await batteryPromise;
+
+  return JSON.stringify({
+    ok: true,
+    isExtension: true,
+    cpuMemoryPermissionRequired: !hasCpuMemPerm,
+    ...(hasCpuMemPerm
+      ? {}
+      : {
+          permissionMessage:
+            '尚未授予处理器与内存读取权限，界面已自动在回复下方弹出授权按钮卡片。请简短引导用户点击下方按钮授权即可自动继续；同时可以先告知已读取到的电池与标签页数量。',
+        }),
+    cpu,
+    memory,
+    battery: bat
+      ? {
+          supported: bat.supported,
+          percent: Math.round(bat.percent),
+          charging: bat.charging,
+        }
+      : { supported: false },
+    tabs: {
+      count: tabs.length,
+    },
+  });
+}
+
 export async function executeReadOnlyToolAsync(
   call: AiToolCall,
   snapshot: AiWorkspaceSnapshot,
@@ -429,6 +545,138 @@ export async function executeReadOnlyToolAsync(
   }
   if (call.function.name === 'query_browser_bookmarks') {
     return executeQueryBrowserBookmarksTool(safeParseArgs(call.function.arguments));
+  }
+  if (call.function.name === 'query_system_status') {
+    return executeQuerySystemStatusTool();
+  }
+  if (call.function.name === 'query_emails') {
+    const args = safeParseArgs(call.function.arguments);
+    const rawProvider = typeof args.provider === 'string' ? args.provider.trim().toLowerCase() : 'all';
+    const provider: MailProvider | 'all' =
+      rawProvider === 'gmail' || rawProvider === 'outlook' ? rawProvider : 'all';
+    const rawFolder = typeof args.folder === 'string' ? args.folder.trim().toLowerCase() : 'inbox';
+    const folder: MailFolder =
+      rawFolder === 'sent' ||
+      rawFolder === 'drafts' ||
+      rawFolder === 'starred' ||
+      rawFolder === 'trash' ||
+      rawFolder === 'spam' ||
+      rawFolder === 'all'
+        ? rawFolder
+        : 'inbox';
+    const query = typeof args.query === 'string' ? args.query.trim() : undefined;
+    const from = typeof args.from === 'string' ? args.from.trim() : undefined;
+    const after = typeof args.after === 'string' ? args.after.trim() : undefined;
+    const before = typeof args.before === 'string' ? args.before.trim() : undefined;
+    const hasAttachment = typeof args.hasAttachment === 'boolean' ? args.hasAttachment : undefined;
+    const unreadOnly = Boolean(args.unreadOnly);
+    const maxResults =
+      typeof args.maxResults === 'number' && Number.isFinite(args.maxResults)
+        ? Math.max(1, Math.min(30, Math.floor(args.maxResults)))
+        : 10;
+
+    const result = await queryMailMessages(
+      { provider, folder, query, from, after, before, hasAttachment, unreadOnly, maxResults },
+      snapshot.mailSettings
+    );
+    return JSON.stringify({
+      ok: result.errors.length === 0 || result.messages.length > 0,
+      folder,
+      count: result.messages.length,
+      messages: result.messages.map((m) => ({
+        id: m.id,
+        provider: m.provider,
+        ...(m.threadId ? { threadId: m.threadId } : {}),
+        subject: m.subject,
+        from: m.from,
+        fromEmail: m.fromEmail,
+        snippet: m.snippet,
+        date: m.date,
+        unread: m.unread,
+      })),
+      ...(result.errors.length > 0 ? { errors: result.errors } : {}),
+    });
+  }
+  if (call.function.name === 'read_email') {
+    const args = safeParseArgs(call.function.arguments);
+    const rawProvider = typeof args.provider === 'string' ? args.provider.trim().toLowerCase() : '';
+    const provider: MailProvider | null =
+      rawProvider === 'gmail' || rawProvider === 'outlook' ? rawProvider : null;
+    const messageId = typeof args.messageId === 'string' ? args.messageId.trim() : '';
+    if (!provider || !messageId) {
+      return JSON.stringify({
+        ok: false,
+        reason: 'invalid_args',
+        message: 'provider (gmail|outlook) and messageId are required',
+      });
+    }
+    try {
+      const detail = await readMailMessage(provider, messageId, snapshot.mailSettings);
+      return JSON.stringify({
+        ok: true,
+        email: {
+          id: detail.id,
+          provider: detail.provider,
+          ...(detail.threadId ? { threadId: detail.threadId } : {}),
+          subject: detail.subject,
+          from: detail.from,
+          fromEmail: detail.fromEmail,
+          to: detail.to,
+          ...(detail.cc ? { cc: detail.cc } : {}),
+          date: detail.date,
+          unread: detail.unread,
+          bodyText: detail.bodyText,
+          truncated: detail.truncated,
+          ...(detail.attachments?.length ? { attachments: detail.attachments } : {}),
+        },
+      });
+    } catch (err) {
+      return JSON.stringify({
+        ok: false,
+        reason: 'read_failed',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  if (call.function.name === 'read_thread') {
+    const args = safeParseArgs(call.function.arguments);
+    const rawProvider = typeof args.provider === 'string' ? args.provider.trim().toLowerCase() : '';
+    const provider: MailProvider | null =
+      rawProvider === 'gmail' || rawProvider === 'outlook' ? rawProvider : null;
+    const threadId = typeof args.threadId === 'string' ? args.threadId.trim() : '';
+    if (!provider || !threadId) {
+      return JSON.stringify({
+        ok: false,
+        reason: 'invalid_args',
+        message: 'provider (gmail|outlook) and threadId are required',
+      });
+    }
+    try {
+      const thread = await readMailThread(provider, threadId, snapshot.mailSettings);
+      return JSON.stringify({
+        ok: true,
+        thread,
+      });
+    } catch (err) {
+      return JSON.stringify({
+        ok: false,
+        reason: 'read_thread_failed',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  if (call.function.name === 'list_mail_folders') {
+    const args = safeParseArgs(call.function.arguments);
+    const rawProvider = typeof args.provider === 'string' ? args.provider.trim().toLowerCase() : 'all';
+    const provider: MailProvider | 'all' =
+      rawProvider === 'gmail' || rawProvider === 'outlook' ? rawProvider : 'all';
+    const res = await listMailFolders(provider, snapshot.mailSettings);
+    return JSON.stringify({
+      ok: res.errors.length === 0 || res.folders.length > 0,
+      count: res.folders.length,
+      folders: res.folders,
+      ...(res.errors.length > 0 ? { errors: res.errors } : {}),
+    });
   }
   return executeReadOnlyTool(call, snapshot, now);
 }
@@ -532,48 +780,87 @@ export function executeReadOnlyTool(
     case 'query_todos': {
       const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
       const listId = typeof args.listId === 'string' ? args.listId.trim() : '';
+      const view = typeof args.view === 'string' ? args.view.trim() : 'all';
+      const priority = typeof args.priority === 'string' ? args.priority.trim() : '';
+      const flaggedFilter = typeof args.flagged === 'boolean' ? args.flagged : undefined;
+      const dueFrom = normalizeDateString(args.dueFrom, '');
+      const dueTo = normalizeDateString(args.dueTo, '');
       const includeCompleted = Boolean(args.includeCompleted);
       const listMap = new Map(snapshot.todoLists.map((l) => [l.id, l.name]));
+      const childCountMap = new Map<string, number>();
+      for (const t of snapshot.todos) {
+        if (t.parentId) {
+          childCountMap.set(t.parentId, (childCountMap.get(t.parentId) ?? 0) + 1);
+        }
+      }
 
-      const filterTodo = (t: TodoItem) => {
+      const filterTodo = (t: TodoItem, isHistory = false) => {
         if (listId && t.listId !== listId) return false;
         if (keyword) {
           const hay = `${t.title} ${t.text ?? ''}`.toLowerCase();
           if (!hay.includes(keyword)) return false;
         }
+        if (priority && (t.priority ?? 'none') !== priority) return false;
+        if (flaggedFilter !== undefined && Boolean(t.flagged) !== flaggedFilter) return false;
+        if (dueFrom && (!t.dueDate || t.dueDate < dueFrom)) return false;
+        if (dueTo && (!t.dueDate || t.dueDate > dueTo)) return false;
+        if (!isHistory) {
+          if (view === 'today' && (!t.dueDate || t.dueDate > todayKey)) return false;
+          if (view === 'overdue' && !isTodoOverdue(t, now)) return false;
+          if (view === 'scheduled' && !t.dueDate) return false;
+          if (view === 'flagged' && !t.flagged) return false;
+        }
         return true;
       };
 
       const items = snapshot.todos
-        .filter(filterTodo)
-        .slice(0, 30)
+        .filter((t) => filterTodo(t, false))
+        .slice(0, 40)
         .map((t) => ({
           id: t.id,
           title: t.title,
           notes: t.text ?? '',
+          listId: t.listId ?? '',
           list: listMap.get(t.listId ?? '') ?? t.listId ?? '',
+          parentId: t.parentId ?? null,
+          childCount: childCountMap.get(t.id) ?? 0,
           dueDate: t.dueDate ?? null,
           dueTime: t.dueTime ?? null,
+          isOverdue: isTodoOverdue(t, now),
+          repeat: t.repeat ?? 'none',
           priority: t.priority ?? 'none',
           flagged: Boolean(t.flagged),
+          icon: t.icon ?? null,
+          color: t.color ?? null,
         }));
 
+      const counts = computeTodoCounts(snapshot.todos, snapshot.todoLists, todayKey);
+      const lists = snapshot.todoLists.map((l) => ({
+        id: l.id,
+        name: l.name,
+        color: l.color,
+        icon: l.icon,
+      }));
+
       if (!includeCompleted) {
-        return JSON.stringify({ count: items.length, todos: items });
+        return JSON.stringify({ count: items.length, counts, lists, todos: items });
       }
 
       const completedTodos = (snapshot.todosHistory ?? [])
-        .filter(filterTodo)
-        .slice(0, 20)
+        .filter((t) => filterTodo(t, true))
+        .slice(0, 30)
         .map((t) => ({
           id: t.id,
           title: t.title,
+          listId: t.listId ?? '',
           list: listMap.get(t.listId ?? '') ?? t.listId ?? '',
           dateCompleted: t.dateCompleted ?? null,
         }));
 
       return JSON.stringify({
         count: items.length,
+        counts,
+        lists,
         todos: items,
         completedCount: completedTodos.length,
         completedTodos,
@@ -665,6 +952,58 @@ export function executeReadOnlyTool(
           ...(typeof b.screenIndex === 'number' ? { screenIndex: b.screenIndex } : {}),
           ...(b.screenName ? { screenName: b.screenName } : {}),
           ...(b.folderTitle ? { folderTitle: b.folderTitle } : {}),
+        })),
+      });
+    }
+
+    case 'query_library': {
+      const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
+      const category = typeof args.category === 'string' ? args.category.trim().toLowerCase() : '';
+      const limit =
+        typeof args.limit === 'number' && Number.isFinite(args.limit) && args.limit > 0
+          ? Math.min(100, Math.max(1, Math.floor(args.limit)))
+          : 40;
+      const all = snapshot.libraryEntries ?? [];
+
+      const categoryMap = new Map<string, { categoryId: string; categoryTitle: string; count: number }>();
+      for (const entry of all) {
+        const existing = categoryMap.get(entry.categoryId);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          categoryMap.set(entry.categoryId, {
+            categoryId: entry.categoryId,
+            categoryTitle: entry.categoryTitle,
+            count: 1,
+          });
+        }
+      }
+
+      const matched = all.filter((entry) => {
+        if (category) {
+          const catHit =
+            entry.categoryId.toLowerCase() === category ||
+            entry.categoryTitle.toLowerCase().includes(category);
+          if (!catHit) return false;
+        }
+        if (keyword) {
+          const hay = `${entry.title} ${entry.url} ${entry.categoryTitle} ${entry.categoryId}`.toLowerCase();
+          if (!hay.includes(keyword)) return false;
+        }
+        return true;
+      });
+
+      return JSON.stringify({
+        total: all.length,
+        matchedCount: matched.length,
+        categories: Array.from(categoryMap.values()),
+        entries: matched.slice(0, limit).map((e) => ({
+          id: e.id,
+          title: e.title,
+          url: e.url,
+          categoryId: e.categoryId,
+          categoryTitle: e.categoryTitle,
+          source: e.source,
         })),
       });
     }

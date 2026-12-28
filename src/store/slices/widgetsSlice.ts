@@ -2,9 +2,11 @@ import type {
   CalendarColorId,
   CalendarEvent,
   CalendarGroup,
+  NoteFolder,
   SavedWeatherCity,
   TodoItem,
   TodoList,
+  TodoWidgetData,
 } from '../../types';
 import { CALENDAR_COLORS, DEFAULT_CALENDAR_ID } from '../../engine/calendar';
 import {
@@ -13,8 +15,9 @@ import {
   getLocalDateKey,
   resolveItemListId,
   resolveRepeatAnchorDay,
+  TODO_LIST_ICONS,
 } from '../../engine/todo';
-import { MAX_SEARCH_HISTORY, uid } from './persistence';
+import { DEFAULT_NOTE_FOLDER_ID, MAX_SEARCH_HISTORY, uid } from './persistence';
 import type { CommitFn, WidgetsSlice } from './types';
 
 export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
@@ -48,6 +51,12 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
           text: text.trim(),
           listId: resolvedListId,
           parentId: parentItem?.id,
+          ...(options?.icon && TODO_LIST_ICONS.includes(options.icon)
+            ? { icon: options.icon }
+            : {}),
+          ...(options?.color && /^#[0-9a-fA-F]{6}$/.test(options.color)
+            ? { color: options.color.toLowerCase() }
+            : {}),
           dueDate,
           dueTime: dueDate ? options?.dueTime || undefined : undefined,
           flagged: options?.flagged ?? false,
@@ -380,25 +389,188 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         };
       }),
 
-    addNote: (text = '') => {
+    restoreTodoListSnapshot: (snapshot) =>
+      commit((s) => {
+        const hasList = s.todoLists.some((l) => l.id === snapshot.list.id);
+        let nextLists = s.todoLists;
+        if (!hasList) {
+          nextLists = [...s.todoLists];
+          const insertAt =
+            typeof snapshot.originalIndex === 'number' && snapshot.originalIndex >= 0
+              ? Math.min(snapshot.originalIndex, nextLists.length)
+              : nextLists.length;
+          nextLists.splice(insertAt, 0, snapshot.list);
+        }
+        const todoMap = new Map(snapshot.todoListIds.map((e) => [e.id, e.listId]));
+        const historyMap = new Map(snapshot.historyListIds.map((e) => [e.id, e.listId]));
+        const widgetMap = new Map(
+          snapshot.screenWidgets.map((w) => [
+            `${w.screenId}:${w.itemId}:${w.stackIndex ?? -1}`,
+            w,
+          ])
+        );
+        const now = Date.now();
+        return {
+          todoLists: nextLists,
+          todos: s.todos.map((t) =>
+            todoMap.has(t.id) ? { ...t, listId: todoMap.get(t.id), updatedAt: now } : t
+          ),
+          todosHistory: s.todosHistory.map((t) =>
+            historyMap.has(t.id) ? { ...t, listId: historyMap.get(t.id), updatedAt: now } : t
+          ),
+          screens: s.screens.map((sc) => ({
+            ...sc,
+            layout: sc.layout.map((item) => {
+              const direct = widgetMap.get(`${sc.id}:${item.id}:-1`);
+              if (direct && item.data.type === 'todo') {
+                return {
+                  ...item,
+                  data: {
+                    ...item.data,
+                    filterMode: direct.filterMode,
+                    smartView: direct.smartView,
+                    listId: direct.listId,
+                  } as TodoWidgetData,
+                };
+              }
+              if (item.data.type === 'stack') {
+                let changed = false;
+                const nextItems = item.data.items.map((sub, idx) => {
+                  const subSnap = widgetMap.get(`${sc.id}:${item.id}:${idx}`);
+                  if (subSnap && sub.type === 'todo') {
+                    changed = true;
+                    return {
+                      ...sub,
+                      filterMode: subSnap.filterMode,
+                      smartView: subSnap.smartView,
+                      listId: subSnap.listId,
+                    };
+                  }
+                  return sub;
+                });
+                if (changed) {
+                  return { ...item, data: { ...item.data, items: nextItems } };
+                }
+              }
+              return item;
+            }),
+          })),
+        };
+      }),
+
+    addNote: (text = '', options) => {
       const id = uid('note');
       const now = Date.now();
+      const folderId = options?.folderId || DEFAULT_NOTE_FOLDER_ID;
       commit((s) => ({
-        notes: [{ id, text, dateAdded: now, dateModified: now }, ...s.notes],
+        notes: [
+          {
+            id,
+            text,
+            dateAdded: now,
+            dateModified: now,
+            folderId,
+            ...(options?.bodyHtml !== undefined ? { bodyHtml: options.bodyHtml } : {}),
+          },
+          ...s.notes,
+        ],
       }));
       return id;
     },
 
-    editNote: (id, text) =>
+    editNote: (id, text, bodyHtml, attachments) =>
       commit((s) => ({
         notes: s.notes.map((n) =>
-          n.id === id ? { ...n, text, dateModified: Date.now() } : n
+          n.id === id
+            ? {
+                ...n,
+                text,
+                ...(bodyHtml !== undefined ? { bodyHtml } : {}),
+                ...(attachments !== undefined ? { attachments } : {}),
+                dateModified: Date.now(),
+              }
+            : n
+        ),
+      })),
+
+    updateNote: (id, patch) =>
+      commit((s) => ({
+        notes: s.notes.map((n) =>
+          n.id === id ? { ...n, ...patch, dateModified: Date.now() } : n
+        ),
+      })),
+
+    toggleNotePin: (id) =>
+      commit((s) => ({
+        notes: s.notes.map((n) =>
+          n.id === id ? { ...n, pinned: !n.pinned } : n
+        ),
+      })),
+
+    duplicateNote: (id) => {
+      const newId = uid('note');
+      const now = Date.now();
+      commit((s) => {
+        const target = s.notes.find((n) => n.id === id);
+        if (!target) return {};
+        const clone = {
+          ...target,
+          id: newId,
+          pinned: false,
+          deletedAt: null,
+          dateAdded: now,
+          dateModified: now,
+        };
+        return { notes: [clone, ...s.notes] };
+      });
+      return newId;
+    },
+
+    moveNoteToFolder: (id, folderId) =>
+      commit((s) => ({
+        notes: s.notes.map((n) =>
+          n.id === id
+            ? { ...n, folderId: folderId || DEFAULT_NOTE_FOLDER_ID, deletedAt: null }
+            : n
         ),
       })),
 
     removeNote: (id) =>
       commit((s) => ({
         notes: s.notes.filter((n) => n.id !== id),
+      })),
+
+    softDeleteNote: (id) =>
+      commit((s) => ({
+        notes: s.notes.map((n) =>
+          n.id === id ? { ...n, deletedAt: Date.now(), pinned: false } : n
+        ),
+      })),
+
+    restoreDeletedNote: (id) =>
+      commit((s) => ({
+        notes: s.notes.map((n) => {
+          if (n.id !== id) return n;
+          const folderExists =
+            !n.folderId ||
+            n.folderId === DEFAULT_NOTE_FOLDER_ID ||
+            s.noteFolders.some((f) => f.id === n.folderId);
+          return {
+            ...n,
+            deletedAt: null,
+            folderId: folderExists ? n.folderId ?? DEFAULT_NOTE_FOLDER_ID : DEFAULT_NOTE_FOLDER_ID,
+          };
+        }),
+      })),
+
+    permanentlyDeleteNote: (id) =>
+      commit((s) => ({
+        notes: s.notes.filter((n) => n.id !== id),
+      })),
+
+    emptyTrashNotes: () =>
+      commit((s) => ({
+        notes: s.notes.filter((n) => !n.deletedAt),
       })),
 
     restoreNotes: (items) =>
@@ -408,6 +580,53 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         const toAdd = items.filter((item) => !existingIds.has(item.id));
         if (toAdd.length === 0) return {};
         return { notes: [...toAdd, ...s.notes] };
+      }),
+
+    addNoteFolder: (name) => {
+      const trimmed = name.trim();
+      if (!trimmed) return '';
+      const id = uid('notefolder');
+      const now = Date.now();
+      commit((s) => {
+        const nextFolder: NoteFolder = {
+          id,
+          name: trimmed,
+          createdAt: now,
+          updatedAt: now,
+        };
+        return { noteFolders: [...s.noteFolders, nextFolder] };
+      });
+      return id;
+    },
+
+    renameNoteFolder: (id, name) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const now = Date.now();
+      commit((s) => ({
+        noteFolders: s.noteFolders.map((f) =>
+          f.id === id ? { ...f, name: trimmed, updatedAt: now } : f
+        ),
+      }));
+    },
+
+    removeNoteFolder: (id) =>
+      commit((s) => {
+        if (!s.noteFolders.some((f) => f.id === id)) return {};
+        const now = Date.now();
+        return {
+          noteFolders: s.noteFolders.filter((f) => f.id !== id),
+          notes: s.notes.map((n) =>
+            n.folderId === id
+              ? {
+                  ...n,
+                  folderId: DEFAULT_NOTE_FOLDER_ID,
+                  deletedAt: n.deletedAt ?? now,
+                  pinned: false,
+                }
+              : n
+          ),
+        };
       }),
 
     addHabit: (habit) => {

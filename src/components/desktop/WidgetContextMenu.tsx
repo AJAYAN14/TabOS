@@ -123,10 +123,12 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
     calculator: t.calculatorWidget,
     rss: t.rssWidget,
     translate: t.translateWidget,
+    mail: t.mailWidget,
     ai: t.aiWidget,
     history: t.historyWidget,
     'bookmarks-folder': t.bookmarksFolderWidget,
     'screen-time': t.screenTimeWidget,
+    'system-monitor': t.systemMonitorWidget,
     downloads: t.downloadsWidget,
   };
 

@@ -95,11 +95,17 @@ export function matchPresetBookmarkMeta(rawUrl: string): PresetBookmarkMatch {
 export function isDeleteProposedAction(action: AiProposedAction): boolean {
   return (
     action.kind === 'delete_todo' ||
+    action.kind === 'delete_todo_list' ||
+    action.kind === 'delete_todo_history' ||
+    action.kind === 'clear_todo_history' ||
     action.kind === 'delete_habit' ||
     action.kind === 'delete_note' ||
     action.kind === 'delete_calendar_event' ||
     action.kind === 'delete_countdown' ||
-    action.kind === 'delete_bookmark'
+    action.kind === 'delete_bookmark' ||
+    action.kind === 'remove_weather_city' ||
+    action.kind === 'trash_email' ||
+    action.kind === 'batch_trash_emails'
   );
 }
 

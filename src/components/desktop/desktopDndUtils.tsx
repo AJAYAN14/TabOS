@@ -195,8 +195,10 @@ export function resolveWidgetDisplayLabel(target: ScreenItem, t: LocaleMessages)
     history: t.historyWidget,
     'bookmarks-folder': t.bookmarksFolderWidget,
     'screen-time': t.screenTimeWidget,
+    'system-monitor': t.systemMonitorWidget,
     downloads: t.downloadsWidget,
     translate: t.translateWidget,
+    mail: t.mailWidget,
     ai: t.aiWidget,
   };
   return map[target.data.type] ?? target.data.type;

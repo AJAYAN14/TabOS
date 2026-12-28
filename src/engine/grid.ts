@@ -210,7 +210,7 @@ function placeWithPushAside(
 }
 
 /**
- * Pure move / swap / push-aside algorithm matching Tabrr DroppableContainer.
+ * Pure move / swap / push-aside algorithm.
  */
 export function resolveGridMove(
   items: ScreenItem[],

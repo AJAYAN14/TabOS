@@ -1,16 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Archive,
   Calendar,
   Check,
   CheckCircle2,
+  CloudSun,
   FileText,
   Flame,
   Flag,
   FolderPlus,
   Globe,
   ListTodo,
+  Mail,
+  MailOpen,
+  Paperclip,
   RotateCcw,
+  Send,
   ShieldCheck,
+  Star,
   Timer,
   Trash2,
   X,
@@ -22,6 +29,9 @@ import {
   stripEmojiFromText,
   type AiProposedAction,
 } from '../../engine/aiTools';
+import { APPLE_REMINDERS_COLORS, TODO_LIST_ICONS } from '../../engine/todo';
+import { TodoListGlyph } from '../widgets/TodoWidget';
+import { MacDatePicker, MacSelect, MacTimePicker } from '../ui/MacPickers';
 import {
   fetchSiteMetadata,
   getFaviconUrl,
@@ -29,8 +39,31 @@ import {
   isFullBleedSvgIcon,
   isSafeHttpLikeUrl,
 } from '../../platform/browser';
+import type { MailAttachmentInput } from '../../platform/mail/types';
 import type { CalendarGroup, HabitTimeframe, TodoList, TodoPriority } from '../../types';
 import { useT } from '../../i18n';
+
+const MAX_MAIL_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+const MAX_MAIL_ATTACHMENTS_TOTAL_BYTES = 5 * 1024 * 1024;
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = result.indexOf(',');
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error || new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
 
 const BookmarkActionPreview: React.FC<{
   title: string;
@@ -157,7 +190,7 @@ interface AiActionCardProps {
   todoLists: TodoList[];
   isDark: boolean;
   onUpdate: (next: AiProposedAction) => void;
-  onConfirm: (actionId: string) => void;
+  onConfirm: (actionId: string, attachments?: MailAttachmentInput[]) => void;
   onCancel: (actionId: string) => void;
   onUndo: (actionId: string) => void;
 }
@@ -179,6 +212,45 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
   const isFailed = action.status === 'failed';
   const isReverted = action.status === 'reverted';
   const isDelete = isDeleteProposedAction(action);
+  const supportsMailAttachments =
+    action.kind === 'reply_email' ||
+    action.kind === 'send_email' ||
+    action.kind === 'create_draft' ||
+    action.kind === 'forward_email';
+  const [mailAttachments, setMailAttachments] = useState<MailAttachmentInput[]>([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleSelectMailAttachments = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setAttachmentError(null);
+    let currentTotal = mailAttachments.reduce((sum, item) => sum + item.size, 0);
+    const nextItems: MailAttachmentInput[] = [];
+    for (const file of Array.from(files)) {
+      if (file.size > MAX_MAIL_ATTACHMENT_BYTES || currentTotal + file.size > MAX_MAIL_ATTACHMENTS_TOTAL_BYTES) {
+        setAttachmentError(t.aiAssistantMailAttachmentTooLarge);
+        continue;
+      }
+      try {
+        const contentBase64 = await readFileAsBase64(file);
+        nextItems.push({
+          filename: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          contentBase64,
+          size: file.size,
+        });
+        currentTotal += file.size;
+      } catch {
+        setAttachmentError(t.aiAssistantMailAttachmentTooLarge);
+      }
+    }
+    if (nextItems.length > 0) {
+      setMailAttachments((prev) => [...prev, ...nextItems]);
+    }
+    if (attachmentInputRef.current) {
+      attachmentInputRef.current.value = '';
+    }
+  };
 
   const cardBg = isDelete
     ? isDark
@@ -214,6 +286,54 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           label: t.aiAssistantActionTodo,
           icon: <ListTodo className="h-3.5 w-3.5" />,
           badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'update_todo':
+        return {
+          label: t.aiAssistantActionUpdateTodo,
+          icon: <ListTodo className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'batch_update_todos':
+        return {
+          label: t.aiAssistantActionBatchUpdateTodos,
+          icon: <ListTodo className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'batch_complete_todos':
+        return {
+          label: t.aiAssistantActionBatchCompleteTodos,
+          icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#30d158]/18 text-[#30d158]' : 'bg-[#34c759]/12 text-[#248a3d]',
+        };
+      case 'add_todo_list':
+        return {
+          label: t.aiAssistantActionAddTodoList,
+          icon: <FolderPlus className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'update_todo_list':
+        return {
+          label: t.aiAssistantActionUpdateTodoList,
+          icon: <ListTodo className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
+        };
+      case 'delete_todo_list':
+        return {
+          label: t.aiAssistantActionDeleteTodoList,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'delete_todo_history':
+        return {
+          label: t.aiAssistantActionDeleteTodoHistory,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'clear_todo_history':
+        return {
+          label: t.aiAssistantActionClearTodoHistory,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
         };
       case 'complete_todo':
         return {
@@ -315,6 +435,90 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           icon: <ShieldCheck className="h-3.5 w-3.5" />,
           badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
         };
+      case 'add_weather_city':
+        return {
+          label: t.aiAssistantActionAddWeatherCity,
+          icon: <CloudSun className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'remove_weather_city':
+        return {
+          label: t.aiAssistantActionRemoveWeatherCity,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/18 text-[#ff6961]' : 'bg-[#ff3b30]/10 text-[#ff3b30]',
+        };
+      case 'reply_email':
+        return {
+          label: t.aiAssistantActionReplyEmail,
+          icon: <Mail className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#ffd479]' : 'bg-[#ff9500]/14 text-[#9a5700]',
+        };
+      case 'trash_email':
+        return {
+          label: t.aiAssistantActionTrashEmail,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'mark_emails_read':
+        return {
+          label: t.aiAssistantActionMarkEmailsRead,
+          icon: <MailOpen className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'batch_trash_emails':
+        return {
+          label: t.aiAssistantActionBatchTrashEmails,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'send_email':
+        return {
+          label: t.aiAssistantActionSendEmail,
+          icon: <Send className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#ffd479]' : 'bg-[#ff9500]/14 text-[#9a5700]',
+        };
+      case 'archive_emails':
+        return {
+          label: t.aiAssistantActionArchiveEmails,
+          icon: <Archive className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#af52de]/20 text-[#da8fff]' : 'bg-[#af52de]/12 text-[#8944ab]',
+        };
+      case 'star_email':
+        return {
+          label: t.aiAssistantActionStarEmail,
+          icon: <Star className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+        };
+      case 'restore_email':
+        return {
+          label: t.aiAssistantActionRestoreEmail,
+          icon: <RotateCcw className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#30d158]/18 text-[#30d158]' : 'bg-[#34c759]/12 text-[#248a3d]',
+        };
+      case 'create_draft':
+        return {
+          label: t.aiAssistantActionCreateDraft,
+          icon: <FileText className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'forward_email':
+        return {
+          label: t.aiAssistantActionForwardEmail,
+          icon: <Send className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#ffd479]' : 'bg-[#ff9500]/14 text-[#9a5700]',
+        };
+      case 'mark_spam':
+        return {
+          label: t.aiAssistantActionMarkSpam,
+          icon: <Flag className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/20 text-[#ff8a80]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'move_email':
+        return {
+          label: t.aiAssistantActionMoveEmail,
+          icon: <Archive className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#af52de]/20 text-[#da8fff]' : 'bg-[#af52de]/12 text-[#8944ab]',
+        };
     }
   })();
 
@@ -342,6 +546,12 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               <Check className="h-3.5 w-3.5" />
               {action.kind === 'request_browser_permission'
                 ? t.aiAssistantPermissionConfirmed
+                : action.kind === 'reply_email' ||
+                  action.kind === 'send_email' ||
+                  action.kind === 'forward_email'
+                ? t.aiAssistantMailSent
+                : action.kind === 'create_draft'
+                ? t.aiAssistantMailDraftSaved
                 : isDelete
                 ? t.aiAssistantDeleted
                 : t.aiAssistantConfirmed}
@@ -350,13 +560,13 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               <button
                 type="button"
                 onClick={() => onUndo(action.id)}
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold shadow-xs transition cursor-pointer ${
                   isDark
-                    ? 'bg-white/[0.08] text-white/80 hover:bg-white/[0.15]'
-                    : 'bg-black/[0.06] text-[#1d1d1f] hover:bg-black/[0.1]'
+                    ? 'border-[#ff9f0a]/55 bg-[#ff9f0a]/20 text-[#ffc466] hover:bg-[#ff9f0a]/30'
+                    : 'border-[#ff9500]/50 bg-[#ff9500]/14 text-[#b85d00] hover:bg-[#ff9500]/22'
                 }`}
               >
-                <RotateCcw className="h-3 w-3" />
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.2} />
                 <span>{t.aiAssistantUndo}</span>
               </button>
             )}
@@ -394,12 +604,15 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           />
 
           <div className="grid grid-cols-2 gap-2">
-            <input
-              type="date"
+            <MacDatePicker
               disabled={!isPending}
               value={action.payload.startDate}
-              onChange={(e) => {
-                const startDate = e.target.value;
+              dark={isDark}
+              size="sm"
+              variant="bordered"
+              className="w-full justify-between"
+              onChange={(startDate) => {
+                if (!startDate) return;
                 const endDate =
                   action.payload.endDate < startDate ? startDate : action.payload.endDate;
                 onUpdate({
@@ -407,25 +620,22 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                   payload: { ...action.payload, startDate, endDate },
                 });
               }}
-              className={inputCls}
             />
-            <select
+            <MacSelect
               disabled={!isPending}
               value={action.payload.calendarId}
-              onChange={(e) =>
+              dark={isDark}
+              size="sm"
+              variant="bordered"
+              className="w-full justify-between"
+              options={calendars.map((c) => ({ value: c.id, label: c.name }))}
+              onChange={(calendarId) =>
                 onUpdate({
                   ...action,
-                  payload: { ...action.payload, calendarId: e.target.value },
+                  payload: { ...action.payload, calendarId },
                 })
               }
-              className={selectCls}
-            >
-              {calendars.map((c) => (
-                <option key={c.id} value={c.id} className="text-black">
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -447,30 +657,32 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
 
             {!action.payload.allDay && (
               <div className="flex items-center gap-1.5">
-                <input
-                  type="time"
+                <MacTimePicker
                   disabled={!isPending}
                   value={action.payload.startTime}
-                  onChange={(e) =>
+                  dark={isDark}
+                  size="sm"
+                  variant="bordered"
+                  onChange={(startTime) =>
                     onUpdate({
                       ...action,
-                      payload: { ...action.payload, startTime: e.target.value },
+                      payload: { ...action.payload, startTime },
                     })
                   }
-                  className={inputCls}
                 />
                 <span className={`text-[12px] ${mutedText}`}>-</span>
-                <input
-                  type="time"
+                <MacTimePicker
                   disabled={!isPending}
                   value={action.payload.endTime}
-                  onChange={(e) =>
+                  dark={isDark}
+                  size="sm"
+                  variant="bordered"
+                  onChange={(endTime) =>
                     onUpdate({
                       ...action,
-                      payload: { ...action.payload, endTime: e.target.value },
+                      payload: { ...action.payload, endTime },
                     })
                   }
-                  className={inputCls}
                 />
               </div>
             )}
@@ -496,6 +708,15 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
 
       {action.kind === 'add_todo' && (
         <div className="space-y-2">
+          {action.payload.parentTitle && (
+            <div
+              className={`text-[11.5px] ${
+                isDark ? 'text-white/55' : 'text-[#6e6e73]'
+              }`}
+            >
+              子任务 · 所属「{action.payload.parentTitle}」
+            </div>
+          )}
           <input
             type="text"
             disabled={!isPending}
@@ -510,79 +731,77 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           />
 
           <div className="grid grid-cols-2 gap-2">
-            <select
+            <MacSelect
               disabled={!isPending}
               value={action.payload.listId}
-              onChange={(e) =>
+              dark={isDark}
+              size="sm"
+              variant="bordered"
+              className="w-full justify-between"
+              options={todoLists.map((l) => ({ value: l.id, label: l.name }))}
+              onChange={(listId) =>
                 onUpdate({
                   ...action,
-                  payload: { ...action.payload, listId: e.target.value },
+                  payload: { ...action.payload, listId },
                 })
               }
-              className={selectCls}
-            >
-              {todoLists.map((l) => (
-                <option key={l.id} value={l.id} className="text-black">
-                  {l.name}
-                </option>
-              ))}
-            </select>
+            />
 
-            <select
+            <MacSelect<TodoPriority>
               disabled={!isPending}
               value={action.payload.priority}
-              onChange={(e) =>
+              dark={isDark}
+              size="sm"
+              variant="bordered"
+              className="w-full justify-between"
+              options={[
+                { value: 'none', label: `${t.aiAssistantPriority}: ${t.aiAssistantPriorityNone}` },
+                { value: 'low', label: `${t.aiAssistantPriority}: ${t.aiAssistantPriorityLow}` },
+                { value: 'medium', label: `${t.aiAssistantPriority}: ${t.aiAssistantPriorityMedium}` },
+                { value: 'high', label: `${t.aiAssistantPriority}: ${t.aiAssistantPriorityHigh}` },
+              ]}
+              onChange={(priority) =>
                 onUpdate({
                   ...action,
-                  payload: { ...action.payload, priority: e.target.value as TodoPriority },
+                  payload: { ...action.payload, priority },
                 })
               }
-              className={selectCls}
-            >
-              <option value="none" className="text-black">
-                {t.aiAssistantPriority}: {t.aiAssistantPriorityNone}
-              </option>
-              <option value="low" className="text-black">
-                {t.aiAssistantPriority}: {t.aiAssistantPriorityLow}
-              </option>
-              <option value="medium" className="text-black">
-                {t.aiAssistantPriority}: {t.aiAssistantPriorityMedium}
-              </option>
-              <option value="high" className="text-black">
-                {t.aiAssistantPriority}: {t.aiAssistantPriorityHigh}
-              </option>
-            </select>
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="date"
+            <MacDatePicker
               disabled={!isPending}
+              clearable
               value={action.payload.dueDate}
-              onChange={(e) =>
+              dark={isDark}
+              size="sm"
+              variant="bordered"
+              onChange={(nextDate) =>
                 onUpdate({
                   ...action,
                   payload: {
                     ...action.payload,
-                    dueDate: e.target.value,
-                    dueTime: e.target.value ? action.payload.dueTime : '',
+                    dueDate: nextDate,
+                    dueTime: nextDate ? action.payload.dueTime : '',
                   },
                 })
               }
-              className={inputCls}
             />
             {action.payload.dueDate && (
-              <input
-                type="time"
+              <MacTimePicker
                 disabled={!isPending}
+                clearable
                 value={action.payload.dueTime}
-                onChange={(e) =>
+                dark={isDark}
+                size="sm"
+                variant="bordered"
+                onChange={(nextTime) =>
                   onUpdate({
                     ...action,
-                    payload: { ...action.payload, dueTime: e.target.value },
+                    payload: { ...action.payload, dueTime: nextTime },
                   })
                 }
-                className={inputCls}
               />
             )}
             <button
@@ -607,6 +826,76 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             </button>
           </div>
 
+          {(isPending || action.payload.icon || action.payload.color) && (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {TODO_LIST_ICONS.map((iconKey) => {
+                  const selected = action.payload.icon === iconKey;
+                  const activeColor = action.payload.color || '#007aff';
+                  return (
+                    <button
+                      key={iconKey}
+                      type="button"
+                      disabled={!isPending}
+                      onClick={() =>
+                        onUpdate({
+                          ...action,
+                          payload: {
+                            ...action.payload,
+                            icon: selected ? undefined : iconKey,
+                          },
+                        })
+                      }
+                      aria-label={iconKey}
+                      className={`flex h-7 w-7 items-center justify-center rounded-full transition cursor-pointer disabled:opacity-60 ${
+                        selected
+                          ? 'text-white shadow-sm'
+                          : isDark
+                          ? 'bg-white/[0.06] text-white/60 hover:bg-white/[0.12]'
+                          : 'bg-black/[0.05] text-[#6e6e73] hover:bg-black/[0.09]'
+                      }`}
+                      style={
+                        selected
+                          ? { backgroundColor: activeColor }
+                          : undefined
+                      }
+                    >
+                      <TodoListGlyph icon={iconKey} className="h-3.5 w-3.5" />
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {APPLE_REMINDERS_COLORS.map((c) => {
+                  const selected = action.payload.color?.toLowerCase() === c.hex.toLowerCase();
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      disabled={!isPending}
+                      onClick={() =>
+                        onUpdate({
+                          ...action,
+                          payload: {
+                            ...action.payload,
+                            color: selected ? undefined : c.hex,
+                          },
+                        })
+                      }
+                      aria-label={c.id}
+                      className={`h-5 w-5 rounded-full transition cursor-pointer disabled:opacity-60 ${
+                        selected
+                          ? 'ring-2 ring-offset-2 ring-[#007aff] scale-105'
+                          : 'hover:scale-110'
+                      } ${isDark ? 'ring-offset-[#1c1c1e]' : 'ring-offset-white'}`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {(isPending || action.payload.text) && (
             <input
               type="text"
@@ -622,6 +911,295 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               className={`w-full ${inputCls}`}
             />
           )}
+        </div>
+      )}
+
+      {action.kind === 'update_todo' && (
+        <div
+          className={`space-y-1.5 rounded-[8px] px-2.5 py-2 text-[12.5px] ${
+            isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+          }`}
+        >
+          <div className="font-medium">{action.payload.originalTitle}</div>
+          <div className={`flex flex-wrap gap-1.5 text-[11.5px] ${isDark ? 'text-white/65' : 'text-[#6e6e73]'}`}>
+            {action.payload.patch.title !== undefined && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                标题 → {action.payload.patch.title}
+              </span>
+            )}
+            {action.payload.patch.text !== undefined && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                备注已更新
+              </span>
+            )}
+            {action.payload.patch.listId !== undefined && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                清单 → {todoLists.find((l) => l.id === action.payload.patch.listId)?.name ?? action.payload.patch.listId}
+              </span>
+            )}
+            {'parentId' in action.payload.patch && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                层级 → {action.payload.patch.parentId ? `子任务（${action.payload.parentTitle ?? action.payload.patch.parentId}）` : '顶级任务'}
+              </span>
+            )}
+            {'dueDate' in action.payload.patch && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                日期 → {action.payload.patch.dueDate || '清除'}
+              </span>
+            )}
+            {'dueTime' in action.payload.patch && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                时间 → {action.payload.patch.dueTime || '清除'}
+              </span>
+            )}
+            {action.payload.patch.priority !== undefined && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                优先级 → {action.payload.patch.priority}
+              </span>
+            )}
+            {action.payload.patch.flagged !== undefined && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                星标 → {action.payload.patch.flagged ? '开启' : '关闭'}
+              </span>
+            )}
+            {action.payload.patch.repeat !== undefined && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                重复 → {action.payload.patch.repeat}
+              </span>
+            )}
+            {'icon' in action.payload.patch && (
+              <span className="inline-flex items-center gap-1 rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                图标 →{' '}
+                {action.payload.patch.icon ? (
+                  <TodoListGlyph icon={action.payload.patch.icon} className="h-3 w-3" />
+                ) : (
+                  '清除'
+                )}
+              </span>
+            )}
+            {'color' in action.payload.patch && (
+              <span className="inline-flex items-center gap-1 rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                颜色 →{' '}
+                {action.payload.patch.color ? (
+                  <span
+                    className="inline-block h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: action.payload.patch.color }}
+                  />
+                ) : (
+                  '清除'
+                )}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {action.kind === 'batch_update_todos' && (
+        <div
+          className={`space-y-2 rounded-[8px] px-2.5 py-2 text-[12.5px] ${
+            isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+          }`}
+        >
+          {action.payload.reason && (
+            <div className={`text-[11.5px] ${isDark ? 'text-white/60' : 'text-[#6e6e73]'}`}>
+              {action.payload.reason}
+            </div>
+          )}
+          <div className={`flex flex-wrap gap-1.5 text-[11.5px] ${isDark ? 'text-white/70' : 'text-[#515154]'}`}>
+            {action.payload.patch.listId !== undefined && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                清单 → {todoLists.find((l) => l.id === action.payload.patch.listId)?.name ?? action.payload.patch.listId}
+              </span>
+            )}
+            {'dueDate' in action.payload.patch && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                日期 → {action.payload.patch.dueDate || '清除'}
+              </span>
+            )}
+            {'dueTime' in action.payload.patch && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                时间 → {action.payload.patch.dueTime || '清除'}
+              </span>
+            )}
+            {action.payload.patch.priority !== undefined && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                优先级 → {action.payload.patch.priority}
+              </span>
+            )}
+            {action.payload.patch.flagged !== undefined && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                星标 → {action.payload.patch.flagged ? '开启' : '关闭'}
+              </span>
+            )}
+            {action.payload.patch.repeat !== undefined && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                重复 → {action.payload.patch.repeat}
+              </span>
+            )}
+            {'icon' in action.payload.patch && (
+              <span className="inline-flex items-center gap-1 rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                图标 →{' '}
+                {action.payload.patch.icon ? (
+                  <TodoListGlyph icon={action.payload.patch.icon} className="h-3 w-3" />
+                ) : (
+                  '清除'
+                )}
+              </span>
+            )}
+            {'color' in action.payload.patch && (
+              <span className="inline-flex items-center gap-1 rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
+                颜色 →{' '}
+                {action.payload.patch.color ? (
+                  <span
+                    className="inline-block h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: action.payload.patch.color }}
+                  />
+                ) : (
+                  '清除'
+                )}
+              </span>
+            )}
+          </div>
+          <div className="max-h-36 space-y-1 overflow-y-auto">
+            {action.payload.items.map((it) => (
+              <label key={it.todoId} className="flex items-center gap-2 text-[12px]">
+                <input
+                  type="checkbox"
+                  disabled={!isPending}
+                  checked={it.selected}
+                  onChange={() =>
+                    onUpdate({
+                      ...action,
+                      payload: {
+                        ...action.payload,
+                        items: action.payload.items.map((row) =>
+                          row.todoId === it.todoId ? { ...row, selected: !row.selected } : row
+                        ),
+                      },
+                    })
+                  }
+                />
+                <span className="truncate">{it.title}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {action.kind === 'batch_complete_todos' && (
+        <div
+          className={`space-y-1.5 rounded-[8px] px-2.5 py-2 text-[12.5px] ${
+            isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+          }`}
+        >
+          {action.payload.reason && (
+            <div className={`text-[11.5px] ${isDark ? 'text-white/60' : 'text-[#6e6e73]'}`}>
+              {action.payload.reason}
+            </div>
+          )}
+          <div className="max-h-36 space-y-1 overflow-y-auto">
+            {action.payload.items.map((it) => (
+              <label key={it.todoId} className="flex items-center gap-2 text-[12px]">
+                <input
+                  type="checkbox"
+                  disabled={!isPending}
+                  checked={it.selected}
+                  onChange={() =>
+                    onUpdate({
+                      ...action,
+                      payload: {
+                        ...action.payload,
+                        items: action.payload.items.map((row) =>
+                          row.todoId === it.todoId ? { ...row, selected: !row.selected } : row
+                        ),
+                      },
+                    })
+                  }
+                />
+                <span className="truncate">{it.title}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {action.kind === 'add_todo_list' && (
+        <div className="flex items-center gap-2">
+          <div
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white"
+            style={{ backgroundColor: action.payload.color }}
+          >
+            <TodoListGlyph icon={action.payload.icon} className="h-4 w-4" />
+          </div>
+          <input
+            type="text"
+            disabled={!isPending}
+            value={action.payload.name}
+            onChange={(e) =>
+              onUpdate({
+                ...action,
+                payload: { ...action.payload, name: e.target.value },
+              })
+            }
+            className={`min-w-0 flex-1 font-medium ${inputCls}`}
+          />
+        </div>
+      )}
+
+      {action.kind === 'update_todo_list' && (
+        <div
+          className={`flex items-center gap-2 rounded-[8px] px-2.5 py-2 text-[12.5px] ${
+            isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+          }`}
+        >
+          <div
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white"
+            style={{ backgroundColor: action.payload.color ?? action.payload.previous.color }}
+          >
+            <TodoListGlyph
+              icon={action.payload.icon ?? action.payload.previous.icon}
+              className="h-3.5 w-3.5"
+            />
+          </div>
+          <div className="min-w-0 flex-1 truncate">
+            {action.payload.originalName}
+            {action.payload.name && action.payload.name !== action.payload.originalName
+              ? ` → ${action.payload.name}`
+              : ''}
+          </div>
+        </div>
+      )}
+
+      {action.kind === 'delete_todo_list' && (
+        <div
+          className={`rounded-[8px] px-2.5 py-2 text-[12.5px] ${
+            isDark ? 'bg-[#ff453a]/12 text-[#ff8982]' : 'bg-[#ff3b30]/8 text-[#c91910]'
+          }`}
+        >
+          <div className="font-medium">删除清单「{action.payload.name}」</div>
+          <div className="mt-0.5 text-[11.5px] opacity-85">
+            受影响待办 {action.payload.affectedTodoCount} 条、已完成记录 {action.payload.affectedHistoryCount} 条（将自动迁移至默认清单，可撤销）
+          </div>
+        </div>
+      )}
+
+      {action.kind === 'delete_todo_history' && (
+        <div
+          className={`rounded-[8px] px-2.5 py-2 text-[12.5px] ${
+            isDark ? 'bg-[#ff453a]/12 text-[#ff8982]' : 'bg-[#ff3b30]/8 text-[#c91910]'
+          }`}
+        >
+          删除已完成记录「{action.payload.title}」（确认后可撤销）
+        </div>
+      )}
+
+      {action.kind === 'clear_todo_history' && (
+        <div
+          className={`rounded-[8px] px-2.5 py-2 text-[12.5px] ${
+            isDark ? 'bg-[#ff453a]/12 text-[#ff8982]' : 'bg-[#ff3b30]/8 text-[#c91910]'
+          }`}
+        >
+          清空{action.payload.listName ? `「${action.payload.listName}」` : '全部清单'}的已完成记录，共 {action.payload.count} 条（确认后可撤销）
         </div>
       )}
 
@@ -664,27 +1242,25 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             }
             className={`w-full font-medium ${inputCls}`}
           />
-          <select
+          <MacSelect<HabitTimeframe>
             disabled={!isPending}
             value={action.payload.timeframe}
-            onChange={(e) =>
+            dark={isDark}
+            size="sm"
+            variant="bordered"
+            className="w-full justify-between"
+            options={[
+              { value: 'day', label: '按天重复' },
+              { value: 'week', label: '按周重复' },
+              { value: 'month', label: '按月重复' },
+            ]}
+            onChange={(timeframe) =>
               onUpdate({
                 ...action,
-                payload: { ...action.payload, timeframe: e.target.value as HabitTimeframe },
+                payload: { ...action.payload, timeframe },
               })
             }
-            className={`w-full ${selectCls}`}
-          >
-            <option value="day" className="text-black">
-              按天重复
-            </option>
-            <option value="week" className="text-black">
-              按周重复
-            </option>
-            <option value="month" className="text-black">
-              按月重复
-            </option>
-          </select>
+          />
           <input
             type="text"
             disabled={!isPending}
@@ -710,17 +1286,19 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           >
             {action.payload.habitTitle}
           </span>
-          <input
-            type="date"
+          <MacDatePicker
             disabled={!isPending}
             value={action.payload.dateKey}
-            onChange={(e) =>
+            dark={isDark}
+            size="sm"
+            variant="bordered"
+            onChange={(dateKey) => {
+              if (!dateKey) return;
               onUpdate({
                 ...action,
-                payload: { ...action.payload, dateKey: e.target.value },
-              })
-            }
-            className={inputCls}
+                payload: { ...action.payload, dateKey },
+              });
+            }}
           />
         </div>
       )}
@@ -852,27 +1430,24 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
 
             <div className="grid grid-cols-2 gap-2">
               {action.kind === 'add_countdown' ? (
-                <select
+                <MacSelect<'date' | 'timer'>
                   disabled={!isPending}
                   value={action.payload.mode}
-                  onChange={(e) =>
+                  dark={isDark}
+                  size="sm"
+                  variant="bordered"
+                  className="w-full justify-between"
+                  options={[
+                    { value: 'date', label: t.aiAssistantCountdownDate },
+                    { value: 'timer', label: t.aiAssistantCountdownTimer },
+                  ]}
+                  onChange={(mode) =>
                     onUpdate({
                       ...action,
-                      payload: {
-                        ...action.payload,
-                        mode: e.target.value === 'timer' ? 'timer' : 'date',
-                      },
+                      payload: { ...action.payload, mode },
                     })
                   }
-                  className={selectCls}
-                >
-                  <option value="date" className="text-black">
-                    {t.aiAssistantCountdownDate}
-                  </option>
-                  <option value="timer" className="text-black">
-                    {t.aiAssistantCountdownTimer}
-                  </option>
-                </select>
+                />
               ) : (
                 <div
                   className={`flex items-center rounded-[8px] border px-2.5 py-1.5 text-[12px] ${
@@ -888,12 +1463,16 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               )}
 
               {action.payload.mode === 'date' ? (
-                <input
-                  type="date"
+                <MacDatePicker
                   disabled={!isPending}
                   value={action.payload.targetDate}
-                  onChange={(e) => patchCountdown({ targetDate: e.target.value })}
-                  className={inputCls}
+                  dark={isDark}
+                  size="sm"
+                  variant="bordered"
+                  className="w-full justify-between"
+                  onChange={(targetDate) => {
+                    if (targetDate) patchCountdown({ targetDate });
+                  }}
                 />
               ) : (
                 <div className="flex items-center gap-1.5">
@@ -1050,75 +1629,66 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               action.payload.previewType === 'icon' ? 'grid-cols-3' : 'grid-cols-2'
             }`}
           >
-            <select
+            <MacSelect<'desktop' | 'dock'>
               disabled={!isPending}
-              aria-label={t.aiAssistantBookmarkTarget}
+              ariaLabel={t.aiAssistantBookmarkTarget}
               value={action.payload.target}
-              onChange={(e) =>
+              dark={isDark}
+              size="sm"
+              variant="bordered"
+              className="w-full justify-between"
+              options={[
+                { value: 'desktop', label: t.aiAssistantBookmarkTargetDesktop },
+                { value: 'dock', label: t.aiAssistantBookmarkTargetDock },
+              ]}
+              onChange={(target) =>
                 onUpdate({
                   ...action,
-                  payload: {
-                    ...action.payload,
-                    target: e.target.value === 'dock' ? 'dock' : 'desktop',
-                  },
+                  payload: { ...action.payload, target },
                 })
               }
-              className={selectCls}
-            >
-              <option value="desktop" className="text-black">
-                {t.aiAssistantBookmarkTargetDesktop}
-              </option>
-              <option value="dock" className="text-black">
-                {t.aiAssistantBookmarkTargetDock}
-              </option>
-            </select>
+            />
 
-            <select
+            <MacSelect<'icon' | 'text'>
               disabled={!isPending}
-              aria-label={t.aiAssistantBookmarkIconMode}
+              ariaLabel={t.aiAssistantBookmarkIconMode}
               value={action.payload.previewType}
-              onChange={(e) =>
+              dark={isDark}
+              size="sm"
+              variant="bordered"
+              className="w-full justify-between"
+              options={[
+                { value: 'icon', label: t.aiAssistantBookmarkIconAuto },
+                { value: 'text', label: t.aiAssistantBookmarkIconText },
+              ]}
+              onChange={(previewType) =>
                 onUpdate({
                   ...action,
-                  payload: {
-                    ...action.payload,
-                    previewType: e.target.value === 'text' ? 'text' : 'icon',
-                  },
+                  payload: { ...action.payload, previewType },
                 })
               }
-              className={selectCls}
-            >
-              <option value="icon" className="text-black">
-                {t.aiAssistantBookmarkIconAuto}
-              </option>
-              <option value="text" className="text-black">
-                {t.aiAssistantBookmarkIconText}
-              </option>
-            </select>
+            />
 
             {action.payload.previewType === 'icon' && (
-              <select
+              <MacSelect<'cover' | 'contain'>
                 disabled={!isPending}
-                aria-label="Icon fit"
+                ariaLabel="Icon fit"
                 value={action.payload.iconFit === 'contain' ? 'contain' : 'cover'}
-                onChange={(e) =>
+                dark={isDark}
+                size="sm"
+                variant="bordered"
+                className="w-full justify-between"
+                options={[
+                  { value: 'cover', label: t.aiAssistantBookmarkIconFitCover },
+                  { value: 'contain', label: t.aiAssistantBookmarkIconFitContain },
+                ]}
+                onChange={(iconFit) =>
                   onUpdate({
                     ...action,
-                    payload: {
-                      ...action.payload,
-                      iconFit: e.target.value === 'contain' ? 'contain' : 'cover',
-                    },
+                    payload: { ...action.payload, iconFit },
                   })
                 }
-                className={selectCls}
-              >
-                <option value="cover" className="text-black">
-                  {t.aiAssistantBookmarkIconFitCover}
-                </option>
-                <option value="contain" className="text-black">
-                  {t.aiAssistantBookmarkIconFitContain}
-                </option>
-              </select>
+              />
             )}
           </div>
 
@@ -1232,28 +1802,25 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                 }
                 className={`w-full font-medium ${inputCls}`}
               />
-              <select
+              <MacSelect<'desktop' | 'dock'>
                 disabled={!isPending}
-                aria-label={t.aiAssistantBookmarkTarget}
+                ariaLabel={t.aiAssistantBookmarkTarget}
                 value={action.payload.target}
-                onChange={(e) =>
+                dark={isDark}
+                size="sm"
+                variant="bordered"
+                className="w-full justify-between"
+                options={[
+                  { value: 'desktop', label: t.aiAssistantBookmarkTargetDesktop },
+                  { value: 'dock', label: t.aiAssistantBookmarkTargetDock },
+                ]}
+                onChange={(target) =>
                   onUpdate({
                     ...action,
-                    payload: {
-                      ...action.payload,
-                      target: e.target.value === 'dock' ? 'dock' : 'desktop',
-                    },
+                    payload: { ...action.payload, target },
                   })
                 }
-                className={selectCls}
-              >
-                <option value="desktop" className="text-black">
-                  {t.aiAssistantBookmarkTargetDesktop}
-                </option>
-                <option value="dock" className="text-black">
-                  {t.aiAssistantBookmarkTargetDock}
-                </option>
-              </select>
+              />
             </div>
 
             <div className="flex items-center justify-between text-[11.5px]">
@@ -1344,6 +1911,78 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         );
       })()}
 
+      {action.kind === 'add_weather_city' && (() => {
+        const p = action.payload;
+        const region = [p.adm1, p.adm2 && p.adm2 !== p.name ? p.adm2 : '']
+          .filter(Boolean)
+          .join(' · ');
+        const cannotConfirm = !p.locationId || p.lookupStatus === 'missing_config' || p.lookupStatus === 'not_found';
+        return (
+          <div className="space-y-1.5 text-[12px]">
+            <div
+              className={`flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 ${
+                isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#007aff]/[0.06] text-[#1d1d1f]'
+              }`}
+            >
+              <CloudSun className="h-4 w-4 shrink-0 text-[#007aff]" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px] font-medium">{p.name || p.query}</div>
+                {region && (
+                  <div className={`mt-0.5 truncate text-[11px] ${mutedText}`}>{region}</div>
+                )}
+              </div>
+              {p.alreadySaved && (
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                    isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/20 text-[#9a6b00]'
+                  }`}
+                >
+                  {t.aiAssistantWeatherCityAlreadySaved}
+                </span>
+              )}
+            </div>
+            {cannotConfirm && (
+              <div
+                className={`rounded-[8px] px-2.5 py-1.5 text-[11.5px] leading-relaxed ${
+                  isDark
+                    ? 'bg-[#ff9f0a]/12 text-[#ffd479] ring-1 ring-inset ring-[#ff9f0a]/24'
+                    : 'bg-[#ff9500]/10 text-[#9a5700] ring-1 ring-inset ring-[#ff9500]/20'
+                }`}
+              >
+                {p.lookupStatus === 'missing_config'
+                  ? t.aiAssistantWeatherMissingConfigHint
+                  : p.errorMessage || t.aiAssistantWeatherCityNotFoundHint}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {action.kind === 'remove_weather_city' && (() => {
+        const p = action.payload;
+        const region = [p.adm1, p.adm2 && p.adm2 !== p.name ? p.adm2 : '']
+          .filter(Boolean)
+          .join(' · ');
+        return (
+          <div className="space-y-1.5 text-[12px]">
+            <div
+              className={`flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 ${
+                isDark ? 'bg-[#ff453a]/10 text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+              }`}
+            >
+              <CloudSun className="h-4 w-4 shrink-0 text-[#ff3b30]" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px] font-medium">{p.name}</div>
+                {region && (
+                  <div className={`mt-0.5 truncate text-[11px] ${mutedText}`}>{region}</div>
+                )}
+              </div>
+            </div>
+            <p className={`text-[11px] ${mutedText}`}>{t.aiAssistantDeleteHint}</p>
+          </div>
+        );
+      })()}
+
       {action.kind === 'request_browser_permission' && (
         <div className="space-y-1.5">
           <div
@@ -1359,6 +1998,476 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {action.kind === 'reply_email' && (
+        <div className="space-y-2 text-[12px]">
+          <div
+            className={`rounded-[10px] px-3 py-2 text-[11.5px] leading-relaxed ${
+              isDark
+                ? 'bg-[#ff9f0a]/12 text-[#ffd479] ring-1 ring-inset ring-[#ff9f0a]/28'
+                : 'bg-[#ff9500]/10 text-[#9a5700] ring-1 ring-inset ring-[#ff9500]/22'
+            }`}
+          >
+            {t.aiAssistantMailIrreversibleHint}
+          </div>
+          <div className="grid grid-cols-1 gap-1.5">
+            <div className={`text-[11px] ${mutedText}`}>
+              {t.aiAssistantMailProviderLabel}: {action.payload.provider.toUpperCase()}
+              {action.payload.replyAll ? ` · ${t.aiAssistantMailReplyAll}` : ''}
+              {action.payload.to ? ` · ${t.aiAssistantMailTo}: ${action.payload.to}` : ''}
+              {action.payload.cc ? ` · ${t.aiAssistantMailCc}: ${action.payload.cc}` : ''}
+              {action.payload.bcc ? ` · ${t.aiAssistantMailBcc}: ${action.payload.bcc}` : ''}
+            </div>
+            {action.payload.subject && (
+              <div className="truncate font-medium">
+                {t.aiAssistantMailSubject}: {action.payload.subject}
+              </div>
+            )}
+            <textarea
+              value={action.payload.body}
+              disabled={!isPending}
+              rows={4}
+              aria-label={t.aiAssistantMailBody}
+              onChange={(e) =>
+                onUpdate({
+                  ...action,
+                  payload: { ...action.payload, body: e.target.value },
+                })
+              }
+              className={`w-full rounded-[9px] border px-2.5 py-2 text-[12px] leading-relaxed outline-none disabled:opacity-70 ${
+                isDark
+                  ? 'border-white/[0.12] bg-white/[0.06] text-white/92 focus:border-[#0a84ff]'
+                  : 'border-black/[0.1] bg-black/[0.03] text-[#1d1d1f] focus:border-[#007aff]'
+              }`}
+            />
+          </div>
+        </div>
+      )}
+
+      {action.kind === 'trash_email' && (
+        <div className="space-y-1.5 text-[12px]">
+          <div
+            className={`rounded-[10px] px-3 py-2 text-[11.5px] leading-relaxed ${
+              isDark
+                ? 'bg-[#ff453a]/14 text-[#ff8a80] ring-1 ring-inset ring-[#ff453a]/25'
+                : 'bg-[#ff3b30]/[0.08] text-[#d70015] ring-1 ring-inset ring-[#ff3b30]/20'
+            }`}
+          >
+            {t.aiAssistantMailTrashHint}
+          </div>
+          <div className={`text-[11px] ${mutedText}`}>
+            {t.aiAssistantMailProviderLabel}: {action.payload.provider.toUpperCase()} ·{' '}
+            {t.aiAssistantMailMessageIdLabel}: {action.payload.messageId}
+          </div>
+          {action.payload.subject && (
+            <div className="font-medium">
+              {t.aiAssistantMailSubject}: {action.payload.subject}
+            </div>
+          )}
+          {action.payload.from && <div className={mutedText}>{action.payload.from}</div>}
+        </div>
+      )}
+
+      {action.kind === 'mark_emails_read' && (
+        <div className="space-y-1.5 text-[12px]">
+          <div className="font-medium">
+            {action.payload.markAllUnread
+              ? t.aiAssistantMailMarkReadAllUnread
+              : action.payload.read
+              ? t.aiAssistantMailMarkReadTarget
+              : t.aiAssistantMailMarkUnreadTarget}
+          </div>
+          <div className={`text-[11px] ${mutedText}`}>
+            {t.aiAssistantMailProviderLabel}: {action.payload.provider.toUpperCase()}
+          </div>
+          {action.payload.items.length > 0 && (
+            <div
+              className={`max-h-[160px] space-y-1 overflow-y-auto rounded-[10px] border p-2 ${
+                isDark ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.07] bg-[#f7f7f8]'
+              }`}
+            >
+              {action.payload.items.map((item) => (
+                <div key={`${item.provider}:${item.messageId}`} className="truncate text-[11.5px]">
+                  <span className={`mr-1.5 text-[10.5px] uppercase ${mutedText}`}>
+                    {item.provider}
+                  </span>
+                  <span className="font-medium">{item.subject || item.messageId}</span>
+                  {item.from && <span className={`ml-1.5 ${mutedText}`}>{item.from}</span>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {action.kind === 'batch_trash_emails' && (
+        <div className="space-y-1.5 text-[12px]">
+          <div
+            className={`rounded-[10px] px-3 py-2 text-[11.5px] leading-relaxed ${
+              isDark
+                ? 'bg-[#ff453a]/14 text-[#ff8a80] ring-1 ring-inset ring-[#ff453a]/25'
+                : 'bg-[#ff3b30]/[0.08] text-[#d70015] ring-1 ring-inset ring-[#ff3b30]/20'
+            }`}
+          >
+            {t.aiAssistantMailBatchTrashHint.replace('{count}', String(action.payload.items.length))}
+          </div>
+          <div
+            className={`max-h-[180px] space-y-1.5 overflow-y-auto rounded-[10px] border p-2 ${
+              isDark ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.07] bg-[#fff5f5]'
+            }`}
+          >
+            {action.payload.items.map((item) => (
+              <div key={`${item.provider}:${item.messageId}`} className="min-w-0">
+                <div className="truncate text-[12px] font-medium">
+                  <span className={`mr-1.5 text-[10.5px] uppercase ${mutedText}`}>
+                    {item.provider}
+                  </span>
+                  {item.subject || item.messageId}
+                </div>
+                {item.from && <div className={`truncate text-[11px] ${mutedText}`}>{item.from}</div>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {action.kind === 'send_email' && (
+        <div className="space-y-2 text-[12px]">
+          <div
+            className={`rounded-[10px] px-3 py-2 text-[11.5px] leading-relaxed ${
+              isDark
+                ? 'bg-[#ff9f0a]/12 text-[#ffd479] ring-1 ring-inset ring-[#ff9f0a]/28'
+                : 'bg-[#ff9500]/10 text-[#9a5700] ring-1 ring-inset ring-[#ff9500]/22'
+            }`}
+          >
+            {t.aiAssistantMailIrreversibleHint}
+          </div>
+          <div className={`text-[11px] ${mutedText}`}>
+            {t.aiAssistantMailProviderLabel}: {action.payload.provider.toUpperCase()}
+            {action.payload.cc ? ` · ${t.aiAssistantMailCc}: ${action.payload.cc}` : ''}
+            {action.payload.bcc ? ` · ${t.aiAssistantMailBcc}: ${action.payload.bcc}` : ''}
+          </div>
+          <input
+            type="text"
+            disabled={!isPending}
+            value={action.payload.to}
+            aria-label={t.aiAssistantMailTo}
+            placeholder={t.aiAssistantMailToPlaceholder}
+            onChange={(e) =>
+              onUpdate({
+                ...action,
+                payload: { ...action.payload, to: e.target.value },
+              })
+            }
+            className={`w-full ${inputCls}`}
+          />
+          <input
+            type="text"
+            disabled={!isPending}
+            value={action.payload.subject}
+            aria-label={t.aiAssistantMailSubject}
+            placeholder={t.aiAssistantMailSubjectPlaceholder}
+            onChange={(e) =>
+              onUpdate({
+                ...action,
+                payload: { ...action.payload, subject: e.target.value },
+              })
+            }
+            className={`w-full font-medium ${inputCls}`}
+          />
+          <textarea
+            value={action.payload.body}
+            disabled={!isPending}
+            rows={4}
+            aria-label={t.aiAssistantMailNewBody}
+            onChange={(e) =>
+              onUpdate({
+                ...action,
+                payload: { ...action.payload, body: e.target.value },
+              })
+            }
+            className={`w-full rounded-[9px] border px-2.5 py-2 text-[12px] leading-relaxed outline-none disabled:opacity-70 ${
+              isDark
+                ? 'border-white/[0.12] bg-white/[0.06] text-white/92 focus:border-[#0a84ff]'
+                : 'border-black/[0.1] bg-black/[0.03] text-[#1d1d1f] focus:border-[#007aff]'
+            }`}
+          />
+        </div>
+      )}
+
+      {action.kind === 'archive_emails' && (
+        <div className="space-y-1.5 text-[12px]">
+          <div className={mutedText}>
+            {t.aiAssistantMailArchiveHint.replace('{count}', String(action.payload.items.length))}
+          </div>
+          <div
+            className={`max-h-[180px] space-y-1.5 overflow-y-auto rounded-[10px] border p-2 ${
+              isDark ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.07] bg-[#f7f7f8]'
+            }`}
+          >
+            {action.payload.items.map((item) => (
+              <div key={`${item.provider}:${item.messageId}`} className="min-w-0">
+                <div className="truncate text-[12px] font-medium">
+                  <span className={`mr-1.5 text-[10.5px] uppercase ${mutedText}`}>
+                    {item.provider}
+                  </span>
+                  {item.subject || item.messageId}
+                </div>
+                {item.from && <div className={`truncate text-[11px] ${mutedText}`}>{item.from}</div>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {action.kind === 'star_email' && (
+        <div className="space-y-1.5 text-[12px]">
+          <div className={mutedText}>
+            {action.payload.starred
+              ? t.aiAssistantMailStarAddHint
+              : t.aiAssistantMailStarRemoveHint}
+          </div>
+          <div className={`text-[11px] ${mutedText}`}>
+            {t.aiAssistantMailProviderLabel}: {action.payload.provider.toUpperCase()} ·{' '}
+            {t.aiAssistantMailMessageIdLabel}: {action.payload.messageId}
+          </div>
+          {action.payload.subject && (
+            <div className="font-medium">
+              {t.aiAssistantMailSubject}: {action.payload.subject}
+            </div>
+          )}
+          {action.payload.from && <div className={mutedText}>{action.payload.from}</div>}
+        </div>
+      )}
+
+      {action.kind === 'restore_email' && (
+        <div className="space-y-1.5 text-[12px]">
+          <div className={mutedText}>{t.aiAssistantMailRestoreHint}</div>
+          <div className={`text-[11px] ${mutedText}`}>
+            {t.aiAssistantMailProviderLabel}: {action.payload.provider.toUpperCase()} ·{' '}
+            {t.aiAssistantMailMessageIdLabel}: {action.payload.messageId}
+          </div>
+          {action.payload.subject && (
+            <div className="font-medium">
+              {t.aiAssistantMailSubject}: {action.payload.subject}
+            </div>
+          )}
+          {action.payload.from && <div className={mutedText}>{action.payload.from}</div>}
+        </div>
+      )}
+
+      {action.kind === 'create_draft' && (
+        <div className="space-y-2 text-[12px]">
+          <div className={mutedText}>{t.aiAssistantMailDraftHint}</div>
+          <div className={`text-[11px] ${mutedText}`}>
+            {t.aiAssistantMailProviderLabel}: {action.payload.provider.toUpperCase()}
+            {action.payload.cc ? ` · ${t.aiAssistantMailCc}: ${action.payload.cc}` : ''}
+            {action.payload.bcc ? ` · ${t.aiAssistantMailBcc}: ${action.payload.bcc}` : ''}
+          </div>
+          <input
+            type="text"
+            disabled={!isPending}
+            value={action.payload.to}
+            aria-label={t.aiAssistantMailTo}
+            placeholder={t.aiAssistantMailToPlaceholder}
+            onChange={(e) =>
+              onUpdate({
+                ...action,
+                payload: { ...action.payload, to: e.target.value },
+              })
+            }
+            className={`w-full ${inputCls}`}
+          />
+          <input
+            type="text"
+            disabled={!isPending}
+            value={action.payload.subject}
+            aria-label={t.aiAssistantMailSubject}
+            placeholder={t.aiAssistantMailSubjectPlaceholder}
+            onChange={(e) =>
+              onUpdate({
+                ...action,
+                payload: { ...action.payload, subject: e.target.value },
+              })
+            }
+            className={`w-full font-medium ${inputCls}`}
+          />
+          <textarea
+            value={action.payload.body}
+            disabled={!isPending}
+            rows={4}
+            aria-label={t.aiAssistantMailNewBody}
+            onChange={(e) =>
+              onUpdate({
+                ...action,
+                payload: { ...action.payload, body: e.target.value },
+              })
+            }
+            className={`w-full rounded-[9px] border px-2.5 py-2 text-[12px] leading-relaxed outline-none disabled:opacity-70 ${
+              isDark
+                ? 'border-white/[0.12] bg-white/[0.06] text-white/92 focus:border-[#0a84ff]'
+                : 'border-black/[0.1] bg-black/[0.03] text-[#1d1d1f] focus:border-[#007aff]'
+            }`}
+          />
+        </div>
+      )}
+
+      {action.kind === 'forward_email' && (
+        <div className="space-y-2 text-[12px]">
+          <div
+            className={`rounded-[10px] px-3 py-2 text-[11.5px] leading-relaxed ${
+              isDark
+                ? 'bg-[#ff9f0a]/12 text-[#ffd479] ring-1 ring-inset ring-[#ff9f0a]/28'
+                : 'bg-[#ff9500]/10 text-[#9a5700] ring-1 ring-inset ring-[#ff9500]/22'
+            }`}
+          >
+            {t.aiAssistantMailIrreversibleHint}
+          </div>
+          <div className={`text-[11px] ${mutedText}`}>
+            {t.aiAssistantMailProviderLabel}: {action.payload.provider.toUpperCase()}
+            {action.payload.cc ? ` · ${t.aiAssistantMailCc}: ${action.payload.cc}` : ''}
+          </div>
+          {action.payload.subject && (
+            <div className="truncate font-medium">
+              {t.aiAssistantMailSubject}: {action.payload.subject}
+            </div>
+          )}
+          <input
+            type="text"
+            disabled={!isPending}
+            value={action.payload.to}
+            aria-label={t.aiAssistantMailTo}
+            placeholder={t.aiAssistantMailToPlaceholder}
+            onChange={(e) =>
+              onUpdate({
+                ...action,
+                payload: { ...action.payload, to: e.target.value },
+              })
+            }
+            className={`w-full ${inputCls}`}
+          />
+          <textarea
+            value={action.payload.comment}
+            disabled={!isPending}
+            rows={3}
+            placeholder={t.aiAssistantMailForwardComment}
+            onChange={(e) =>
+              onUpdate({
+                ...action,
+                payload: { ...action.payload, comment: e.target.value },
+              })
+            }
+            className={`w-full rounded-[9px] border px-2.5 py-2 text-[12px] leading-relaxed outline-none disabled:opacity-70 ${
+              isDark
+                ? 'border-white/[0.12] bg-white/[0.06] text-white/92 focus:border-[#0a84ff]'
+                : 'border-black/[0.1] bg-black/[0.03] text-[#1d1d1f] focus:border-[#007aff]'
+            }`}
+          />
+        </div>
+      )}
+
+      {action.kind === 'mark_spam' && (
+        <div className="space-y-1.5 text-[12px]">
+          <div className={mutedText}>
+            {action.payload.spam
+              ? t.aiAssistantMailSpamAddHint
+              : t.aiAssistantMailSpamRemoveHint}
+          </div>
+          <div className={`text-[11px] ${mutedText}`}>
+            {t.aiAssistantMailProviderLabel}: {action.payload.provider.toUpperCase()} ·{' '}
+            {t.aiAssistantMailMessageIdLabel}: {action.payload.messageId}
+          </div>
+          {action.payload.subject && (
+            <div className="font-medium">
+              {t.aiAssistantMailSubject}: {action.payload.subject}
+            </div>
+          )}
+          {action.payload.from && <div className={mutedText}>{action.payload.from}</div>}
+        </div>
+      )}
+
+      {action.kind === 'move_email' && (
+        <div className="space-y-1.5 text-[12px]">
+          <div className={mutedText}>
+            {t.aiAssistantMailMoveHint.replace(
+              '{folder}',
+              action.payload.folderName || action.payload.folderId
+            )}
+          </div>
+          <div className={`text-[11px] ${mutedText}`}>
+            {t.aiAssistantMailProviderLabel}: {action.payload.provider.toUpperCase()} ·{' '}
+            {t.aiAssistantMailMessageIdLabel}: {action.payload.messageId}
+          </div>
+          {action.payload.subject && (
+            <div className="font-medium">
+              {t.aiAssistantMailSubject}: {action.payload.subject}
+            </div>
+          )}
+          {action.payload.from && <div className={mutedText}>{action.payload.from}</div>}
+        </div>
+      )}
+
+      {supportsMailAttachments && (isPending || mailAttachments.length > 0) && (
+        <div className="mt-2 space-y-1.5 text-[11.5px]">
+          {isPending && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={attachmentInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={(e) => void handleSelectMailAttachments(e.target.files)}
+              />
+              <button
+                type="button"
+                onClick={() => attachmentInputRef.current?.click()}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                  isDark
+                    ? 'border-white/[0.12] bg-white/[0.06] text-white/80 hover:bg-white/[0.12]'
+                    : 'border-black/[0.08] bg-[#f7f7f8] text-[#1d1d1f] hover:bg-black/[0.06]'
+                }`}
+              >
+                <Paperclip className="h-3 w-3" />
+                <span>{t.aiAssistantMailAddAttachment}</span>
+              </button>
+              <span className={`text-[10.5px] ${mutedText}`}>{t.aiAssistantMailAttachmentLimit}</span>
+            </div>
+          )}
+          {attachmentError && (
+            <div className={`text-[11px] ${isDark ? 'text-[#ff8a80]' : 'text-[#d70015]'}`}>
+              {attachmentError}
+            </div>
+          )}
+          {mailAttachments.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {mailAttachments.map((att, idx) => (
+                <span
+                  key={`${att.filename}:${idx}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] ${
+                    isDark ? 'bg-white/[0.08] text-white/85' : 'bg-black/[0.05] text-[#1d1d1f]'
+                  }`}
+                >
+                  <Paperclip className="h-2.5 w-2.5 shrink-0 opacity-70" />
+                  <span className="max-w-[160px] truncate">{att.filename}</span>
+                  <span className={`text-[10px] ${mutedText}`}>{formatBytes(att.size)}</span>
+                  {isPending && (
+                    <button
+                      type="button"
+                      aria-label={t.aiAssistantCancel}
+                      onClick={() =>
+                        setMailAttachments((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="opacity-60 hover:opacity-100 cursor-pointer"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1378,11 +2487,30 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onConfirm(action.id)}
-            className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${confirmBtnCls}`}
+            disabled={
+              (action.kind === 'add_weather_city' && !action.payload.locationId) ||
+              (action.kind === 'reply_email' && !action.payload.body.trim()) ||
+              (action.kind === 'send_email' &&
+                (!action.payload.to.trim() || !action.payload.body.trim())) ||
+              (action.kind === 'create_draft' && !action.payload.body.trim()) ||
+              (action.kind === 'forward_email' && !action.payload.to.trim())
+            }
+            onClick={() =>
+              onConfirm(
+                action.id,
+                supportsMailAttachments && mailAttachments.length > 0
+                  ? mailAttachments
+                  : undefined
+              )
+            }
+            className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${confirmBtnCls}`}
           >
             {action.kind === 'request_browser_permission' ? (
               <ShieldCheck className="h-3.5 w-3.5" />
+            ) : action.kind === 'reply_email' ||
+              action.kind === 'send_email' ||
+              action.kind === 'forward_email' ? (
+              <Send className="h-3.5 w-3.5" />
             ) : isDelete ? (
               <Trash2 className="h-3.5 w-3.5" />
             ) : (
@@ -1391,6 +2519,14 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             <span>
               {action.kind === 'request_browser_permission'
                 ? t.aiAssistantPermissionConfirm
+                : action.kind === 'reply_email'
+                ? t.aiAssistantMailConfirmSend
+                : action.kind === 'send_email'
+                ? t.aiAssistantMailConfirmSendNew
+                : action.kind === 'create_draft'
+                ? t.aiAssistantMailConfirmDraft
+                : action.kind === 'forward_email'
+                ? t.aiAssistantMailConfirmForward
                 : isDelete
                 ? t.aiAssistantConfirmDelete
                 : t.aiAssistantConfirm}

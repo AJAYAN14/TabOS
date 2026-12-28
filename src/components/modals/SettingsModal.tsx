@@ -5,6 +5,7 @@ import {
   Cloud,
   Cpu,
   Image as ImageIcon,
+  Mail,
   Monitor,
   Palette,
   Search,
@@ -33,10 +34,18 @@ import { WallpaperPane } from './settings/WallpaperPane';
 import { ScreenSaverPane } from './settings/ScreenSaverPane';
 import { GeneralPane } from './settings/GeneralPane';
 import { AiSettingsPane } from './settings/AiSettingsPane';
+import { MailSettingsPane } from './settings/MailSettingsPane';
 import { AccountPane } from './settings/AccountPane';
 import type { SettingsStatusMsg } from './settings/settingsPrimitives';
 
-export type SettingsTab = 'account' | 'appearance' | 'background' | 'screensaver' | 'general' | 'ai';
+export type SettingsTab =
+  | 'account'
+  | 'appearance'
+  | 'background'
+  | 'screensaver'
+  | 'general'
+  | 'mail'
+  | 'ai';
 
 const SETTINGS_LAST_TAB_STORAGE_KEY = 'tabos_last_settings_tab';
 const DEFAULT_SETTINGS_TAB: SettingsTab = 'account';
@@ -46,6 +55,7 @@ const SETTINGS_VALID_TABS = new Set<SettingsTab>([
   'background',
   'screensaver',
   'general',
+  'mail',
   'ai',
 ]);
 
@@ -271,6 +281,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         badgeClass: 'bg-[#8e8e93]',
       },
       {
+        id: 'mail',
+        group: 1,
+        label: t.settingsNavMail,
+        icon: <Mail className="h-[12px] w-[12px] text-white" strokeWidth={2} />,
+        badgeClass: 'bg-[#007aff]',
+      },
+      {
         id: 'ai',
         group: 1,
         label: t.settingsNavAi,
@@ -342,6 +359,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         tab: 'general',
         title: t.settingsDangerSection,
         keywords: `${t.settingsNavGeneral} ${t.resetDesktopLayout} ${t.resetAllData} reset factory clear 重置 清空 恢复默认`,
+      },
+      {
+        id: 'mail-config',
+        tab: 'mail',
+        title: t.mailSettingsTitle,
+        keywords: `${t.settingsNavMail} ${t.mailSettingsTitle} gmail outlook oauth mail email 邮箱 邮件 client id redirect uri`,
       },
       {
         id: 'ai-config',
@@ -755,6 +778,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onStatusMsg={handleStatusMsg}
                       onClose={onClose}
                     />
+                  )}
+                  {tab === 'mail' && (
+                    <MailSettingsPane isDark={isDark} onStatusMsg={handleStatusMsg} />
                   )}
                   {tab === 'ai' && (
                     <AiSettingsPane isDark={isDark} onStatusMsg={handleStatusMsg} />

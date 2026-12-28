@@ -8,12 +8,14 @@ import {
   classifyUserQueryIntent,
   collectBookmarkSummaries,
   collectCountdownWidgets,
+  collectLibrarySummaries,
   collectRssWidgets,
   collectWeatherWidgets,
   executeProposedAction,
   executeReadOnlyTool,
   executeReadOnlyToolAsync,
   extractFallbackActionsFromText,
+  isDeleteProposedAction,
   isWorkspaceRelevantQuery,
   matchPresetBookmarkMeta,
   parseToolCallToProposedAction,
@@ -26,7 +28,7 @@ import {
   type AiWeatherUpdateEvent,
   type AiWorkspaceSnapshot,
 } from '../aiTools';
-import type { Screen, WeatherSnapshot, WeatherWidgetData } from '../../types';
+import type { Screen, TodoItem, TodoList, WeatherSnapshot, WeatherWidgetData } from '../../types';
 import {
   isLikelyToolUnsupportedError,
   parseTokenUsage,
@@ -111,7 +113,7 @@ describe('aiTools 引擎', () => {
       JSON.stringify([
         { name: 'add_todo', arguments: { title: '交水电费', dueDate: '2026-12-22' } },
         { name: 'delete_todo', arguments: { todoId: 'todo-1', title: '买牛奶' } },
-        { name: 'delete_todo_list', arguments: { listId: 'list-shop' } },
+        { name: 'delete_calendar_group', arguments: { calendarId: 'cal-work' } },
       ]),
       '```',
     ].join('\n');
@@ -780,6 +782,30 @@ describe('aiTools 引擎', () => {
     if (todoAction?.kind === 'add_todo') {
       expect(todoAction.payload.title).toBe('买咖啡豆');
       expect(todoAction.payload.text).toBe('记得买 #2 中烘豆 500g');
+      expect(todoAction.payload.icon).toBe('cart');
+      expect(todoAction.payload.color).toBe('#34c759');
+    }
+
+    const explicitIconTodoAction = parseToolCallToProposedAction(
+      {
+        id: 'e2b',
+        type: 'function',
+        function: {
+          name: 'add_todo',
+          arguments: JSON.stringify({
+            title: '整理年终总结',
+            icon: 'star',
+            color: '#ff2d55',
+          }),
+        },
+      },
+      mockSnapshot,
+      fixedNow
+    );
+    expect(explicitIconTodoAction?.kind).toBe('add_todo');
+    if (explicitIconTodoAction?.kind === 'add_todo') {
+      expect(explicitIconTodoAction.payload.icon).toBe('star');
+      expect(explicitIconTodoAction.payload.color).toBe('#ff2d55');
     }
 
     const noteAction = parseToolCallToProposedAction(
@@ -3108,5 +3134,432 @@ describe('aiTools 引擎', () => {
         (globalThis as Record<string, unknown>).chrome = prevChrome;
       }
     }
+  });
+
+  it('collectLibrarySummaries 与 query_library 支持检索自定义分组与预设标签并保留外观', () => {
+    const libraryEntries = collectLibrarySummaries(
+      [
+        {
+          id: 'lib-1',
+          category: 'grp-design',
+          createdAt: 1,
+          data: {
+            type: 'bookmark',
+            title: '设计灵感库',
+            url: 'https://design.example.com/',
+            background: '#123456',
+            iconBg: '#abcdef',
+            icon: 'https://design.example.com/custom.png',
+            previewType: 'icon',
+            iconFit: 'contain',
+          },
+        },
+      ],
+      [{ id: 'grp-design', title: '我的设计', createdAt: 1 }],
+      'zh-CN'
+    );
+
+    const snapshotWithLib: AiWorkspaceSnapshot = {
+      ...mockSnapshot,
+      libraryEntries,
+    };
+
+    const queryRes = JSON.parse(
+      executeReadOnlyTool(
+        {
+          id: 'tc_lib',
+          type: 'function',
+          function: {
+            name: 'query_library',
+            arguments: JSON.stringify({ category: '我的设计' }),
+          },
+        },
+        snapshotWithLib,
+        fixedNow
+      )
+    );
+
+    expect(queryRes.matchedCount).toBe(1);
+    expect(queryRes.entries[0]).toMatchObject({
+      title: '设计灵感库',
+      url: 'https://design.example.com/',
+      categoryId: 'grp-design',
+      categoryTitle: '我的设计',
+      source: 'custom',
+    });
+
+    const addAction = parseToolCallToProposedAction(
+      {
+        id: 'tc_add_from_lib',
+        type: 'function',
+        function: {
+          name: 'add_bookmark',
+          arguments: JSON.stringify({ url: 'https://design.example.com/' }),
+        },
+      },
+      snapshotWithLib,
+      fixedNow
+    );
+    expect(addAction?.kind).toBe('add_bookmark');
+    if (addAction?.kind === 'add_bookmark') {
+      expect(addAction.payload).toMatchObject({
+        title: '设计灵感库',
+        background: '#123456',
+        iconBg: '#abcdef',
+        icon: 'https://design.example.com/custom.png',
+        iconFit: 'contain',
+      });
+    }
+
+    const folderAction = parseToolCallToProposedAction(
+      {
+        id: 'tc_folder_from_lib',
+        type: 'function',
+        function: {
+          name: 'create_bookmark_folder',
+          arguments: JSON.stringify({
+            title: '我的设计',
+            bookmarks: [{ url: 'https://design.example.com/' }],
+          }),
+        },
+      },
+      snapshotWithLib,
+      fixedNow
+    );
+    expect(folderAction?.kind).toBe('create_bookmark_folder');
+    if (folderAction?.kind === 'create_bookmark_folder') {
+      expect(folderAction.payload.items[0]).toMatchObject({
+        title: '设计灵感库',
+        background: '#123456',
+        iconBg: '#abcdef',
+        icon: 'https://design.example.com/custom.png',
+        iconFit: 'contain',
+      });
+    }
+
+    const contextText = buildAssistantContextSnapshot(snapshotWithLib, fixedNow, {
+      userQuery: '把资源库里的设计标签放到桌面',
+    });
+    expect(contextText).toContain('资源库（App Library）概览');
+  });
+
+  it('supports enhanced query_todos filters, rich fields, and context summary tags', async () => {
+    const richSnapshot: AiWorkspaceSnapshot = {
+      ...mockSnapshot,
+      todoLists: [
+        { id: 'list-1', name: '提醒事项', color: '#007aff', icon: 'list', createdAt: 0 },
+        { id: 'list-work', name: '工作', color: '#ff9500', icon: 'briefcase', createdAt: 1 },
+      ],
+      todos: [
+        {
+          id: 'td-overdue',
+          title: '提交周报',
+          listId: 'list-work',
+          dueDate: '2026-12-18',
+          priority: 'high',
+          flagged: true,
+          repeat: 'weekly',
+          icon: 'briefcase',
+          dateAdded: 1,
+        },
+        {
+          id: 'td-child',
+          title: '补数据截图',
+          listId: 'list-work',
+          parentId: 'td-overdue',
+          dateAdded: 2,
+        },
+        {
+          id: 'td-future',
+          title: '买咖啡豆',
+          listId: 'list-1',
+          dueDate: '2026-12-25',
+          priority: 'low',
+          icon: 'cart',
+          dateAdded: 3,
+        },
+      ],
+    };
+
+    const overdueRes = JSON.parse(
+      await executeReadOnlyTool(
+        {
+          id: 'q1',
+          type: 'function',
+          function: {
+            name: 'query_todos',
+            arguments: JSON.stringify({ view: 'overdue', priority: 'high' }),
+          },
+        },
+        richSnapshot,
+        fixedNow
+      )
+    );
+    expect(overdueRes.count).toBe(1);
+    expect(overdueRes.todos[0]).toMatchObject({
+      id: 'td-overdue',
+      listId: 'list-work',
+      isOverdue: true,
+      childCount: 1,
+      repeat: 'weekly',
+      icon: 'briefcase',
+    });
+    expect(overdueRes.lists).toHaveLength(2);
+    expect(overdueRes.counts.smart.flagged).toBe(1);
+
+    const ctx = buildAssistantContextSnapshot(richSnapshot, fixedNow, {
+      userQuery: '帮我看看今天的待办',
+    });
+    expect(ctx).toContain('清单:工作');
+    expect(ctx).toContain('优先级:high');
+    expect(ctx).toContain('旗标');
+    expect(ctx).toContain('子任务(父:td-overdue)');
+  });
+
+  it('parses, executes, and reverts update_todo, subtask add_todo, batch ops, list CRUD, and history cleanup', () => {
+    const lists: TodoList[] = [
+      { id: 'list-1', name: '提醒事项', color: '#007aff', icon: 'list', createdAt: 0 },
+      { id: 'list-work', name: '工作', color: '#ff9500', icon: 'briefcase', createdAt: 1 },
+    ];
+    let todos: TodoItem[] = [
+      {
+        id: 't1',
+        title: '买牛奶',
+        text: '',
+        listId: 'list-1',
+        dueDate: '2026-12-18',
+        priority: 'none',
+        flagged: false,
+        repeat: 'none',
+        dateAdded: 1,
+      },
+      {
+        id: 't2',
+        title: '发邮件',
+        text: '',
+        listId: 'list-work',
+        dueDate: '2026-12-18',
+        priority: 'medium',
+        flagged: false,
+        repeat: 'none',
+        dateAdded: 2,
+      },
+    ];
+    let history: TodoItem[] = [
+      { id: 'h1', title: '旧任务A', listId: 'list-work', dateAdded: 1, dateCompleted: 100 },
+      { id: 'h2', title: '旧任务B', listId: 'list-1', dateAdded: 2, dateCompleted: 200 },
+    ];
+    let todoLists: TodoList[] = [...lists];
+
+    const fakeStore: Parameters<typeof executeProposedAction>[1] = {
+      get todos() {
+        return todos;
+      },
+      get todosHistory() {
+        return history;
+      },
+      get todoLists() {
+        return todoLists;
+      },
+      notes: [],
+      habits: [],
+      calendarEvents: [],
+      addCalendarEvent: () => '',
+      removeCalendarEvent: () => {},
+      restoreCalendarEvents: () => {},
+      addTodo: (title, text = '', options) => {
+        const id = `new_${Date.now()}_${todos.length}`;
+        todos = [
+          {
+            id,
+            title,
+            text,
+            listId: options?.listId ?? 'list-1',
+            parentId: options?.parentId,
+            icon: options?.icon,
+            dueDate: options?.dueDate,
+            dueTime: options?.dueTime,
+            priority: options?.priority ?? 'none',
+            flagged: options?.flagged ?? false,
+            repeat: options?.repeat ?? 'none',
+            dateAdded: Date.now(),
+          },
+          ...todos,
+        ];
+        return id;
+      },
+      updateTodo: (id, patch) => {
+        todos = todos.map((t) => (t.id === id ? { ...t, ...patch } : t));
+      },
+      completeTodo: (id) => {
+        const found = todos.find((t) => t.id === id);
+        if (!found) return;
+        todos = todos.filter((t) => t.id !== id);
+        history = [{ ...found, dateCompleted: Date.now() }, ...history];
+      },
+      uncompleteTodo: () => {},
+      removeTodo: (id) => {
+        todos = todos.filter((t) => t.id !== id && t.parentId !== id);
+      },
+      restoreTodos: (items) => {
+        todos = [...items, ...todos];
+      },
+      restoreTodoHistoryItem: (item) => {
+        history = [item, ...history];
+      },
+      removeTodoHistory: (id) => {
+        history = history.filter((h) => h.id !== id);
+      },
+      clearTodoHistory: (listId) => {
+        history = listId ? history.filter((h) => h.listId !== listId) : [];
+      },
+      addTodoList: (name, color = '#007aff', icon = 'list') => {
+        const id = `list_${todoLists.length + 1}`;
+        todoLists = [...todoLists, { id, name, color, icon, createdAt: Date.now() }];
+        return id;
+      },
+      editTodoList: (id, patch) => {
+        todoLists = todoLists.map((l) => (l.id === id ? { ...l, ...patch } : l));
+      },
+      removeTodoList: (id) => {
+        if (todoLists.length <= 1) return;
+        todoLists = todoLists.filter((l) => l.id !== id);
+        const fallbackId = todoLists[0].id;
+        todos = todos.map((t) => (t.listId === id ? { ...t, listId: fallbackId } : t));
+        history = history.map((h) => (h.listId === id ? { ...h, listId: fallbackId } : h));
+      },
+      restoreTodoListSnapshot: (snap) => {
+        todoLists = [...todoLists, snap.list];
+        const todoMap = new Map(snap.todoListIds.map((e) => [e.id, e.listId]));
+        const histMap = new Map(snap.historyListIds.map((e) => [e.id, e.listId]));
+        todos = todos.map((t) => (todoMap.has(t.id) ? { ...t, listId: todoMap.get(t.id) } : t));
+        history = history.map((h) => (histMap.has(h.id) ? { ...h, listId: histMap.get(h.id) } : h));
+      },
+      addNote: () => '',
+      removeNote: () => {},
+      restoreNotes: () => {},
+      addHabit: () => '',
+      removeHabit: () => {},
+      restoreHabits: () => {},
+      toggleHabitCheckIn: () => {},
+    };
+
+    const snap: AiWorkspaceSnapshot = {
+      ...mockSnapshot,
+      todoLists,
+      todos,
+      todosHistory: history,
+    };
+
+    const subtaskAction = parseToolCallToProposedAction(
+      {
+        id: 'st1',
+        type: 'function',
+        function: {
+          name: 'add_todo',
+          arguments: JSON.stringify({ title: '买燕麦奶', parentId: 't1' }),
+        },
+      },
+      snap,
+      fixedNow
+    );
+    expect(subtaskAction?.kind).toBe('add_todo');
+    if (subtaskAction?.kind === 'add_todo') {
+      expect(subtaskAction.payload.parentId).toBe('t1');
+      expect(subtaskAction.payload.parentTitle).toBe('买牛奶');
+    }
+
+    const updAction = parseToolCallToProposedAction(
+      {
+        id: 'u1',
+        type: 'function',
+        function: {
+          name: 'update_todo',
+          arguments: JSON.stringify({
+            todoId: 't1',
+            dueDate: '2026-12-25',
+            priority: 'high',
+            flagged: true,
+            icon: 'cart',
+          }),
+        },
+      },
+      snap,
+      fixedNow
+    );
+    expect(updAction?.kind).toBe('update_todo');
+    const updExec = executeProposedAction(updAction!, fakeStore);
+    expect(updExec.ok).toBe(true);
+    expect(todos.find((t) => t.id === 't1')).toMatchObject({
+      dueDate: '2026-12-25',
+      priority: 'high',
+      flagged: true,
+      icon: 'cart',
+    });
+    expect(revertProposedAction(updExec.undoData, fakeStore).ok).toBe(true);
+    expect(todos.find((t) => t.id === 't1')).toMatchObject({
+      dueDate: '2026-12-18',
+      priority: 'none',
+      flagged: false,
+    });
+
+    const batchUpd = parseToolCallToProposedAction(
+      {
+        id: 'bu1',
+        type: 'function',
+        function: {
+          name: 'batch_update_todos',
+          arguments: JSON.stringify({ todoIds: ['t1', 't2'], dueDate: '2026-12-26' }),
+        },
+      },
+      snap,
+      fixedNow
+    );
+    expect(batchUpd?.kind).toBe('batch_update_todos');
+    const batchUpdExec = executeProposedAction(batchUpd!, fakeStore);
+    expect(batchUpdExec.ok).toBe(true);
+    expect(todos.every((t) => t.dueDate === '2026-12-26')).toBe(true);
+    expect(revertProposedAction(batchUpdExec.undoData, fakeStore).ok).toBe(true);
+    expect(todos.every((t) => t.dueDate === '2026-12-18')).toBe(true);
+
+    const delList = parseToolCallToProposedAction(
+      {
+        id: 'dl1',
+        type: 'function',
+        function: {
+          name: 'delete_todo_list',
+          arguments: JSON.stringify({ listId: 'list-work' }),
+        },
+      },
+      { ...snap, todoLists, todos, todosHistory: history },
+      fixedNow
+    );
+    expect(delList?.kind).toBe('delete_todo_list');
+    expect(isDeleteProposedAction(delList!)).toBe(true);
+    const delListExec = executeProposedAction(delList!, fakeStore);
+    expect(delListExec.ok).toBe(true);
+    expect(todoLists.some((l) => l.id === 'list-work')).toBe(false);
+    expect(revertProposedAction(delListExec.undoData, fakeStore).ok).toBe(true);
+    expect(todoLists.some((l) => l.id === 'list-work')).toBe(true);
+
+    const clrHist = parseToolCallToProposedAction(
+      {
+        id: 'ch1',
+        type: 'function',
+        function: {
+          name: 'clear_todo_history',
+          arguments: JSON.stringify({ listId: 'list-work' }),
+        },
+      },
+      { ...snap, todoLists, todos, todosHistory: history },
+      fixedNow
+    );
+    expect(clrHist?.kind).toBe('clear_todo_history');
+    expect(isDeleteProposedAction(clrHist!)).toBe(true);
+    const clrExec = executeProposedAction(clrHist!, fakeStore);
+    expect(clrExec.ok).toBe(true);
+    expect(history).toHaveLength(1);
+    expect(revertProposedAction(clrExec.undoData, fakeStore).ok).toBe(true);
+    expect(history).toHaveLength(2);
   });
 });

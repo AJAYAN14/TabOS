@@ -108,12 +108,14 @@ import { WidgetStackModal } from './components/modals/WidgetStackModal';
 import { WidgetAppearanceModal } from './components/modals/WidgetAppearanceModal';
 import { HistoryWidget } from './components/widgets/HistoryWidget';
 import { ScreenTimeWidget } from './components/widgets/ScreenTimeWidget';
+import { SystemMonitorWidget } from './components/widgets/SystemMonitorWidget';
 import { ShortcutsWidget } from './components/widgets/ShortcutsWidget';
 import { CalculatorWidget } from './components/widgets/CalculatorWidget';
 import { RssWidget } from './components/widgets/RssWidget';
 import { BookmarkFolderWidget } from './components/widgets/BookmarkFolderWidget';
 import { DownloadsWidget } from './components/widgets/DownloadsWidget';
 import { TranslateWidget } from './components/widgets/TranslateWidget';
+import { MailWidget } from './components/widgets/MailWidget';
 import { AiAssistantWidget } from './components/widgets/AiAssistantWidget';
 import { WidgetStack } from './components/widgets/WidgetStack';
 
@@ -184,8 +186,26 @@ export const App: React.FC = () => {
     y: number;
   } | null>(null);
   const [activeTodoModal, setActiveTodoModal] = useState<WidgetTargetRef | null>(null);
+  const [todoModalOpen, setTodoModalOpen] = useState(false);
   const [notepadModalOpen, setNotepadModalOpen] = useState(false);
   const [activeNotepadWidgetId, setActiveNotepadWidgetId] = useState<WidgetTargetRef | null>(null);
+
+  useEffect(() => {
+    const handleOpenNotesApp = () => {
+      setActiveNotepadWidgetId(null);
+      setNotepadModalOpen(true);
+    };
+    const handleOpenRemindersApp = () => {
+      setActiveTodoModal(null);
+      setTodoModalOpen(true);
+    };
+    window.addEventListener('tabos:open-notes', handleOpenNotesApp);
+    window.addEventListener('tabos:open-reminders', handleOpenRemindersApp);
+    return () => {
+      window.removeEventListener('tabos:open-notes', handleOpenNotesApp);
+      window.removeEventListener('tabos:open-reminders', handleOpenRemindersApp);
+    };
+  }, []);
   const [habitsModalOpen, setHabitsModalOpen] = useState(false);
   const [activeClockModal, setActiveClockModal] = useState<WidgetTargetRef | null>(null);
 
@@ -211,6 +231,7 @@ export const App: React.FC = () => {
   const [activeRssModal, setActiveRssModal] = useState<WidgetTargetRef | null>(null);
   const [activeTranslateModal, setActiveTranslateModal] = useState<WidgetTargetRef | null>(null);
   const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
+  const [aiAssistantMinimized, setAiAssistantMinimized] = useState(false);
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string>('');
   const [aiInitialDraftOnly, setAiInitialDraftOnly] = useState(false);
 
@@ -223,6 +244,7 @@ export const App: React.FC = () => {
         setAiInitialPrompt('');
         setAiInitialDraftOnly(false);
       }
+      setAiAssistantMinimized(false);
       setAiAssistantOpen(true);
     },
     []
@@ -234,8 +256,10 @@ export const App: React.FC = () => {
         if (screensaverActive) return;
         e.preventDefault();
         if (aiAssistantOpen) {
+          setAiAssistantMinimized(false);
           setAiAssistantOpen(false);
         } else if (openModalCount === 0) {
+          setAiAssistantMinimized(false);
           setAiAssistantOpen(true);
         }
       }
@@ -664,6 +688,14 @@ export const App: React.FC = () => {
               heightCells={heightCells}
             />
           );
+        case 'system-monitor':
+          return (
+            <SystemMonitorWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+            />
+          );
         case 'downloads':
           return (
             <DownloadsWidget
@@ -685,6 +717,21 @@ export const App: React.FC = () => {
               onOpenAiSettings={() => {
                 if (!editMode) {
                   setSettingsInitialTab('ai');
+                  setSettingsOpen(true);
+                }
+              }}
+            />
+          );
+        case 'mail':
+          return (
+            <MailWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onUpdate={patchSelf}
+              onOpenMailSettings={() => {
+                if (!editMode) {
+                  setSettingsInitialTab('mail');
                   setSettingsOpen(true);
                 }
               }}
@@ -1201,16 +1248,19 @@ export const App: React.FC = () => {
           }}
         />
       )}
-      {activeTodoModal && (
+      {(activeTodoModal || todoModalOpen) && (
         <TodoModal
           open
-          widgetData={liveTodoData}
-          onUpdateWidget={(patch) => {
-            if (activeTodoModal) {
-              updateWidgetTarget(activeTodoModal, patch);
-            }
+          widgetData={activeTodoModal ? liveTodoData : null}
+          onUpdateWidget={
+            activeTodoModal
+              ? (patch) => updateWidgetTarget(activeTodoModal, patch)
+              : undefined
+          }
+          onClose={() => {
+            setActiveTodoModal(null);
+            setTodoModalOpen(false);
           }}
-          onClose={() => setActiveTodoModal(null)}
         />
       )}
       {notepadModalOpen && (
@@ -1308,6 +1358,7 @@ export const App: React.FC = () => {
       )}
       <AiAssistantModal
         open={aiAssistantOpen}
+        minimized={aiAssistantMinimized}
         initialPrompt={aiInitialPrompt}
         initialDraftOnly={aiInitialDraftOnly}
         onConsumeInitialPrompt={() => {
@@ -1315,11 +1366,19 @@ export const App: React.FC = () => {
           setAiInitialDraftOnly(false);
         }}
         onOpenAiSettings={() => {
+          setAiAssistantMinimized(false);
           setAiAssistantOpen(false);
           setSettingsInitialTab('ai');
           setSettingsOpen(true);
         }}
-        onClose={() => setAiAssistantOpen(false)}
+        onMinimize={() => {
+          setAiAssistantMinimized(true);
+          setAiAssistantOpen(false);
+        }}
+        onClose={() => {
+          setAiAssistantMinimized(false);
+          setAiAssistantOpen(false);
+        }}
       />
       {liveCalculatorData && activeCalculatorModal && (
         <CalculatorModal

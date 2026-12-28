@@ -8,6 +8,8 @@ import {
   DEFAULT_TODO_LIST_ID,
   filterTodos,
   formatDueBadge,
+  inferTodoColor,
+  inferTodoIcon,
   resolveTodoFilter,
 } from '../todo';
 import { migrateAndNormalizePersistedState } from '../../store/slices/persistence';
@@ -227,5 +229,17 @@ describe('todo engine', () => {
     expect(migrated!.todos).toHaveLength(1);
     expect(migrated!.settings.theme).toBe('auto');
     expect(migrated!.settings.widgetStyle).toBe('solid');
+  });
+
+  it('infers todo icon from keywords and returns undefined when unmatched', () => {
+    expect(inferTodoIcon('买咖啡豆')).toBe('cart');
+    expect(inferTodoIcon('准备项目评审会议')).toBe('briefcase');
+    expect(inferTodoIcon('晚间阅读 30 分钟')).toBe('graduation');
+    expect(inferTodoIcon('跑步锻炼')).toBe('heart');
+    expect(inferTodoIcon('交水电费')).toBe('home');
+    expect(inferTodoIcon('随便记一件事')).toBeUndefined();
+    expect(inferTodoColor('cart')).toBe('#34c759');
+    expect(inferTodoColor('briefcase')).toBe('#ff9500');
+    expect(inferTodoColor(undefined)).toBeUndefined();
   });
 });

@@ -28,8 +28,10 @@ export type WidgetKey =
   | 'history'
   | 'bookmarks-folder'
   | 'screen-time'
+  | 'system-monitor'
   | 'downloads'
   | 'translate'
+  | 'mail'
   | 'ai'
   | 'stack';
 
@@ -311,6 +313,11 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
     { w: 2, h: 1, data: { type: 'screen-time' } },
     { w: 2, h: 2, data: { type: 'screen-time' } },
   ],
+  'system-monitor': [
+    { w: 1, h: 1, data: { type: 'system-monitor' } },
+    { w: 2, h: 1, data: { type: 'system-monitor' } },
+    { w: 2, h: 2, data: { type: 'system-monitor' } },
+  ],
   downloads: [
     { w: 2, h: 1, data: { type: 'downloads' } },
     { w: 2, h: 2, data: { type: 'downloads' } },
@@ -319,6 +326,10 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
     { w: 1, h: 1, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
     { w: 2, h: 1, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
     { w: 2, h: 2, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
+  ],
+  mail: [
+    { w: 2, h: 1, data: { type: 'mail', provider: 'all', filter: 'all' } },
+    { w: 2, h: 2, data: { type: 'mail', provider: 'all', filter: 'all' } },
   ],
   ai: [
     { w: 1, h: 1, data: { type: 'ai' } },

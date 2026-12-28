@@ -8,6 +8,7 @@ import {
   saveImageToDB,
 } from '../../platform/storage';
 import { clearAiSessions } from '../../platform/aiSessions';
+import { clearAllMailTokens } from '../../platform/mail/tokenStore';
 import {
   clearSmartRotateData,
   collectActiveStackIds,
@@ -219,6 +220,7 @@ export function createSettingsSlice(
       await clearPersistedState();
       await clearSmartRotateData();
       await clearAiSessions();
+      await clearAllMailTokens();
       clearWidgetSnapshots();
       commit(() => defaults);
       await flushPendingPersistAsync();

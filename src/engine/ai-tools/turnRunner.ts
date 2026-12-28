@@ -24,6 +24,8 @@ import { extractFallbackActionsFromText, parseToolCallToProposedAction } from '.
 import { executeReadOnlyToolAsync } from './readOnlyTools';
 import { makeActionId, stripEmojiFromText } from './shared';
 import { fetchSiteMetadata, isDomainLikeTitle } from '../../platform/browser';
+import { searchWeatherCities } from '../../platform/weather';
+import { formatWeatherCoord, pickWeatherCredentials } from './weatherHelpers';
 
 async function enrichBookmarkProposedActions(
   actions: AiProposedAction[]
@@ -65,6 +67,79 @@ async function enrichBookmarkProposedActions(
         };
       } catch {
         return act;
+      }
+    })
+  );
+}
+
+async function enrichWeatherCityProposedActions(
+  actions: AiProposedAction[],
+  snapshot: AiWorkspaceSnapshot
+): Promise<AiProposedAction[]> {
+  const needsLookup = actions.some(
+    (a) => a.kind === 'add_weather_city' && !a.payload.locationId
+  );
+  if (!needsLookup) return actions;
+
+  const creds = pickWeatherCredentials(snapshot.weatherWidgets ?? []);
+  const savedCities = snapshot.weatherCities ?? [];
+
+  return Promise.all(
+    actions.map(async (act): Promise<AiProposedAction> => {
+      if (act.kind !== 'add_weather_city' || act.payload.locationId) return act;
+      if (!creds.apiHost || !creds.apiKey) {
+        return {
+          ...act,
+          payload: {
+            ...act.payload,
+            lookupStatus: 'missing_config',
+            errorMessage:
+              snapshot.lang === 'en'
+                ? 'Configure QWeather API Host & Key in Weather widget settings first.'
+                : '请先在天气小组件设置中配置和风天气接口地址与密钥',
+          },
+        };
+      }
+      try {
+        const list = await searchWeatherCities(act.payload.query, creds);
+        const first = list[0];
+        if (!first) {
+          return {
+            ...act,
+            payload: {
+              ...act.payload,
+              lookupStatus: 'not_found',
+              errorMessage:
+                snapshot.lang === 'en'
+                  ? `City "${act.payload.query}" not found.`
+                  : `未检索到城市「${act.payload.query}」`,
+            },
+          };
+        }
+        const alreadySaved = savedCities.some((c) => c.locationId === first.id);
+        return {
+          ...act,
+          payload: {
+            ...act.payload,
+            locationId: first.id,
+            name: first.name || first.adm2 || first.adm1 || act.payload.query,
+            adm1: first.adm1,
+            adm2: first.adm2,
+            coord: formatWeatherCoord(first.lon, first.lat),
+            alreadySaved,
+            lookupStatus: 'resolved',
+            errorMessage: undefined,
+          },
+        };
+      } catch (err) {
+        return {
+          ...act,
+          payload: {
+            ...act.payload,
+            lookupStatus: 'error',
+            errorMessage: err instanceof Error ? err.message : String(err),
+          },
+        };
       }
     })
   );
@@ -302,6 +377,40 @@ export async function runAiAssistantTurn(params: {
             // 忽略非法 JSON
           }
         }
+        if (rc.function.name === 'query_system_status') {
+          try {
+            const parsed = JSON.parse(toolResult) as { cpuMemoryPermissionRequired?: boolean };
+            if (
+              parsed.cpuMemoryPermissionRequired &&
+              !collectedActions.some(
+                (a) =>
+                  a.kind === 'request_browser_permission' &&
+                  (a.payload.permission === 'system.cpu' ||
+                    a.payload.permissions?.includes('system.cpu'))
+              )
+            ) {
+              collectedActions.push({
+                id: makeActionId('act_perm'),
+                kind: 'request_browser_permission',
+                status: 'pending',
+                payload: {
+                  permission: 'system.cpu',
+                  permissions: ['system.cpu', 'system.memory'],
+                  label:
+                    params.snapshot.lang === 'en'
+                      ? 'Allow CPU & Memory Access'
+                      : '读取处理器与内存信息',
+                  description:
+                    params.snapshot.lang === 'en'
+                      ? 'Grant read-only access to CPU and memory usage so the assistant can immediately continue.'
+                      : '授权后可只读读取 CPU 使用率与内存占用，AI 将立即自动继续刚才的查询。',
+                },
+              });
+            }
+          } catch {
+            // 忽略非法 JSON
+          }
+        }
         messages.push({
           role: 'tool',
           tool_call_id: rc.id,
@@ -319,6 +428,10 @@ export async function runAiAssistantTurn(params: {
 
   if (collectedActions.some((a) => a.kind === 'add_bookmark')) {
     collectedActions = await enrichBookmarkProposedActions(collectedActions);
+  }
+
+  if (collectedActions.some((a) => a.kind === 'add_weather_city')) {
+    collectedActions = await enrichWeatherCityProposedActions(collectedActions, workingSnapshot);
   }
 
   if (!finalText && collectedActions.length > 0) {

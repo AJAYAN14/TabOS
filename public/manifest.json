@@ -28,7 +28,9 @@
     "history",
     "bookmarks",
     "favicon",
-    "downloads"
+    "downloads",
+    "system.cpu",
+    "system.memory"
   ],
   "host_permissions": [
     "https://*.bing.com/*",

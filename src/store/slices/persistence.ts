@@ -8,6 +8,8 @@ import type {
   CalendarGroup,
   CalendarPrefs,
   DockItem,
+  MailSettings,
+  NoteFolder,
   PersistedState,
   SavedWeatherCity,
   Screen,
@@ -43,6 +45,34 @@ import type { AppStore } from './types';
 export const DOCK_MAX_LENGTH = 14;
 export const MAX_SEARCH_HISTORY = 8;
 export const CURRENT_SCHEMA_VERSION = 6;
+export const DEFAULT_NOTE_FOLDER_ID = 'default';
+
+export function normalizeNoteFolders(raw: unknown): NoteFolder[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: NoteFolder[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Partial<NoteFolder>;
+    const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : '';
+    const name = typeof item.name === 'string' ? item.name.trim() : '';
+    if (!id || !name || id === DEFAULT_NOTE_FOLDER_ID || seen.has(id)) continue;
+    seen.add(id);
+    const createdAt =
+      typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)
+        ? item.createdAt
+        : Date.now();
+    out.push({
+      id,
+      name,
+      createdAt,
+      ...(typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt)
+        ? { updatedAt: item.updatedAt }
+        : {}),
+    });
+  }
+  return out;
+}
 export const AI_PET_MIN_SIZE = 56;
 export const AI_PET_MAX_SIZE = 140;
 export const AI_PET_DEFAULT_SIZE = 88;
@@ -300,6 +330,7 @@ export function createDefaultState(): PersistedState & {
   weatherCities: SavedWeatherCity[];
   libraryItems: AppLibraryItem[];
   libraryGroups: AppLibraryGroup[];
+  noteFolders: NoteFolder[];
 } {
   return {
     version: CURRENT_SCHEMA_VERSION,
@@ -310,6 +341,7 @@ export function createDefaultState(): PersistedState & {
     todosHistory: [],
     todoLists: createDefaultTodoLists('zh-CN'),
     notes: structuredClone(DEFAULT_NOTES),
+    noteFolders: [],
     habits: [],
     calendars: createDefaultCalendars('zh-CN'),
     calendarEvents: [],
@@ -347,6 +379,10 @@ export function createDefaultState(): PersistedState & {
         configs: [],
         activeConfigId: '',
       },
+      mail: {
+        gmail: { clientId: '', enabled: true },
+        outlook: { clientId: '', enabled: true },
+      },
       aiPetEnabled: true,
       aiPetSize: AI_PET_DEFAULT_SIZE,
       aiPetColor: AI_PET_DEFAULT_COLOR,
@@ -355,6 +391,20 @@ export function createDefaultState(): PersistedState & {
       aiPetName: '',
       aiPetUserCallName: '',
     },
+  };
+}
+
+export function normalizeMailSettings(raw?: Partial<MailSettings> | null): MailSettings {
+  const normalizeProvider = (input?: Partial<MailSettings['gmail']> | null) => ({
+    clientId: typeof input?.clientId === 'string' ? input.clientId.trim() : '',
+    enabled: typeof input?.enabled === 'boolean' ? input.enabled : true,
+    ...(typeof input?.accountEmail === 'string' && input.accountEmail.trim()
+      ? { accountEmail: input.accountEmail.trim() }
+      : {}),
+  });
+  return {
+    gmail: normalizeProvider(raw?.gmail),
+    outlook: normalizeProvider(raw?.outlook),
   };
 }
 
@@ -463,6 +513,7 @@ function buildPersistPayload(state: AppStore): PersistedState {
     todosHistory: state.todosHistory,
     todoLists: state.todoLists,
     notes: state.notes,
+    noteFolders: state.noteFolders,
     habits: state.habits,
     calendars: state.calendars,
     calendarEvents: state.calendarEvents,
@@ -595,6 +646,7 @@ export function migrateAndNormalizePersistedState(
   weatherCities: SavedWeatherCity[];
   libraryItems: AppLibraryItem[];
   libraryGroups: AppLibraryGroup[];
+  noteFolders: NoteFolder[];
 }) | null {
   if (!raw || typeof raw !== 'object') return null;
   const migrated = runStateMigrations(raw as Record<string, unknown>) as Partial<PersistedState>;
@@ -646,6 +698,7 @@ export function migrateAndNormalizePersistedState(
   const normalizedLibraryGroups = normalizeLibraryGroups(migrated.libraryGroups);
   const validGroupIds = new Set(normalizedLibraryGroups.map((g) => g.id));
   const normalizedLibraryItems = normalizeLibraryItems(migrated.libraryItems, validGroupIds);
+  const normalizedNoteFolders = normalizeNoteFolders(migrated.noteFolders);
 
   return {
     ...defaultStateSnapshot,
@@ -660,6 +713,7 @@ export function migrateAndNormalizePersistedState(
     todosHistory: Array.isArray(migrated.todosHistory) ? migrated.todosHistory : [],
     todoLists: normalizedTodoLists,
     notes: sanitizedNotes,
+    noteFolders: normalizedNoteFolders,
     habits: Array.isArray(migrated.habits) ? migrated.habits : [],
     calendars: normalizedCalendars,
     calendarEvents: normalizedCalendarEvents,
@@ -701,6 +755,7 @@ export function migrateAndNormalizePersistedState(
         ...(migrated.settings?.screenSaver || {}),
       },
       ai: normalizeAiSettings(migrated.settings?.ai),
+      mail: normalizeMailSettings(migrated.settings?.mail),
       aiPetEnabled:
         typeof migrated.settings?.aiPetEnabled === 'boolean'
           ? migrated.settings.aiPetEnabled
@@ -729,12 +784,13 @@ export function normalizePersistedState(
   weatherCities: SavedWeatherCity[];
   libraryItems: AppLibraryItem[];
   libraryGroups: AppLibraryGroup[];
+  noteFolders: NoteFolder[];
 } {
   return migrateAndNormalizePersistedState(saved) ?? createDefaultState();
 }
 
 function collectReferencedMediaIds(
-  state: Pick<PersistedState, 'screens' | 'dock' | 'settings' | 'libraryItems'>
+  state: Pick<PersistedState, 'screens' | 'dock' | 'settings' | 'libraryItems' | 'notes'>
 ): Set<string> {
   const ids = new Set<string>();
   const addIfStored = (id?: string | null) => {
@@ -769,6 +825,12 @@ function collectReferencedMediaIds(
 
   for (const libItem of state.libraryItems ?? []) {
     addIfStored(libItem.data.previewImageId);
+  }
+
+  for (const note of state.notes ?? []) {
+    for (const att of note.attachments ?? []) {
+      addIfStored(att.id);
+    }
   }
 
   return ids;

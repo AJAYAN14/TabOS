@@ -1,6 +1,5 @@
 @import "tailwindcss";
 
-/* Tabrr v1.1.8 bundled webfonts */
 @font-face {
   font-family: "Poppins";
   font-style: normal;
@@ -384,43 +383,43 @@ body.tabos-dragging * {
   overflow: hidden;
 }
 
-@keyframes tabrrTadaSm {
+@keyframes tabosTadaSm {
   0% { transform: rotate(-0.9deg) translate3d(-0.4px, 0.3px, 0); }
   100% { transform: rotate(0.9deg) translate3d(0.4px, -0.3px, 0); }
 }
 
-@keyframes tabrrTada {
+@keyframes tabosTada {
   0% { transform: rotate(-0.62deg) translate3d(-0.45px, 0.3px, 0); }
   100% { transform: rotate(0.62deg) translate3d(0.45px, -0.3px, 0); }
 }
 
-@keyframes tabrrTadaLg {
+@keyframes tabosTadaLg {
   0% { transform: rotate(-0.42deg) translate3d(-0.45px, 0.35px, 0); }
   100% { transform: rotate(0.42deg) translate3d(0.45px, -0.35px, 0); }
 }
 
-@keyframes tabrrTadaBookmark {
+@keyframes tabosTadaBookmark {
   0% { transform: rotate(-1.55deg) translate3d(-0.35px, 0.3px, 0); }
   100% { transform: rotate(1.55deg) translate3d(0.35px, -0.3px, 0); }
 }
 
 .edit-jiggle-widget-sm {
-  animation: tabrrTadaSm 0.14s ease-in-out infinite alternate;
+  animation: tabosTadaSm 0.14s ease-in-out infinite alternate;
 }
 
 .edit-jiggle-widget {
-  animation: tabrrTada 0.15s ease-in-out infinite alternate;
+  animation: tabosTada 0.15s ease-in-out infinite alternate;
 }
 
 .edit-jiggle-widget-lg {
-  animation: tabrrTadaLg 0.16s ease-in-out infinite alternate;
+  animation: tabosTadaLg 0.16s ease-in-out infinite alternate;
 }
 
 .edit-jiggle-bookmark {
-  animation: tabrrTadaBookmark 0.135s ease-in-out infinite alternate;
+  animation: tabosTadaBookmark 0.135s ease-in-out infinite alternate;
 }
 
-@keyframes tabrrPush {
+@keyframes tabosPush {
   0% { transform: scale(1); }
   40% { transform: scale(0.9); }
   78% { transform: scale(1.03); }
@@ -428,7 +427,7 @@ body.tabos-dragging * {
 }
 
 .push-animation {
-  animation: tabrrPush 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: tabosPush 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .mac-pressable {
@@ -450,8 +449,7 @@ body.tabos-dragging * {
   filter: none;
 }
 
-/* Exact Tabrr Dock full shake animation */
-@keyframes tabrrDockShake {
+@keyframes tabosDockShake {
   0%, 100% { transform: translateX(0); }
   25% { transform: translateX(-6px); }
   50% { transform: translateX(6px); }
@@ -459,23 +457,22 @@ body.tabos-dragging * {
 }
 
 .dock-full-shake {
-  animation: tabrrDockShake 0.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: tabosDockShake 0.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-@keyframes tabrrFade {
+@keyframes tabosFade {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
 .animate-fade {
-  animation: tabrrFade 0.25s ease forwards;
+  animation: tabosFade 0.25s ease forwards;
 }
 
 .animate-fade-slow {
-  animation: tabrrFade 0.4s ease forwards;
+  animation: tabosFade 0.4s ease forwards;
 }
 
-/* Exact Tabrr 3D Flip Clock animations */
 .flip-clock-piece {
   perspective: 400px;
 }

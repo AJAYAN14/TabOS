@@ -12,7 +12,7 @@ import { buildWeatherSummaryLine } from './weatherHelpers';
 import { buildProactiveContextSignals } from './proactiveSignals';
 
 const WORKSPACE_RELEVANT_QUERY_RE =
-  /(?:日程|日历|会议|例会|约会|活动|安排|计划|今天|今日|明天|明日|后天|大后天|昨天|昨日|周[一二三四五六日天末]|星期|本周|这周|下周|本月|下月|早安|早上好|中午好|下午好|晚上好|晚安|待办|任务|事项|提醒|清单|逾期|过期|截止|到期|旗标|高优|习惯|打卡|坚持|倒数|倒计时|纪念日|生日|节日|放假|假期|还有几天|计时器|番茄钟|秒表|天气|气温|温度|降温|升温|下雨|有雨|降雪|下雪|大风|台风|雾霾|沙尘|湿度|干燥|紫外线|防晒|穿衣|穿什么|带伞|出门|外出|出行|户外|便签|笔记|备忘|随手记|记一下|帮我记|记个|加个|建个|设个|定个|新增|创建|添加|删掉|删除|移除|取消|修改|更新|改到|推迟|顺延|完成|搞定|打勾|勾选|恢复|撤回|补打|书签|收藏|网址|网站|链接|订阅|新闻|资讯|头条|屏幕|使用时间|访问量|统计|复盘|概览|忙不忙|有空|空闲)|\b(?:todo|todos|task|tasks|remind|reminder|reminders|list|calendar|schedule|event|events|meeting|habit|habits|checkin|check-in|countdown|timer|stopwatch|anniversary|birthday|holiday|weather|temperature|forecast|rain|snow|umbrella|uv|aqi|note|notes|memo|notepad|bookmark|bookmarks|rss|feed|feeds|news|screen\s*time|today|tomorrow|yesterday|weekend|week|morning|afternoon|evening|tonight|plan|busy|free|summary|add|create|delete|remove|complete|undo)\b/iu;
+  /(?:日程|日历|会议|例会|约会|活动|安排|计划|今天|今日|明天|明日|后天|大后天|昨天|昨日|周[一二三四五六日天末]|星期|本周|这周|下周|本月|下月|早安|早上好|中午好|下午好|晚上好|晚安|待办|任务|事项|提醒|清单|逾期|过期|截止|到期|旗标|高优|习惯|打卡|坚持|倒数|倒计时|纪念日|生日|节日|放假|假期|还有几天|计时器|番茄钟|秒表|天气|气温|温度|降温|升温|下雨|有雨|降雪|下雪|大风|台风|雾霾|沙尘|湿度|干燥|紫外线|防晒|穿衣|穿什么|带伞|出门|外出|出行|户外|便签|笔记|备忘|随手记|记一下|帮我记|记个|加个|建个|设个|定个|新增|创建|添加|删掉|删除|移除|取消|修改|更新|改到|推迟|顺延|完成|搞定|打勾|勾选|恢复|撤回|补打|书签|收藏|资源库|网址|网站|链接|订阅|新闻|资讯|头条|屏幕|使用时间|访问量|统计|复盘|概览|忙不忙|有空|空闲|邮件|邮箱|收件箱|未读邮件|回复邮件|发邮件|gmail|outlook|处理器|内存|电池|电量|充电|标签页|系统状态|系统监控)|\b(?:todo|todos|task|tasks|remind|reminder|reminders|list|calendar|schedule|event|events|meeting|habit|habits|checkin|check-in|countdown|timer|stopwatch|anniversary|birthday|holiday|weather|temperature|forecast|rain|snow|umbrella|uv|aqi|note|notes|memo|notepad|bookmark|bookmarks|library|rss|feed|feeds|news|screen\s*time|mail|email|emails|inbox|unread|reply|gmail|outlook|today|tomorrow|yesterday|weekend|week|morning|afternoon|evening|tonight|plan|busy|free|summary|add|create|delete|remove|complete|undo|cpu|memory|ram|battery|charging|tabs|system\s*status)\b/iu;
 
 const SHORT_FOLLOWUP_CONFIRM_RE =
   /^(?:好的|好呀|好滴|行|可以|嗯|嗯嗯|是的|对|没问题|帮我|顺手|打上|补上|勾上|加上|完成吧|打卡吧|改一下|处理吧|yes|sure|ok|okay|please|do it|go ahead)/iu;
@@ -92,8 +92,8 @@ export function buildAssistantContextSnapshot(
 
   const listSummary =
     snapshot.todoLists.length > 0
-      ? snapshot.todoLists.map((l) => `${l.id}:${l.name}`).join(' | ')
-      : `${DEFAULT_TODO_LIST_ID}:提醒事项`;
+      ? snapshot.todoLists.map((l) => `${l.id}:${l.name}(${l.icon})`).join(' | ')
+      : `${DEFAULT_TODO_LIST_ID}:提醒事项(list)`;
 
   const petName = typeof snapshot.petName === 'string' ? snapshot.petName.trim() : '';
   const userCallName =
@@ -167,14 +167,24 @@ export function buildAssistantContextSnapshot(
     ].join('\n');
   }
 
+  const listNameById = new Map(snapshot.todoLists.map((l) => [l.id, l.name]));
   const activeTodosSummary =
     snapshot.todos.length > 0
       ? snapshot.todos
-          .slice(0, 15)
-          .map(
-            (t) =>
-              `[${t.id}] ${t.title}${t.dueDate ? ` (${t.dueDate}${t.dueTime ? ` ${t.dueTime}` : ''})` : ''}`
-          )
+          .slice(0, 20)
+          .map((t) => {
+            const tags: string[] = [];
+            const listName = listNameById.get(t.listId ?? '');
+            if (listName) tags.push(`清单:${listName}`);
+            if (t.dueDate) tags.push(`${t.dueDate}${t.dueTime ? ` ${t.dueTime}` : ''}`);
+            if (t.priority && t.priority !== 'none') tags.push(`优先级:${t.priority}`);
+            if (t.flagged) tags.push('旗标');
+            if (t.repeat && t.repeat !== 'none') tags.push(`重复:${t.repeat}`);
+            if (t.icon) tags.push(`图标:${t.icon}`);
+            if (t.color) tags.push(`颜色:${t.color}`);
+            if (t.parentId) tags.push(`子任务(父:${t.parentId})`);
+            return `[${t.id}] ${t.title}${tags.length > 0 ? ` (${tags.join(' | ')})` : ''}`;
+          })
           .join('\n')
       : '（暂无未完成待办）';
 
@@ -209,12 +219,23 @@ export function buildAssistantContextSnapshot(
     snapshot.bookmarks !== undefined
       ? `桌面/Dock 书签总数：${bookmarkCount} 个（可通过 query_bookmarks 按关键词检索）`
       : null;
+  const libraryEntries = snapshot.libraryEntries ?? [];
+  const libraryCategoryCount = new Set(libraryEntries.map((e) => e.categoryId)).size;
+  const librarySummaryLine =
+    snapshot.libraryEntries !== undefined
+      ? `资源库（App Library）概览：共 ${libraryEntries.length} 个标签、${libraryCategoryCount} 个分类（可通过 query_library 查询并复用 add_bookmark/create_bookmark_folder 放到桌面或 Dock）`
+      : null;
   const screenTimeLine = snapshot.screenTime?.hasPerm
     ? `今日屏幕使用统计：共访问 ${snapshot.screenTime.totalVisits} 次，涉及 ${snapshot.screenTime.uniqueDomains} 个站点${
         typeof snapshot.screenTime.deltaPercent === 'number'
           ? `（较昨日 ${snapshot.screenTime.deltaPercent >= 0 ? '+' : ''}${snapshot.screenTime.deltaPercent}%）`
           : ''
       }`
+    : null;
+  const mailStatusLine = snapshot.mailStatus
+    ? `已连接邮箱状态：Gmail ${snapshot.mailStatus.gmailConnected ? '已连接' : '未连接'} / Outlook ${
+        snapshot.mailStatus.outlookConnected ? '已连接' : '未连接'
+      }（可通过 query_emails / read_email 查询；回复与移入回收站均需用户卡片确认）`
     : null;
 
   const countdownSummary =
@@ -249,7 +270,9 @@ export function buildAssistantContextSnapshot(
     ...(weatherLine ? [weatherLine] : []),
     ...(rssSummaryLine ? [rssSummaryLine] : []),
     ...(bookmarkSummaryLine ? [bookmarkSummaryLine] : []),
+    ...(librarySummaryLine ? [librarySummaryLine] : []),
     ...(screenTimeLine ? [screenTimeLine] : []),
+    ...(mailStatusLine ? [mailStatusLine] : []),
     `可用日历分组：${calSummary}`,
     `可用待办清单：${listSummary}`,
     '当前未完成待办（最多显示15条）：',

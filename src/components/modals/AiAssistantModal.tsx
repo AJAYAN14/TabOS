@@ -41,19 +41,23 @@ import { useWelcomeBot } from './ai-assistant/useWelcomeBot';
 
 interface AiAssistantModalProps {
   open: boolean;
+  minimized?: boolean;
   initialPrompt?: string;
   initialDraftOnly?: boolean;
   onConsumeInitialPrompt?: () => void;
   onOpenAiSettings: () => void;
+  onMinimize?: () => void;
   onClose: () => void;
 }
 
 export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   open,
+  minimized = false,
   initialPrompt,
   initialDraftOnly = false,
   onConsumeInitialPrompt,
   onOpenAiSettings,
+  onMinimize,
   onClose,
 }) => {
   const t = useT();
@@ -145,6 +149,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
 
   const session = useAiSessionController({
     open,
+    minimized,
     initialPrompt,
     initialDraftOnly,
     onConsumeInitialPrompt,
@@ -238,6 +243,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     <Modal
       open={open}
       onClose={onClose}
+      onMinimize={onMinimize}
       title={session.currentSessionTitle}
       maxWidthClass={session.isFullscreen ? 'max-w-none' : 'max-w-[920px]'}
       allowFullscreen

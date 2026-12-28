@@ -1,4 +1,6 @@
 import type {
+  AppLibraryGroup,
+  AppLibraryItem,
   BookmarkData,
   BookmarkPreviewType,
   CalendarEvent,
@@ -9,6 +11,8 @@ import type {
   FolderItem,
   HabitItem,
   HabitTimeframe,
+  MailProvider,
+  MailSettings,
   NoteItem,
   RssFeedItem,
   RssWidgetData,
@@ -16,6 +20,7 @@ import type {
   ScreenItem,
   TodoItem,
   TodoList,
+  TodoListIcon,
   TodoPriority,
   TodoRepeat,
   WeatherSnapshot,
@@ -29,6 +34,49 @@ export type AiActionStatus = 'pending' | 'confirmed' | 'cancelled' | 'failed' | 
 export type AiActionUndoData =
   | { type: 'remove_created_calendar_event'; id: string }
   | { type: 'remove_created_todo'; id: string }
+  | {
+      type: 'revert_update_todo';
+      id: string;
+      previous: Partial<Omit<TodoItem, 'id' | 'dateAdded'>>;
+    }
+  | {
+      type: 'revert_batch_update_todos';
+      items: Array<{
+        id: string;
+        previous: Partial<Omit<TodoItem, 'id' | 'dateAdded'>>;
+      }>;
+    }
+  | {
+      type: 'revert_batch_complete_todos';
+      entries: Array<{
+        originalTodo: TodoItem;
+        childTodos: TodoItem[];
+        isRepeat: boolean;
+        historyIds: string[];
+      }>;
+    }
+  | { type: 'remove_created_todo_list'; id: string }
+  | {
+      type: 'revert_update_todo_list';
+      id: string;
+      previous: Pick<TodoList, 'name' | 'color' | 'icon'>;
+    }
+  | {
+      type: 'restore_deleted_todo_list';
+      list: TodoList;
+      originalIndex: number;
+      todoListIds: Array<{ id: string; listId?: string }>;
+      historyListIds: Array<{ id: string; listId?: string }>;
+      screenWidgets: Array<{
+        screenId: string;
+        itemId: string;
+        stackIndex?: number;
+        filterMode?: 'smart' | 'list';
+        smartView?: 'today' | 'scheduled' | 'all' | 'flagged';
+        listId?: string;
+      }>;
+    }
+  | { type: 'restore_todo_history_items'; items: TodoItem[] }
   | { type: 'remove_created_note'; id: string }
   | { type: 'remove_created_habit'; id: string }
   | { type: 'restore_todos'; items: TodoItem[] }
@@ -61,6 +109,12 @@ export type AiActionUndoData =
     }
   | { type: 'remove_created_bookmark'; screenId: string; itemId: string }
   | { type: 'remove_created_dock_bookmark'; dockId: string }
+  | { type: 'remove_created_weather_city'; id: string }
+  | {
+      type: 'restore_deleted_weather_city';
+      previousItem: SavedWeatherCity;
+      originalIndex: number;
+    }
   | {
       type: 'restore_deleted_bookmark';
       screenId: string;
@@ -79,6 +133,55 @@ export type AiActionUndoData =
       folderId: string;
       previousDesktopFolder?: ScreenItem;
       bookmarkItem: FolderItem;
+    }
+  | {
+      type: 'restore_trashed_email';
+      provider: MailProvider;
+      messageId: string;
+      previousFolderId?: string;
+    }
+  | {
+      type: 'revert_mark_emails_read';
+      items: Array<{ provider: MailProvider; messageId: string; unread: boolean }>;
+    }
+  | {
+      type: 'restore_batch_trashed_emails';
+      items: Array<{ provider: MailProvider; messageId: string; previousFolderId?: string }>;
+    }
+  | {
+      type: 'restore_archived_emails';
+      items: Array<{ provider: MailProvider; messageId: string; previousFolderId?: string }>;
+    }
+  | {
+      type: 'revert_star_email';
+      provider: MailProvider;
+      messageId: string;
+      starred: boolean;
+    }
+  | {
+      type: 'revert_restored_email';
+      provider: MailProvider;
+      messageId: string;
+    }
+  | {
+      type: 'delete_created_draft';
+      provider: MailProvider;
+      draftId: string;
+    }
+  | {
+      type: 'revert_spam_email';
+      provider: MailProvider;
+      messageId: string;
+      spam: boolean;
+      previousFolderId?: string;
+    }
+  | {
+      type: 'revert_move_email';
+      provider: MailProvider;
+      messageId: string;
+      folderId: string;
+      previousFolderId?: string;
+      previousLabelIds?: string[];
     };
 
 export interface AddCalendarEventPayload {
@@ -97,11 +200,91 @@ export interface AddTodoPayload {
   title: string;
   text: string;
   listId: string;
+  parentId?: string;
+  parentTitle?: string;
+  icon?: TodoListIcon;
+  color?: string;
   dueDate: string;
   dueTime: string;
   priority: TodoPriority;
   flagged: boolean;
   repeat: TodoRepeat;
+}
+
+export interface UpdateTodoPatch {
+  title?: string;
+  text?: string;
+  listId?: string;
+  parentId?: string | null;
+  icon?: TodoListIcon | null;
+  color?: string | null;
+  dueDate?: string | null;
+  dueTime?: string | null;
+  priority?: TodoPriority;
+  flagged?: boolean;
+  repeat?: TodoRepeat;
+}
+
+export interface UpdateTodoPayload {
+  todoId: string;
+  originalTitle: string;
+  patch: UpdateTodoPatch;
+  previous: Partial<Omit<TodoItem, 'id' | 'dateAdded'>>;
+  parentTitle?: string;
+}
+
+export interface BatchUpdateTodosPayload {
+  items: Array<{
+    todoId: string;
+    title: string;
+    selected: boolean;
+    previous: Partial<Omit<TodoItem, 'id' | 'dateAdded'>>;
+  }>;
+  patch: Pick<UpdateTodoPatch, 'listId' | 'dueDate' | 'dueTime' | 'priority' | 'flagged' | 'repeat' | 'icon' | 'color'>;
+  reason?: string;
+}
+
+export interface BatchCompleteTodosPayload {
+  items: Array<{
+    todoId: string;
+    title: string;
+    selected: boolean;
+  }>;
+  reason?: string;
+}
+
+export interface AddTodoListPayload {
+  name: string;
+  color: string;
+  icon: TodoListIcon;
+}
+
+export interface UpdateTodoListPayload {
+  listId: string;
+  originalName: string;
+  name?: string;
+  color?: string;
+  icon?: TodoListIcon;
+  previous: Pick<TodoList, 'name' | 'color' | 'icon'>;
+}
+
+export interface DeleteTodoListPayload {
+  listId: string;
+  name: string;
+  affectedTodoCount: number;
+  affectedHistoryCount: number;
+}
+
+export interface DeleteTodoHistoryPayload {
+  historyId: string;
+  title: string;
+  dateCompleted?: number;
+}
+
+export interface ClearTodoHistoryPayload {
+  listId?: string;
+  listName?: string;
+  count: number;
 }
 
 export interface CompleteTodoPayload {
@@ -271,9 +454,135 @@ export interface CreateBookmarkFolderPayload {
 }
 
 export interface RequestBrowserPermissionPayload {
-  permission: 'bookmarks';
+  permission: 'bookmarks' | 'system.cpu' | 'system.memory';
+  permissions?: Array<'bookmarks' | 'system.cpu' | 'system.memory'>;
   label: string;
   description: string;
+}
+
+export interface AddWeatherCityPayload {
+  query: string;
+  locationId: string;
+  name: string;
+  adm1?: string;
+  adm2?: string;
+  coord?: string;
+  alreadySaved?: boolean;
+  lookupStatus?: 'resolved' | 'not_found' | 'missing_config' | 'error';
+  errorMessage?: string;
+}
+
+export interface RemoveWeatherCityPayload {
+  cityId: string;
+  locationId: string;
+  name: string;
+  adm1?: string;
+  adm2?: string;
+}
+
+export interface ReplyEmailPayload {
+  provider: MailProvider;
+  messageId: string;
+  to: string;
+  cc?: string;
+  bcc?: string;
+  replyAll?: boolean;
+  subject: string;
+  body: string;
+}
+
+export interface TrashEmailPayload {
+  provider: MailProvider;
+  messageId: string;
+  subject: string;
+  from: string;
+}
+
+export interface EmailActionItem {
+  provider: MailProvider;
+  messageId: string;
+  subject?: string;
+  from?: string;
+  previousUnread?: boolean;
+}
+
+export interface MarkEmailsReadPayload {
+  provider: MailProvider | 'all';
+  read: boolean;
+  markAllUnread?: boolean;
+  items: EmailActionItem[];
+}
+
+export interface BatchTrashEmailsPayload {
+  items: EmailActionItem[];
+}
+
+export interface SendEmailPayload {
+  provider: MailProvider;
+  to: string;
+  cc?: string;
+  bcc?: string;
+  subject: string;
+  body: string;
+}
+
+export interface CreateDraftPayload {
+  provider: MailProvider;
+  to: string;
+  cc?: string;
+  bcc?: string;
+  subject: string;
+  body: string;
+}
+
+export interface ForwardEmailPayload {
+  provider: MailProvider;
+  messageId: string;
+  to: string;
+  cc?: string;
+  comment: string;
+  subject?: string;
+}
+
+export interface MarkSpamPayload {
+  provider: MailProvider;
+  messageId: string;
+  spam: boolean;
+  subject?: string;
+  from?: string;
+}
+
+export interface MoveEmailPayload {
+  provider: MailProvider;
+  messageId: string;
+  folderId: string;
+  folderName?: string;
+  subject?: string;
+  from?: string;
+}
+
+export interface ArchiveEmailsPayload {
+  items: EmailActionItem[];
+}
+
+export interface StarEmailPayload {
+  provider: MailProvider;
+  messageId: string;
+  starred: boolean;
+  subject?: string;
+  from?: string;
+}
+
+export interface RestoreEmailPayload {
+  provider: MailProvider;
+  messageId: string;
+  subject?: string;
+  from?: string;
+}
+
+export interface MailAccountsSummary {
+  gmailConnected: boolean;
+  outlookConnected: boolean;
 }
 
 export interface BookmarkSummary {
@@ -292,6 +601,20 @@ export interface BookmarkSummary {
   icon?: string;
   iconBg?: string;
   background?: string;
+  previewType?: BookmarkPreviewType;
+  iconFit?: 'cover' | 'contain';
+}
+
+export interface LibraryEntrySummary {
+  id: string;
+  title: string;
+  url: string;
+  categoryId: string;
+  categoryTitle: string;
+  source: 'custom' | 'preset';
+  background?: string;
+  icon?: string;
+  iconBg?: string;
   previewType?: BookmarkPreviewType;
   iconFit?: 'cover' | 'contain';
 }
@@ -330,6 +653,70 @@ export type AiProposedAction =
       kind: 'add_todo';
       status: AiActionStatus;
       payload: AddTodoPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'update_todo';
+      status: AiActionStatus;
+      payload: UpdateTodoPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'batch_update_todos';
+      status: AiActionStatus;
+      payload: BatchUpdateTodosPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'batch_complete_todos';
+      status: AiActionStatus;
+      payload: BatchCompleteTodosPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'add_todo_list';
+      status: AiActionStatus;
+      payload: AddTodoListPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'update_todo_list';
+      status: AiActionStatus;
+      payload: UpdateTodoListPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'delete_todo_list';
+      status: AiActionStatus;
+      payload: DeleteTodoListPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'delete_todo_history';
+      status: AiActionStatus;
+      payload: DeleteTodoHistoryPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'clear_todo_history';
+      status: AiActionStatus;
+      payload: ClearTodoHistoryPayload;
       undoData?: AiActionUndoData;
       errorMessage?: string;
     }
@@ -468,6 +855,118 @@ export type AiProposedAction =
       payload: RequestBrowserPermissionPayload;
       undoData?: AiActionUndoData;
       errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'add_weather_city';
+      status: AiActionStatus;
+      payload: AddWeatherCityPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'remove_weather_city';
+      status: AiActionStatus;
+      payload: RemoveWeatherCityPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'reply_email';
+      status: AiActionStatus;
+      payload: ReplyEmailPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'trash_email';
+      status: AiActionStatus;
+      payload: TrashEmailPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'mark_emails_read';
+      status: AiActionStatus;
+      payload: MarkEmailsReadPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'batch_trash_emails';
+      status: AiActionStatus;
+      payload: BatchTrashEmailsPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'send_email';
+      status: AiActionStatus;
+      payload: SendEmailPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'archive_emails';
+      status: AiActionStatus;
+      payload: ArchiveEmailsPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'star_email';
+      status: AiActionStatus;
+      payload: StarEmailPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'restore_email';
+      status: AiActionStatus;
+      payload: RestoreEmailPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'create_draft';
+      status: AiActionStatus;
+      payload: CreateDraftPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'forward_email';
+      status: AiActionStatus;
+      payload: ForwardEmailPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'mark_spam';
+      status: AiActionStatus;
+      payload: MarkSpamPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'move_email';
+      status: AiActionStatus;
+      payload: MoveEmailPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
     };
 
 export interface AiWorkspaceSnapshot {
@@ -483,7 +982,10 @@ export interface AiWorkspaceSnapshot {
   countdownWidgets?: CountdownWidgetRef[];
   rssWidgets?: RssWidgetRef[];
   bookmarks?: BookmarkSummary[];
+  libraryEntries?: LibraryEntrySummary[];
   screenTime?: ScreenTimeSummary | null;
+  mailSettings?: MailSettings;
+  mailStatus?: MailAccountsSummary;
   lang: 'zh-CN' | 'en';
   petName?: string;
   userCallName?: string;

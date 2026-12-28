@@ -15,8 +15,10 @@ export type WidgetType =
   | 'history'
   | 'bookmarks-folder'
   | 'screen-time'
+  | 'system-monitor'
   | 'downloads'
   | 'translate'
+  | 'mail'
   | 'ai'
   | 'stack';
 
@@ -410,6 +412,11 @@ export interface ScreenTimeWidgetData {
   type: 'screen-time';
 }
 
+export interface SystemMonitorWidgetData {
+  type: 'system-monitor';
+  surfaceStyle?: 'glass' | 'solid';
+}
+
 export interface DownloadsWidgetData {
   type: 'downloads';
 }
@@ -447,6 +454,43 @@ export interface TranslateWidgetData {
 
 export interface AiWidgetData {
   type: 'ai';
+}
+
+export type MailProvider = 'gmail' | 'outlook';
+
+export type MailFilterMode = 'all' | 'unread';
+
+export interface MailMessageSummary {
+  id: string;
+  provider: MailProvider;
+  threadId?: string;
+  subject: string;
+  from: string;
+  fromEmail?: string;
+  snippet: string;
+  date: string;
+  timestamp: number;
+  unread: boolean;
+  webUrl: string;
+}
+
+export interface MailWidgetData {
+  type: 'mail';
+  provider?: MailProvider | 'all';
+  filter?: MailFilterMode;
+  cachedMessages?: MailMessageSummary[];
+  updatedAt?: number;
+}
+
+export interface MailProviderSettings {
+  clientId: string;
+  enabled: boolean;
+  accountEmail?: string;
+}
+
+export interface MailSettings {
+  gmail: MailProviderSettings;
+  outlook: MailProviderSettings;
 }
 
 export type AiPlatformId =
@@ -501,8 +545,10 @@ export type StackChildWidgetData =
   | HistoryWidgetData
   | BookmarkFolderWidgetData
   | ScreenTimeWidgetData
+  | SystemMonitorWidgetData
   | DownloadsWidgetData
   | TranslateWidgetData
+  | MailWidgetData
   | AiWidgetData;
 
 export interface WidgetStackData {
@@ -541,6 +587,8 @@ export interface TodoItem {
   text?: string;
   listId?: string;
   parentId?: string;
+  icon?: TodoListIcon;
+  color?: string;
   dueDate?: string;
   dueTime?: string;
   flagged?: boolean;
@@ -552,11 +600,32 @@ export interface TodoItem {
   updatedAt?: number;
 }
 
+export interface NoteFolder {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+export interface NoteAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  createdAt: number;
+  viewSize?: 'small' | 'large';
+}
+
 export interface NoteItem {
   id: string;
   text: string;
   dateAdded: number | null;
   dateModified?: number | null;
+  folderId?: string;
+  pinned?: boolean;
+  deletedAt?: number | null;
+  bodyHtml?: string;
+  attachments?: NoteAttachment[];
 }
 
 export type HabitTimeframe = 'day' | 'week' | 'month';
@@ -577,7 +646,7 @@ export interface HabitItem {
   timeframe: HabitTimeframe;
   dayPeriod: number; // every N days (default 1)
   repeatFrom?: number; // timestamp anchor for dayPeriod > 1
-  weekDays: number[]; // 0 (Mon) - 6 (Sun) — exact Tabrr indexing
+  weekDays: number[]; // 0 (Mon) - 6 (Sun)
   monthDays: number[]; // 1 - 31
   reminders: HabitReminder[];
   completedDates?: string[];
@@ -626,7 +695,7 @@ export interface AppSettings {
     bingChangeMode?: UnsplashChangeMode;
     bingLastChangedAt?: number;
   };
-  backgroundBlur: number; // 0 - 50 (Tabrr RangePicker max: 50)
+  backgroundBlur: number; // 0 - 50
   fontColor: string;
   clockWidgetFontColor: string;
   timeFormat: 12 | 24;
@@ -643,6 +712,7 @@ export interface AppSettings {
     fontColor: string;
   };
   ai?: AiSettings;
+  mail?: MailSettings;
   aiPetEnabled?: boolean;
   aiPetSize?: number;
   aiPetColor?: string;
@@ -661,6 +731,7 @@ export interface PersistedState {
   todosHistory: TodoItem[];
   todoLists?: TodoList[];
   notes: NoteItem[];
+  noteFolders?: NoteFolder[];
   habits: HabitItem[];
   calendars?: CalendarGroup[];
   calendarEvents?: CalendarEvent[];

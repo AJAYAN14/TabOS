@@ -78,3 +78,6 @@ description: "TabOS 项目专用开发约束：React 19 + TypeScript + Vite + Ta
    - **新增毛玻璃弹窗、浮层、菜单与面板必须优先复用 `src/components/ui/GlassSurface.tsx` 四层物理隔离基元**：外层仅负责定位与 `transform` 位移缩放；阴影层仅用纯 `box-shadow`；毛玻璃底壳层为独立无子级兄弟节点且首帧保持 `opacity: 1`；描边层使用独立内阴影绘制；入场 `opacity` 淡入仅作用于内容层；
    - **严禁在同一节点混用 `useSquircle` 与 `backdrop-filter`、`linear-gradient` 或 `box-shadow`**：`@cornerkit/core` 不传 `border` 时会注入 `clip-path: path(...)` 形成 Backdrop Root；传 `border` 时会清空 `clip-path`、注入 `z-index: -1` 的 SVG 与 `isolation: isolate`，并用 `!important` 抹空原生 `background-image` 与 `box-shadow`（纯圆角玻璃表面请使用 CSS `border-radius` 或 `<GlassSurface>`）；
    - **控制全屏模糊半径与动态缩放叠层**：全屏遮罩模糊半径收敛在 `20px~28px`，避免在背景缩放过渡（如 `.folder-depth-active`）期间逐帧合成多层超大半径（`>= 36px`）毛玻璃。
+6. **右键菜单与定位浮层统一规范（防 `position: fixed` 偏移红线）**：
+   - 新增右键菜单必须优先复用公共组件 `src/components/ui/ContextMenu.tsx`；
+   - 所有基于 `e.clientX / e.clientY` 或 `getBoundingClientRect()` 定位的 `position: fixed` 右键菜单与 Popover 浮层**必须使用 `createPortal(..., document.body)` 挂载**，严禁直接渲染在带 `transform`、`will-change-transform`、`filter` 或 `perspective` 的弹窗/卡片容器内部，避免 CSS 包含块劫持导致菜单脱离鼠标位置跑偏。

@@ -1,19 +1,8 @@
 import React from 'react';
 import {
   ArrowLeft,
-  BarChart3,
-  Bookmark,
-  Calculator,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Download,
-  History,
-  Layers,
-  Rss,
-  Search,
-  Timer,
-  Zap,
 } from 'lucide-react';
 import { useT } from '../../../i18n';
 import type { LocaleMessages } from '../../../i18n/types';
@@ -25,14 +14,16 @@ import { HabitsWidget } from '../../widgets/HabitsWidget';
 import { CountdownWidget } from '../../widgets/CountdownWidget';
 import { WeatherIcon, WeatherWidget } from '../../widgets/WeatherWidget';
 import { CalendarWidget } from '../../widgets/CalendarWidget';
-import { AppleTranslateIcon, TranslateWidget } from '../../widgets/TranslateWidget';
-import { AiAssistantWidget, AppleAiAssistantIcon } from '../../widgets/AiAssistantWidget';
+import { TranslateWidget } from '../../widgets/TranslateWidget';
+import { MailWidget } from '../../widgets/MailWidget';
+import { AiAssistantWidget } from '../../widgets/AiAssistantWidget';
 import { ShortcutsWidget } from '../../widgets/ShortcutsWidget';
 import { CalculatorWidget } from '../../widgets/CalculatorWidget';
 import { RssWidget } from '../../widgets/RssWidget';
 import { HistoryWidget } from '../../widgets/HistoryWidget';
 import { BookmarkFolderWidget } from '../../widgets/BookmarkFolderWidget';
 import { ScreenTimeWidget } from '../../widgets/ScreenTimeWidget';
+import { SystemMonitorWidget } from '../../widgets/SystemMonitorWidget';
 import { DownloadsWidget } from '../../widgets/DownloadsWidget';
 import { WidgetStack } from '../../widgets/WidgetStack';
 import { MAC_ROUNDED_FONT } from '../../widgets/widgetTheme';
@@ -195,6 +186,15 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
           preview
         />
       );
+    case 'system-monitor':
+      return (
+        <SystemMonitorWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+        />
+      );
     case 'downloads':
       return (
         <DownloadsWidget
@@ -207,6 +207,15 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
     case 'translate':
       return (
         <TranslateWidget
+          data={variant.data}
+          widthCells={variant.w}
+          heightCells={variant.h}
+          preview
+        />
+      );
+    case 'mail':
+      return (
+        <MailWidget
           data={variant.data}
           widthCells={variant.w}
           heightCells={variant.h}
@@ -373,12 +382,12 @@ export const WidgetAppIcon: React.FC<{
       );
     case 'search':
       return (
-        <div
-          className="flex h-full w-full items-center justify-center rounded-[24%]"
-          style={{ background: 'linear-gradient(180deg, #5ac8fa 0%, #007aff 100%)' }}
-        >
-          <Search className="h-[52%] w-[52%] text-white stroke-[2.4]" />
-        </div>
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#e0f2fe" />
+          <circle cx="14.5" cy="14.5" r="7.5" fill="#0284c7" />
+          <circle cx="14.5" cy="14.5" r="4.5" fill="#7dd3fc" />
+          <path d="M20 20l5 5" stroke="#0369a1" strokeWidth="3.4" strokeLinecap="round" />
+        </svg>
       );
     case 'notepad':
       return (
@@ -395,42 +404,39 @@ export const WidgetAppIcon: React.FC<{
       );
     case 'todo':
       return (
-        <div className="flex h-full w-full flex-col justify-center gap-[14%] rounded-[24%] bg-white px-[18%] ring-1 ring-inset ring-black/8">
-          <div className="flex items-center gap-[14%]">
-            <span className="h-[16%] aspect-square rounded-full bg-[#007aff]" />
-            <span className="h-[11%] flex-1 rounded-full bg-[#c7c7cc]" />
-          </div>
-          <div className="flex items-center gap-[14%]">
-            <span className="h-[16%] aspect-square rounded-full bg-[#ff3b30]" />
-            <span className="h-[11%] flex-1 rounded-full bg-[#c7c7cc]" />
-          </div>
-          <div className="flex items-center gap-[14%]">
-            <span className="h-[16%] aspect-square rounded-full bg-[#ff9500]" />
-            <span className="h-[11%] flex-1 rounded-full bg-[#c7c7cc]" />
-          </div>
-        </div>
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#f8fafc" />
+          <rect x="0.5" y="0.5" width="31" height="31" rx="7" fill="none" stroke="#000000" strokeOpacity="0.08" />
+          <circle cx="8.5" cy="9.5" r="2.4" fill="#007aff" />
+          <rect x="13" y="8" width="13" height="3" rx="1.5" fill="#cbd5e1" />
+          <circle cx="8.5" cy="16" r="2.4" fill="#ff3b30" />
+          <rect x="13" y="14.5" width="11" height="3" rx="1.5" fill="#cbd5e1" />
+          <circle cx="8.5" cy="22.5" r="2.4" fill="#ff9500" />
+          <rect x="13" y="21" width="9" height="3" rx="1.5" fill="#cbd5e1" />
+        </svg>
       );
     case 'habits':
       return (
-        <div className="flex h-full w-full flex-col justify-center gap-[13%] rounded-[24%] bg-[#f2f2f7] px-[18%] ring-1 ring-inset ring-black/8">
-          <div className="flex items-center gap-[12%]">
-            <CheckCircle2 className="h-[22%] w-[22%] text-[#34c759]" />
-            <span className="h-[10%] flex-1 rounded-full bg-[#34c759]/55" />
-          </div>
-          <div className="flex items-center gap-[12%]">
-            <CheckCircle2 className="h-[22%] w-[22%] text-[#007aff]" />
-            <span className="h-[10%] flex-1 rounded-full bg-[#007aff]/55" />
-          </div>
-        </div>
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#f2f2f7" />
+          <rect x="0.5" y="0.5" width="31" height="31" rx="7" fill="none" stroke="#000000" strokeOpacity="0.08" />
+          <circle cx="9.2" cy="11.5" r="3.4" fill="#34c759" />
+          <path d="M7.6 11.5l1.1 1.1 2.2-2.2" fill="none" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="14.5" y="10" width="11.5" height="3" rx="1.5" fill="#34c759" fillOpacity="0.55" />
+          <circle cx="9.2" cy="20.5" r="3.4" fill="#007aff" />
+          <path d="M7.6 20.5l1.1 1.1 2.2-2.2" fill="none" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="14.5" y="19" width="10" height="3" rx="1.5" fill="#007aff" fillOpacity="0.55" />
+        </svg>
       );
     case 'countdown':
       return (
-        <div
-          className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
-          style={{ background: 'linear-gradient(145deg, #0a84ff 0%, #0055d4 100%)' }}
-        >
-          <Timer className="h-[52%] w-[52%] stroke-[2.2]" />
-        </div>
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#dbeafe" />
+          <rect x="12.5" y="4.5" width="7" height="3" rx="1.5" fill="#1d4ed8" />
+          <circle cx="16" cy="17.5" r="9.5" fill="#2563eb" />
+          <circle cx="16" cy="17.5" r="6.4" fill="#93c5fd" />
+          <path d="M16 17.5V12.5l3.6 2.8A4.6 4.6 0 0 1 16 22.1Z" fill="#1d4ed8" />
+        </svg>
       );
     case 'weather':
       return (
@@ -445,79 +451,124 @@ export const WidgetAppIcon: React.FC<{
       );
     case 'shortcuts':
       return (
-        <div
-          className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
-          style={{ background: 'linear-gradient(145deg, #5e5ce6 0%, #007aff 100%)' }}
-        >
-          <Zap className="h-[50%] w-[50%] stroke-[2.2]" />
-        </div>
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#ede9fe" />
+          <path d="M18.5 6.5L8.5 18h6.2l-1.2 7.5L23.5 14h-6.2l1.2-7.5z" fill="#7c3aed" />
+          <path d="M18.5 6.5L13 13h5.5l-1.2 4.5L23.5 14h-6.2l1.2-7.5z" fill="#a78bfa" />
+        </svg>
       );
     case 'calculator':
       return (
-        <div
-          className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
-          style={{ background: 'linear-gradient(145deg, #ff9f0a 0%, #ff6b00 100%)' }}
-        >
-          <Calculator className="h-[50%] w-[50%] stroke-[2.2]" />
-        </div>
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#ffedd5" />
+          <rect x="6.5" y="5.5" width="19" height="21" rx="4" fill="#ea580c" />
+          <rect x="9.5" y="8.5" width="13" height="5" rx="1.6" fill="#fed7aa" />
+          <circle cx="11.5" cy="17.5" r="1.8" fill="#fdba74" />
+          <circle cx="16" cy="17.5" r="1.8" fill="#fdba74" />
+          <circle cx="20.5" cy="17.5" r="1.8" fill="#fff7ed" />
+          <circle cx="11.5" cy="22.3" r="1.8" fill="#fdba74" />
+          <circle cx="16" cy="22.3" r="1.8" fill="#fdba74" />
+          <circle cx="20.5" cy="22.3" r="1.8" fill="#fff7ed" />
+        </svg>
       );
     case 'rss':
       return (
-        <div
-          className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
-          style={{ background: 'linear-gradient(145deg, #ff9500 0%, #ff3b30 100%)' }}
-        >
-          <Rss className="h-[50%] w-[50%] stroke-[2.2]" />
-        </div>
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#fef3c7" />
+          <path d="M8 9a15 15 0 0 1 15 15h-4a11 11 0 0 0-11-11V9z" fill="#f59e0b" />
+          <path d="M8 15a9 9 0 0 1 9 9h-4a5 5 0 0 0-5-5v-4z" fill="#ea580c" />
+          <circle cx="10.5" cy="21.5" r="2.8" fill="#c2410c" />
+        </svg>
       );
     case 'history':
       return (
-        <div
-          className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
-          style={{ background: 'linear-gradient(145deg, #6366f1 0%, #4f46e5 100%)' }}
-        >
-          <History className="h-[50%] w-[50%] stroke-[2.2]" />
-        </div>
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#ede9fe" />
+          <circle cx="16" cy="16" r="9.5" fill="#7c3aed" />
+          <circle cx="16" cy="16" r="6.2" fill="#c4b5fd" />
+          <path d="M16 12v4.3l3 1.8" fill="none" stroke="#4c1d95" strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
       );
     case 'bookmarks-folder':
       return (
-        <div
-          className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
-          style={{ background: 'linear-gradient(145deg, #ff453a 0%, #d92d20 100%)' }}
-        >
-          <Bookmark className="h-[50%] w-[50%] stroke-[2.2]" />
-        </div>
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#ffe4e6" />
+          <path d="M11 7.5h11.5a2 2 0 0 1 2 2V24l-5.75-3.4L13 24V9.5z" fill="#fb7185" />
+          <path d="M8.5 9.5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2V25l-6.5-3.8L8.5 25z" fill="#e11d48" />
+        </svg>
       );
     case 'screen-time':
       return (
-        <div
-          className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
-          style={{ background: 'linear-gradient(145deg, #34c759 0%, #16a34a 100%)' }}
-        >
-          <BarChart3 className="h-[50%] w-[50%] stroke-[2.2]" />
-        </div>
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#dcfce7" />
+          <rect x="6.5" y="15" width="5.2" height="10.5" rx="2.2" fill="#86efac" />
+          <rect x="13.4" y="7" width="5.2" height="18.5" rx="2.2" fill="#16a34a" />
+          <rect x="20.3" y="11.5" width="5.2" height="14" rx="2.2" fill="#22c55e" />
+        </svg>
+      );
+    case 'system-monitor':
+      return (
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#cffafe" />
+          <rect x="7" y="7" width="18" height="18" rx="4.5" fill="#0891b2" />
+          <rect x="11.5" y="11.5" width="9" height="9" rx="2" fill="#67e8f9" />
+          <circle cx="16" cy="16" r="2.2" fill="#155e75" />
+        </svg>
       );
     case 'downloads':
       return (
-        <div
-          className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
-          style={{ background: 'linear-gradient(145deg, #007aff 0%, #0055d4 100%)' }}
-        >
-          <Download className="h-[50%] w-[50%] stroke-[2.2]" />
-        </div>
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#dbeafe" />
+          <rect x="6" y="18.5" width="20" height="7" rx="3" fill="#60a5fa" />
+          <path d="M13 6.5h6v8h3.6L16 21.5 9.4 14.5H13z" fill="#1d4ed8" />
+        </svg>
       );
     case 'translate':
-      return <AppleTranslateIcon className="h-full w-full" />;
+      return (
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#e0edff" />
+          <rect x="6" y="6" width="14" height="14" rx="4" fill="#60a5fa" />
+          <rect x="12" y="12" width="14" height="14" rx="4" fill="#1d4ed8" />
+          <text
+            x="19"
+            y="22.2"
+            textAnchor="middle"
+            fontSize="9.5"
+            fontWeight="700"
+            fill="#ffffff"
+            fontFamily="system-ui"
+          >
+            文
+          </text>
+        </svg>
+      );
+    case 'mail':
+      return (
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#fff0eb" />
+          <rect x="5" y="9" width="22" height="15" rx="3.2" fill="#fb923c" />
+          <path d="M5.4 10.6L16 18l10.6-7.4A3 3 0 0 0 24 9H8a3 3 0 0 0-2.6 1.6Z" fill="#ea580c" />
+          <circle cx="25" cy="9.5" r="3" fill="#ffffff" />
+          <circle cx="25" cy="9.5" r="1.8" fill="#ea580c" />
+        </svg>
+      );
     case 'ai':
-      return <AppleAiAssistantIcon className="h-full w-full" />;
+      return (
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#f3e8ff" />
+          <circle cx="14" cy="17" r="7.5" fill="#9333ea" />
+          <circle cx="19.5" cy="13.5" r="6" fill="#38bdf8" fillOpacity="0.86" />
+          <circle cx="16.5" cy="15.5" r="3.4" fill="#ffffff" fillOpacity="0.9" />
+        </svg>
+      );
     case 'stack':
       return (
-        <div
-          className="flex h-full w-full items-center justify-center rounded-[24%] text-white"
-          style={{ background: 'linear-gradient(145deg, #1c1c1e 0%, #3a3a3c 100%)' }}
-        >
-          <Layers className="h-[50%] w-[50%] stroke-[2.2]" />
-        </div>
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#fef3c7" />
+          <rect x="9" y="6.5" width="14" height="10" rx="3" fill="#fbbf24" />
+          <rect x="6.5" y="11.5" width="19" height="10.5" rx="3" fill="#f59e0b" />
+          <rect x="4.5" y="16.5" width="23" height="9.5" rx="3" fill="#b45309" />
+        </svg>
       );
   }
 };
@@ -550,8 +601,10 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
     { key: 'history', title: t.historyWidget },
     { key: 'bookmarks-folder', title: t.bookmarksFolderWidget },
     { key: 'screen-time', title: t.screenTimeWidget },
+    { key: 'system-monitor', title: t.systemMonitorWidget },
     { key: 'downloads', title: t.downloadsWidget },
     { key: 'translate', title: t.translateWidget },
+    { key: 'mail', title: t.mailWidget },
     { key: 'ai', title: t.aiWidget },
     { key: 'stack', title: t.stackWidget },
   ];

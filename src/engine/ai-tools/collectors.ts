@@ -1,8 +1,16 @@
-import type { DockItem, Screen, WeatherWidgetData } from '../../types';
+import type {
+  AppLibraryGroup,
+  AppLibraryItem,
+  DockItem,
+  Screen,
+  WeatherWidgetData,
+} from '../../types';
+import { PRESET_SITE_CATEGORIES, PRESET_SITES } from '../../data/presets';
 import { readWidgetSnapshot } from '../../platform/storage';
 import type {
   BookmarkSummary,
   CountdownWidgetRef,
+  LibraryEntrySummary,
   RssWidgetRef,
   ScreenTimeSummary,
 } from './types';
@@ -165,6 +173,61 @@ export function collectBookmarkSummaries(
       }
     }
   }
+  return result;
+}
+
+export function collectLibrarySummaries(
+  libraryItems: readonly AppLibraryItem[] = [],
+  libraryGroups: readonly AppLibraryGroup[] = [],
+  lang: 'zh-CN' | 'en' = 'zh-CN'
+): LibraryEntrySummary[] {
+  const favoritesLabel = lang === 'en' ? 'Favorites' : '常用收藏';
+  const groupTitleMap = new Map<string, string>();
+  groupTitleMap.set('favorites', favoritesLabel);
+  for (const grp of libraryGroups) {
+    groupTitleMap.set(grp.id, grp.title);
+  }
+  for (const cat of PRESET_SITE_CATEGORIES) {
+    groupTitleMap.set(cat.id, lang === 'en' ? cat.labelEn : cat.labelZh);
+  }
+
+  const result: LibraryEntrySummary[] = [];
+  for (const item of libraryItems) {
+    const categoryId = item.category || 'favorites';
+    result.push({
+      id: `custom:${item.id}`,
+      title: item.data.title || item.data.url,
+      url: item.data.url,
+      categoryId,
+      categoryTitle: groupTitleMap.get(categoryId) ?? favoritesLabel,
+      source: 'custom',
+      background: item.data.background,
+      icon: item.data.icon,
+      iconBg: item.data.iconBg,
+      previewType: item.data.previewType,
+      iconFit: item.data.iconFit,
+    });
+  }
+
+  for (const cat of PRESET_SITE_CATEGORIES) {
+    const categoryTitle = lang === 'en' ? cat.labelEn : cat.labelZh;
+    for (const site of PRESET_SITES) {
+      if (site.category !== cat.id) continue;
+      result.push({
+        id: `preset:${cat.id}:${site.url}`,
+        title: site.title,
+        url: site.url,
+        categoryId: cat.id,
+        categoryTitle,
+        source: 'preset',
+        background: site.background,
+        icon: site.icon,
+        iconBg: site.iconBg || '#ffffff',
+        previewType: 'icon',
+      });
+    }
+  }
+
   return result;
 }
 

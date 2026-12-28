@@ -22,8 +22,14 @@ export type {
   DeleteBookmarkPayload,
   CreateBookmarkFolderItem,
   CreateBookmarkFolderPayload,
+  AddWeatherCityPayload,
+  RemoveWeatherCityPayload,
+  ReplyEmailPayload,
+  TrashEmailPayload,
+  MailAccountsSummary,
   RssWidgetRef,
   BookmarkSummary,
+  LibraryEntrySummary,
   ScreenTimeDomainSummary,
   ScreenTimeSummary,
   AiRssUpdateEvent,
@@ -58,6 +64,7 @@ export {
   collectCountdownWidgets,
   collectRssWidgets,
   collectBookmarkSummaries,
+  collectLibrarySummaries,
   readScreenTimeSummary,
 } from './ai-tools/collectors';
 

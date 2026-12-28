@@ -32,6 +32,64 @@ export const TODO_LIST_ICONS: TodoListIcon[] = [
   'bookmark',
 ];
 
+const TODO_ICON_KEYWORDS: Array<{ icon: TodoListIcon; pattern: RegExp }> = [
+  {
+    icon: 'cart',
+    pattern: /买|购买|采购|超市|购物|快递|外卖|咖啡|奶茶|食材|零食|水果|菜|下单|网购|淘宝|京东|超市|shop|buy|grocery|groceries|order|coffee|cart/i,
+  },
+  {
+    icon: 'briefcase',
+    pattern: /会议|开会|周报|日报|月报|汇报|方案|合同|项目|需求|上线|评审|发版|文档|邮件|客户|面试|报销|加班|工作|同事|排期|复盘|meeting|report|project|work|client|email|deploy|review|office|deadline/i,
+  },
+  {
+    icon: 'graduation',
+    pattern: /学习|课程|作业|考试|复习|背单词|阅读|看书|读书|论文|笔记|刷题|英语|考研|练琴|教程|study|exam|homework|read|book|course|learn|review|class|lecture/i,
+  },
+  {
+    icon: 'heart',
+    pattern: /锻炼|健身|跑步|游泳|瑜伽|体检|看病|医院|吃药|喝水|早睡|健康|运动|牙医|疫苗|散步|拉伸|workout|gym|run|exercise|doctor|hospital|medicine|health|water|sleep|dental/i,
+  },
+  {
+    icon: 'home',
+    pattern: /打扫|清洁|洗衣|晾衣|拖地|倒垃圾|做饭|水电|房租|物业|修|装修|家里|家人|父母|喂猫|遛狗|浇花|clean|laundry|cook|rent|bill|utility|repair|home|house|family|pet/i,
+  },
+  {
+    icon: 'bookmark',
+    pattern: /收藏|查看|回看|链接|网页|文章|视频|收藏夹|资料|参考|bookmark|article|video|link|reference|check\s+out/i,
+  },
+  {
+    icon: 'star',
+    pattern: /重要|关键|生日|纪念日|礼物|旅行|机票|酒店|预约|important|birthday|anniversary|gift|travel|flight|hotel|book\s+a/i,
+  },
+];
+
+export function inferTodoIcon(title: string, text = ''): TodoListIcon | undefined {
+  const combined = `${title} ${text}`.trim();
+  if (!combined) return undefined;
+  for (const rule of TODO_ICON_KEYWORDS) {
+    if (rule.pattern.test(combined)) {
+      return rule.icon;
+    }
+  }
+  return undefined;
+}
+
+const TODO_ICON_DEFAULT_COLOR: Record<TodoListIcon, string> = {
+  briefcase: '#ff9500',
+  cart: '#34c759',
+  home: '#007aff',
+  graduation: '#af52de',
+  heart: '#ff2d55',
+  star: '#ffcc00',
+  bookmark: '#007aff',
+  list: '#8e8e93',
+};
+
+export function inferTodoColor(icon?: TodoListIcon): string | undefined {
+  if (!icon) return undefined;
+  return TODO_ICON_DEFAULT_COLOR[icon];
+}
+
 export const SMART_VIEW_META: Record<
   TodoSmartView,
   { color: string; darkColor: string }

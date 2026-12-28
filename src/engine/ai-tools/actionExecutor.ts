@@ -1,6 +1,6 @@
 import type { BookmarkData, CountdownWidgetData, FolderData } from '../../types';
 import { formatDisplayDomain, isSafeHttpLikeUrl, normalizeUrl } from '../../platform/browser';
-import { getLocalDateKey } from '../todo';
+import { getLocalDateKey, resolveItemListId } from '../todo';
 import type { AppStore } from '../../store/slices/types';
 import type { AiActionUndoData, AiProposedAction } from './types';
 import { DATE_RE, normalizeHexColor } from './shared';
@@ -36,6 +36,12 @@ export type AiActionStoreDeps = Pick<
       AppStore,
       | 'screens'
       | 'dock'
+      | 'todoLists'
+      | 'addTodoList'
+      | 'editTodoList'
+      | 'removeTodoList'
+      | 'restoreTodoListSnapshot'
+      | 'clearTodoHistory'
       | 'addItemToActiveScreen'
       | 'updateScreenItem'
       | 'removeScreenItem'
@@ -43,6 +49,9 @@ export type AiActionStoreDeps = Pick<
       | 'addBookmarkToDock'
       | 'removeDockItem'
       | 'removeBookmarkFromFolder'
+      | 'weatherCities'
+      | 'addWeatherCity'
+      | 'removeWeatherCity'
     >
   >;
 
@@ -80,6 +89,9 @@ export function executeProposedAction(
       }
       const id = store.addTodo(p.title.trim(), p.text, {
         listId: p.listId,
+        parentId: p.parentId,
+        icon: p.icon,
+        color: p.color,
         dueDate: p.dueDate || undefined,
         dueTime: p.dueDate && p.dueTime ? p.dueTime : undefined,
         priority: p.priority,
@@ -89,6 +101,280 @@ export function executeProposedAction(
       return id
         ? { ok: true, undoData: { type: 'remove_created_todo', id } }
         : { ok: false, error: '待办创建失败' };
+    }
+
+    case 'update_todo': {
+      const p = action.payload;
+      const target = store.todos.find((t) => t.id === p.todoId);
+      if (!target) {
+        return { ok: false, error: '目标待办不存在或已完成' };
+      }
+      const storePatch: Record<string, unknown> = {};
+      if (p.patch.title !== undefined) storePatch.title = p.patch.title.trim() || target.title;
+      if (p.patch.text !== undefined) storePatch.text = p.patch.text;
+      if (p.patch.listId !== undefined) storePatch.listId = p.patch.listId;
+      if ('parentId' in p.patch) storePatch.parentId = p.patch.parentId ?? undefined;
+      if ('icon' in p.patch) storePatch.icon = p.patch.icon ?? undefined;
+      if ('color' in p.patch) storePatch.color = p.patch.color ?? undefined;
+      if ('dueDate' in p.patch) storePatch.dueDate = p.patch.dueDate ?? undefined;
+      if ('dueTime' in p.patch) storePatch.dueTime = p.patch.dueTime ?? undefined;
+      if (p.patch.priority !== undefined) storePatch.priority = p.patch.priority;
+      if (p.patch.flagged !== undefined) storePatch.flagged = p.patch.flagged;
+      if (p.patch.repeat !== undefined) storePatch.repeat = p.patch.repeat;
+      store.updateTodo(target.id, storePatch);
+      return {
+        ok: true,
+        undoData: {
+          type: 'revert_update_todo',
+          id: target.id,
+          previous: {
+            title: target.title,
+            text: target.text,
+            listId: target.listId,
+            parentId: target.parentId,
+            icon: target.icon,
+            color: target.color,
+            dueDate: target.dueDate,
+            dueTime: target.dueTime,
+            priority: target.priority ?? 'none',
+            flagged: Boolean(target.flagged),
+            repeat: target.repeat ?? 'none',
+            repeatAnchorDay: target.repeatAnchorDay,
+          },
+        },
+      };
+    }
+
+    case 'batch_update_todos': {
+      const p = action.payload;
+      const selected = p.items.filter((it) => it.selected);
+      if (selected.length === 0) {
+        return { ok: false, error: '请至少勾选 1 条待办' };
+      }
+      const storePatch: Record<string, unknown> = {};
+      if (p.patch.listId !== undefined) storePatch.listId = p.patch.listId;
+      if ('icon' in p.patch) storePatch.icon = p.patch.icon ?? undefined;
+      if ('color' in p.patch) storePatch.color = p.patch.color ?? undefined;
+      if ('dueDate' in p.patch) storePatch.dueDate = p.patch.dueDate ?? undefined;
+      if ('dueTime' in p.patch) storePatch.dueTime = p.patch.dueTime ?? undefined;
+      if (p.patch.priority !== undefined) storePatch.priority = p.patch.priority;
+      if (p.patch.flagged !== undefined) storePatch.flagged = p.patch.flagged;
+      if (p.patch.repeat !== undefined) storePatch.repeat = p.patch.repeat;
+
+      const revertItems: Array<{
+        id: string;
+        previous: Record<string, unknown>;
+      }> = [];
+      for (const it of selected) {
+        const target = store.todos.find((t) => t.id === it.todoId);
+        if (!target) continue;
+        revertItems.push({
+          id: target.id,
+          previous: {
+            listId: target.listId,
+            icon: target.icon,
+            color: target.color,
+            dueDate: target.dueDate,
+            dueTime: target.dueTime,
+            priority: target.priority ?? 'none',
+            flagged: Boolean(target.flagged),
+            repeat: target.repeat ?? 'none',
+            repeatAnchorDay: target.repeatAnchorDay,
+          },
+        });
+        store.updateTodo(target.id, storePatch);
+      }
+      if (revertItems.length === 0) {
+        return { ok: false, error: '所选待办均不存在或已完成' };
+      }
+      return {
+        ok: true,
+        undoData: {
+          type: 'revert_batch_update_todos',
+          items: revertItems,
+        },
+      };
+    }
+
+    case 'batch_complete_todos': {
+      const p = action.payload;
+      const selected = p.items.filter((it) => it.selected);
+      if (selected.length === 0) {
+        return { ok: false, error: '请至少勾选 1 条待办' };
+      }
+      const entries: Array<{
+        originalTodo: typeof store.todos[number];
+        childTodos: typeof store.todos;
+        isRepeat: boolean;
+        historyIds: string[];
+      }> = [];
+      for (const it of selected) {
+        const currentStore = getLatestStore ? getLatestStore() : store;
+        const target = currentStore.todos.find((t) => t.id === it.todoId);
+        if (!target) continue;
+        const childTodos = !target.parentId
+          ? currentStore.todos.filter((t) => t.parentId === target.id).map((c) => ({ ...c }))
+          : [];
+        const isRepeat = Boolean(target.repeat && target.repeat !== 'none' && target.dueDate);
+        const prevHistoryIds = new Set(currentStore.todosHistory.map((h) => h.id));
+        const originalTodo = { ...target };
+        store.completeTodo(target.id);
+        const latestHistory = (getLatestStore ? getLatestStore() : store).todosHistory ?? [];
+        const createdHistoryIds = latestHistory
+          .filter((h) => !prevHistoryIds.has(h.id))
+          .map((h) => h.id);
+        entries.push({ originalTodo, childTodos, isRepeat, historyIds: createdHistoryIds });
+      }
+      if (entries.length === 0) {
+        return { ok: false, error: '所选待办均不存在或已完成' };
+      }
+      return {
+        ok: true,
+        undoData: { type: 'revert_batch_complete_todos', entries },
+      };
+    }
+
+    case 'add_todo_list': {
+      if (!store.addTodoList) {
+        return { ok: false, error: '当前环境不支持新建待办清单' };
+      }
+      const p = action.payload;
+      if (!p.name.trim()) {
+        return { ok: false, error: '清单名称不能为空' };
+      }
+      const id = store.addTodoList(p.name.trim(), p.color, p.icon);
+      return id
+        ? { ok: true, undoData: { type: 'remove_created_todo_list', id } }
+        : { ok: false, error: '新建清单失败' };
+    }
+
+    case 'update_todo_list': {
+      if (!store.editTodoList) {
+        return { ok: false, error: '当前环境不支持修改待办清单' };
+      }
+      const p = action.payload;
+      const target = (store.todoLists ?? []).find((l) => l.id === p.listId);
+      if (!target) {
+        return { ok: false, error: '目标清单不存在' };
+      }
+      const previous = { name: target.name, color: target.color, icon: target.icon };
+      store.editTodoList(target.id, {
+        ...(p.name !== undefined ? { name: p.name } : {}),
+        ...(p.color !== undefined ? { color: p.color } : {}),
+        ...(p.icon !== undefined ? { icon: p.icon } : {}),
+      });
+      return {
+        ok: true,
+        undoData: { type: 'revert_update_todo_list', id: target.id, previous },
+      };
+    }
+
+    case 'delete_todo_list': {
+      if (!store.removeTodoList || !store.todoLists) {
+        return { ok: false, error: '当前环境不支持删除待办清单' };
+      }
+      if (store.todoLists.length <= 1) {
+        return { ok: false, error: '至少需要保留 1 个待办清单' };
+      }
+      const idx = store.todoLists.findIndex((l) => l.id === action.payload.listId);
+      if (idx === -1) {
+        return { ok: false, error: '目标清单不存在' };
+      }
+      const target = store.todoLists[idx];
+      const todoListIds = store.todos
+        .filter((t) => t.listId === target.id)
+        .map((t) => ({ id: t.id, listId: t.listId }));
+      const historyListIds = store.todosHistory
+        .filter((t) => t.listId === target.id)
+        .map((t) => ({ id: t.id, listId: t.listId }));
+      const screenWidgets: Array<{
+        screenId: string;
+        itemId: string;
+        stackIndex?: number;
+        filterMode?: 'smart' | 'list';
+        smartView?: 'today' | 'scheduled' | 'all' | 'flagged';
+        listId?: string;
+      }> = [];
+      for (const sc of store.screens ?? []) {
+        for (const it of sc.layout) {
+          if (
+            it.data.type === 'todo' &&
+            it.data.filterMode === 'list' &&
+            it.data.listId === target.id
+          ) {
+            screenWidgets.push({
+              screenId: sc.id,
+              itemId: it.id,
+              filterMode: it.data.filterMode,
+              smartView: it.data.smartView,
+              listId: it.data.listId,
+            });
+          } else if (it.data.type === 'stack') {
+            it.data.items.forEach((sub, stackIndex) => {
+              if (
+                sub.type === 'todo' &&
+                sub.filterMode === 'list' &&
+                sub.listId === target.id
+              ) {
+                screenWidgets.push({
+                  screenId: sc.id,
+                  itemId: it.id,
+                  stackIndex,
+                  filterMode: sub.filterMode,
+                  smartView: sub.smartView,
+                  listId: sub.listId,
+                });
+              }
+            });
+          }
+        }
+      }
+      store.removeTodoList(target.id);
+      return {
+        ok: true,
+        undoData: {
+          type: 'restore_deleted_todo_list',
+          list: { ...target },
+          originalIndex: idx,
+          todoListIds,
+          historyListIds,
+          screenWidgets,
+        },
+      };
+    }
+
+    case 'delete_todo_history': {
+      const target = store.todosHistory.find((h) => h.id === action.payload.historyId);
+      if (!target) {
+        return { ok: false, error: '目标已完成记录不存在' };
+      }
+      store.removeTodoHistory(target.id);
+      return {
+        ok: true,
+        undoData: { type: 'restore_todo_history_items', items: [{ ...target }] },
+      };
+    }
+
+    case 'clear_todo_history': {
+      if (!store.clearTodoHistory) {
+        return { ok: false, error: '当前环境不支持清空已完成历史' };
+      }
+      const listId = action.payload.listId;
+      const lists = store.todoLists ?? [];
+      const removed = listId
+        ? store.todosHistory.filter((t) => resolveItemListId(t, lists) === listId)
+        : store.todosHistory.slice();
+      if (removed.length === 0) {
+        return { ok: false, error: '没有可清空的已完成记录' };
+      }
+      store.clearTodoHistory(listId);
+      return {
+        ok: true,
+        undoData: {
+          type: 'restore_todo_history_items',
+          items: removed.map((r) => ({ ...r })),
+        },
+      };
     }
 
     case 'complete_todo': {
@@ -732,8 +1018,80 @@ export function executeProposedAction(
       return { ok: true, undoData: createdUndo };
     }
 
+    case 'add_weather_city': {
+      const p = action.payload;
+      if (!store.addWeatherCity) {
+        return { ok: false, error: '当前环境不支持修改天气城市列表' };
+      }
+      if (!p.locationId || !p.name.trim()) {
+        return {
+          ok: false,
+          error:
+            p.lookupStatus === 'missing_config'
+              ? '尚未配置和风天气接口地址与密钥，请先在天气小组件设置中配置'
+              : p.errorMessage || '未能解析到有效的城市信息，请检查城市名称后重试',
+        };
+      }
+      const alreadyExists = (store.weatherCities ?? []).some(
+        (c) => c.locationId === p.locationId
+      );
+      const id = store.addWeatherCity({
+        locationId: p.locationId,
+        name: p.name.trim(),
+        ...(p.adm1 ? { adm1: p.adm1 } : {}),
+        ...(p.adm2 ? { adm2: p.adm2 } : {}),
+        ...(p.coord ? { coord: p.coord } : {}),
+        cached: null,
+      });
+      if (!id) {
+        return { ok: false, error: '添加城市失败' };
+      }
+      return {
+        ok: true,
+        undoData: alreadyExists ? undefined : { type: 'remove_created_weather_city', id },
+      };
+    }
+
+    case 'remove_weather_city': {
+      const p = action.payload;
+      if (!store.removeWeatherCity) {
+        return { ok: false, error: '当前环境不支持修改天气城市列表' };
+      }
+      const cities = store.weatherCities ?? [];
+      const idx = cities.findIndex(
+        (c) => c.id === p.cityId || c.locationId === p.locationId
+      );
+      if (idx === -1) {
+        return { ok: false, error: '该城市已不在城市列表中' };
+      }
+      const previousItem = structuredClone(cities[idx]);
+      store.removeWeatherCity(previousItem.id);
+      return {
+        ok: true,
+        undoData: {
+          type: 'restore_deleted_weather_city',
+          previousItem,
+          originalIndex: idx,
+        },
+      };
+    }
+
     case 'request_browser_permission':
       return { ok: false, error: '请在授权卡片中点击授予权限' };
+
+    case 'reply_email':
+    case 'trash_email':
+    case 'mark_emails_read':
+    case 'batch_trash_emails':
+    case 'send_email':
+    case 'archive_emails':
+    case 'star_email':
+    case 'restore_email':
+    case 'create_draft':
+    case 'forward_email':
+    case 'mark_spam':
+    case 'move_email':
+      return { ok: false, error: '邮件操作需在确认卡片中逐条异步执行' };
   }
 }
 
@@ -752,6 +1110,65 @@ export function revertProposedAction(
 
     case 'remove_created_todo':
       store.removeTodo(undoData.id);
+      return { ok: true };
+
+    case 'revert_update_todo':
+      store.updateTodo(undoData.id, undoData.previous);
+      return { ok: true };
+
+    case 'revert_batch_update_todos':
+      for (const it of undoData.items) {
+        store.updateTodo(it.id, it.previous);
+      }
+      return { ok: true };
+
+    case 'revert_batch_complete_todos':
+      for (const entry of undoData.entries) {
+        for (const hid of entry.historyIds) {
+          store.removeTodoHistory(hid);
+        }
+        if (entry.isRepeat) {
+          store.updateTodo(entry.originalTodo.id, {
+            dueDate: entry.originalTodo.dueDate,
+            repeatAnchorDay: entry.originalTodo.repeatAnchorDay,
+          });
+        } else {
+          store.restoreTodos([entry.originalTodo, ...entry.childTodos]);
+        }
+      }
+      return { ok: true };
+
+    case 'remove_created_todo_list':
+      if (!store.removeTodoList) {
+        return { ok: false, error: '当前环境不支持撤销新建清单' };
+      }
+      store.removeTodoList(undoData.id);
+      return { ok: true };
+
+    case 'revert_update_todo_list':
+      if (!store.editTodoList) {
+        return { ok: false, error: '当前环境不支持撤销清单修改' };
+      }
+      store.editTodoList(undoData.id, undoData.previous);
+      return { ok: true };
+
+    case 'restore_deleted_todo_list':
+      if (!store.restoreTodoListSnapshot) {
+        return { ok: false, error: '当前环境不支持恢复已删除清单' };
+      }
+      store.restoreTodoListSnapshot({
+        list: undoData.list,
+        originalIndex: undoData.originalIndex,
+        todoListIds: undoData.todoListIds,
+        historyListIds: undoData.historyListIds,
+        screenWidgets: undoData.screenWidgets,
+      });
+      return { ok: true };
+
+    case 'restore_todo_history_items':
+      for (const it of undoData.items) {
+        store.restoreTodoHistoryItem(it);
+      }
       return { ok: true };
 
     case 'remove_created_note':
@@ -859,6 +1276,27 @@ export function revertProposedAction(
       store.removeDockItem(undoData.dockId);
       return { ok: true };
 
+    case 'remove_created_weather_city':
+      if (!store.removeWeatherCity) {
+        return { ok: false, error: '当前环境不支持撤销天气城市' };
+      }
+      store.removeWeatherCity(undoData.id);
+      return { ok: true };
+
+    case 'restore_deleted_weather_city':
+      if (!store.addWeatherCity) {
+        return { ok: false, error: '当前环境不支持恢复天气城市' };
+      }
+      store.addWeatherCity({
+        locationId: undoData.previousItem.locationId,
+        name: undoData.previousItem.name,
+        adm1: undoData.previousItem.adm1,
+        adm2: undoData.previousItem.adm2,
+        coord: undoData.previousItem.coord,
+        cached: undoData.previousItem.cached,
+      });
+      return { ok: true };
+
     case 'restore_deleted_bookmark': {
       const screen = (store.screens ?? []).find((sc) => sc.id === undoData.screenId);
       if (screen && store.commitGridLayout) {
@@ -923,5 +1361,16 @@ export function revertProposedAction(
       }
       return { ok: false, error: '目标文件夹不存在，无法恢复该书签' };
     }
+
+    case 'restore_trashed_email':
+    case 'revert_mark_emails_read':
+    case 'restore_batch_trashed_emails':
+    case 'restore_archived_emails':
+    case 'revert_star_email':
+    case 'revert_restored_email':
+    case 'delete_created_draft':
+    case 'revert_spam_email':
+    case 'revert_move_email':
+      return { ok: false, error: '邮件撤销恢复需在确认卡片中异步执行' };
   }
 }

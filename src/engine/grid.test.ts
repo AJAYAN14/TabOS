@@ -34,7 +34,7 @@ const makeClock = (id: string, x: number, y: number, w = 2, h = 1): ScreenItem =
   data: { type: 'clock', viewType: 'digital-1' },
 });
 
-describe('grid layout engine (Tabrr 1:1 rules)', () => {
+describe('grid layout engine', () => {
   it('detects overlap accurately', () => {
     expect(rectsOverlap({ x: 0, y: 0, w: 2, h: 1 }, { x: 1, y: 0, w: 1, h: 1 })).toBe(true);
     expect(rectsOverlap({ x: 0, y: 0, w: 2, h: 1 }, { x: 2, y: 0, w: 1, h: 1 })).toBe(false);

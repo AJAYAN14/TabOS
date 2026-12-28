@@ -95,7 +95,6 @@ export const ScreenSaverOverlay: React.FC = () => {
         />
       ) : (
         <div className="relative flex h-full w-full flex-col items-center justify-center">
-          {/* Exact Tabrr Digital ScreenSaver: renders user's actual desktop Background */}
           <BackgroundLayer className="!z-0" />
           <div className="relative z-10 flex flex-col items-center">
             <div

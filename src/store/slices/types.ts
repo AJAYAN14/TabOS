@@ -11,6 +11,8 @@ import type {
   DockItem,
   FolderData,
   HabitItem,
+  NoteAttachment,
+  NoteFolder,
   NoteItem,
   PersistedState,
   SavedWeatherCity,
@@ -20,6 +22,7 @@ import type {
   TodoItem,
   TodoList,
   TodoListIcon,
+  TodoWidgetData,
   WeatherSnapshot,
   WeatherWidgetData,
   WidgetData,
@@ -132,6 +135,8 @@ export type TodoCreateOptions = Partial<
     TodoItem,
     | 'listId'
     | 'parentId'
+    | 'icon'
+    | 'color'
     | 'dueDate'
     | 'dueTime'
     | 'flagged'
@@ -157,11 +162,45 @@ export interface WidgetsSlice {
   addTodoList: (name: string, color?: string, icon?: TodoListIcon) => string;
   editTodoList: (id: string, patch: Partial<Pick<TodoList, 'name' | 'color' | 'icon'>>) => void;
   removeTodoList: (id: string) => void;
+  restoreTodoListSnapshot: (snapshot: {
+    list: TodoList;
+    originalIndex?: number;
+    todoListIds: Array<{ id: string; listId?: string }>;
+    historyListIds: Array<{ id: string; listId?: string }>;
+    screenWidgets: Array<{
+      screenId: string;
+      itemId: string;
+      stackIndex?: number;
+      filterMode?: 'smart' | 'list';
+      smartView?: TodoWidgetData['smartView'];
+      listId?: string;
+    }>;
+  }) => void;
 
-  addNote: (text?: string) => string;
-  editNote: (id: string, text: string) => void;
+  addNote: (text?: string, options?: { folderId?: string; bodyHtml?: string }) => string;
+  editNote: (
+    id: string,
+    text: string,
+    bodyHtml?: string,
+    attachments?: NoteAttachment[]
+  ) => void;
+  updateNote: (
+    id: string,
+    patch: Partial<Pick<NoteItem, 'text' | 'bodyHtml' | 'folderId' | 'pinned' | 'deletedAt' | 'attachments'>>
+  ) => void;
+  toggleNotePin: (id: string) => void;
+  duplicateNote: (id: string) => string;
+  moveNoteToFolder: (id: string, folderId: string) => void;
   removeNote: (id: string) => void;
+  softDeleteNote: (id: string) => void;
+  restoreDeletedNote: (id: string) => void;
+  permanentlyDeleteNote: (id: string) => void;
+  emptyTrashNotes: () => void;
   restoreNotes: (items: NoteItem[]) => void;
+
+  addNoteFolder: (name: string) => string;
+  renameNoteFolder: (id: string, name: string) => void;
+  removeNoteFolder: (id: string) => void;
 
   addHabit: (habit: Omit<HabitItem, 'id' | 'createdAt'>) => string;
   editHabit: (id: string, patch: Partial<HabitItem>) => void;
@@ -229,6 +268,7 @@ export type AppStore = Omit<
   | 'weatherCities'
   | 'libraryItems'
   | 'libraryGroups'
+  | 'noteFolders'
 > & {
   todoLists: TodoList[];
   searchHistory: string[];
@@ -238,6 +278,7 @@ export type AppStore = Omit<
   weatherCities: SavedWeatherCity[];
   libraryItems: AppLibraryItem[];
   libraryGroups: AppLibraryGroup[];
+  noteFolders: NoteFolder[];
 } & DesktopSlice &
   WidgetsSlice &
   SettingsSlice;

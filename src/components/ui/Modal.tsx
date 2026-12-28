@@ -217,6 +217,7 @@ export const MacTrafficLights: React.FC<MacTrafficLightsProps> = ({
 interface ModalProps {
   open: boolean;
   onClose: () => void;
+  onMinimize?: () => void;
   title?: string;
   children: React.ReactNode;
   maxWidthClass?: string;
@@ -237,6 +238,7 @@ interface ModalProps {
 export const Modal: React.FC<ModalProps> = ({
   open,
   onClose,
+  onMinimize,
   title,
   children,
   maxWidthClass = 'max-w-[650px]',
@@ -334,6 +336,7 @@ export const Modal: React.FC<ModalProps> = ({
             <MacTrafficLights
               variant={isDark ? 'dark' : 'light'}
               onClose={requestClose}
+              onMinimize={onMinimize}
               onToggleFullscreen={
                 allowFullscreen
                   ? () =>

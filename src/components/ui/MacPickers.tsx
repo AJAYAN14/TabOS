@@ -993,6 +993,8 @@ export const MacTimePicker: React.FC<MacTimePickerProps> = ({
       const el = col.querySelector<HTMLElement>('[data-selected="true"]');
       if (el) {
         col.scrollTop = Math.max(0, el.offsetTop - col.clientHeight / 2 + el.offsetHeight / 2);
+      } else {
+        col.scrollTop = 0;
       }
     });
   }, [pop.open, pop.placement]);
@@ -1041,7 +1043,7 @@ export const MacTimePicker: React.FC<MacTimePickerProps> = ({
 
   const hoverItem = dark ? 'hover:bg-white/[0.1]' : 'hover:bg-black/[0.06]';
   const columnClass =
-    'flex h-[222px] w-[54px] flex-col gap-0.5 overflow-y-auto overscroll-contain px-0.5 py-[96px] [scrollbar-width:none]';
+    'flex h-[216px] w-[54px] flex-col gap-0.5 overflow-y-auto overscroll-contain px-0.5 py-1.5 [scrollbar-width:none]';
 
   const renderItem = (key: string | number, label: string, isSelected: boolean, onPick: () => void) => (
     <button
