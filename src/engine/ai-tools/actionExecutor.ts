@@ -1,4 +1,5 @@
-import type { CountdownWidgetData } from '../../types';
+import type { BookmarkData, CountdownWidgetData, FolderData } from '../../types';
+import { formatDisplayDomain, isSafeHttpLikeUrl, normalizeUrl } from '../../platform/browser';
 import { getLocalDateKey } from '../todo';
 import type { AppStore } from '../../store/slices/types';
 import type { AiActionUndoData, AiProposedAction } from './types';
@@ -34,10 +35,14 @@ export type AiActionStoreDeps = Pick<
     Pick<
       AppStore,
       | 'screens'
+      | 'dock'
       | 'addItemToActiveScreen'
       | 'updateScreenItem'
       | 'removeScreenItem'
       | 'commitGridLayout'
+      | 'addBookmarkToDock'
+      | 'removeDockItem'
+      | 'removeBookmarkFromFolder'
     >
   >;
 
@@ -460,6 +465,275 @@ export function executeProposedAction(
         },
       };
     }
+
+    case 'add_bookmark': {
+      const p = action.payload;
+      const rawUrl = (p.url || '').trim();
+      if (!rawUrl || !isSafeHttpLikeUrl(rawUrl)) {
+        return { ok: false, error: '网址无效，仅支持 http/https 链接' };
+      }
+      const normalizedUrl = normalizeUrl(rawUrl);
+      const title = (p.title || '').trim() || formatDisplayDomain(normalizedUrl) || normalizedUrl;
+      const bookmarkData: BookmarkData = {
+        type: 'bookmark',
+        title,
+        url: normalizedUrl,
+        background: normalizeHexColor(p.background, '#007aff'),
+        iconBg: p.iconBg || '#ffffff',
+        previewType: p.previewType === 'text' ? 'text' : 'icon',
+        iconFit: p.iconFit === 'contain' ? 'contain' : 'cover',
+        ...(p.previewType !== 'text' && p.icon ? { icon: p.icon } : {}),
+      };
+
+      if (p.target === 'dock') {
+        if (!store.addBookmarkToDock) {
+          return { ok: false, error: '当前环境不支持添加到 Dock 栏' };
+        }
+        const prevDockIds = new Set((store.dock ?? []).map((d) => d.id));
+        const added = store.addBookmarkToDock(bookmarkData);
+        if (!added) {
+          return { ok: false, error: 'Dock 栏已满，请先移出其他图标或改为添加到桌面' };
+        }
+        const latestDock = (getLatestStore ? getLatestStore() : store).dock ?? [];
+        const createdDock = latestDock.find(
+          (d) => d.data.type === 'bookmark' && !prevDockIds.has(d.id)
+        );
+        return {
+          ok: true,
+          undoData: createdDock
+            ? { type: 'remove_created_dock_bookmark', dockId: createdDock.id }
+            : undefined,
+        };
+      }
+
+      if (!store.addItemToActiveScreen) {
+        return { ok: false, error: '当前环境不支持添加到桌面' };
+      }
+      const prevIds = new Set<string>();
+      for (const sc of store.screens ?? []) {
+        for (const it of sc.layout) {
+          prevIds.add(`${sc.id}:${it.id}`);
+        }
+      }
+      const added = store.addItemToActiveScreen(bookmarkData, 1, 1);
+      if (!added) {
+        return { ok: false, error: '网站快捷方式添加失败' };
+      }
+      let createdUndo: AiActionUndoData | undefined;
+      const latestScreens = (getLatestStore ? getLatestStore() : store).screens ?? [];
+      for (const sc of latestScreens) {
+        for (const it of sc.layout) {
+          if (it.data.type === 'bookmark' && !prevIds.has(`${sc.id}:${it.id}`)) {
+            createdUndo = {
+              type: 'remove_created_bookmark',
+              screenId: sc.id,
+              itemId: it.id,
+            };
+            break;
+          }
+        }
+        if (createdUndo) break;
+      }
+      return { ok: true, undoData: createdUndo };
+    }
+
+    case 'delete_bookmark': {
+      const p = action.payload;
+      if (p.folderId && p.bookmarkId) {
+        if (!store.removeBookmarkFromFolder) {
+          return { ok: false, error: '当前环境不支持删除文件夹中的书签' };
+        }
+        if (p.location === 'dock') {
+          const folderEntry = (store.dock ?? []).find(
+            (d) => d.id === p.folderId && d.data.type === 'folder'
+          );
+          if (!folderEntry || folderEntry.data.type !== 'folder') {
+            return { ok: false, error: '目标文件夹不存在' };
+          }
+          const sub = folderEntry.data.items.find((it) => it.id === p.bookmarkId);
+          if (!sub) {
+            return { ok: false, error: '目标书签不存在' };
+          }
+          const bookmarkItem = structuredClone(sub);
+          store.removeBookmarkFromFolder('dock', folderEntry.id, sub.id);
+          return {
+            ok: true,
+            undoData: {
+              type: 'restore_deleted_folder_bookmark',
+              location: 'dock',
+              folderId: folderEntry.id,
+              bookmarkItem,
+            },
+          };
+        }
+
+        const screen = (store.screens ?? []).find((sc) => sc.id === p.screenId);
+        const folderItem = screen?.layout.find(
+          (it) => it.id === p.folderId && it.data.type === 'folder'
+        );
+        if (!screen || !folderItem || folderItem.data.type !== 'folder') {
+          return { ok: false, error: '目标文件夹不存在' };
+        }
+        const sub = folderItem.data.items.find((it) => it.id === p.bookmarkId);
+        if (!sub) {
+          return { ok: false, error: '目标书签不存在' };
+        }
+        const previousDesktopFolder = structuredClone(folderItem);
+        const bookmarkItem = structuredClone(sub);
+        store.removeBookmarkFromFolder('grid', folderItem.id, sub.id);
+        return {
+          ok: true,
+          undoData: {
+            type: 'restore_deleted_folder_bookmark',
+            location: 'desktop',
+            screenId: screen.id,
+            folderId: folderItem.id,
+            previousDesktopFolder,
+            bookmarkItem,
+          },
+        };
+      }
+
+      if (p.location === 'dock' && p.dockId) {
+        if (!store.removeDockItem) {
+          return { ok: false, error: '当前环境不支持删除 Dock 书签' };
+        }
+        const dockList = store.dock ?? [];
+        const dockIndex = dockList.findIndex(
+          (d) => d.id === p.dockId && d.data.type === 'bookmark'
+        );
+        if (dockIndex < 0) {
+          return { ok: false, error: '目标书签不存在' };
+        }
+        const targetDock = dockList[dockIndex];
+        if (targetDock.data.type !== 'bookmark') {
+          return { ok: false, error: '目标书签不存在' };
+        }
+        const previousItem = structuredClone(targetDock.data);
+        store.removeDockItem(targetDock.id);
+        return {
+          ok: true,
+          undoData: {
+            type: 'restore_deleted_dock_bookmark',
+            previousItem,
+            originalIndex: dockIndex,
+          },
+        };
+      }
+
+      if (!p.screenId || !p.itemId || !store.removeScreenItem) {
+        return { ok: false, error: '目标书签定位无效或当前环境不支持删除' };
+      }
+      const screen = (store.screens ?? []).find((sc) => sc.id === p.screenId);
+      const item = screen?.layout.find(
+        (it) => it.id === p.itemId && it.data.type === 'bookmark'
+      );
+      if (!screen || !item) {
+        return { ok: false, error: '目标书签不存在' };
+      }
+      const previousItem = structuredClone(item);
+      store.removeScreenItem(screen.id, item.id);
+      return {
+        ok: true,
+        undoData: {
+          type: 'restore_deleted_bookmark',
+          screenId: screen.id,
+          previousItem,
+          screenName: screen.name,
+        },
+      };
+    }
+
+    case 'create_bookmark_folder': {
+      const p = action.payload;
+      const selectedItems = p.items.filter((it) => it.selected && isSafeHttpLikeUrl(it.url));
+      if (selectedItems.length === 0) {
+        return { ok: false, error: '请至少勾选 1 个有效网址' };
+      }
+
+      const toBookmark = (it: (typeof selectedItems)[number]): BookmarkData => {
+        const normalizedUrl = normalizeUrl(it.url);
+        return {
+          type: 'bookmark',
+          title: (it.title || '').trim() || formatDisplayDomain(normalizedUrl) || normalizedUrl,
+          url: normalizedUrl,
+          background: normalizeHexColor(it.background, '#007aff'),
+          iconBg: it.iconBg || '#ffffff',
+          previewType: it.previewType === 'text' ? 'text' : 'icon',
+          iconFit: it.iconFit === 'contain' ? 'contain' : 'cover',
+          ...(it.previewType !== 'text' && it.icon ? { icon: it.icon } : {}),
+        };
+      };
+
+      const folderPayload: BookmarkData | FolderData =
+        selectedItems.length === 1
+          ? toBookmark(selectedItems[0])
+          : {
+              type: 'folder',
+              title: (p.title || '').trim() || '新建文件夹',
+              items: selectedItems.map((it, idx) => ({
+                id: `fbm_${Date.now().toString(36)}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+                data: toBookmark(it),
+              })),
+            };
+
+      if (p.target === 'dock') {
+        if (!store.addBookmarkToDock) {
+          return { ok: false, error: '当前环境不支持添加到 Dock 栏' };
+        }
+        const prevDockIds = new Set((store.dock ?? []).map((d) => d.id));
+        const added = store.addBookmarkToDock(folderPayload);
+        if (!added) {
+          return { ok: false, error: 'Dock 栏已满，请先移出其他图标或改为添加到桌面' };
+        }
+        const latestDock = (getLatestStore ? getLatestStore() : store).dock ?? [];
+        const createdDock = latestDock.find(
+          (d) => (d.data.type === 'folder' || d.data.type === 'bookmark') && !prevDockIds.has(d.id)
+        );
+        return {
+          ok: true,
+          undoData: createdDock
+            ? { type: 'remove_created_dock_bookmark', dockId: createdDock.id }
+            : undefined,
+        };
+      }
+
+      if (!store.addItemToActiveScreen) {
+        return { ok: false, error: '当前环境不支持添加到桌面' };
+      }
+      const prevIds = new Set<string>();
+      for (const sc of store.screens ?? []) {
+        for (const it of sc.layout) {
+          prevIds.add(`${sc.id}:${it.id}`);
+        }
+      }
+      const added = store.addItemToActiveScreen(folderPayload, 1, 1);
+      if (!added) {
+        return { ok: false, error: '文件夹创建失败' };
+      }
+      let createdUndo: AiActionUndoData | undefined;
+      const latestScreens = (getLatestStore ? getLatestStore() : store).screens ?? [];
+      for (const sc of latestScreens) {
+        for (const it of sc.layout) {
+          if (
+            (it.data.type === 'folder' || it.data.type === 'bookmark') &&
+            !prevIds.has(`${sc.id}:${it.id}`)
+          ) {
+            createdUndo = {
+              type: 'remove_created_bookmark',
+              screenId: sc.id,
+              itemId: it.id,
+            };
+            break;
+          }
+        }
+        if (createdUndo) break;
+      }
+      return { ok: true, undoData: createdUndo };
+    }
+
+    case 'request_browser_permission':
+      return { ok: false, error: '请在授权卡片中点击授予权限' };
   }
 }
 
@@ -569,6 +843,85 @@ export function revertProposedAction(
         : [...screen.layout, undoData.previousItem];
       store.commitGridLayout(screen.id, nextLayout);
       return { ok: true };
+    }
+
+    case 'remove_created_bookmark':
+      if (!store.removeScreenItem) {
+        return { ok: false, error: '当前环境不支持撤销书签' };
+      }
+      store.removeScreenItem(undoData.screenId, undoData.itemId);
+      return { ok: true };
+
+    case 'remove_created_dock_bookmark':
+      if (!store.removeDockItem) {
+        return { ok: false, error: '当前环境不支持撤销 Dock 书签' };
+      }
+      store.removeDockItem(undoData.dockId);
+      return { ok: true };
+
+    case 'restore_deleted_bookmark': {
+      const screen = (store.screens ?? []).find((sc) => sc.id === undoData.screenId);
+      if (screen && store.commitGridLayout) {
+        const exists = screen.layout.some((it) => it.id === undoData.previousItem.id);
+        const nextLayout = exists
+          ? screen.layout.map((it) =>
+              it.id === undoData.previousItem.id ? undoData.previousItem : it
+            )
+          : [...screen.layout, undoData.previousItem];
+        store.commitGridLayout(screen.id, nextLayout);
+        return { ok: true };
+      }
+      if (store.addItemToActiveScreen && undoData.previousItem.data.type === 'bookmark') {
+        const added = store.addItemToActiveScreen(undoData.previousItem.data, 1, 1);
+        return added ? { ok: true } : { ok: false, error: '书签恢复失败' };
+      }
+      return { ok: false, error: '目标桌面不存在或不支持撤销' };
+    }
+
+    case 'restore_deleted_dock_bookmark':
+      if (!store.addBookmarkToDock) {
+        return { ok: false, error: '当前环境不支持撤销 Dock 书签' };
+      }
+      return store.addBookmarkToDock(undoData.previousItem)
+        ? { ok: true }
+        : { ok: false, error: 'Dock 栏已满，无法恢复该书签' };
+
+    case 'restore_deleted_folder_bookmark': {
+      if (undoData.location === 'dock') {
+        if (!store.addBookmarkToDock) {
+          return { ok: false, error: '当前环境不支持撤销文件夹书签' };
+        }
+        return store.addBookmarkToDock(undoData.bookmarkItem.data)
+          ? { ok: true }
+          : { ok: false, error: 'Dock 栏已满，无法恢复该书签' };
+      }
+      const screen = (store.screens ?? []).find((sc) => sc.id === undoData.screenId);
+      if (!screen || !store.commitGridLayout) {
+        return { ok: false, error: '目标桌面不存在或不支持撤销' };
+      }
+      const currentItem = screen.layout.find((it) => it.id === undoData.folderId);
+      if (currentItem && currentItem.data.type === 'folder') {
+        const exists = currentItem.data.items.some((b) => b.id === undoData.bookmarkItem.id);
+        if (!exists) {
+          const nextLayout = screen.layout.map((it) =>
+            it.id === undoData.folderId && it.data.type === 'folder'
+              ? { ...it, data: { ...it.data, items: [...it.data.items, undoData.bookmarkItem] } }
+              : it
+          );
+          store.commitGridLayout(screen.id, nextLayout);
+        }
+        return { ok: true };
+      }
+      if (undoData.previousDesktopFolder) {
+        const nextLayout = currentItem
+          ? screen.layout.map((it) =>
+              it.id === undoData.folderId ? undoData.previousDesktopFolder! : it
+            )
+          : [...screen.layout, undoData.previousDesktopFolder];
+        store.commitGridLayout(screen.id, nextLayout);
+        return { ok: true };
+      }
+      return { ok: false, error: '目标文件夹不存在，无法恢复该书签' };
     }
   }
 }

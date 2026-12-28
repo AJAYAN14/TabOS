@@ -920,3 +920,68 @@
 - **未实测边界与后续**：
   - 本次 `AiAssistantModal.tsx` 及 `src/components/modals/ai-assistant/` 改动保留在工作区，未执行 `git commit` 或 `git push`。
   - 模拟接口未覆盖真实线上 AI 服务商鉴权/限流/异常格式差异，也未实测 IndexedDB 图片附件历史重新水合、多附件超限提示、`handleConfirmAction`/`handleConfirmAllInMessage` 失败态 Toast 不对称性；未在 Chrome MV3 扩展新标签页运行态中加载 `dist/` 实测。
+
+
+## `src/components/modals/CalendarModal.tsx` 分阶段解耦拆分（2,604 行 → 11 子模块 + 637 行编排层）
+
+- **前置步骤与规范核查**：
+  - Git 状态为 `main...origin/main`（最新提交 `bc3ab39`），工作区干净，无待推送提交，跳过 `git push`。
+  - 本机全局技能 `modern-web-guidance` 已安装（`C:\Users\AJIAN14\.agents\skills\modern-web-guidance\SKILL.md` 与 `C:\Users\AJIAN14\.gemini\config\skills\modern-web-guidance\SKILL.md`），跳过安装；仅作只读语义参考，未替换既有 DOM/浮层/交互实现。
+- **分 5 阶段新增 11 个无环子模块（`src/components/modals/calendar/`）**：
+  - 阶段 1（纯计算与叶子展示）：`calendarHeading.ts`（125 行，标题/农历副标/年视图图例/迷你月标题/翻页无障碍文案）、`CalendarAllDaySpanBar.tsx`（90 行，全天跨日横条与节日星标，供月视图与时间轴共享）。
+  - 阶段 2（独立视图组件）：`CalendarTimeAxisView.tsx`（466 行，日/周时间轴）、`CalendarMonthView.tsx`（433 行，月视图星期头与 6 周分层网格）。
+  - 阶段 3（顶栏与浮层组件）：`CalendarInboxPopover.tsx`（166 行，保留 `inboxWrapRef` 同时包裹双图标胶囊与收件箱浮层，直接位于 `surfaceRef` 子级）、`CalendarToolbar.tsx`（231 行，保留 `!sidebarOpen ? 'w-[146px]' : 'w-0'` 让位占位、`plusBtnRef` 与同时包裹按钮/输入及下拉结果的 `searchBoxRef`）、`CalendarHeaderBar.tsx`（111 行，大标题、年视图农历图例与翻页/今天胶囊）。
+  - 阶段 4（纯派生数据 Hook）：`useCalendarDerivedData.ts`（341 行，仅含 `useMemo` / `useCallback`，无任何 Effect/LayoutEffect，迁出 `defaultWritableCalendarId` 与全部视图派生数据）。
+  - 阶段 5（状态、动作与副作用 Hooks）：`useCalendarDrafts.ts`（323 行，草稿/提醒草稿/剪贴板与渲染期 `draftRef`/`reminderDraftRef` 同步）、`useCalendarActions.ts`（256 行，`shiftMain`、`handleJumpToday`、ICS 导入/导出、日历管理、日期/滚轮/右键打开回调）、`useCalendarEffects.ts`（460 行，按原相对注册顺序封装 7 个既有 Effect/LayoutEffect、`shiftMainRef` 渲染期同步、`keydown` 与捕获阶段 `mousedown` 监听）。
+  - 主文件 [CalendarModal.tsx](file:///e:/Web/TabOS/src/components/modals/CalendarModal.tsx) 收敛为 **637 行** 薄编排层，完整保留唯一导出 `CalendarModal`、`CalendarModalProps`、Store 精确订阅、`useMacWindowMotion`、`useSquircle`、`MacTrafficLights`、既有 `CalendarSidebar` 透传（含无害死 Prop `viewMode`）、`CalendarYearView`，以及位于 `surfaceRef` 外部（`dialogRef` 兄弟节点、直接位于 `backdropRef` 内）的 3 个浮层（`CalendarEventPopover`、`CalendarReminderPopover`、`CalendarContextMenu`）。
+  - 既有 6 个 `src/components/modals/calendar/*` 文件、`src/App.tsx`、Store、引擎、样式及配置文件均零改动；未执行 `git commit` 或 `git push`。
+- **偏离说明**：
+  - `dayViewLunarSubtitle`（原 `CalendarModal.tsx:1183-1192`，位于早退守卫后）按已批准方案 A 抽为纯函数 `getDayViewLunarSubtitle(...)` 并在早退后直接调用，移除早退后的 `useMemo` 以消除 Rules of Hooks 隐患。
+  - `CalendarMonthView.tsx` 与 `CalendarTimeAxisView.tsx` 使用 `type WeekAllDaySpanLayout = ReturnType<typeof layoutWeekAllDaySpans>`，避免因 `src/engine/calendar.ts` 未导出该类型而越界修改引擎文件。
+  - `useCalendarDerivedData.ts` 通过 `import type` 引用 `CalendarInboxPopover`、`CalendarToolbar`、`CalendarYearView` 的项类型，避免为抽离共享类型而越界修改既有 `calendarModalUtils.tsx` / `CalendarYearView.tsx`。
+  - `useCalendarDrafts.ts` 与 `useCalendarActions.ts` 中的 `addCalendarEvent`/`importCalendarEvents`/`addTodo` 签名严格对齐 `src/store/slices/types.ts`。
+  - `useCalendarEffects.ts` 为忠实保留原 `eventDraft`（仅 `[eventDraft?.mode, eventDraft?.eventId]`）和 `reminderDraft`（仅 `[reminderDraft !== null]`）的聚焦触发时机，添加 2 处 `eslint-disable-next-line react-hooks/exhaustive-deps`。
+- **评审复核修复**：
+  - 将 `CalendarMonthView.tsx` 与 `CalendarTimeAxisView.tsx` 中夹在 `import` 语句之间的 `type WeekAllDaySpanLayout = ReturnType<typeof layoutWeekAllDaySpans>;` 移至全部 `import` 语句之后，符合 ES Module import 块规范。
+  - 移除 `CalendarInboxPopover.tsx` 末尾冗余的 `selectDateSyncHelper` 包装函数，改为与 `CalendarToolbar.tsx` 一致直接调用 `onSelectDateAndSync(d, viewMode === 'year' ? 'month' : undefined)`。
+  - 修正本节各文件行数为不含末尾换行符的实际行数（原统计使用 `split('\n').length` 多计 1 行）。
+- **原样保留的既有边缘行为（未顺手修复）**：
+  - `closeAndCommitDraft` 未手动清零 `draftRef.current`，遮罩点击时捕获阶段 `mousedown` 与遮罩 `onMouseDown` 可能触发双提交。
+  - `keydown` 监听无 `isClosing` 守卫；搜索结果点击不清空 `searchQuery`；连续打开 `create` 草稿不重新聚焦。
+  - 外部 `mousedown` 监听无 `if (!open) return;` 守卫；`FileReader.onload` 无卸载守卫；`open` 关闭时未清零 `icsNotice` 文本。
+  - `CalendarSidebar` 透传既有未消费 Prop `viewMode`。
+- **静态检查与构建验证结果**：
+  - 精确差异比对（`git show HEAD:src/components/modals/CalendarModal.tsx` vs 重构后 12 个文件）：Tailwind `className` 集合与出现次数零差异、27 处 `style`、20 个 Store selector、6 组保留子组件 Props、全部 27 个 i18n 键、全部 `aria-*`/`role`/`title` 属性、15 个保留 `useMemo`、16 个 `useCallback` 函数体、11 个动作函数体与 9 个 Effect 函数体均等价匹配。
+  - 行尾/禁用模式/依赖环扫描（全部 12 个修改/新增文件）：`crlf=0`、`any=0`、无元注释、17 个 `calendar/*` 文件内部依赖拓扑严格单向无环（DAG）。
+  - Vite SSR 运行态与纯函数验证：`calendarHeading.ts` 5 个纯函数（中英文、跨月周、农历节日开关）、`CalendarModal(open=false/true)`、`CalendarToolbar(sidebarOpen=false, searchOpen=true)`、`CalendarInboxPopover(sidebarOpen=true, inboxOpen=true, dark)`、`CalendarTimeAxisView(week)`、`CalendarMonthView(month + span bar)`、`CalendarHeaderBar(year)` 均通过 `renderToStaticMarkup` 断言。
+  - `npx tsc --noEmit`、`npx tsc --noEmit --noUnusedLocals --noUnusedParameters`（过滤 `CalendarModal|modals/calendar/` 零匹配）、`npm test` 与 `npm run build` 均已重新验证通过（以最新一次复跑输出为准）。
+- **未验证项**：
+  - 本环境无 `chrome-devtools` MCP，尚未在浏览器端实测日/周/月/年四视图切换、收件箱与搜索下拉、双击新建/编辑/右键菜单及外部浮层定位毛玻璃、Escape 分层关闭与遮罩提交行为；待主代理启动本地预览服务配合内置 `browser` 子代理执行端到端验收。
+
+## AI Assistant: Add Bookmark Action (`add_bookmark`)
+
+- **用户确认门控与安全校验**：在 AI 工具链中新增变更工具 `add_bookmark`（`types.ts`、`toolSchemas.ts`、`actionParser.ts`、`actionExecutor.ts`、`aiTools.ts`），严格复用待确认卡片机制（仅生成 `status: 'pending'` 卡片，必须用户点击确认后才写入桌面或 Dock，并支持一键撤销）；解析与执行双层校验 `isSafeHttpLikeUrl`（仅放行 `http/https`）。
+- **图标四层兜底策略**：新增纯函数 `matchPresetBookmarkMeta` 与 `resolvePresetBookmarkIconSrc`，优先按规范化域名（忽略 `www.`）与路径前缀匹配 `PRESET_SITES` 本地高清图标（同步兼容 `WEBP_BOOKMARK_ICONS` 映射，如 `gmail.svg` -> `gmail.webp`）；未命中时复用 `BookmarkWidget` 现有 `getFaviconUrl`，加载失败或切换为文字模式时自动回退为彩色底首字母图标。
+- **Deviations / Notes**：
+  - 按最小变更原则未修改 `manifest.json`、`desktopSlice.ts` 与 `BookmarkWidget.tsx`；`resolvePresetBookmarkIconSrc` 暂在 `src/engine/ai-tools/shared.ts` 中维护同源映射，避免改动 `BookmarkWidget.tsx`（后续若抽取公共图标解析模块可合并）。
+  - 执行写入后通过前后 ID 差集记录 `remove_created_bookmark` / `remove_created_dock_bookmark` 撤销数据，不改动 `addItemToActiveScreen` / `addBookmarkToDock` 返回签名。
+  - 待确认卡片（`AiActionCard.tsx`）内支持真实图标预览、编辑名称/网址（自动重匹配内置图标）、切换位置（当前桌面/Dock）、切换图标模式（自动图标/文字图标与 6 色预设）及重复网址提示。
+- **待复核问题**：未命中内置图标库时仍依赖现有 `google.com/s2/favicons` 与首字母回退，国内直连网络下可能更多回退到文字首字母；如需提升在线图标命中率，可在下一阶段为 `BookmarkWidget` 增加多级 Favicon 回退链。
+- **标题与图标铺满修复（2026-12-28）**：
+  - 在 `BookmarkData` 增量增加可选字段 `iconFit?: 'cover' | 'contain'`（向后兼容旧书签）；`BookmarkWidget.tsx` 与 `AiActionCard.tsx` 在 `iconFit === 'cover'` 时按 `h-full w-full object-cover` 且背景透明铺满显示，彻底消除满幅方图套白边；AI 新建书签默认 `iconFit: 'cover'`，卡片支持「铺满 / 留白」切换。
+  - 在 `src/platform/browser.ts` 新增 `fetchSiteMetadata`（按优先级从已打开标签页 → 已授 history 权限的历史记录 → 已授权页面 HTML 解析 `<title>` / `og:title` / `apple-touch-icon`）与 `isDomainLikeTitle`；`turnRunner.ts` 生成 `add_bookmark` 待确认卡片后静默补全真实标题与高清图标（不弹窗、不直接写入）；卡片内增加「抓取标题」按钮供未授权域名按需单域名授权拉取。
+
+## AI Assistant: Delete Bookmark Action (`delete_bookmark`)
+
+- **精确引用定位与屏号查询**：扩展 `BookmarkSummary`（均为可选增量字段）与 `collectBookmarkSummaries`，为桌面顶层（`s:{screenId}:{itemId}`）、桌面文件夹内（`sf:{screenId}:{folderId}:{bookmarkId}`）、Dock 顶层（`d:{dockId}`）、Dock 文件夹内（`df:{dockId}:{bookmarkId}`）生成唯一 `refId` 并记录 1-based `screenIndex` / `screenName`；`query_bookmarks` 同步返回这些字段，使 AI 可准确理解「第 N 屏」与「某文件夹」。
+- **红色待确认卡片与撤销**：`delete_bookmark` 加入 `MUTATING_TOOL_NAMES` 与 `isDeleteProposedAction`，必须用户点击「确认删除」后才执行；桌面顶层与桌面文件夹内书签撤销支持原地恢复（含文件夹仅剩 2 项删除后自动解散为单书签时的整文件夹还原），Dock 顶层及 Dock 文件夹内书签撤销通过 `addBookmarkToDock` 放回。
+- **Deviations / Notes**：未修改 `desktopSlice.ts`、`manifest.json` 或持久化结构 `tabos_state_v6`；Dock 删除撤销恢复到 Dock 末尾（因未扩展 `desktopSlice` 的按索引插入方法）。
+
+## AI Assistant: Browser Bookmarks Query & Folder Creation (`query_browser_bookmarks`, `create_bookmark_folder`)
+
+- **复用书签文件夹小组件权限**：新增异步只读工具 `query_browser_bookmarks`，直接复用 `hasOptionalPermissions(['bookmarks'])`、`getBrowserBookmarkTree()` 与 `flattenBookmarkTree()`，返回浏览器目录概览与分页/关键词筛选结果；非扩展环境返回 `not_extension`，未授权返回 `permission_required` 引导用户去桌面书签文件夹小组件授权。
+- **可勾选文件夹待确认卡片**：新增变更工具 `create_bookmark_folder`，解析时自动去重、过滤非 `http/https` 协议、剥离 emoji 并匹配本地高清图标（默认 `iconFit: 'cover'`）；卡片支持修改文件夹名、选择桌面/Dock、全选/全不选及逐条勾选网址；仅勾选 1 项时创建单书签，>=2 项时创建 `FolderData` 文件夹，0 项拦截报错；确认后支持一键撤销且绝不修改 Chrome 原生收藏夹。
+- **Deviations / Notes**：未修改 `manifest.json`、`desktopSlice.ts`、`BookmarkFolderWidget.tsx` 或持久化结构 `tabos_state_v6`；暂未实现向桌面已有同名文件夹合并追加。
+- **对话内一键授权并自动继续（2026-12-28）**：
+  - 在 `turnRunner.ts` 拦截 `query_browser_bookmarks` 返回 `permission_required`，确定性注入 `request_browser_permission`（`bookmarks`）待确认卡片（不入 `MUTATING_TOOL_NAMES`，避免模型误调）。
+  - 在 `AiActionCard.tsx` 渲染带 `ShieldCheck` 图标的「授权并继续」卡片；`useAiActionHandlers.ts` 在用户点击事件同步栈内直接调用 `requestOptionalPermissions`（满足 Chrome MV3 用户手势要求）；若授权成功且该卡片位于最新一条消息上，立即调用 `onPermissionGrantedContinue`（即 `session.handleRegenerate(msgId)`）让 AI 自动重跑刚才的提问并立即读取收藏夹，无需用户手动输入“继续”。

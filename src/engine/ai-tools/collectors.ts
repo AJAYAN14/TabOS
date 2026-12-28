@@ -88,13 +88,25 @@ export function collectBookmarkSummaries(
   dock: readonly DockItem[] = []
 ): BookmarkSummary[] {
   const result: BookmarkSummary[] = [];
-  for (const screen of screens) {
+  screens.forEach((screen, idx) => {
+    const screenIndex = idx + 1;
+    const screenName = screen.name || `Screen ${screenIndex}`;
     for (const item of screen.layout) {
       if (item.data.type === 'bookmark') {
         result.push({
           title: item.data.title || item.data.url,
           url: item.data.url,
           location: 'desktop',
+          refId: `s:${screen.id}:${item.id}`,
+          screenId: screen.id,
+          screenIndex,
+          screenName,
+          itemId: item.id,
+          icon: item.data.icon,
+          iconBg: item.data.iconBg,
+          background: item.data.background,
+          previewType: item.data.previewType,
+          iconFit: item.data.iconFit,
         });
       } else if (item.data.type === 'folder') {
         for (const sub of item.data.items) {
@@ -103,17 +115,35 @@ export function collectBookmarkSummaries(
             url: sub.data.url,
             location: 'desktop',
             folderTitle: item.data.title,
+            refId: `sf:${screen.id}:${item.id}:${sub.id}`,
+            screenId: screen.id,
+            screenIndex,
+            screenName,
+            folderId: item.id,
+            bookmarkId: sub.id,
+            icon: sub.data.icon,
+            iconBg: sub.data.iconBg,
+            background: sub.data.background,
+            previewType: sub.data.previewType,
+            iconFit: sub.data.iconFit,
           });
         }
       }
     }
-  }
+  });
   for (const entry of dock) {
     if (entry.data.type === 'bookmark') {
       result.push({
         title: entry.data.title || entry.data.url,
         url: entry.data.url,
         location: 'dock',
+        refId: `d:${entry.id}`,
+        dockId: entry.id,
+        icon: entry.data.icon,
+        iconBg: entry.data.iconBg,
+        background: entry.data.background,
+        previewType: entry.data.previewType,
+        iconFit: entry.data.iconFit,
       });
     } else if (entry.data.type === 'folder') {
       for (const sub of entry.data.items) {
@@ -122,6 +152,15 @@ export function collectBookmarkSummaries(
           url: sub.data.url,
           location: 'dock',
           folderTitle: entry.data.title,
+          refId: `df:${entry.id}:${sub.id}`,
+          dockId: entry.id,
+          folderId: entry.id,
+          bookmarkId: sub.id,
+          icon: sub.data.icon,
+          iconBg: sub.data.iconBg,
+          background: sub.data.background,
+          previewType: sub.data.previewType,
+          iconFit: sub.data.iconFit,
         });
       }
     }

@@ -17,6 +17,11 @@ export type {
   AddCountdownPayload,
   UpdateCountdownPayload,
   DeleteCountdownPayload,
+  AiBookmarkTarget,
+  AddBookmarkPayload,
+  DeleteBookmarkPayload,
+  CreateBookmarkFolderItem,
+  CreateBookmarkFolderPayload,
   RssWidgetRef,
   BookmarkSummary,
   ScreenTimeDomainSummary,
@@ -44,6 +49,8 @@ export {
   isDeleteProposedAction,
   formatDateOffset,
   stripEmojiFromText,
+  matchPresetBookmarkMeta,
+  resolvePresetBookmarkIconSrc,
 } from './ai-tools/shared';
 
 export {

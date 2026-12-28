@@ -1,0 +1,105 @@
+import React from 'react';
+import type { CalendarColorId, CalendarEvent } from '../../../types';
+import {
+  getCalendarColorHex,
+  type WeekAllDaySpanSegment,
+} from '../../../engine/calendar';
+import { PurpleStarIcon, hexWithAlpha } from './calendarModalUtils';
+
+const ALL_DAY_TEXT_COLORS: Record<CalendarColorId, { light: string; dark: string }> = {
+  blue: { light: '#004db3', dark: '#70b4ff' },
+  red: { light: '#a8150c', dark: '#ff8a80' },
+  orange: { light: '#9e4f00', dark: '#ffbe5c' },
+  green: { light: '#146c2e', dark: '#75e594' },
+  purple: { light: '#641c94', dark: '#e0a3ff' },
+  yellow: { light: '#7a5400', dark: '#ffe46b' },
+  brown: { light: '#5b462e', dark: '#d4bfa0' },
+};
+
+interface CalendarAllDaySpanBarProps {
+  seg: WeekAllDaySpanSegment;
+  compact?: boolean;
+  systemDark: boolean;
+  selectedEventId: string | null;
+  onSelectEvent: (eventId: string) => void;
+  onEditEvent: (ev: CalendarEvent, anchorEl: HTMLElement | null) => void;
+  onEventContextMenu: (e: React.MouseEvent, ev: CalendarEvent) => void;
+}
+
+export const CalendarAllDaySpanBar: React.FC<CalendarAllDaySpanBarProps> = ({
+  seg,
+  compact = false,
+  systemDark,
+  selectedEventId,
+  onSelectEvent,
+  onEditEvent,
+  onEventContextMenu,
+}) => {
+  const isHoliday = seg.source.kind === 'holiday';
+  const ev = seg.source.event;
+  const isSel = Boolean(ev && selectedEventId === ev.id);
+
+  const leftRoundClass = seg.continuedFromPrev
+    ? 'ml-0 rounded-l-none pl-2'
+    : 'ml-1 rounded-l-full pl-1';
+  const rightRoundClass = seg.continuesAfter
+    ? 'mr-0 rounded-r-none pr-1.5'
+    : 'mr-1 rounded-r-full pr-2';
+  const heightClass = compact ? 'h-[17.5px] text-[11px]' : 'h-[19px] text-[11.5px]';
+
+  if (isHoliday) {
+    return (
+      <div
+        style={{
+          gridColumn: `${seg.startCol + 1} / ${seg.endCol + 2}`,
+          gridRow: seg.lane + 1,
+          backgroundColor: systemDark ? 'rgba(191, 90, 242, 0.24)' : '#f0cbfe',
+          color: systemDark ? '#efd4ff' : '#58198e',
+        }}
+        className={`pointer-events-auto flex items-center gap-1 truncate font-semibold leading-none select-none ${heightClass} ${leftRoundClass} ${rightRoundClass}`}
+      >
+        {!seg.continuedFromPrev && <PurpleStarIcon isDark={systemDark} />}
+        <span className="truncate">{seg.source.title}</span>
+      </div>
+    );
+  }
+
+  const colorId = seg.source.color ?? 'blue';
+  const hex = getCalendarColorHex(colorId, systemDark);
+  const textColor = isSel
+    ? '#ffffff'
+    : systemDark
+    ? ALL_DAY_TEXT_COLORS[colorId].dark
+    : ALL_DAY_TEXT_COLORS[colorId].light;
+  return (
+    <div
+      onClick={(e) => {
+        e.stopPropagation();
+        if (ev) onSelectEvent(ev.id);
+      }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        if (ev) onEditEvent(ev, e.currentTarget);
+      }}
+      onContextMenu={(e) => {
+        if (ev) onEventContextMenu(e, ev);
+      }}
+      style={{
+        gridColumn: `${seg.startCol + 1} / ${seg.endCol + 2}`,
+        gridRow: seg.lane + 1,
+        backgroundColor: isSel ? hex : hexWithAlpha(hex, systemDark ? 0.28 : 0.16),
+        color: textColor,
+      }}
+      className={`pointer-events-auto flex items-center gap-1.5 truncate font-semibold leading-none cursor-pointer transition-colors ${heightClass} ${leftRoundClass} ${rightRoundClass}`}
+    >
+      {!seg.continuedFromPrev && (
+        <span
+          aria-hidden="true"
+          className="h-[7px] w-[7px] shrink-0 rounded-full"
+          style={{ backgroundColor: isSel ? '#ffffff' : hex }}
+        />
+      )}
+      <span className="truncate">{seg.source.title}</span>
+    </div>
+  );
+};

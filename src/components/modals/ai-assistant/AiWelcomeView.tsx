@@ -1,11 +1,32 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ChevronRight, Settings } from 'lucide-react';
+import {
+  JellyActivity,
+  JellyCalendar,
+  JellyFile,
+  JellyPlan,
+  type JellyHandle,
+  type JellyIcon,
+} from 'madeofjelly';
 import { buildAssistantWelcomeTitle } from '../../desktop/aiPet/petIdentity';
+import type { AiQuickPromptCategory } from '../../../engine/aiQuickPrompts';
 import type { useT } from '../../../i18n';
+import { prefersReducedMotion } from '../../../utils/spring';
 import type { QuickPromptItem } from './aiAssistantUtils';
+
+const QUICK_PROMPT_JELLY_CONFIG: Record<
+  AiQuickPromptCategory,
+  { component: JellyIcon; color: string }
+> = {
+  calendar: { component: JellyCalendar, color: '#FF602D' },
+  todo: { component: JellyPlan, color: '#977AFF' },
+  note: { component: JellyFile, color: '#339CFF' },
+  habit: { component: JellyActivity, color: '#22CA91' },
+};
 
 interface AiWelcomeViewProps {
   isFreshWelcome: boolean;
+  welcomeWaveKey: string;
   haloBurstKey: number;
   petRgb: string;
   isDark: boolean;
@@ -32,6 +53,7 @@ interface AiWelcomeViewProps {
 
 export const AiWelcomeView: React.FC<AiWelcomeViewProps> = ({
   isFreshWelcome,
+  welcomeWaveKey,
   haloBurstKey,
   petRgb,
   isDark,
@@ -55,6 +77,33 @@ export const AiWelcomeView: React.FC<AiWelcomeViewProps> = ({
   onQuickPromptEnter,
   onQuickPromptLeave,
 }) => {
+  const jellyRefs = useRef<Partial<Record<AiQuickPromptCategory, JellyHandle | null>>>({});
+  const waveCategoriesRef = useRef<AiQuickPromptCategory[]>([]);
+  waveCategoriesRef.current = quickPromptItems.map((item) => item.category);
+  const isFreshWelcomeRef = useRef(isFreshWelcome);
+  isFreshWelcomeRef.current = isFreshWelcome;
+
+  useEffect(() => {
+    if (!welcomeWaveKey || prefersReducedMotion()) return;
+    const baseDelay = isFreshWelcomeRef.current ? 220 : 120;
+    const stepDelay = isFreshWelcomeRef.current ? 85 : 75;
+    const timers = waveCategoriesRef.current.map((category, idx) =>
+      window.setTimeout(() => {
+        jellyRefs.current[category]?.play();
+      }, baseDelay + idx * stepDelay)
+    );
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [welcomeWaveKey]);
+
+  const handleRowEnter = (category: AiQuickPromptCategory) => {
+    if (aiReady) {
+      jellyRefs.current[category]?.play();
+    }
+    onQuickPromptEnter();
+  };
+
   return (
     <div className="mx-auto flex w-full max-w-[620px] flex-1 flex-col items-center justify-center py-6">
       <div
@@ -125,16 +174,17 @@ export const AiWelcomeView: React.FC<AiWelcomeViewProps> = ({
         }`}
       >
         {quickPromptItems.map((item, idx) => {
-          const Icon = item.icon;
+          const jellyConfig = QUICK_PROMPT_JELLY_CONFIG[item.category];
+          const JellyIconComponent = jellyConfig.component;
           return (
             <button
               key={`${item.category}-${item.id}`}
               type="button"
               disabled={!aiReady}
               onClick={() => onSendPrompt(item.prompt)}
-              onPointerEnter={onQuickPromptEnter}
+              onPointerEnter={() => handleRowEnter(item.category)}
               onPointerLeave={onQuickPromptLeave}
-              onFocus={onQuickPromptEnter}
+              onFocus={() => handleRowEnter(item.category)}
               onBlur={onQuickPromptLeave}
               style={{
                 animationDelay: isFreshWelcome
@@ -149,12 +199,18 @@ export const AiWelcomeView: React.FC<AiWelcomeViewProps> = ({
                   : 'cursor-not-allowed'
               }`}
             >
-              <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${item.tone} ${
-                  aiReady ? 'group-hover:scale-[1.08]' : ''
-                }`}
-              >
-                <Icon className="h-4 w-4" />
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center">
+                <JellyIconComponent
+                  ref={(handle) => {
+                    jellyRefs.current[item.category] = handle;
+                  }}
+                  size={24}
+                  color={jellyConfig.color}
+                  speed={1}
+                  trigger="manual"
+                  sound="off"
+                  aria-hidden="true"
+                />
               </span>
               <span className={`min-w-0 flex-1 truncate text-[14px] ${textPrimary}`}>
                 {item.prompt}

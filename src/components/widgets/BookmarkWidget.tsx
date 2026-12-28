@@ -73,6 +73,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
     (data.previewType === 'created' || data.previewType === 'uploaded') && !!previewSrc;
   const showLetter = data.previewType === 'text' || (!showFullImage && (imgFailed || !favicon));
 
+  const isCoverIcon = data.iconFit ? data.iconFit === 'cover' : Boolean(data.icon);
   const useFullBleedSvg = !showFullImage && !showLetter && isFullBleedSvgIcon(data.icon);
   const appearance = getIconTileAppearance(iconStyle);
 
@@ -81,7 +82,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
     : appearance.tileBg ??
       (showLetter
         ? data.background || '#f1f1f1'
-        : useFullBleedSvg
+        : useFullBleedSvg || isCoverIcon
         ? 'transparent'
         : data.iconBg || '#ffffff');
 
@@ -91,7 +92,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
   };
 
   const fullImageMediaStyle = appearance.getMediaStyle(true);
-  const iconMediaStyle = appearance.getMediaStyle(Boolean(data.icon));
+  const iconMediaStyle = appearance.getMediaStyle(isCoverIcon);
 
   const targetHref = normalizeUrl(data.url) || '#';
 
@@ -164,7 +165,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
               alt={data.title}
               draggable={false}
               style={iconMediaStyle}
-              className={data.icon ? 'h-full w-full object-cover' : 'h-[62%] w-[62%] object-contain'}
+              className={isCoverIcon ? 'h-full w-full object-cover' : 'h-[62%] w-[62%] object-contain'}
               onError={() => setImgFailed(true)}
             />
           )}

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Calendar,
   Check,
@@ -6,15 +6,150 @@ import {
   FileText,
   Flame,
   Flag,
+  FolderPlus,
+  Globe,
   ListTodo,
   RotateCcw,
+  ShieldCheck,
   Timer,
   Trash2,
   X,
 } from 'lucide-react';
-import { isDeleteProposedAction, type AiProposedAction } from '../../engine/aiTools';
+import {
+  isDeleteProposedAction,
+  matchPresetBookmarkMeta,
+  resolvePresetBookmarkIconSrc,
+  stripEmojiFromText,
+  type AiProposedAction,
+} from '../../engine/aiTools';
+import {
+  fetchSiteMetadata,
+  getFaviconUrl,
+  isDomainLikeTitle,
+  isFullBleedSvgIcon,
+  isSafeHttpLikeUrl,
+} from '../../platform/browser';
 import type { CalendarGroup, HabitTimeframe, TodoList, TodoPriority } from '../../types';
 import { useT } from '../../i18n';
+
+const BookmarkActionPreview: React.FC<{
+  title: string;
+  url: string;
+  previewType: 'icon' | 'text';
+  iconFit?: 'cover' | 'contain';
+  icon?: string;
+  iconBg?: string;
+  background: string;
+  size?: 'md' | 'sm';
+}> = ({ title, url, previewType, iconFit, icon, iconBg, background, size = 'md' }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [url, icon, previewType]);
+
+  const resolvedLocalIcon = resolvePresetBookmarkIconSrc(icon);
+  const src =
+    previewType === 'icon'
+      ? resolvedLocalIcon || (isSafeHttpLikeUrl(url) ? getFaviconUrl(url) : '')
+      : '';
+  const showLetter = previewType === 'text' || imgFailed || !src;
+  const isCover = iconFit ? iconFit === 'cover' : Boolean(icon);
+  const fullBleedSvg = !showLetter && isFullBleedSvgIcon(icon);
+  const bg = showLetter
+    ? background || '#007aff'
+    : fullBleedSvg || isCover
+    ? 'transparent'
+    : iconBg || '#ffffff';
+  const letter = (title || url || '?').trim().slice(0, 1).toUpperCase();
+  const isSmall = size === 'sm';
+
+  return (
+    <div
+      className={`flex shrink-0 items-center justify-center overflow-hidden border border-black/[0.08] ${
+        isSmall ? 'h-6 w-6 rounded-[6px]' : 'h-11 w-11 rounded-[11px]'
+      }`}
+      style={{ backgroundColor: bg }}
+    >
+      {showLetter ? (
+        <span
+          className={`font-semibold text-white select-none ${
+            isSmall ? 'text-[11px]' : 'text-[18px]'
+          }`}
+        >
+          {letter}
+        </span>
+      ) : (
+        <img
+          src={src}
+          alt={title}
+          onError={() => setImgFailed(true)}
+          className={isCover ? 'h-full w-full object-cover' : 'h-[62%] w-[62%] object-contain'}
+        />
+      )}
+    </div>
+  );
+};
+
+const BookmarkFetchTitleButton: React.FC<{
+  url: string;
+  disabled: boolean;
+  isDark: boolean;
+  onFetched: (meta: { title?: string; icon?: string }) => void;
+}> = ({ url, disabled, isDark, onFetched }) => {
+  const t = useT();
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
+
+  const handleFetch = async () => {
+    if (loading || disabled || !isSafeHttpLikeUrl(url)) return;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const meta = await fetchSiteMetadata(url, {
+        requestPermissionIfNeeded: true,
+        timeoutMs: 5000,
+      });
+      const cleanTitle = meta.title ? stripEmojiFromText(meta.title) : '';
+      const validTitle = cleanTitle && !isDomainLikeTitle(cleanTitle, url) ? cleanTitle : undefined;
+      if (validTitle || meta.icon) {
+        onFetched({ title: validTitle, icon: meta.icon });
+      } else {
+        setFailed(true);
+      }
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col items-end">
+      <button
+        type="button"
+        disabled={disabled || loading || !isSafeHttpLikeUrl(url)}
+        onClick={handleFetch}
+        className={`shrink-0 rounded-[8px] border px-2 py-1.5 text-[11.5px] font-medium transition cursor-pointer disabled:opacity-50 ${
+          isDark
+            ? 'border-white/[0.1] bg-white/[0.06] text-white/82 hover:bg-white/[0.12]'
+            : 'border-black/[0.08] bg-[#f7f7f8] text-[#1d1d1f] hover:bg-black/[0.07]'
+        }`}
+      >
+        {loading ? t.aiAssistantBookmarkFetchingMeta : t.aiAssistantBookmarkFetchMeta}
+      </button>
+      {failed && (
+        <span className={`mt-1 text-[10.5px] ${isDark ? 'text-[#ffd60a]' : 'text-[#b27b00]'}`}>
+          {t.aiAssistantBookmarkFetchMetaFailed}
+        </span>
+      )}
+    </div>
+  );
+};
 
 interface AiActionCardProps {
   action: AiProposedAction;
@@ -156,6 +291,30 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           icon: <Trash2 className="h-3.5 w-3.5" />,
           badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
         };
+      case 'add_bookmark':
+        return {
+          label: t.aiAssistantActionAddBookmark,
+          icon: <Globe className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'delete_bookmark':
+        return {
+          label: t.aiAssistantActionDeleteBookmark,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'create_bookmark_folder':
+        return {
+          label: t.aiAssistantActionCreateBookmarkFolder,
+          icon: <FolderPlus className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'request_browser_permission':
+        return {
+          label: t.aiAssistantActionRequestPermission,
+          icon: <ShieldCheck className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
     }
   })();
 
@@ -181,7 +340,11 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               }`}
             >
               <Check className="h-3.5 w-3.5" />
-              {isDelete ? t.aiAssistantDeleted : t.aiAssistantConfirmed}
+              {action.kind === 'request_browser_permission'
+                ? t.aiAssistantPermissionConfirmed
+                : isDelete
+                ? t.aiAssistantDeleted
+                : t.aiAssistantConfirmed}
             </span>
             {action.undoData && (
               <button
@@ -797,6 +960,408 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         </div>
       )}
 
+      {action.kind === 'add_bookmark' && (
+        <div className="space-y-2">
+          <div className="flex items-start gap-2.5">
+            <BookmarkActionPreview
+              title={action.payload.title}
+              url={action.payload.url}
+              previewType={action.payload.previewType}
+              iconFit={action.payload.iconFit}
+              icon={action.payload.icon}
+              iconBg={action.payload.iconBg}
+              background={action.payload.background}
+            />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex items-start gap-1.5">
+                <input
+                  type="text"
+                  disabled={!isPending}
+                  value={action.payload.title}
+                  placeholder={t.aiAssistantBookmarkTitlePlaceholder}
+                  onChange={(e) =>
+                    onUpdate({
+                      ...action,
+                      payload: { ...action.payload, title: e.target.value },
+                    })
+                  }
+                  className={`min-w-0 flex-1 font-medium ${inputCls}`}
+                />
+                {isPending && (
+                  <BookmarkFetchTitleButton
+                    url={action.payload.url}
+                    disabled={!isPending}
+                    isDark={isDark}
+                    onFetched={(meta) =>
+                      onUpdate({
+                        ...action,
+                        payload: {
+                          ...action.payload,
+                          ...(meta.title ? { title: meta.title } : {}),
+                          ...(meta.icon && !action.payload.icon ? { icon: meta.icon } : {}),
+                          needsSitePermission: undefined,
+                        },
+                      })
+                    }
+                  />
+                )}
+              </div>
+              <input
+                type="text"
+                disabled={!isPending}
+                value={action.payload.url}
+                placeholder={t.aiAssistantBookmarkUrlPlaceholder}
+                onChange={(e) => {
+                  const nextUrl = e.target.value;
+                  if (isSafeHttpLikeUrl(nextUrl)) {
+                    const matched = matchPresetBookmarkMeta(nextUrl);
+                    onUpdate({
+                      ...action,
+                      payload: {
+                        ...action.payload,
+                        url: nextUrl,
+                        icon: matched.icon,
+                        iconBg: matched.iconBg,
+                        duplicateLocation: undefined,
+                        needsSitePermission: undefined,
+                      },
+                    });
+                  } else {
+                    onUpdate({
+                      ...action,
+                      payload: {
+                        ...action.payload,
+                        url: nextUrl,
+                        icon: undefined,
+                        iconBg: undefined,
+                        duplicateLocation: undefined,
+                        needsSitePermission: undefined,
+                      },
+                    });
+                  }
+                }}
+                className={`w-full text-[12px] ${inputCls}`}
+              />
+            </div>
+          </div>
+
+          <div
+            className={`grid gap-2 ${
+              action.payload.previewType === 'icon' ? 'grid-cols-3' : 'grid-cols-2'
+            }`}
+          >
+            <select
+              disabled={!isPending}
+              aria-label={t.aiAssistantBookmarkTarget}
+              value={action.payload.target}
+              onChange={(e) =>
+                onUpdate({
+                  ...action,
+                  payload: {
+                    ...action.payload,
+                    target: e.target.value === 'dock' ? 'dock' : 'desktop',
+                  },
+                })
+              }
+              className={selectCls}
+            >
+              <option value="desktop" className="text-black">
+                {t.aiAssistantBookmarkTargetDesktop}
+              </option>
+              <option value="dock" className="text-black">
+                {t.aiAssistantBookmarkTargetDock}
+              </option>
+            </select>
+
+            <select
+              disabled={!isPending}
+              aria-label={t.aiAssistantBookmarkIconMode}
+              value={action.payload.previewType}
+              onChange={(e) =>
+                onUpdate({
+                  ...action,
+                  payload: {
+                    ...action.payload,
+                    previewType: e.target.value === 'text' ? 'text' : 'icon',
+                  },
+                })
+              }
+              className={selectCls}
+            >
+              <option value="icon" className="text-black">
+                {t.aiAssistantBookmarkIconAuto}
+              </option>
+              <option value="text" className="text-black">
+                {t.aiAssistantBookmarkIconText}
+              </option>
+            </select>
+
+            {action.payload.previewType === 'icon' && (
+              <select
+                disabled={!isPending}
+                aria-label="Icon fit"
+                value={action.payload.iconFit === 'contain' ? 'contain' : 'cover'}
+                onChange={(e) =>
+                  onUpdate({
+                    ...action,
+                    payload: {
+                      ...action.payload,
+                      iconFit: e.target.value === 'contain' ? 'contain' : 'cover',
+                    },
+                  })
+                }
+                className={selectCls}
+              >
+                <option value="cover" className="text-black">
+                  {t.aiAssistantBookmarkIconFitCover}
+                </option>
+                <option value="contain" className="text-black">
+                  {t.aiAssistantBookmarkIconFitContain}
+                </option>
+              </select>
+            )}
+          </div>
+
+          {action.payload.previewType === 'text' && (
+            <div className="flex items-center gap-1.5">
+              <span className={`text-[11.5px] ${mutedText}`}>{t.aiAssistantCountdownColor}</span>
+              {['#007aff', '#34c759', '#ff9500', '#ff3b30', '#af52de', '#1e272e'].map((c) => {
+                const selected = action.payload.background.toLowerCase() === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    disabled={!isPending}
+                    onClick={() =>
+                      onUpdate({
+                        ...action,
+                        payload: { ...action.payload, background: c },
+                      })
+                    }
+                    className={`h-4 w-4 rounded-full transition cursor-pointer disabled:cursor-default ${
+                      selected ? 'ring-2 ring-offset-1 ring-[#007aff]' : 'opacity-70 hover:opacity-100'
+                    }`}
+                    style={{ backgroundColor: c }}
+                  />
+                );
+              })}
+            </div>
+          )}
+
+          {isPending && action.payload.duplicateLocation && (
+            <p className={`text-[11.5px] ${isDark ? 'text-[#ffd60a]' : 'text-[#b27b00]'}`}>
+              {t.aiAssistantBookmarkDuplicateHint.replace(
+                '{location}',
+                action.payload.duplicateLocation
+              )}
+            </p>
+          )}
+        </div>
+      )}
+
+      {action.kind === 'delete_bookmark' && (() => {
+        const locParts: string[] = [];
+        if (action.payload.location === 'dock') {
+          locParts.push(t.aiAssistantBookmarkTargetDock);
+        } else {
+          if (typeof action.payload.screenIndex === 'number') {
+            locParts.push(
+              t.aiAssistantBookmarkScreenIndex.replace(
+                '{index}',
+                String(action.payload.screenIndex)
+              )
+            );
+          } else {
+            locParts.push(t.aiAssistantBookmarkTargetDesktop);
+          }
+        }
+        if (action.payload.folderTitle) {
+          locParts.push(action.payload.folderTitle);
+        }
+        const previewType = action.payload.previewType === 'text' ? 'text' : 'icon';
+        return (
+          <div className="space-y-1.5">
+            <div
+              className={`flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 ${
+                isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+              }`}
+            >
+              <BookmarkActionPreview
+                title={action.payload.title}
+                url={action.payload.url}
+                previewType={previewType}
+                iconFit={action.payload.iconFit}
+                icon={action.payload.icon}
+                iconBg={action.payload.iconBg}
+                background={action.payload.background || '#007aff'}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px] font-medium">{action.payload.title}</div>
+                <div className={`truncate text-[11.5px] ${mutedText}`}>{action.payload.url}</div>
+                <div className={`mt-0.5 truncate text-[11px] ${mutedText}`}>
+                  {locParts.join(' · ')}
+                </div>
+              </div>
+            </div>
+            {isPending && (
+              <p className={`text-[11.5px] ${isDark ? 'text-[#ff857d]' : 'text-[#b42318]'}`}>
+                {t.aiAssistantDeleteHint}
+              </p>
+            )}
+          </div>
+        );
+      })()}
+
+      {action.kind === 'create_bookmark_folder' && (() => {
+        const totalCount = action.payload.items.length;
+        const selectedCount = action.payload.items.filter((it) => it.selected).length;
+        const allSelected = selectedCount === totalCount && totalCount > 0;
+        return (
+          <div className="space-y-2">
+            <div className="grid grid-cols-[1fr_auto] gap-2">
+              <input
+                type="text"
+                disabled={!isPending}
+                value={action.payload.title}
+                placeholder={t.aiAssistantBookmarkFolderNamePlaceholder}
+                onChange={(e) =>
+                  onUpdate({
+                    ...action,
+                    payload: { ...action.payload, title: e.target.value },
+                  })
+                }
+                className={`w-full font-medium ${inputCls}`}
+              />
+              <select
+                disabled={!isPending}
+                aria-label={t.aiAssistantBookmarkTarget}
+                value={action.payload.target}
+                onChange={(e) =>
+                  onUpdate({
+                    ...action,
+                    payload: {
+                      ...action.payload,
+                      target: e.target.value === 'dock' ? 'dock' : 'desktop',
+                    },
+                  })
+                }
+                className={selectCls}
+              >
+                <option value="desktop" className="text-black">
+                  {t.aiAssistantBookmarkTargetDesktop}
+                </option>
+                <option value="dock" className="text-black">
+                  {t.aiAssistantBookmarkTargetDock}
+                </option>
+              </select>
+            </div>
+
+            <div className="flex items-center justify-between text-[11.5px]">
+              <span className={mutedText}>
+                {t.aiAssistantBookmarkFolderSelectedCount
+                  .replace('{selected}', String(selectedCount))
+                  .replace('{total}', String(totalCount))}
+              </span>
+              {isPending && totalCount > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdate({
+                      ...action,
+                      payload: {
+                        ...action.payload,
+                        items: action.payload.items.map((it) => ({
+                          ...it,
+                          selected: !allSelected,
+                        })),
+                      },
+                    })
+                  }
+                  className={`font-medium transition cursor-pointer ${
+                    isDark ? 'text-[#6cb4ff] hover:text-white' : 'text-[#007aff] hover:text-[#0056b3]'
+                  }`}
+                >
+                  {allSelected
+                    ? t.aiAssistantBookmarkFolderClearSelection
+                    : t.aiAssistantBookmarkFolderSelectAll}
+                </button>
+              )}
+            </div>
+
+            <div
+              className={`max-h-[220px] space-y-1 overflow-y-auto rounded-[10px] border p-1.5 ${
+                isDark ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.07] bg-[#f7f7f8]'
+              }`}
+            >
+              {action.payload.items.map((item) => (
+                <label
+                  key={item.id}
+                  className={`flex items-center gap-2 rounded-[8px] px-2 py-1.5 transition ${
+                    isPending ? 'cursor-pointer hover:bg-black/[0.04]' : 'cursor-default'
+                  } ${item.selected ? '' : 'opacity-50'}`}
+                >
+                  <input
+                    type="checkbox"
+                    disabled={!isPending}
+                    checked={item.selected}
+                    onChange={(e) =>
+                      onUpdate({
+                        ...action,
+                        payload: {
+                          ...action.payload,
+                          items: action.payload.items.map((it) =>
+                            it.id === item.id ? { ...it, selected: e.target.checked } : it
+                          ),
+                        },
+                      })
+                    }
+                    className="accent-[#007aff]"
+                  />
+                  <BookmarkActionPreview
+                    size="sm"
+                    title={item.title}
+                    url={item.url}
+                    previewType={item.previewType}
+                    iconFit={item.iconFit}
+                    icon={item.icon}
+                    iconBg={item.iconBg}
+                    background={item.background}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[12px] font-medium">{item.title}</div>
+                    <div className={`truncate text-[10.5px] ${mutedText}`}>{item.url}</div>
+                  </div>
+                </label>
+              ))}
+            </div>
+
+            {isPending && (
+              <p className={`text-[11px] ${mutedText}`}>
+                {t.aiAssistantBookmarkFolderReadonlyNote}
+              </p>
+            )}
+          </div>
+        );
+      })()}
+
+      {action.kind === 'request_browser_permission' && (
+        <div className="space-y-1.5">
+          <div
+            className={`flex items-start gap-2.5 rounded-[10px] px-3 py-2.5 ${
+              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#007aff]/[0.06] text-[#1d1d1f]'
+            }`}
+          >
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#007aff]" />
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] font-medium">{action.payload.label}</div>
+              <div className={`mt-0.5 text-[11.5px] leading-relaxed ${mutedText}`}>
+                {action.payload.description}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {isPending && (
         <div className="mt-2.5 flex items-center justify-end gap-2">
           <button
@@ -816,8 +1381,20 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             onClick={() => onConfirm(action.id)}
             className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${confirmBtnCls}`}
           >
-            {isDelete ? <Trash2 className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
-            <span>{isDelete ? t.aiAssistantConfirmDelete : t.aiAssistantConfirm}</span>
+            {action.kind === 'request_browser_permission' ? (
+              <ShieldCheck className="h-3.5 w-3.5" />
+            ) : isDelete ? (
+              <Trash2 className="h-3.5 w-3.5" />
+            ) : (
+              <Check className="h-3.5 w-3.5" />
+            )}
+            <span>
+              {action.kind === 'request_browser_permission'
+                ? t.aiAssistantPermissionConfirm
+                : isDelete
+                ? t.aiAssistantConfirmDelete
+                : t.aiAssistantConfirm}
+            </span>
           </button>
         </div>
       )}

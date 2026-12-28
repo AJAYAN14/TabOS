@@ -1,7 +1,96 @@
 import type { CountdownMode, CountdownRepeat } from '../../types';
+import { PRESET_SITES, getRandomBookmarkColor } from '../../data/presets';
+import { normalizeUrl } from '../../platform/browser';
 import { getLocalDateKey } from '../todo';
 import { resolveEffectiveCountdownDate } from '../smartRotate';
 import type { AiProposedAction, CountdownWidgetRef } from './types';
+
+const WEBP_BOOKMARK_ICONS = new Set([
+  'gemini',
+  'chatgpt',
+  'zhipuai',
+  'github',
+  'x',
+  'gmail',
+  'douyin',
+  'supabase',
+  'vqq',
+  'iqiyi',
+]);
+
+export function resolvePresetBookmarkIconSrc(icon?: string): string | undefined {
+  if (!icon) return icon;
+  const match = icon.match(/^(\.?\/static\/images\/bookmarks\/)([a-z0-9-]+)\.svg$/i);
+  if (match && WEBP_BOOKMARK_ICONS.has(match[2].toLowerCase())) {
+    return `${match[1]}${match[2]}.webp`;
+  }
+  return icon;
+}
+
+export interface PresetBookmarkMatch {
+  matched: boolean;
+  icon?: string;
+  iconBg?: string;
+  background: string;
+  matchedTitle?: string;
+}
+
+/**
+ * 按规范化域名（忽略 www.）与路径前缀匹配内置书签图标元数据。
+ */
+export function matchPresetBookmarkMeta(rawUrl: string): PresetBookmarkMatch {
+  try {
+    const parsed = new URL(normalizeUrl(rawUrl));
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    const path = parsed.pathname.replace(/\/+$/, '').toLowerCase();
+
+    let bestSite: (typeof PRESET_SITES)[number] | null = null;
+    let bestScore = -1;
+
+    for (const site of PRESET_SITES) {
+      let siteParsed: URL;
+      try {
+        siteParsed = new URL(site.url);
+      } catch {
+        continue;
+      }
+      const siteHost = siteParsed.hostname.toLowerCase().replace(/^www\./, '');
+      if (siteHost !== host) continue;
+
+      const sitePath = siteParsed.pathname.replace(/\/+$/, '').toLowerCase();
+      let score = 0;
+      if (!sitePath) {
+        score = path ? 1 : 2;
+      } else if (path === sitePath) {
+        score = 100 + sitePath.length;
+      } else if (path.startsWith(`${sitePath}/`)) {
+        score = 50 + sitePath.length;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestSite = site;
+      }
+    }
+
+    if (bestSite) {
+      return {
+        matched: true,
+        icon: bestSite.icon,
+        iconBg: bestSite.iconBg,
+        background: bestSite.background,
+        matchedTitle: bestSite.title,
+      };
+    }
+  } catch {
+    // 忽略非法 URL
+  }
+
+  return {
+    matched: false,
+    background: getRandomBookmarkColor(),
+  };
+}
 
 export function isDeleteProposedAction(action: AiProposedAction): boolean {
   return (
@@ -9,7 +98,8 @@ export function isDeleteProposedAction(action: AiProposedAction): boolean {
     action.kind === 'delete_habit' ||
     action.kind === 'delete_note' ||
     action.kind === 'delete_calendar_event' ||
-    action.kind === 'delete_countdown'
+    action.kind === 'delete_countdown' ||
+    action.kind === 'delete_bookmark'
   );
 }
 

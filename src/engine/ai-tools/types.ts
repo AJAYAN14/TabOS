@@ -1,9 +1,12 @@
 import type {
+  BookmarkData,
+  BookmarkPreviewType,
   CalendarEvent,
   CalendarGroup,
   CalendarRepeat,
   CountdownMode,
   CountdownWidgetData,
+  FolderItem,
   HabitItem,
   HabitTimeframe,
   NoteItem,
@@ -55,6 +58,27 @@ export type AiActionUndoData =
       previousItem: ScreenItem;
       stackIndex?: number;
       previousStackItems?: WidgetData[];
+    }
+  | { type: 'remove_created_bookmark'; screenId: string; itemId: string }
+  | { type: 'remove_created_dock_bookmark'; dockId: string }
+  | {
+      type: 'restore_deleted_bookmark';
+      screenId: string;
+      previousItem: ScreenItem;
+      screenName?: string;
+    }
+  | {
+      type: 'restore_deleted_dock_bookmark';
+      previousItem: BookmarkData;
+      originalIndex: number;
+    }
+  | {
+      type: 'restore_deleted_folder_bookmark';
+      location: 'desktop' | 'dock';
+      screenId?: string;
+      folderId: string;
+      previousDesktopFolder?: ScreenItem;
+      bookmarkItem: FolderItem;
     };
 
 export interface AddCalendarEventPayload {
@@ -193,11 +217,83 @@ export interface RssWidgetRef {
   data: RssWidgetData;
 }
 
+export type AiBookmarkTarget = 'desktop' | 'dock';
+
+export interface AddBookmarkPayload {
+  title: string;
+  url: string;
+  target: AiBookmarkTarget;
+  previewType: 'icon' | 'text';
+  iconFit?: 'cover' | 'contain';
+  background: string;
+  icon?: string;
+  iconBg?: string;
+  duplicateLocation?: string;
+  needsSitePermission?: boolean;
+}
+
+export interface DeleteBookmarkPayload {
+  refId: string;
+  title: string;
+  url: string;
+  location: 'desktop' | 'dock';
+  screenId?: string;
+  screenIndex?: number;
+  screenName?: string;
+  itemId?: string;
+  dockId?: string;
+  folderId?: string;
+  folderTitle?: string;
+  bookmarkId?: string;
+  icon?: string;
+  iconBg?: string;
+  background?: string;
+  previewType?: BookmarkPreviewType;
+  iconFit?: 'cover' | 'contain';
+}
+
+export interface CreateBookmarkFolderItem {
+  id: string;
+  title: string;
+  url: string;
+  selected: boolean;
+  background: string;
+  icon?: string;
+  iconBg?: string;
+  previewType: 'icon' | 'text';
+  iconFit: 'cover' | 'contain';
+}
+
+export interface CreateBookmarkFolderPayload {
+  title: string;
+  target: AiBookmarkTarget;
+  items: CreateBookmarkFolderItem[];
+}
+
+export interface RequestBrowserPermissionPayload {
+  permission: 'bookmarks';
+  label: string;
+  description: string;
+}
+
 export interface BookmarkSummary {
   title: string;
   url: string;
   location: 'desktop' | 'dock';
   folderTitle?: string;
+  refId?: string;
+  screenId?: string;
+  screenIndex?: number;
+  screenName?: string;
+  itemId?: string;
+  dockId?: string;
+  folderId?: string;
+  bookmarkId?: string;
+  icon?: string;
+  iconBg?: string;
+  background?: string;
+  previewType?: BookmarkPreviewType;
+  iconFit?: 'cover' | 'contain';
 }
 
 export interface ScreenTimeDomainSummary {
@@ -338,6 +434,38 @@ export type AiProposedAction =
       kind: 'delete_countdown';
       status: AiActionStatus;
       payload: DeleteCountdownPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'add_bookmark';
+      status: AiActionStatus;
+      payload: AddBookmarkPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'delete_bookmark';
+      status: AiActionStatus;
+      payload: DeleteBookmarkPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'create_bookmark_folder';
+      status: AiActionStatus;
+      payload: CreateBookmarkFolderPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'request_browser_permission';
+      status: AiActionStatus;
+      payload: RequestBrowserPermissionPayload;
       undoData?: AiActionUndoData;
       errorMessage?: string;
     };

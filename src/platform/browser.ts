@@ -933,6 +933,206 @@ export async function requestHostOriginPermission(rawUrl: string): Promise<boole
   }
 }
 
+export async function hasHostOriginPermission(rawUrl: string): Promise<boolean> {
+  if (!isExtensionEnv() || !chrome.permissions?.contains) return false;
+  const originPattern = getOriginMatchPattern(rawUrl);
+  if (!originPattern) return false;
+  try {
+    return await chrome.permissions.contains({ origins: [originPattern] });
+  } catch {
+    return false;
+  }
+}
+
+export function isDomainLikeTitle(title: string, url: string): boolean {
+  const cleanTitle = title.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
+  if (!cleanTitle) return true;
+  const domain = formatDisplayDomain(url).trim().toLowerCase();
+  if (!domain) return false;
+  return cleanTitle === domain || cleanTitle === `www.${domain}`;
+}
+
+export interface SiteMetadataResult {
+  title?: string;
+  icon?: string;
+  source: 'tab' | 'history' | 'page' | 'none';
+  needsPermission?: boolean;
+}
+
+function cleanPageTitle(raw: string | null | undefined): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return undefined;
+  return cleaned.length > 80 ? cleaned.slice(0, 80).trim() : cleaned;
+}
+
+function parseSiteMetadataFromHtml(html: string, baseUrl: string): { title?: string; icon?: string } {
+  if (typeof DOMParser === 'undefined' || !html.trim()) return {};
+  try {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const ogSiteName = cleanPageTitle(
+      doc.querySelector('meta[property="og:site_name"]')?.getAttribute('content')
+    );
+    const appleAppTitle = cleanPageTitle(
+      doc.querySelector('meta[name="apple-mobile-web-app-title"]')?.getAttribute('content')
+    );
+    const ogTitle = cleanPageTitle(
+      doc.querySelector('meta[property="og:title"]')?.getAttribute('content')
+    );
+    const docTitle = cleanPageTitle(doc.querySelector('title')?.textContent);
+    const title = docTitle || ogTitle || ogSiteName || appleAppTitle;
+
+    const iconCandidates: Array<{ href: string; score: number }> = [];
+    const links = Array.from(doc.querySelectorAll('link[rel][href]'));
+    for (const el of links) {
+      const rel = (el.getAttribute('rel') || '').toLowerCase();
+      const rawHref = (el.getAttribute('href') || '').trim();
+      if (!rawHref) continue;
+      let absUrl = '';
+      try {
+        absUrl = new URL(rawHref, baseUrl).href;
+      } catch {
+        continue;
+      }
+      if (!isSafeHttpLikeUrl(absUrl)) continue;
+
+      let score = 0;
+      if (rel.includes('apple-touch-icon')) score = 100;
+      else if (rel.includes('shortcut icon') || rel.split(/\s+/).includes('icon')) score = 50;
+      else continue;
+
+      const sizes = (el.getAttribute('sizes') || '').trim().toLowerCase();
+      const sizeMatch = sizes.match(/(\d+)x(\d+)/);
+      if (sizeMatch) {
+        const dim = Math.max(Number(sizeMatch[1]) || 0, Number(sizeMatch[2]) || 0);
+        score += Math.min(80, Math.round(dim / 4));
+      }
+      if (/\.svg(?:[?#]|$)/i.test(absUrl)) score += 35;
+      else if (/\.png(?:[?#]|$)/i.test(absUrl)) score += 15;
+
+      iconCandidates.push({ href: absUrl, score });
+    }
+    iconCandidates.sort((a, b) => b.score - a.score);
+    return { title, icon: iconCandidates[0]?.href };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * 按优先级自动获取目标网站的真实标题与高清图标：
+ * 1. 已打开的浏览器标签页（扩展环境零网络、零额外权限）；
+ * 2. 浏览器历史记录（扩展环境且已授 history 权限）；
+ * 3. 直接拉取网页 HTML 解析 title / apple-touch-icon（扩展环境未授权时不静默弹窗，除非传入 requestPermissionIfNeeded=true）。
+ */
+export async function fetchSiteMetadata(
+  rawUrl: string,
+  options?: { requestPermissionIfNeeded?: boolean; timeoutMs?: number }
+): Promise<SiteMetadataResult> {
+  if (!isSafeHttpLikeUrl(rawUrl)) {
+    return { source: 'none' };
+  }
+  const url = normalizeUrl(rawUrl);
+  const compareKey = normalizeUrlForCompare(url);
+  const targetDomain = formatDisplayDomain(url).toLowerCase();
+
+  let fallbackTitle: string | undefined;
+  let fallbackIcon: string | undefined;
+
+  if (isExtensionEnv()) {
+    const tabs = await queryBrowserTabs('all');
+    const exactTab = tabs.find((tab) => normalizeUrlForCompare(tab.url) === compareKey);
+    const sameDomainTab =
+      exactTab ?? tabs.find((tab) => formatDisplayDomain(tab.url).toLowerCase() === targetDomain);
+    if (sameDomainTab) {
+      const tabTitle = cleanPageTitle(sameDomainTab.title);
+      if (tabTitle && !isDomainLikeTitle(tabTitle, url)) {
+        fallbackTitle = tabTitle;
+      }
+      if (sameDomainTab.favIconUrl && isSafeHttpLikeUrl(sameDomainTab.favIconUrl)) {
+        fallbackIcon = sameDomainTab.favIconUrl;
+      }
+      if (fallbackTitle && fallbackIcon) {
+        return { title: fallbackTitle, icon: fallbackIcon, source: 'tab' };
+      }
+    }
+
+    if (!fallbackTitle && (await hasOptionalPermissions(['history']))) {
+      const historyItems = await queryBrowserHistory({
+        query: targetDomain,
+        range: 'all',
+        sortBy: 'recent',
+        maxResults: 20,
+      });
+      const exactHist = historyItems.find((h) => normalizeUrlForCompare(h.url) === compareKey);
+      const sameDomainHist =
+        exactHist ??
+        historyItems.find((h) => formatDisplayDomain(h.url).toLowerCase() === targetDomain);
+      const histTitle = cleanPageTitle(sameDomainHist?.title);
+      if (histTitle && !isDomainLikeTitle(histTitle, url)) {
+        fallbackTitle = histTitle;
+      }
+    }
+
+    const granted = options?.requestPermissionIfNeeded
+      ? await requestHostOriginPermission(url)
+      : await hasHostOriginPermission(url);
+    if (!granted) {
+      return {
+        ...(fallbackTitle ? { title: fallbackTitle } : {}),
+        ...(fallbackIcon ? { icon: fallbackIcon } : {}),
+        source: fallbackTitle ? 'tab' : 'none',
+        needsPermission: true,
+      };
+    }
+  }
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), options?.timeoutMs ?? 5000);
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      signal: controller.signal,
+      credentials: 'omit',
+    });
+    if (!res.ok) {
+      return {
+        ...(fallbackTitle ? { title: fallbackTitle } : {}),
+        ...(fallbackIcon ? { icon: fallbackIcon } : {}),
+        source: fallbackTitle ? 'tab' : 'none',
+      };
+    }
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType && !contentType.includes('html') && !contentType.includes('xml')) {
+      return {
+        ...(fallbackTitle ? { title: fallbackTitle } : {}),
+        ...(fallbackIcon ? { icon: fallbackIcon } : {}),
+        source: fallbackTitle ? 'tab' : 'none',
+      };
+    }
+    const html = (await res.text()).slice(0, 128_000);
+    const parsed = parseSiteMetadataFromHtml(html, res.url || url);
+    const resolvedTitle =
+      (parsed.title && !isDomainLikeTitle(parsed.title, url) ? parsed.title : undefined) ??
+      fallbackTitle ??
+      parsed.title;
+    const resolvedIcon = parsed.icon ?? fallbackIcon;
+    return {
+      ...(resolvedTitle ? { title: resolvedTitle } : {}),
+      ...(resolvedIcon ? { icon: resolvedIcon } : {}),
+      source: parsed.title || parsed.icon ? 'page' : fallbackTitle ? 'tab' : 'none',
+    };
+  } catch {
+    return {
+      ...(fallbackTitle ? { title: fallbackTitle } : {}),
+      ...(fallbackIcon ? { icon: fallbackIcon } : {}),
+      source: fallbackTitle ? 'tab' : 'none',
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export function startBookmarkScreenshotCapture(
   url: string,
   onCaptured: (dataUrl: string) => void

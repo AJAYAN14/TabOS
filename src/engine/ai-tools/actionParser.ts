@@ -9,13 +9,20 @@ import type {
 import { DEFAULT_CALENDAR_ID } from '../calendar';
 import { DEFAULT_TODO_LIST_ID, getLocalDateKey } from '../todo';
 import { inferHabitAppearance } from '../habits';
+import {
+  formatDisplayDomain,
+  isSafeHttpLikeUrl,
+  normalizeUrl,
+  normalizeUrlForCompare,
+} from '../../platform/browser';
 import type { AiToolCall } from '../../platform/ai';
-import type { AiProposedAction, AiWorkspaceSnapshot } from './types';
+import type { AiProposedAction, AiWorkspaceSnapshot, BookmarkSummary } from './types';
 import { MUTATING_TOOL_NAMES } from './toolSchemas';
 import {
   addOneHour,
   formatDateOffset,
   makeActionId,
+  matchPresetBookmarkMeta,
   normalizeDateString,
   normalizeHexColor,
   normalizeTimeString,
@@ -23,6 +30,18 @@ import {
   safeParseArgs,
   stripEmojiFromText,
 } from './shared';
+
+function findDuplicateBookmarkLocation(
+  url: string,
+  bookmarks: readonly BookmarkSummary[] | undefined
+): string | undefined {
+  const key = normalizeUrlForCompare(url);
+  if (!key || !bookmarks?.length) return undefined;
+  const hit = bookmarks.find((b) => normalizeUrlForCompare(b.url) === key);
+  if (!hit) return undefined;
+  const base = hit.location === 'dock' ? 'Dock' : '桌面';
+  return hit.folderTitle ? `${base} · ${hit.folderTitle}` : base;
+}
 
 const VALID_CALENDAR_REPEATS = new Set<CalendarRepeat>([
   'none',
@@ -544,6 +563,171 @@ export function parseToolCallToProposedAction(
           title: matched.data.title || (matched.data.mode === 'date' ? '目标倒计时' : '专注倒计时'),
           targetDate: matched.data.targetDate,
           durationSec: matched.data.durationSec,
+        },
+      };
+    }
+
+    case 'add_bookmark': {
+      const rawUrl = typeof args.url === 'string' ? args.url.trim() : '';
+      if (!rawUrl || !isSafeHttpLikeUrl(rawUrl)) return null;
+      const url = normalizeUrl(rawUrl);
+      const preset = matchPresetBookmarkMeta(url);
+      const rawTitle = typeof args.title === 'string' ? stripEmojiFromText(args.title) : '';
+      const title = rawTitle || preset.matchedTitle || formatDisplayDomain(url) || url;
+      const target = args.target === 'dock' ? 'dock' : 'desktop';
+      const previewType = args.previewType === 'text' ? 'text' : 'icon';
+      const iconFit: 'cover' | 'contain' = args.iconFit === 'contain' ? 'contain' : 'cover';
+      const background = normalizeHexColor(args.background, preset.background);
+      const duplicateLocation = findDuplicateBookmarkLocation(url, snapshot.bookmarks);
+
+      return {
+        id: makeActionId('act_bm_add'),
+        kind: 'add_bookmark',
+        status: 'pending',
+        payload: {
+          title,
+          url,
+          target,
+          previewType,
+          iconFit,
+          background,
+          ...(preset.icon ? { icon: preset.icon } : {}),
+          ...(preset.iconBg ? { iconBg: preset.iconBg } : {}),
+          ...(duplicateLocation ? { duplicateLocation } : {}),
+        },
+      };
+    }
+
+    case 'delete_bookmark': {
+      const all = snapshot.bookmarks ?? [];
+      if (all.length === 0) return null;
+      const rawRefId = typeof args.refId === 'string' ? args.refId.trim() : '';
+      const rawTitle = typeof args.title === 'string' ? args.title.trim().toLowerCase() : '';
+      const rawUrl = typeof args.url === 'string' ? args.url.trim() : '';
+      const rawLocation =
+        args.location === 'dock' || args.location === 'desktop' ? args.location : undefined;
+      const rawScreenIndex =
+        typeof args.screenIndex === 'number' && Number.isInteger(args.screenIndex) && args.screenIndex > 0
+          ? args.screenIndex
+          : undefined;
+      const rawFolderTitle =
+        typeof args.folderTitle === 'string' ? args.folderTitle.trim().toLowerCase() : '';
+
+      let matched = rawRefId ? all.find((b) => b.refId === rawRefId) : undefined;
+      if (!matched) {
+        let pool = all;
+        if (rawLocation) pool = pool.filter((b) => b.location === rawLocation);
+        if (rawScreenIndex !== undefined) {
+          pool = pool.filter((b) => b.screenIndex === rawScreenIndex);
+        }
+        if (rawFolderTitle) {
+          pool = pool.filter((b) => (b.folderTitle ?? '').toLowerCase().includes(rawFolderTitle));
+        }
+        if (pool.length === 0) return null;
+
+        const normUrl = rawUrl ? normalizeUrlForCompare(rawUrl) : '';
+        const lowerUrl = rawUrl.toLowerCase();
+
+        matched =
+          (normUrl ? pool.find((b) => normalizeUrlForCompare(b.url) === normUrl) : undefined) ??
+          (rawTitle ? pool.find((b) => b.title.trim().toLowerCase() === rawTitle) : undefined) ??
+          (lowerUrl ? pool.find((b) => b.url.toLowerCase().includes(lowerUrl)) : undefined) ??
+          (rawTitle
+            ? pool.find(
+                (b) =>
+                  b.title.toLowerCase().includes(rawTitle) || b.url.toLowerCase().includes(rawTitle)
+              )
+            : undefined);
+      }
+
+      if (!matched || !matched.refId) return null;
+
+      return {
+        id: makeActionId('act_bm_del'),
+        kind: 'delete_bookmark',
+        status: 'pending',
+        payload: {
+          refId: matched.refId,
+          title: matched.title,
+          url: matched.url,
+          location: matched.location,
+          ...(matched.screenId ? { screenId: matched.screenId } : {}),
+          ...(typeof matched.screenIndex === 'number' ? { screenIndex: matched.screenIndex } : {}),
+          ...(matched.screenName ? { screenName: matched.screenName } : {}),
+          ...(matched.itemId ? { itemId: matched.itemId } : {}),
+          ...(matched.dockId ? { dockId: matched.dockId } : {}),
+          ...(matched.folderId ? { folderId: matched.folderId } : {}),
+          ...(matched.folderTitle ? { folderTitle: matched.folderTitle } : {}),
+          ...(matched.bookmarkId ? { bookmarkId: matched.bookmarkId } : {}),
+          ...(matched.icon ? { icon: matched.icon } : {}),
+          ...(matched.iconBg ? { iconBg: matched.iconBg } : {}),
+          ...(matched.background ? { background: matched.background } : {}),
+          ...(matched.previewType ? { previewType: matched.previewType } : {}),
+          ...(matched.iconFit ? { iconFit: matched.iconFit } : {}),
+        },
+      };
+    }
+
+    case 'create_bookmark_folder': {
+      const rawTitle = typeof args.title === 'string' ? stripEmojiFromText(args.title) : '';
+      const folderTitle = rawTitle || (snapshot.lang === 'en' ? 'New Folder' : '新建文件夹');
+      const target = args.target === 'dock' ? 'dock' : 'desktop';
+      const rawBookmarks = Array.isArray(args.bookmarks) ? args.bookmarks : [];
+      const seen = new Set<string>();
+      const items: Array<{
+        id: string;
+        title: string;
+        url: string;
+        selected: boolean;
+        background: string;
+        icon?: string;
+        iconBg?: string;
+        previewType: 'icon' | 'text';
+        iconFit: 'cover' | 'contain';
+      }> = [];
+
+      for (const entry of rawBookmarks) {
+        if (!entry || typeof entry !== 'object') continue;
+        const record = entry as { title?: unknown; url?: unknown };
+        const rawUrl = typeof record.url === 'string' ? record.url.trim() : '';
+        if (!rawUrl || !isSafeHttpLikeUrl(rawUrl)) continue;
+        const url = normalizeUrl(rawUrl);
+        const key = normalizeUrlForCompare(url);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+
+        const preset = matchPresetBookmarkMeta(url);
+        const itemTitle =
+          (typeof record.title === 'string' ? stripEmojiFromText(record.title) : '') ||
+          preset.matchedTitle ||
+          formatDisplayDomain(url) ||
+          url;
+
+        items.push({
+          id: makeActionId('fbi'),
+          title: itemTitle,
+          url,
+          selected: true,
+          background: preset.background,
+          ...(preset.icon ? { icon: preset.icon } : {}),
+          ...(preset.iconBg ? { iconBg: preset.iconBg } : {}),
+          previewType: 'icon',
+          iconFit: 'cover',
+        });
+
+        if (items.length >= 40) break;
+      }
+
+      if (items.length === 0) return null;
+
+      return {
+        id: makeActionId('act_bm_folder'),
+        kind: 'create_bookmark_folder',
+        status: 'pending',
+        payload: {
+          title: folderTitle,
+          target,
+          items,
         },
       };
     }

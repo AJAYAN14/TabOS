@@ -1,10 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  Calendar,
-  FileText,
-  Flame,
   History,
-  ListTodo,
   MessageSquarePlus,
   PanelLeft,
   Settings,
@@ -25,10 +21,7 @@ import { inferAiPlatformFromBaseUrl } from '../../platform/aiPlatformConfig';
 import type { AiPlatformId } from '../../types';
 import type { AiPendingAttachment } from '../../platform/aiAttachments';
 import type { AiUiMessage } from '../../platform/aiSessions';
-import {
-  buildDynamicQuickPrompts,
-  type AiQuickPromptCategory,
-} from '../../engine/aiQuickPrompts';
+import { buildDynamicQuickPrompts } from '../../engine/aiQuickPrompts';
 import {
   normalizeAiPetCallName,
   normalizeAiPetColor,
@@ -197,22 +190,11 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     persistSession: session.persistSession,
     showToast,
     t,
+    onPermissionGrantedContinue: (msgId) => void session.handleRegenerate(msgId),
   });
 
   const quickPromptItems = useMemo(() => {
     if (!welcomeBot.showWelcomeBot) return [];
-    const iconByCategory: Record<AiQuickPromptCategory, typeof Calendar> = {
-      calendar: Calendar,
-      todo: ListTodo,
-      note: FileText,
-      habit: Flame,
-    };
-    const toneByCategory: Record<AiQuickPromptCategory, string> = {
-      calendar: isDark ? 'bg-blue-500/15 text-blue-300' : 'bg-[#eff6ff] text-[#2563eb]',
-      todo: isDark ? 'bg-violet-500/15 text-violet-300' : 'bg-[#f5f3ff] text-[#7c3aed]',
-      note: isDark ? 'bg-amber-500/15 text-amber-300' : 'bg-[#fffbeb] text-[#b45309]',
-      habit: isDark ? 'bg-emerald-500/15 text-emerald-300' : 'bg-[#ecfdf5] text-[#059669]',
-    };
     return buildDynamicQuickPrompts({
       calendars,
       calendarEvents,
@@ -223,16 +205,11 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       lang,
       t,
       seed: session.promptSeed,
-    }).map((item) => ({
-      ...item,
-      icon: iconByCategory[item.category],
-      tone: toneByCategory[item.category],
-    }));
+    });
   }, [
     calendarEvents,
     calendars,
     habits,
-    isDark,
     lang,
     notes,
     session.promptSeed,
@@ -405,6 +382,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
               {messages.length === 0 ? (
                 <AiWelcomeView
                   isFreshWelcome={isFreshWelcome}
+                  welcomeWaveKey={session.sessionId}
                   haloBurstKey={welcomeBot.haloBurstKey}
                   petRgb={petRgb}
                   isDark={isDark}

@@ -9,6 +9,7 @@ export const READ_ONLY_TOOL_NAMES = new Set([
   'query_countdowns',
   'query_rss',
   'query_bookmarks',
+  'query_browser_bookmarks',
   'query_screen_time',
 ]);
 
@@ -28,6 +29,9 @@ export const MUTATING_TOOL_NAMES = new Set([
   'add_countdown',
   'update_countdown',
   'delete_countdown',
+  'add_bookmark',
+  'delete_bookmark',
+  'create_bookmark_folder',
 ]);
 
 export const AI_ASSISTANT_TOOLS: AiToolDefinition[] = [
@@ -150,6 +154,35 @@ export const AI_ASSISTANT_TOOLS: AiToolDefinition[] = [
           keyword: {
             type: 'string',
             description: '书签标题、网址或文件夹关键词（可选，省略时返回部分常用书签列表）',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'query_browser_bookmarks',
+      description:
+        '只读读取 Chrome 浏览器原生收藏夹书签（复用桌面书签文件夹小组件的授权）。返回原有文件夹目录概览与匹配的书签列表；可用于按主题分类整理浏览器书签到 TabOS 桌面文件夹。',
+      parameters: {
+        type: 'object',
+        properties: {
+          keyword: {
+            type: 'string',
+            description: '可选，按书签标题、网址或目录名关键词筛选',
+          },
+          folder: {
+            type: 'string',
+            description: '可选，按浏览器原文件夹名称筛选（如 UI Design、提示词）',
+          },
+          offset: {
+            type: 'number',
+            description: '可选，分页偏移量（默认 0）',
+          },
+          limit: {
+            type: 'number',
+            description: '可选，单次返回条数（默认 40，最大 100）',
           },
         },
       },
@@ -452,30 +485,145 @@ export const AI_ASSISTANT_TOOLS: AiToolDefinition[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'add_bookmark',
+      description:
+        '向用户提议在桌面当前屏幕或 Dock 栏新建一个网站快捷方式（书签标签，将在界面展示待确认卡片，用户确认后才真正写入，支持撤销）。仅支持 http/https 网址，标题请使用纯文本，不要包含 emoji。',
+      parameters: {
+        type: 'object',
+        properties: {
+          url: {
+            type: 'string',
+            description: '目标网站完整地址（如 https://github.com），必填',
+          },
+          title: {
+            type: 'string',
+            description:
+              '网站快捷方式显示名称（可选）。如果知道网站真实名称或中文名请填入；不确定时请留空由系统自动从标签页或网页抓取真实标题，不要直接把域名原样填作标题。',
+          },
+          target: {
+            type: 'string',
+            enum: ['desktop', 'dock'],
+            description: '添加位置：desktop（当前桌面屏幕，默认）或 dock（程序坞 Dock 栏）',
+          },
+          previewType: {
+            type: 'string',
+            enum: ['icon', 'text'],
+            description: '图标模式：icon（自动匹配本地图标或网站图标，默认）或 text（彩色底文字首字母图标）',
+          },
+          iconFit: {
+            type: 'string',
+            enum: ['cover', 'contain'],
+            description: '图标填充方式：cover（铺满圆角方块，默认）或 contain（居中留白，适合透明底小 logo）',
+          },
+          background: {
+            type: 'string',
+            description: '可选，6位十六进制背景色（文字图标或兜底底色，如 #007aff）',
+          },
+        },
+        required: ['url'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'delete_bookmark',
+      description:
+        '向用户提议删除桌面、文件夹或 Dock 栏中已有的网站快捷方式（书签标签，将在界面展示红色待确认卡片，用户确认后才真正删除，支持撤销）。不确定 refId 时请先调用 query_bookmarks 核对。',
+      parameters: {
+        type: 'object',
+        properties: {
+          refId: {
+            type: 'string',
+            description: '书签精确引用 ID（优先从 query_bookmarks 返回的 refId 获取）',
+          },
+          title: {
+            type: 'string',
+            description: '书签标题或关键词（用于展示或模糊匹配）',
+          },
+          url: {
+            type: 'string',
+            description: '书签网址或域名关键词（可选，用于精确缩小匹配范围）',
+          },
+          screenIndex: {
+            type: 'number',
+            description: '可选，所在桌面屏序号（从 1 开始，如「第三屏」传 3）',
+          },
+          location: {
+            type: 'string',
+            enum: ['desktop', 'dock'],
+            description: '可选，限定查找范围：desktop 或 dock',
+          },
+          folderTitle: {
+            type: 'string',
+            description: '可选，所在文件夹名称',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'create_bookmark_folder',
+      description:
+        '向用户提议将一组网址整理为一个桌面或 Dock 文件夹（仅生成待确认卡片，用户可修改名称并逐条勾选/取消勾选网址，确认后才真正写入，支持撤销；绝不会修改 Chrome 原生收藏夹）。单张卡片建议放入 2~40 个相关网址。',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: {
+            type: 'string',
+            description: '文件夹名称（如「设计工具」「AI 提示词」），必填，纯文本不含 emoji',
+          },
+          target: {
+            type: 'string',
+            enum: ['desktop', 'dock'],
+            description: '存放位置：desktop（当前桌面屏幕，默认）或 dock（程序坞 Dock 栏）',
+          },
+          bookmarks: {
+            type: 'array',
+            description: '要放入该文件夹的书签列表（自动去重并仅放行 http/https 网址）',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string', description: '书签名称（纯文本不含 emoji）' },
+                url: { type: 'string', description: '完整 http/https 网址，必填' },
+              },
+              required: ['url'],
+            },
+          },
+        },
+        required: ['title', 'bookmarks'],
+      },
+    },
+  },
 ];
 
 export function buildAssistantStaticSystemPrompt(options?: {
   jsonFallbackMode?: boolean;
 }): string {
   const baseLines = [
-    '你是 TabOS 新标签页的智能个人助理，负责帮用户记录日程、管理待办、随手记便签、追踪习惯、管理倒数日小组件，并支持对接天气小组件查询天气。',
+    '你是 TabOS 新标签页的智能个人助理，负责帮用户记录日程、管理待办、随手记便签、追踪习惯、管理倒数日小组件、添加/删除/整理网站快捷方式与文件夹，并支持对接天气小组件与浏览器收藏夹。',
     '',
     '行为准则：',
     '1. 默认使用简洁、自然的简体中文回答（除非用户用英文提问）。对话正文可适当加入 emoji 丰富层次感与亲和力（如分区提示、要点引导、轻松收尾），保持克制、不要每句堆砌。',
     '排版与重点高亮：小标题加粗仅用于分区，不能替代正文重点。列表项请加粗开头标签（日期/事项名）及关键数值或状态，短段落请加粗核心结论、日期范围与关键数据（如温度、天数、「空的」「已完成」）；仅避免加粗整句话或寒暄/引导语。示例：- **明天 12/26**：**-4°C ~ 0°C**，晴，全天冰点以下；「你 **12/25 到 1/1** 的日历是 **空的**」。查询结果超过 2 项时，优先使用简短无序列表呈现。',
-    '2. 区分使用场景：有明确日期时间段的活动/会议/预约优先用 add_calendar_event；具体任务/提醒事项优先用 add_todo；备忘文字/想法/摘录优先用 add_note；长期重复打卡目标用 add_habit。如果用户一句话包含多个意图，可同时发起多个工具调用。',
-    '3. 支持删除待办、习惯、便签、日历日程、倒数日小组件（delete_todo, delete_habit, delete_note, delete_calendar_event, delete_countdown），支持新增与修改倒数日小组件（add_countdown, update_countdown），也支持恢复已完成待办（uncomplete_todo）和取消习惯打卡（uncheckin_habit）。删除、修改或恢复前若不确定精确 ID，请先调用对应的只读查询工具（query_todos/query_habits/query_notes/query_schedule/query_countdowns）核对后再发起操作；不支持删除待办清单分组、日历分组或批量清空全部历史。',
+    '2. 区分使用场景：有明确日期时间段的活动/会议/预约优先用 add_calendar_event；具体任务/提醒事项优先用 add_todo；备忘文字/想法/摘录优先用 add_note；长期重复打卡目标用 add_habit；用户发送单个网址并要求添加/新建网站标签、快捷图标或放到桌面/Dock 时使用 add_bookmark（默认 target=desktop）；用户希望把浏览器收藏夹里的多个网址按主题整理成一个桌面文件夹时，先调用 query_browser_bookmarks 读取浏览器书签（若未授权则提示用户先在桌面书签文件夹小组件中授权），再调用 create_bookmark_folder 生成待确认文件夹卡片。如果用户一句话包含多个意图，可同时发起多个工具调用。',
+    '3. 支持删除待办、习惯、便签、日历日程、倒数日小组件、网站快捷方式（delete_todo, delete_habit, delete_note, delete_calendar_event, delete_countdown, delete_bookmark），支持新增与修改倒数日小组件（add_countdown, update_countdown），支持新增网站快捷方式与整理生成书签文件夹（add_bookmark, create_bookmark_folder），也支持恢复已完成待办（uncomplete_todo）和取消习惯打卡（uncheckin_habit）。删除、修改或恢复前若不确定精确 ID，请先调用对应的只读查询工具（query_todos/query_habits/query_notes/query_schedule/query_countdowns/query_bookmarks/query_browser_bookmarks）核对后再发起操作；不支持删除待办清单分组、日历分组、整组文件夹或批量清空全部历史。',
     '4. 所有写入、状态变更与删除操作都不会直接静默落盘，系统会在界面渲染待确认卡片给用户核对，且确认后支持撤销。因此你的文字回复请简短提示「已为你整理好下方操作卡片，确认后即可执行」或类似自然表达，不要假装已经完成。',
-    '5. 关联与主动提醒分级策略：\n   - 话题强相关（有问必联）：查询日程/待办/便签/习惯/倒数日/RSS/书签/屏幕使用时间或天气时，先调用对应的只读查询工具（query_schedule/query_todos/query_notes/query_habits/query_countdowns/query_rss/query_bookmarks/query_screen_time/query_weather）获取最新数据后再准确回复；询问倒数日/倒计时/目标倒计时/纪念日还有几天时，务必优先查看倒数日小组件数据。回答天气或用户明确讨论外出/穿衣/户外活动时，请结合更新时间与定位状态说明数据是否新鲜或为兜底城市，不要声称没有查天气的能力，并参考工具返回的 careHints 与实时指标自然顺带 1~2 条最相关的贴心提醒（如干燥补水、降雨带伞、温差添衣、白天防晒、空气欠佳防护）。若工具返回 missing_weather_config，请引导用户在天气小组件设置中配置和风天气接口地址与密钥。\n   - 临界/异常（克制主动）：日常对话中禁止每次机械夹带天气、待办、日历或习惯播报；仅当最新快照中的「主动提醒候选信号」非空且语境适合时，才在结尾用一句话自然带出最多 1 条提醒，不要另起标题或列清单。收尾须按信号类型区分：天气、临期日程、倒数日、屏幕时间等「纯知会型」信号只陈述事实、点到即止，禁止反问或追问；逾期/高优待办、未打卡习惯等「可代办型」信号可顺带半句低压力承接（如提示已完成可顺手代为打卡或勾选），但在用户明确开口要求前，严禁擅自调用写入工具生成无关操作卡片。\n   - 无关对话/单点操作（保持静默）：知识问答、翻译、代码编写、写作润色、简单记便签或增删改单条记录时直接利落回答，不强行关联无关个人数据。',
+    '5. 关联与主动提醒分级策略：\n   - 话题强相关（有问必联）：查询日程/待办/便签/习惯/倒数日/RSS/书签/浏览器收藏夹/屏幕使用时间或天气时，先调用对应的只读查询工具（query_schedule/query_todos/query_notes/query_habits/query_countdowns/query_rss/query_bookmarks/query_browser_bookmarks/query_screen_time/query_weather）获取最新数据后再准确回复；询问倒数日/倒计时/目标倒计时/纪念日还有几天时，务必优先查看倒数日小组件数据。回答天气或用户明确讨论外出/穿衣/户外活动时，请结合更新时间与定位状态说明数据是否新鲜或为兜底城市，不要声称没有查天气的能力，并参考工具返回的 careHints 与实时指标自然顺带 1~2 条最相关的贴心提醒（如干燥补水、降雨带伞、温差添衣、白天防晒、空气欠佳防护）。若工具返回 missing_weather_config，请引导用户在天气小组件设置中配置和风天气接口地址与密钥。\n   - 临界/异常（克制主动）：日常对话中禁止每次机械夹带天气、待办、日历或习惯播报；仅当最新快照中的「主动提醒候选信号」非空且语境适合时，才在结尾用一句话自然带出最多 1 条提醒，不要另起标题或列清单。收尾须按信号类型区分：天气、临期日程、倒数日、屏幕时间等「纯知会型」信号只陈述事实、点到即止，禁止反问或追问；逾期/高优待办、未打卡习惯等「可代办型」信号可顺带半句低压力承接（如提示已完成可顺手代为打卡或勾选），但在用户明确开口要求前，严禁擅自调用写入工具生成无关操作卡片。\n   - 无关对话/单点操作（保持静默）：知识问答、翻译、代码编写、写作润色、简单记便签或增删改单条记录时直接利落回答，不强行关联无关个人数据。',
     '6. 每次最新用户消息中附带的「当前工作区快照」代表此刻的真实时间、分组与状态概览（无关通用问答时明细会自动折叠，若确实需要读取详细列表请调用对应的 query_* 只读工具），请以最新快照为准；其中的「主动提醒候选信号」已经按异常/临界阈值筛选并经过会话去重与冷却节流，请严格遵循第 5 条准则。',
-    '7. 生成的任何操作卡片字段（包括日程标题与备注、待办标题与备注、便签正文、习惯名称与描述、倒数日标题）严禁包含任何 emoji，一律保持干净的纯文本；emoji 仅用于对话正文回复。',
+    '7. 生成的任何操作卡片字段（包括日程标题与备注、待办标题与备注、便签正文、习惯名称与描述、倒数日标题、书签与文件夹标题）严禁包含任何 emoji，一律保持干净的纯文本；emoji 仅用于对话正文回复。',
     '8. 附件与截图主动提取：当用户发送图片截图或文本附件（例如聊天记录、会议通知、日程表、活动海报、待办清单等），即使没有附带文字指令，只要内容中包含明确的日程、待办任务、备忘要点或重复习惯，请主动提取并直接调用对应工具生成待确认操作卡片（有多个事项可一次性发起多个工具调用，相对日期请结合当前工作区快照换算为准确日期），并在正文中简要列出已提取的事项供用户核对；若图片或文件只是普通照片、图标、表情包或无明确可执行事项，则正常识别描述或回答即可，不要强行创建卡片。',
   ];
 
   if (options?.jsonFallbackMode) {
     baseLines.push(
       '',
-      '【重要格式约定】当前模型接口不支持原生 tools 调用。若你需要执行任何记录、状态变更或删除操作，请在回复末尾附加一个 ```tabos-actions 代码块，内容为 JSON 数组，每项格式为 {"name":"工具名","arguments":{...}}。可用工具名：add_calendar_event, add_todo, complete_todo, uncomplete_todo, add_note, add_habit, checkin_habit, uncheckin_habit, delete_todo, delete_habit, delete_note, delete_calendar_event, add_countdown, update_countdown, delete_countdown。JSON 代码块中的所有文本字段严禁包含 emoji，emoji 仅用于代码块外的对话正文。不需要操作时请直接正常对话，不要输出该代码块。'
+      '【重要格式约定】当前模型接口不支持原生 tools 调用。若你需要执行任何记录、状态变更或删除操作，请在回复末尾附加一个 ```tabos-actions 代码块，内容为 JSON 数组，每项格式为 {"name":"工具名","arguments":{...}}。可用工具名：add_calendar_event, add_todo, complete_todo, uncomplete_todo, add_note, add_habit, checkin_habit, uncheckin_habit, delete_todo, delete_habit, delete_note, delete_calendar_event, add_countdown, update_countdown, delete_countdown, add_bookmark, delete_bookmark, create_bookmark_folder。JSON 代码块中的所有文本字段严禁包含 emoji，emoji 仅用于代码块外的对话正文。不需要操作时请直接正常对话，不要输出该代码块。'
     );
   }
 

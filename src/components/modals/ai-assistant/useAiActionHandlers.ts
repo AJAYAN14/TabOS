@@ -9,6 +9,7 @@ import {
   type AiActionUndoData,
   type AiProposedAction,
 } from '../../../engine/aiTools';
+import { requestOptionalPermissions } from '../../../platform/browser';
 
 interface UseAiActionHandlersParams {
   sessionId: string;
@@ -21,6 +22,7 @@ interface UseAiActionHandlersParams {
   ) => Promise<void>;
   showToast: ReturnType<typeof useToastStore.getState>['showToast'];
   t: ReturnType<typeof useT>;
+  onPermissionGrantedContinue?: (msgId: string) => void;
 }
 
 export function useAiActionHandlers({
@@ -30,6 +32,7 @@ export function useAiActionHandlers({
   persistSession,
   showToast,
   t,
+  onPermissionGrantedContinue,
 }: UseAiActionHandlersParams) {
   const updateActionInMessage = (msgId: string, nextAction: AiProposedAction) => {
     setMessages((prev) => {
@@ -65,6 +68,35 @@ export function useAiActionHandlers({
     const targetMsg = messagesRef.current.find((m) => m.id === msgId);
     const targetAction = targetMsg?.actions?.find((a) => a.id === actionId);
     if (!targetAction || targetAction.status !== 'pending') return;
+
+    if (targetAction.kind === 'request_browser_permission') {
+      const perm = targetAction.payload.permission;
+      void requestOptionalPermissions([perm]).then((granted) => {
+        if (!granted) {
+          showToast({
+            message: t.aiAssistantPermissionDenied,
+            variant: 'error',
+          });
+          return;
+        }
+        const isLatestMsg =
+          messagesRef.current[messagesRef.current.length - 1]?.id === msgId;
+        updateActionInMessage(msgId, {
+          ...targetAction,
+          status: 'confirmed',
+          errorMessage: undefined,
+        });
+        if (isLatestMsg && onPermissionGrantedContinue) {
+          onPermissionGrantedContinue(msgId);
+        } else {
+          showToast({
+            message: t.aiAssistantPermissionGranted,
+            variant: 'success',
+          });
+        }
+      });
+      return;
+    }
 
     const result = executeProposedAction(
       targetAction,
@@ -108,6 +140,7 @@ export function useAiActionHandlers({
 
     const updatedActions = targetMsg.actions.map((act): AiProposedAction => {
       if (act.status !== 'pending') return act;
+      if (act.kind === 'request_browser_permission') return act;
       const res = executeProposedAction(act, useAppStore.getState(), useAppStore.getState);
       if (res.ok) {
         successCount += 1;

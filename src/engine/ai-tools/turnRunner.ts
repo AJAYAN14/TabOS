@@ -22,6 +22,53 @@ import {
 import { buildAssistantContextSnapshot, selectStableHistoryWindow } from './contextBuilder';
 import { extractFallbackActionsFromText, parseToolCallToProposedAction } from './actionParser';
 import { executeReadOnlyToolAsync } from './readOnlyTools';
+import { makeActionId, stripEmojiFromText } from './shared';
+import { fetchSiteMetadata, isDomainLikeTitle } from '../../platform/browser';
+
+async function enrichBookmarkProposedActions(
+  actions: AiProposedAction[]
+): Promise<AiProposedAction[]> {
+  const hasBookmark = actions.some(
+    (a) =>
+      a.kind === 'add_bookmark' &&
+      (!a.payload.icon || isDomainLikeTitle(a.payload.title, a.payload.url))
+  );
+  if (!hasBookmark) return actions;
+
+  return Promise.all(
+    actions.map(async (act): Promise<AiProposedAction> => {
+      if (act.kind !== 'add_bookmark') return act;
+      const needsTitle = isDomainLikeTitle(act.payload.title, act.payload.url);
+      const needsIcon = !act.payload.icon;
+      if (!needsTitle && !needsIcon) return act;
+      try {
+        const meta = await fetchSiteMetadata(act.payload.url, {
+          requestPermissionIfNeeded: false,
+          timeoutMs: 4000,
+        });
+        const cleanMetaTitle = meta.title ? stripEmojiFromText(meta.title) : '';
+        const nextTitle =
+          needsTitle && cleanMetaTitle && !isDomainLikeTitle(cleanMetaTitle, act.payload.url)
+            ? cleanMetaTitle
+            : act.payload.title;
+        const nextIcon = needsIcon && meta.icon ? meta.icon : act.payload.icon;
+        return {
+          ...act,
+          payload: {
+            ...act.payload,
+            title: nextTitle,
+            ...(nextIcon ? { icon: nextIcon } : {}),
+            ...(meta.needsPermission && isDomainLikeTitle(nextTitle, act.payload.url)
+              ? { needsSitePermission: true }
+              : { needsSitePermission: undefined }),
+          },
+        };
+      } catch {
+        return act;
+      }
+    })
+  );
+}
 
 function accumulateUsage(
   total: AiTokenUsage | undefined,
@@ -223,6 +270,38 @@ export async function runAiAssistantTurn(params: {
           applyWeatherUpdate,
           applyRssUpdate
         );
+        if (rc.function.name === 'query_browser_bookmarks') {
+          try {
+            const parsed = JSON.parse(toolResult) as { reason?: string };
+            if (
+              parsed.reason === 'permission_required' &&
+              !collectedActions.some(
+                (a) =>
+                  a.kind === 'request_browser_permission' &&
+                  a.payload.permission === 'bookmarks'
+              )
+            ) {
+              collectedActions.push({
+                id: makeActionId('act_perm'),
+                kind: 'request_browser_permission',
+                status: 'pending',
+                payload: {
+                  permission: 'bookmarks',
+                  label:
+                    params.snapshot.lang === 'en'
+                      ? 'Allow Browser Bookmarks Access'
+                      : '读取浏览器收藏夹',
+                  description:
+                    params.snapshot.lang === 'en'
+                      ? 'Grant read-only access to Chrome bookmarks so the assistant can immediately continue.'
+                      : '授权后可只读读取 Chrome 收藏夹，AI 将立即自动继续刚才的请求。',
+                },
+              });
+            }
+          } catch {
+            // 忽略非法 JSON
+          }
+        }
         messages.push({
           role: 'tool',
           tool_call_id: rc.id,
@@ -236,6 +315,10 @@ export async function runAiAssistantTurn(params: {
 
     finalText = res.text;
     break;
+  }
+
+  if (collectedActions.some((a) => a.kind === 'add_bookmark')) {
+    collectedActions = await enrichBookmarkProposedActions(collectedActions);
   }
 
   if (!finalText && collectedActions.length > 0) {

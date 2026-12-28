@@ -37,6 +37,7 @@ export interface BookmarkData {
   iconBg?: string;
   previewType: BookmarkPreviewType;
   icon?: string;
+  iconFit?: 'cover' | 'contain';
   previewImageId?: string;
   description?: string;
 }

@@ -11,6 +11,12 @@ import { isHabitScheduledToday } from '../habits';
 import type { AiToolCall } from '../../platform/ai';
 import { fetchWeatherSnapshot, searchWeatherCities } from '../../platform/weather';
 import { fetchRssFeed } from '../../platform/rss';
+import {
+  flattenBookmarkTree,
+  getBrowserBookmarkTree,
+  hasOptionalPermissions,
+  isExtensionEnv,
+} from '../../platform/browser';
 import type { AiRssUpdateEvent, AiWeatherUpdateEvent, AiWorkspaceSnapshot } from './types';
 import {
   expandCountdownEntries,
@@ -327,6 +333,78 @@ async function executeQueryRssTool(
   });
 }
 
+async function executeQueryBrowserBookmarksTool(
+  args: Record<string, unknown>
+): Promise<string> {
+  if (!isExtensionEnv()) {
+    return JSON.stringify({
+      ok: false,
+      reason: 'not_extension',
+      message: '当前为 Web 预览环境，无法读取浏览器原生书签（请在 Chrome 扩展中使用）',
+    });
+  }
+  const canRead = await hasOptionalPermissions(['bookmarks']);
+  if (!canRead) {
+    return JSON.stringify({
+      ok: false,
+      reason: 'permission_required',
+      message:
+        '尚未授予浏览器书签读取权限，界面已自动在回复下方弹出授权按钮卡片。请简短引导用户直接点击下方按钮授权即可自动继续（不要要求用户去桌面小组件找）。',
+    });
+  }
+
+  const tree = await getBrowserBookmarkTree();
+  const flat = flattenBookmarkTree(tree);
+
+  const folderCounts = new Map<string, number>();
+  for (const item of flat) {
+    const path = item.folderPath.length > 0 ? item.folderPath.join(' / ') : '根目录';
+    folderCounts.set(path, (folderCounts.get(path) ?? 0) + 1);
+  }
+  const folders = Array.from(folderCounts.entries())
+    .map(([path, count]) => ({ path, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 30);
+
+  const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
+  const folderFilter = typeof args.folder === 'string' ? args.folder.trim().toLowerCase() : '';
+  const offset =
+    typeof args.offset === 'number' && Number.isFinite(args.offset) && args.offset >= 0
+      ? Math.floor(args.offset)
+      : 0;
+  const limit =
+    typeof args.limit === 'number' && Number.isFinite(args.limit) && args.limit > 0
+      ? Math.min(100, Math.max(1, Math.floor(args.limit)))
+      : 40;
+
+  const filtered = flat.filter((item) => {
+    const pathText = item.folderPath.join(' / ').toLowerCase();
+    if (folderFilter && !pathText.includes(folderFilter)) return false;
+    if (keyword) {
+      const hay = `${item.title} ${item.url} ${pathText}`.toLowerCase();
+      if (!hay.includes(keyword)) return false;
+    }
+    return true;
+  });
+
+  const page = filtered.slice(offset, offset + limit).map((item) => ({
+    title: item.title,
+    url: item.url,
+    folderPath: item.folderPath.length > 0 ? item.folderPath.join(' / ') : '根目录',
+  }));
+
+  return JSON.stringify({
+    ok: true,
+    total: flat.length,
+    matchedCount: filtered.length,
+    offset,
+    limit,
+    hasMore: offset + page.length < filtered.length,
+    folders,
+    bookmarks: page,
+  });
+}
+
 export async function executeReadOnlyToolAsync(
   call: AiToolCall,
   snapshot: AiWorkspaceSnapshot,
@@ -348,6 +426,9 @@ export async function executeReadOnlyToolAsync(
       snapshot,
       onRssUpdated
     );
+  }
+  if (call.function.name === 'query_browser_bookmarks') {
+    return executeQueryBrowserBookmarksTool(safeParseArgs(call.function.arguments));
   }
   return executeReadOnlyTool(call, snapshot, now);
 }
@@ -569,13 +650,22 @@ export function executeReadOnlyTool(
             (b) =>
               b.title.toLowerCase().includes(keyword) ||
               b.url.toLowerCase().includes(keyword) ||
-              (b.folderTitle ?? '').toLowerCase().includes(keyword)
+              (b.folderTitle ?? '').toLowerCase().includes(keyword) ||
+              (b.screenName ?? '').toLowerCase().includes(keyword)
           )
         : all;
       return JSON.stringify({
         total: all.length,
         matchedCount: matched.length,
-        bookmarks: matched.slice(0, 30),
+        bookmarks: matched.slice(0, 30).map((b) => ({
+          ...(b.refId ? { refId: b.refId } : {}),
+          title: b.title,
+          url: b.url,
+          location: b.location,
+          ...(typeof b.screenIndex === 'number' ? { screenIndex: b.screenIndex } : {}),
+          ...(b.screenName ? { screenName: b.screenName } : {}),
+          ...(b.folderTitle ? { folderTitle: b.folderTitle } : {}),
+        })),
       });
     }
 

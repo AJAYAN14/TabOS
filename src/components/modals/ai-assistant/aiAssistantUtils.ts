@@ -1,6 +1,5 @@
-import type { LucideIcon } from 'lucide-react';
 import type { AiProposedAction } from '../../../engine/aiTools';
-import type { AiQuickPromptCategory } from '../../../engine/aiQuickPrompts';
+import type { AiQuickPromptItem } from '../../../engine/aiQuickPrompts';
 import type { AiPlatformId } from '../../../types';
 
 export const ACTION_STATUS_LABELS: Record<AiProposedAction['status'], string> = {
@@ -48,14 +47,7 @@ export interface ModelMenuAnchorState {
   bottom: number;
 }
 
-export interface QuickPromptItem {
-  id: string;
-  category: AiQuickPromptCategory;
-  prompt: string;
-  tag: string;
-  icon: LucideIcon;
-  tone: string;
-}
+export type QuickPromptItem = AiQuickPromptItem;
 
 export function getActionPayloadSummary(action: AiProposedAction): string {
   const payload = action.payload as unknown as Record<string, unknown>;

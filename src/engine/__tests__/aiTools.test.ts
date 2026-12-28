@@ -15,7 +15,9 @@ import {
   executeReadOnlyToolAsync,
   extractFallbackActionsFromText,
   isWorkspaceRelevantQuery,
+  matchPresetBookmarkMeta,
   parseToolCallToProposedAction,
+  resolvePresetBookmarkIconSrc,
   revertProposedAction,
   runAiAssistantTurn,
   selectStableHistoryWindow,
@@ -2457,6 +2459,654 @@ describe('aiTools 引擎', () => {
       expect(sentMessages[1].content).not.toContain('买牛奶');
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('matchPresetBookmarkMeta 与 resolvePresetBookmarkIconSrc 正确匹配内置图标并兼容 webp 映射', () => {
+    const gh = matchPresetBookmarkMeta('https://www.github.com/openai/openai-node');
+    expect(gh.matched).toBe(true);
+    expect(gh.icon).toBe('./static/images/bookmarks/github.webp');
+    expect(gh.matchedTitle).toBe('GitHub');
+
+    const gmail = matchPresetBookmarkMeta('https://mail.google.com/mail/u/0/');
+    expect(gmail.matched).toBe(true);
+    expect(resolvePresetBookmarkIconSrc(gmail.icon)).toBe('./static/images/bookmarks/gmail.webp');
+
+    const unknown = matchPresetBookmarkMeta('https://example-unknown-site.dev/docs');
+    expect(unknown.matched).toBe(false);
+    expect(unknown.icon).toBeUndefined();
+    expect(unknown.background).toMatch(/^#[0-9a-fA-F]{6}$/);
+  });
+
+  it('add_bookmark 解析拦截非法协议、支持去 emoji、自动匹配图标及重复检测', () => {
+    const snapshotWithBookmarks: AiWorkspaceSnapshot = {
+      ...mockSnapshot,
+      bookmarks: [
+        {
+          title: 'GitHub',
+          url: 'https://github.com/',
+          location: 'desktop',
+          folderTitle: '开发',
+        },
+      ],
+    };
+
+    expect(
+      parseToolCallToProposedAction(
+        {
+          id: 'bm-bad',
+          type: 'function',
+          function: {
+            name: 'add_bookmark',
+            arguments: JSON.stringify({ url: 'javascript:alert(1)', title: '恶意' }),
+          },
+        },
+        snapshotWithBookmarks,
+        fixedNow
+      )
+    ).toBeNull();
+
+    const dupAction = parseToolCallToProposedAction(
+      {
+        id: 'bm-dup',
+        type: 'function',
+        function: {
+          name: 'add_bookmark',
+          arguments: JSON.stringify({ url: 'github.com', title: '代码 🚀' }),
+        },
+      },
+      snapshotWithBookmarks,
+      fixedNow
+    );
+    expect(dupAction?.kind).toBe('add_bookmark');
+    if (dupAction?.kind === 'add_bookmark') {
+      expect(dupAction.status).toBe('pending');
+      expect(dupAction.payload.url).toBe('https://github.com');
+      expect(dupAction.payload.title).toBe('代码');
+      expect(dupAction.payload.target).toBe('desktop');
+      expect(dupAction.payload.icon).toBe('./static/images/bookmarks/github.webp');
+      expect(dupAction.payload.duplicateLocation).toBe('桌面 · 开发');
+    }
+
+    const fallback = extractFallbackActionsFromText(
+      '已整理好：\n```tabos-actions\n[{"name":"add_bookmark","arguments":{"url":"https://www.bilibili.com","target":"dock"}}]\n```'
+    );
+    expect(fallback.toolCalls).toHaveLength(1);
+    expect(fallback.toolCalls[0].function.name).toBe('add_bookmark');
+  });
+
+  it('add_bookmark 确认后写入桌面或 Dock 并支持一键撤销，Dock 已满时返回失败', () => {
+    const screens: Screen[] = [{ id: 's1', name: 'Screen 1', layout: [] }];
+    const dock: Array<{ id: string; data: { type: 'bookmark'; title: string; url: string; background: string; previewType: 'icon' } }> = [];
+    let seq = 1;
+
+    const makeStore = (dockFull = false): AiActionStoreDeps => ({
+      todos: [],
+      todosHistory: [],
+      notes: [],
+      habits: [],
+      calendarEvents: [],
+      screens,
+      dock: dock as unknown as AiActionStoreDeps['dock'],
+      addCalendarEvent: vi.fn(() => 'ev'),
+      removeCalendarEvent: vi.fn(),
+      restoreCalendarEvents: vi.fn(),
+      addTodo: vi.fn(() => 't'),
+      updateTodo: vi.fn(),
+      completeTodo: vi.fn(),
+      uncompleteTodo: vi.fn(),
+      removeTodo: vi.fn(),
+      removeTodoHistory: vi.fn(),
+      restoreTodos: vi.fn(),
+      restoreTodoHistoryItem: vi.fn(),
+      addNote: vi.fn(() => 'n'),
+      removeNote: vi.fn(),
+      restoreNotes: vi.fn(),
+      addHabit: vi.fn(() => 'h'),
+      removeHabit: vi.fn(),
+      restoreHabits: vi.fn(),
+      toggleHabitCheckIn: vi.fn(),
+      addItemToActiveScreen: vi.fn((data) => {
+        screens[0].layout.push({
+          id: `item_${seq++}`,
+          position: { x: 0, y: 0, w: 1, h: 1 },
+          data,
+        });
+        return true;
+      }),
+      removeScreenItem: vi.fn((screenId, itemId) => {
+        const sc = screens.find((s) => s.id === screenId);
+        if (sc) sc.layout = sc.layout.filter((it) => it.id !== itemId);
+      }),
+      addBookmarkToDock: vi.fn((data) => {
+        if (dockFull) return false;
+        dock.push({
+          id: `dock_${seq++}`,
+          data: data as (typeof dock)[number]['data'],
+        });
+        return true;
+      }),
+      removeDockItem: vi.fn((dockId) => {
+        const idx = dock.findIndex((d) => d.id === dockId);
+        if (idx >= 0) dock.splice(idx, 1);
+      }),
+    });
+
+    const store = makeStore(false);
+    const deskRes = executeProposedAction(
+      {
+        id: 'act-bm-1',
+        kind: 'add_bookmark',
+        status: 'pending',
+        payload: {
+          title: 'GitHub',
+          url: 'https://github.com',
+          target: 'desktop',
+          previewType: 'icon',
+          icon: './static/images/bookmarks/github.webp',
+          iconBg: '#040000',
+          background: '#202429',
+        },
+      },
+      store,
+      () => store
+    );
+    expect(deskRes.ok).toBe(true);
+    expect(screens[0].layout).toHaveLength(1);
+    expect(deskRes.undoData?.type).toBe('remove_created_bookmark');
+
+    const undoDesk = revertProposedAction(deskRes.undoData, store);
+    expect(undoDesk.ok).toBe(true);
+    expect(screens[0].layout).toHaveLength(0);
+
+    const dockRes = executeProposedAction(
+      {
+        id: 'act-bm-2',
+        kind: 'add_bookmark',
+        status: 'pending',
+        payload: {
+          title: 'B站',
+          url: 'https://www.bilibili.com',
+          target: 'dock',
+          previewType: 'text',
+          background: '#fb7299',
+        },
+      },
+      store,
+      () => store
+    );
+    expect(dockRes.ok).toBe(true);
+    expect(dock).toHaveLength(1);
+    expect(dockRes.undoData?.type).toBe('remove_created_dock_bookmark');
+
+    const undoDock = revertProposedAction(dockRes.undoData, store);
+    expect(undoDock.ok).toBe(true);
+    expect(dock).toHaveLength(0);
+
+    const fullStore = makeStore(true);
+    const fullRes = executeProposedAction(
+      {
+        id: 'act-bm-3',
+        kind: 'add_bookmark',
+        status: 'pending',
+        payload: {
+          title: 'B站',
+          url: 'https://www.bilibili.com',
+          target: 'dock',
+          previewType: 'icon',
+          background: '#fb7299',
+        },
+      },
+      fullStore,
+      () => fullStore
+    );
+    expect(fullRes.ok).toBe(false);
+    expect(fullRes.error).toContain('Dock');
+
+    const containAction = parseToolCallToProposedAction(
+      {
+        id: 'bm-fit',
+        type: 'function',
+        function: {
+          name: 'add_bookmark',
+          arguments: JSON.stringify({
+            url: 'https://dash.cocoduck.live',
+            iconFit: 'contain',
+          }),
+        },
+      },
+      mockSnapshot,
+      fixedNow
+    );
+    expect(containAction?.kind).toBe('add_bookmark');
+    if (containAction?.kind === 'add_bookmark') {
+      expect(containAction.payload.iconFit).toBe('contain');
+      const fitRes = executeProposedAction(containAction, store, () => store);
+      expect(fitRes.ok).toBe(true);
+      const created = screens[0].layout[screens[0].layout.length - 1];
+      if (created.data.type === 'bookmark') {
+        expect(created.data.iconFit).toBe('contain');
+      }
+    }
+
+    const defaultFitAction = parseToolCallToProposedAction(
+      {
+        id: 'bm-fit-default',
+        type: 'function',
+        function: {
+          name: 'add_bookmark',
+          arguments: JSON.stringify({ url: 'https://dash.cocoduck.live' }),
+        },
+      },
+      mockSnapshot,
+      fixedNow
+    );
+    expect(defaultFitAction?.kind).toBe('add_bookmark');
+    if (defaultFitAction?.kind === 'add_bookmark') {
+      expect(defaultFitAction.payload.iconFit).toBe('cover');
+    }
+  });
+
+  it('delete_bookmark 支持按屏号/refId 精确匹配桌面、文件夹及 Dock 书签并支持撤销', () => {
+    const screens: Screen[] = [
+      { id: 's1', name: 'Screen 1', layout: [] },
+      { id: 's2', name: 'Screen 2', layout: [] },
+      {
+        id: 's3',
+        name: 'Screen 3',
+        layout: [
+          {
+            id: 'bm-coco',
+            position: { x: 0, y: 0, w: 1, h: 1 },
+            data: {
+              type: 'bookmark',
+              title: 'dash.cocoduck.live',
+              url: 'https://dash.cocoduck.live/user',
+              background: '#f5f500',
+              previewType: 'icon',
+              iconFit: 'cover',
+            },
+          },
+          {
+            id: 'folder-dev',
+            position: { x: 1, y: 0, w: 1, h: 1 },
+            data: {
+              type: 'folder',
+              title: '开发',
+              items: [
+                {
+                  id: 'fbm-gh',
+                  data: {
+                    type: 'bookmark',
+                    title: 'GitHub',
+                    url: 'https://github.com',
+                    background: '#202429',
+                    previewType: 'icon',
+                  },
+                },
+                {
+                  id: 'fbm-gl',
+                  data: {
+                    type: 'bookmark',
+                    title: 'GitLab',
+                    url: 'https://gitlab.com',
+                    background: '#e24329',
+                    previewType: 'icon',
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ];
+    const dock = [
+      {
+        id: 'dock-bili',
+        data: {
+          type: 'bookmark' as const,
+          title: 'B站',
+          url: 'https://www.bilibili.com',
+          background: '#fb7299',
+          previewType: 'icon' as const,
+        },
+      },
+    ];
+
+    const summaries = collectBookmarkSummaries(screens, dock);
+    const snapWithBm: AiWorkspaceSnapshot = { ...mockSnapshot, bookmarks: summaries };
+
+    const qRes = JSON.parse(
+      executeReadOnlyTool(
+        {
+          id: 'qb-1',
+          type: 'function',
+          function: { name: 'query_bookmarks', arguments: JSON.stringify({ keyword: 'cocoduck' }) },
+        },
+        snapWithBm,
+        fixedNow
+      )
+    ) as { bookmarks: Array<{ refId?: string; screenIndex?: number; url: string }> };
+    expect(qRes.bookmarks[0].refId).toBe('s:s3:bm-coco');
+    expect(qRes.bookmarks[0].screenIndex).toBe(3);
+
+    const parsedDesk = parseToolCallToProposedAction(
+      {
+        id: 'del-1',
+        type: 'function',
+        function: {
+          name: 'delete_bookmark',
+          arguments: JSON.stringify({ title: 'cocoduck', screenIndex: 3 }),
+        },
+      },
+      snapWithBm,
+      fixedNow
+    );
+    expect(parsedDesk?.kind).toBe('delete_bookmark');
+
+    const store: AiActionStoreDeps = {
+      todos: [],
+      todosHistory: [],
+      notes: [],
+      habits: [],
+      calendarEvents: [],
+      screens,
+      dock: dock as unknown as AiActionStoreDeps['dock'],
+      addCalendarEvent: vi.fn(() => 'ev'),
+      removeCalendarEvent: vi.fn(),
+      restoreCalendarEvents: vi.fn(),
+      addTodo: vi.fn(() => 't'),
+      updateTodo: vi.fn(),
+      completeTodo: vi.fn(),
+      uncompleteTodo: vi.fn(),
+      removeTodo: vi.fn(),
+      removeTodoHistory: vi.fn(),
+      restoreTodos: vi.fn(),
+      restoreTodoHistoryItem: vi.fn(),
+      addNote: vi.fn(() => 'n'),
+      removeNote: vi.fn(),
+      restoreNotes: vi.fn(),
+      addHabit: vi.fn(() => 'h'),
+      removeHabit: vi.fn(),
+      restoreHabits: vi.fn(),
+      toggleHabitCheckIn: vi.fn(),
+      removeScreenItem: vi.fn((screenId, itemId) => {
+        const sc = screens.find((s) => s.id === screenId);
+        if (sc) sc.layout = sc.layout.filter((it) => it.id !== itemId);
+      }),
+      commitGridLayout: vi.fn((screenId, layout) => {
+        const sc = screens.find((s) => s.id === screenId);
+        if (sc) sc.layout = layout;
+      }),
+      removeBookmarkFromFolder: vi.fn((_loc, folderId, bmId) => {
+        const sc = screens.find((s) => s.id === 's3');
+        if (!sc) return;
+        sc.layout = sc.layout.map((it) => {
+          if (it.id !== folderId || it.data.type !== 'folder') return it;
+          const remaining = it.data.items.filter((sub) => sub.id !== bmId);
+          return remaining.length === 1
+            ? { ...it, data: remaining[0].data }
+            : { ...it, data: { ...it.data, items: remaining } };
+        });
+      }),
+      removeDockItem: vi.fn((dockId) => {
+        const idx = dock.findIndex((d) => d.id === dockId);
+        if (idx >= 0) dock.splice(idx, 1);
+      }),
+      addBookmarkToDock: vi.fn((data) => {
+        dock.push({ id: 'dock-restored', data: data as (typeof dock)[number]['data'] });
+        return true;
+      }),
+    };
+
+    const execDesk = executeProposedAction(parsedDesk!, store, () => store);
+    expect(execDesk.ok).toBe(true);
+    expect(screens[2].layout.some((it) => it.id === 'bm-coco')).toBe(false);
+    expect(revertProposedAction(execDesk.undoData, store).ok).toBe(true);
+    expect(screens[2].layout.some((it) => it.id === 'bm-coco')).toBe(true);
+
+    const parsedFolder = parseToolCallToProposedAction(
+      {
+        id: 'del-2',
+        type: 'function',
+        function: {
+          name: 'delete_bookmark',
+          arguments: JSON.stringify({ refId: 'sf:s3:folder-dev:fbm-gh' }),
+        },
+      },
+      snapWithBm,
+      fixedNow
+    );
+    const execFolder = executeProposedAction(parsedFolder!, store, () => store);
+    expect(execFolder.ok).toBe(true);
+    expect(screens[2].layout.find((it) => it.id === 'folder-dev')?.data.type).toBe('bookmark');
+    expect(revertProposedAction(execFolder.undoData, store).ok).toBe(true);
+    const restoredFolder = screens[2].layout.find((it) => it.id === 'folder-dev');
+    expect(restoredFolder?.data.type).toBe('folder');
+    if (restoredFolder?.data.type === 'folder') {
+      expect(restoredFolder.data.items).toHaveLength(2);
+    }
+
+    const parsedDock = parseToolCallToProposedAction(
+      {
+        id: 'del-3',
+        type: 'function',
+        function: {
+          name: 'delete_bookmark',
+          arguments: JSON.stringify({ title: 'B站', location: 'dock' }),
+        },
+      },
+      snapWithBm,
+      fixedNow
+    );
+    const execDock = executeProposedAction(parsedDock!, store, () => store);
+    expect(execDock.ok).toBe(true);
+    expect(dock).toHaveLength(0);
+    expect(revertProposedAction(execDock.undoData, store).ok).toBe(true);
+    expect(dock).toHaveLength(1);
+  });
+
+  it('query_browser_bookmarks 与 create_bookmark_folder 支持去重、勾选写入及一键撤销', async () => {
+    const rawBrowserRes = await executeReadOnlyToolAsync(
+      {
+        id: 'qbb-1',
+        type: 'function',
+        function: { name: 'query_browser_bookmarks', arguments: JSON.stringify({ keyword: 'design' }) },
+      },
+      mockSnapshot,
+      fixedNow
+    );
+    const parsedBrowserRes = JSON.parse(rawBrowserRes) as { ok: boolean; reason: string };
+    expect(parsedBrowserRes.ok).toBe(false);
+    expect(parsedBrowserRes.reason).toBe('not_extension');
+
+    const folderAction = parseToolCallToProposedAction(
+      {
+        id: 'cbf-1',
+        type: 'function',
+        function: {
+          name: 'create_bookmark_folder',
+          arguments: JSON.stringify({
+            title: '设计工具 🎨',
+            bookmarks: [
+              { title: 'Figma', url: 'https://www.figma.com' },
+              { title: 'Figma 重复', url: 'https://www.figma.com/' },
+              { title: '危险协议', url: 'javascript:alert(1)' },
+              { title: 'Unsplash', url: 'https://unsplash.com' },
+            ],
+          }),
+        },
+      },
+      mockSnapshot,
+      fixedNow
+    );
+    expect(folderAction?.kind).toBe('create_bookmark_folder');
+    if (folderAction?.kind !== 'create_bookmark_folder') return;
+    expect(folderAction.payload.title).toBe('设计工具');
+    expect(folderAction.payload.items).toHaveLength(2);
+    expect(folderAction.payload.items[0].icon).toBe('./static/images/bookmarks/figma.svg');
+
+    const screens: Screen[] = [{ id: 's1', name: 'Screen 1', layout: [] }];
+    const dock: Array<{ id: string; data: unknown }> = [];
+    let seq = 1;
+    const store: AiActionStoreDeps = {
+      todos: [],
+      todosHistory: [],
+      notes: [],
+      habits: [],
+      calendarEvents: [],
+      screens,
+      dock: dock as unknown as AiActionStoreDeps['dock'],
+      addCalendarEvent: vi.fn(() => 'ev'),
+      removeCalendarEvent: vi.fn(),
+      restoreCalendarEvents: vi.fn(),
+      addTodo: vi.fn(() => 't'),
+      updateTodo: vi.fn(),
+      completeTodo: vi.fn(),
+      uncompleteTodo: vi.fn(),
+      removeTodo: vi.fn(),
+      removeTodoHistory: vi.fn(),
+      restoreTodos: vi.fn(),
+      restoreTodoHistoryItem: vi.fn(),
+      addNote: vi.fn(() => 'n'),
+      removeNote: vi.fn(),
+      restoreNotes: vi.fn(),
+      addHabit: vi.fn(() => 'h'),
+      removeHabit: vi.fn(),
+      restoreHabits: vi.fn(),
+      toggleHabitCheckIn: vi.fn(),
+      addItemToActiveScreen: vi.fn((data) => {
+        screens[0].layout.push({
+          id: `item_${seq++}`,
+          position: { x: 0, y: 0, w: 1, h: 1 },
+          data,
+        });
+        return true;
+      }),
+      removeScreenItem: vi.fn((screenId, itemId) => {
+        const sc = screens.find((s) => s.id === screenId);
+        if (sc) sc.layout = sc.layout.filter((it) => it.id !== itemId);
+      }),
+      addBookmarkToDock: vi.fn((data) => {
+        dock.push({ id: `dock_${seq++}`, data });
+        return true;
+      }),
+      removeDockItem: vi.fn((dockId) => {
+        const idx = dock.findIndex((d) => d.id === dockId);
+        if (idx >= 0) dock.splice(idx, 1);
+      }),
+    };
+
+    const execFolder = executeProposedAction(folderAction, store, () => store);
+    expect(execFolder.ok).toBe(true);
+    expect(screens[0].layout).toHaveLength(1);
+    expect(screens[0].layout[0].data.type).toBe('folder');
+    if (screens[0].layout[0].data.type === 'folder') {
+      expect(screens[0].layout[0].data.items).toHaveLength(2);
+    }
+    expect(revertProposedAction(execFolder.undoData, store).ok).toBe(true);
+    expect(screens[0].layout).toHaveLength(0);
+
+    const noneSelected = executeProposedAction(
+      {
+        ...folderAction,
+        payload: {
+          ...folderAction.payload,
+          items: folderAction.payload.items.map((it) => ({ ...it, selected: false })),
+        },
+      },
+      store,
+      () => store
+    );
+    expect(noneSelected.ok).toBe(false);
+
+    const oneSelected = executeProposedAction(
+      {
+        ...folderAction,
+        payload: {
+          ...folderAction.payload,
+          target: 'dock',
+          items: folderAction.payload.items.map((it, idx) => ({ ...it, selected: idx === 0 })),
+        },
+      },
+      store,
+      () => store
+    );
+    expect(oneSelected.ok).toBe(true);
+    expect(dock).toHaveLength(1);
+    expect((dock[0].data as { type: string }).type).toBe('bookmark');
+    expect(revertProposedAction(oneSelected.undoData, store).ok).toBe(true);
+    expect(dock).toHaveLength(0);
+  });
+
+  it('runAiAssistantTurn 在 query_browser_bookmarks 缺少权限时自动附带 request_browser_permission 卡片', async () => {
+    const prevChrome = (globalThis as Record<string, unknown>).chrome;
+    (globalThis as Record<string, unknown>).chrome = {
+      runtime: { id: 'test-ext-id' },
+      permissions: {
+        contains: vi.fn(async (query: { permissions?: string[]; origins?: string[] }) => {
+          if (query.origins?.length) return true;
+          return false;
+        }),
+      },
+    };
+
+    let callCount = 0;
+    const mockFetch = vi.fn(async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: null,
+                  tool_calls: [
+                    {
+                      id: 'tc_bm_perm',
+                      type: 'function',
+                      function: {
+                        name: 'query_browser_bookmarks',
+                        arguments: '{}',
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '请点击下方授权按钮后我就能读取你的收藏夹啦。' } }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    try {
+      const res = await runAiAssistantTurn({
+        ai: { baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-test', model: 'gpt-4o-mini' },
+        history: [{ role: 'user', content: '能读取到我的收藏夹吗？' }],
+        snapshot: mockSnapshot,
+      });
+      expect(res.ok).toBe(true);
+      expect(res.actions).toHaveLength(1);
+      expect(res.actions[0].kind).toBe('request_browser_permission');
+      if (res.actions[0].kind === 'request_browser_permission') {
+        expect(res.actions[0].payload.permission).toBe('bookmarks');
+        expect(res.actions[0].status).toBe('pending');
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      if (prevChrome === undefined) {
+        delete (globalThis as Record<string, unknown>).chrome;
+      } else {
+        (globalThis as Record<string, unknown>).chrome = prevChrome;
+      }
     }
   });
 });
