@@ -828,3 +828,53 @@
     - 生产产物 `dist/` + 无头 Chrome CDP 实测：`Ctrl+K` 打开 AI 助手弹窗 → 切换历史会话 1 → 渲染 `add_todo` 动作卡片受控输入框 → 点击「确认写入」触发 `executeProposedAction`（`tabos_state_v6` 实测写入待办）→ 点击「撤销」触发 `revertProposedAction`（待办清空并显示「已撤销」）→ 切换历史会话 2 验证 `isDeleteProposedAction` 红色删除警示按钮（`#ff3b30`）与卡片渲染 → `Ctrl+K` 关闭弹窗，全程 `0` 运行时异常、`0` `console.error`、`0` `console.warn`、`0` 业务请求失败（仅静态托管 `dist/` 时 `/favicon.ico` 为既有 404）。
   - **仍未覆盖范围**：未在预置真实 AI API Key / 和风天气凭证下进行联网流式对话回环，未在 Chrome 扩展 MV3 新标签页运行态中加载 `dist/` 实测。
   - **后续建议**：`actionExecutor.ts` 与 `readOnlyTools.ts` 中保留的既有边缘逻辑（如 `add_habit` falsy `id` 仍返回 `ok: true`、`revert_deleted_countdown` 忽略 `previousStackItems`、`query_rss` 同步/异步差异等）如需修正，建议另开独立行为修复任务。
+
+
+## `src/components/desktop/AiPetCompanion.tsx` 分阶段解耦拆分（3,754 行 → 8 子模块 + 898 行编排层）
+
+- **任务边界与已批准决策执行**：
+  - 前置提交 `03e316d` 已推送至 `origin/main`；本次仅重构 `AiPetCompanion.tsx` 并在 `src/components/desktop/aiPet/` 下增量新增 8 个子模块，未修改既有 5 个模块（`PetQuickBar.tsx`、`petTypesAndUtils.ts`、`petIdentity.ts`、`petLife.ts`、`grokBotEngine.js`）、2 个既有测试文件或任何外部组件/样式/配置；未执行 `git commit` 或 `git push`。
+  - 直接复用本机已就绪的全局 `modern-web-guidance` 技能规范，未重复执行 install。
+  - **死代码清理（已获批准项 A4）**：移除原 `AiPetCompanion.tsx` 第 `768–784` 行无任何读取方的 `dynamicMessages`（`useMemo`）与 `dynamicMessagesRef`（`useRef` + `useEffect`），业务全部继续走 `getFreshDynamicMessages()`。
+- **分 6 阶段新增 8 个无环子模块（`src/components/desktop/aiPet/`）**：
+  - 阶段 1：`petRuntimeTypes.ts`（191 行，运行时内部类型与 `createInitialPetMotionState` 等纯工厂函数）。
+  - 阶段 2：`usePetTimersAndOverlays.ts`（196 行，弹幕/礼花/环境粒子状态、瞬态定时器与去重文案挑选工具）。
+  - 阶段 3：`usePetBotInstance.ts`（109 行，`createGrokBot` 生命周期、主题同步、`impulseSquash` 与 `lookTowardCursor`，保留原有 `eslint-disable-next-line react-hooks/exhaustive-deps`）。
+  - 阶段 4：`usePetLifeAndActions.ts`（916 行，双存储加载与卸载 flush、`speakWithPresence`、身份反应与 6 大动作序列）。
+  - 阶段 5a：`usePetAmbientEffects.ts`（874 行，`timeBucketTick`、回来回声/重逢/问候、身份变更检测与补播、12s 生活节拍器、28–44s 随机闲聊、进度庆祝）。
+  - 阶段 5b：`usePetGlobalInput.ts`（421 行，全局 `pointermove`/`keydown` 与独立空依赖 `[]` 的 `resize` 监听）。
+  - 阶段 6a：`usePetPhysicsLoop.ts`（924 行，rAF 物理漫游循环，严格保持原 6 个依赖数组不变，通过内部 `emitAmbientBurstRef` 读取最新回调）。
+  - 阶段 6b：`usePetPointerController.ts`（412 行，悬停/拖拽/长按/蓄力/右键菜单定时器与 5 个指针处理器）。
+  - 主文件 [AiPetCompanion.tsx](file:///e:/Web/TabOS/src/components/desktop/AiPetCompanion.tsx) 收敛为 **898 行** 编排器，完整保留全部 `export`、`AiPetCompanionProps`、`careAction`（及原有第 2 处 `eslint-disable`）、`data-ai-pet-layer="true"`、`data-ai-floating-trigger="true"`、`bodyTiltRef` 上 `filter: 'drop-shadow(0 10px 20px rgba(15, 23, 42, 0.24))'` 及与 `PetDanmakuOverlay`/`PetAmbientOverlay`/`PetQuickBar` 的兄弟层级关系。
+- **高风险边缘逻辑与不对称行为核验**：
+  - `petSizeRef` 仅在 `[petSize]` `useEffect` 内更新以读取 `prevSize` 补偿中心偏移，未改为渲染期同步赋值。
+  - `tRef` 保持 `useEffect(() => { tRef.current = t; }, [t])`，未改为渲染期同步赋值。
+  - `triggerComfortSequence` 与 `triggerCelebration` **未调用** `wakePhysicsRef.current?.()`；其余 4 个序列（`triggerFoodSequence`/`triggerPlaySequence`/`triggerNapSequence`/`triggerManualWake`）均调用。
+  - `usePetPointerController.ts` 的 `handlePetPointerUp` 普通左键点击路径**未调用** `primePetBodyOrigin()`。
+  - `visible === false` 与 `interactionSuppressed === true` **未清理** `dragSessionRef` 定时器也**未复位** `dragging`/`draggingRef`；`visible === false` **未清理** `lifeSaveTimerRef`/`identitySaveTimerRef`。
+  - 保留两个独立卸载清理边界（`usePetLifeAndActions.ts` 负责 life/identity save flush；`AiPetCompanion.tsx` 负责弹幕/瞬态/菜单/拖拽定时器）。
+  - `usePetGlobalInput.ts` 中的 `resize` `useEffect` 保持独立空依赖 `[]`。
+  - 静态扫描全部 9 个文件：`crlf=0`（纯 LF）、`bare=0`（零裸 `localStorage`/`chrome.`/`fetch(`）、`meta=0`（零元注释与无残留 `dynamicMessages`）、`any=0`（零 `any`/`as any`/`@ts-ignore`）、`eslint-disable=2`（与原文件一致）、内部依赖拓扑零环（所有子模块仅单向依赖 `petRuntimeTypes.ts`）。
+- **偏离说明**：
+  - 主文件最终为 **898 行**（高于计划初估的 350–450 行）：因严格保留全部共享 `ref` 创建、逐字段严格类型透传（未使用 `any` 或松散打包对象）、7 个业务交互处理器及完整 JSX 树，且不越界改动 `PetQuickBar.tsx`。
+  - `tRef` 同步 `useEffect` 声明位置由原文件靠后处（第 2004 行）前移至各子 Hook 调用前，避免 `lang` 切换同一 commit 内早声明的 `useEffect` 读取到陈旧 `tRef.current`；仍保持在 `useEffect` 内更新。
+  - `usePetPhysicsLoop.ts` 内部新增 `emitAmbientBurstRef`（`useRef` + `useEffect`）同步最新 `emitAmbientBurst`，以保持原 6 个依赖数组不变并规避闭包陈旧。
+  - `usePetGlobalInput.ts` 中全局 `pointermove`/`keydown` 依赖数组在原 10 项基础上补充了 React 恒定引用 `RefObject`、`setEngaged` 与 `setPetEmotion`（以及等价 `useCallback`），不影响稳定性。
+  - `usePetLifeAndActions.ts` 中双存储加载 `useEffect` 依赖数组补充了 React 恒定引用 `RefObject`（等价于原 `[]`）；`usePetBotInstance.ts` 中 `setTheme` 依赖数组补充了恒定引用 `botRef`（等价于原 `[petColor]`）。
+  - 复核优化：`AiPetCompanion.tsx` 中 `emotionRef` 初值由 `derivePetEmotion(createDefaultPetLifeState())` 收敛为 `derivePetEmotion(lifeStateRef.current)`，消除每次重渲染冗余创建默认 `PetLifeState` 对象（首帧语义完全等价）。
+- **验证结果**：
+  - 阶段 1：`npx tsc --noEmit` + `npx vitest run src/components/desktop/aiPet/__tests__/` → 2 文件 / 20 用例通过。
+  - 阶段 2–4：`npx tsc --noEmit` + `npx vitest run src/components/desktop/aiPet/__tests__/` → 2 文件 / 20 用例通过。
+  - 阶段 5–6b：`npx tsc --noEmit` + `npx vitest run src/components/desktop/aiPet/__tests__/` → 2 文件 / 20 用例通过。
+  - 全量验证：`npx tsc --noEmit`（exit 0）、`npm test`（29 文件 / 353 用例全部通过）、`npm run build`（Web `dist/` + Chrome MV3 `dist/background.js` 双端构建全部通过）。
+  - 严格未使用检查：`npx tsc --noEmit --noUnusedLocals --noUnusedParameters` 过滤 `AiPetCompanion|aiPet/` 无匹配报错（零未使用局部变量/参数）。
+  - **无头 Chrome CDP 实测（`dist/`，桌面 `1440×900`）**：
+    - 初始挂载与 DOM 契约：`[data-ai-pet-layer="true"]`、`[data-ai-floating-trigger="true"]`、SVG 渲染、`bodyTiltRef` 上 `filter: drop-shadow(...)` 全部正常。
+    - 悬浮弧形菜单与毛玻璃 Backdrop Root 隔离：悬浮 `>520ms` 唤起菜单，`PetQuickBar` 根节点与 `bodyTiltRef` 为兄弟节点，`backdrop-filter: blur(24px)` 生效。
+    - 尺寸滑块（`LiquidSlider`）调整与中心点补偿：`88px → 132px` 持久化写入 `tabos_state_v6`，X 中心偏移 `0px`、Y 中心偏移 `6.01px`（呼吸 bob 幅度内）。
+    - 颜色编辑器切换预设色（`#ff9500`）、暂停/继续漫游（`aiPetRoamPaused` 双向切换）、右键呼出菜单与「陪它玩耍」弹幕响应、拖拽移动（`208.5px`，`cursor-grabbing` 切换与 `aiPetPosition` 持久化）、长按 `700ms` 安抚（不误开 AI 助手弹窗）、单击左键打开助手并按 `Escape` 恢复显现、隐藏桌宠与 Toast「撤销」恢复、深色主题与英文语言（`aria-label="AI Assistant"`）重载、视口缩至 `900×600` 边界夹紧全部通过。
+    - 控制台质量：`0` 运行时异常、`0` `console.error`、`0` React 警告（静态托管 `dist/` 期间出现的外部天气 API 403 与百度热榜 CORS 属既有网络环境现象，与本次重构无关）。
+- **未验证项**：
+  - 未在 Chrome MV3 扩展新标签页实机运行态中加载 `dist/` 验收。
+  - 未补充直接挂载 `AiPetCompanion` 的 React Hook 运行态渲染单元测试（既有单测仅覆盖 `petLife` 与 `petIdentity` 纯逻辑层）。
+  - 真实 `pointercancel` 系统级中断（如触控手势取消）与 `lang` 无刷新热切换下的同步弹幕文案未在浏览器中专项断言。
