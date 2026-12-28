@@ -878,3 +878,45 @@
   - 未在 Chrome MV3 扩展新标签页实机运行态中加载 `dist/` 验收。
   - 未补充直接挂载 `AiPetCompanion` 的 React Hook 运行态渲染单元测试（既有单测仅覆盖 `petLife` 与 `petIdentity` 纯逻辑层）。
   - 真实 `pointercancel` 系统级中断（如触控手势取消）与 `lang` 无刷新热切换下的同步弹幕文案未在浏览器中专项断言。
+
+
+## `src/components/modals/AiAssistantModal.tsx` 分阶段解耦拆分（2,814 行 → 14 子模块 + 550 行编排层）
+
+- **前置步骤与规范核查**：
+  - 将工作区上一轮 `AiPetCompanion.tsx` 重构的 10 项未提交修改在 `npm run build` 通过后暂存提交为 `2ded385`（`refactor(ai-pet): 分阶段拆分 AiPetCompanion 并更新文档`）并推送至 `origin/main`；`git rev-list --left-right --count '@{u}...HEAD'` 复核为 `0\t0`。
+  - 直接只读复用本机全局 `modern-web-guidance`（`context-menu,dialog,copy-button` 指南）进行无障碍属性与交互边界核查（`role="menu"` / `menuitem` / `menuitemradio`、`aria-expanded` / `aria-haspopup="menu"` / `aria-label`、Escape 关闭、剪贴板失败静默容错），未在仓库根目录执行 `install`，未引入 `.agents/` 或 `skills-lock.json`；受「严禁改变 UI 与交互」约束，未将 `<Modal>` 或 Portal 菜单替换为原生 `<dialog>` / `popover` / CSS Anchor Positioning。
+- **分 6 阶段新增 14 个子模块（`src/components/modals/ai-assistant/`）**：
+  - 阶段 1（静态常量、类型与纯函数）：`aiAssistantUtils.ts`（84 行，`ACTION_STATUS_LABELS`、`DEFAULT_GUEST_AVATAR_URL`、`USER_CHAT_AVATAR_BASE_CLASS`、`AI_PLATFORM_ICON_SRC`、菜单/提示词类型、`getActionPayloadSummary`、`formatMessageContentForHistory`、`stripUserAttachmentPlaceholders`）。
+  - 阶段 2（叶子展示组件）：`GrokBotAvatar.tsx`（251 行，保留原 `fastWritingRef.current = fastWriting` 渲染期同步与 `eslint-disable-next-line react-hooks/exhaustive-deps`）、`ModelPlatformIcon.tsx`（34 行）、`UserChatAvatar.tsx`（90 行）。
+  - 阶段 3（Portal 浮层菜单）：`AiAssistantMenus.tsx`（354 行，消息右键菜单、输入框右键菜单、模型切换菜单，保留 `z-[10140]` 与 `backdrop-blur-2xl`）。
+  - 阶段 4（布局区块组件）：`AiAssistantSidebar.tsx`（172 行，保留 `({sessions.length}/10)`）、`AiWelcomeView.tsx`（184 行，透传 `welcomeBotHostRef`）、`AiMessageItem.tsx`（295 行，保留 `showBubble`/`fastWriting`/`showCopyBtn` 判定）、`AiComposer.tsx`（302 行，透传 `inputRef`/`fileInputRef`/`modelMenuBtnRef`，保留 `onPaste` 与 `<input accept>` 原口径）。
+  - 阶段 5（顶层状态与副作用 Hooks）：`useWelcomeBot.ts`（175 行，保留原 `eslint-disable-next-line react-hooks/exhaustive-deps`、`clearWelcomeTimers` 恒定 `useCallback(..., [])` 及两处渲染期同步写入 Ref）、`useAiAttachments.ts`（107 行，由顶层传入 `pendingAttachments` 与 `setPendingAttachments`，保留按闭包 `pendingAttachments.length` 计算 `remainingSlots`）、`useAiMenusAndClipboard.ts`（147 行，保留 `[canSwitchModel, open]` 清理 Effect 与 `handleSelectModelConfig` 不写顶层 `supportsVision`）、`useAiActionHandlers.ts`（182 行，保留逆序撤销、循环内每次读取 `useAppStore.getState()` 及 Toast 失败反馈不对称性）、`useAiSessionController.ts`（680 行，保留 `[open]` 清理/初始化 Effect、`[input]` 200ms 草稿防抖、`[input, open]` 高度自适应、`initialPrompt` 130ms 未清理聚焦定时器、首轮标题 `actionSummaries` 提取字段与 `handleSend` 闭包读取 `messages`）。
+  - 阶段 6：主文件 [AiAssistantModal.tsx](file:///e:/Web/TabOS/src/components/modals/AiAssistantModal.tsx) 收敛为 **550 行** 组装层，顶层持有 `messages`、`isFreshWelcome`、`pendingAttachments` 与 `sessionAttachmentsByMsgId`，严格恢复与原版一致的 Hook 调用顺序（`useWelcomeBot` → `useAiSessionController` → `useAiMenusAndClipboard` → `useAiAttachments` → `useAiActionHandlers`），完整保留 `export const AiAssistantModal` 与未导出 `AiAssistantModalProps` 接口、`messagesRef.current = messages` 渲染期同步写入及全部 `Modal` props；未修改 `AiActionCard.tsx`、`AiMarkdownContent.tsx`、`Modal.tsx`、`src/index.css`、`src/App.tsx` 或任何配置文件。
+- **保留的 9 项既有边缘逻辑核验**：
+  1. `<Modal>` `if (!open) return null;` 卸载边界，`welcomeBotHostRef`/`inputRef`/`fileInputRef`/`scrollEndRef`/`modelMenuBtnRef` 均由顶层 Hook 持有并透传；`isFullscreen` 仍依赖 `Modal.tsx:281-282` 复位。
+  2. 两处清理 Effect 时机不对称（`useAiSessionController.ts` 的 `[open]` 与 `useAiMenusAndClipboard.ts` 的 `[canSwitchModel, open]`）原样保留，`clearWelcomeTimers` 维持恒定 `useCallback(..., [])`。
+  3. 5 处渲染期同步写入 Ref（`fastWritingRef`、`messagesRef`、`isFreshWelcomeRef`、`aiReadyRef`、`inputValueRef`）全部原位保留。
+  4. `handleSend` 继续读取闭包 `messages`；`handleRegenerate`、`handleUndoAction`、`handleConfirmAction`、`handleConfirmAllInMessage`、消息右键复制继续读取 `messagesRef.current`。
+  5. 传 `rawText` 发送时继续忽略且不清空 `pendingAttachments` / `sessionAttachmentsByMsgId`，仍清空草稿。
+  6. `getActionPayloadSummary` 与首轮标题 `actionSummaries` 字段不一致保持未合并。
+  7. `onPaste` 的 `image/`/`text/` 判定口径与 `<input accept>` 硬编码格式原样保留。
+  8. Toast 失败反馈不对称性与循环内重新读取 `useAppStore.getState()` 原样保留。
+  9. `initialPrompt` `130ms` 定时器未清理、发消息后 `200ms` 重复触发 `saveAiDraft('')`、`({sessions.length}/10)` 硬编码、`handleAddFiles` 闭包 `remainingSlots`、`handleSelectModelConfig` 不写顶层 `supportsVision` 均原样保留。
+- **审查修复项（Effect 执行顺序反转）**：
+  - 初版拆分将 `pendingAttachments` 状态置于 `useAiAttachments` 内部，导致 `useAiAttachments`（含 `allowImageAttachments` 图片过滤与 Toast Effect）在 `useAiMenusAndClipboard`（含 `!open` 清空附件 Effect）之前注册，且 `useAiMenusAndClipboard` 也在 `useAiSessionController` 之前注册。当 `open` 由 `true` 变 `false` 且 `allowImageAttachments` 同时由 `true` 变 `false` 时，会先执行过滤并误弹 `aiAssistantImageNotSupported` Toast，再被 `!open` 清空。
+  - 修复：将 `pendingAttachments` 与 `sessionAttachmentsByMsgId` 提升至 `AiAssistantModal.tsx` 顶层，并恢复 `useWelcomeBot` → `useAiSessionController` → `useAiMenusAndClipboard` → `useAiAttachments` 调用顺序，与原版 Effect 注册与更新队列顺序 100% 一致。
+- **代码卫生与自动化验证结果**：
+  - 行尾与禁用模式扫描（全部 15 个文件）：`crlf=0`（纯 LF）、`eslint-disable=2`（仅 `GrokBotAvatar.tsx` 与 `useWelcomeBot.ts` 各保留原有 1 处）、`asAny=0`、`tsIgnore=0`、`console=0`。
+  - `npx tsc --noEmit`：通过（exit 0）。
+  - `npx tsc --noEmit --noUnusedLocals --noUnusedParameters`：过滤 `AiAssistantModal|ai-assistant/` 为 `0` 报错（其余 6 处无关既有 `TS6133` 未改动）。
+  - `npm test`：29 个测试文件 / 353 项用例全部通过。
+  - `npm run build`：Web `dist/` 与 Chrome MV3 `dist/background.js` 双端构建通过（exit 0）。
+- **实机验证与发现的既有问题（无头 Chrome CDP 驱动临时 Vite dev server）**：
+  - 模拟 OpenAI 兼容 SSE 流式接口与标题接口，实测覆盖：草稿恢复、图片与文本附件挂载、传 `rawText` 快捷提示词保留附件并清空草稿、首轮自动标题生成、切换至 `supportsVision: false` 模型剔除图片保留文本并弹 Toast、重新生成（`handleRegenerate`）、慢速流式输出铅笔书写动画与停止生成（`handleStop`）、多待办动作单卡撤销与批量确认（`handleConfirmAllInMessage`）+ Toast 逆序撤销（`todos` 归空且 3 处显示「已撤销」）、删除当前选中会话回到欢迎页、清空历史归零 `(0/10)`、输入框粘贴图片附件（`onPaste`）、关闭弹窗卸载与重开清空待发送附件；`pageExceptions=0`、`consoleWarnings=0`。
+  - **实测捕获的 3 项既有行为（按约束未擅自修改，供后续单独处理）**：
+    1. `Modal.tsx:336` 在 `setFullscreen((v) => ...)` updater 内同步调用父级 `onFullscreenChange?.(next)`，切换全屏时在 React 开发态产生 1 条 `console.error`（`Cannot update a component (AiAssistantModal) while rendering a different component (Modal)`）。
+    2. `useAiMenusAndClipboard.ts`（原 `AiAssistantModal.tsx:979-1005`）与 `Modal.tsx:284-287` 均在 `window` 冒泡阶段监听 `Escape`（未用捕获阶段 `stopPropagation`），导致在右键/模型菜单打开时按 `Escape` 会同时关闭菜单和整个 AI 助手弹窗。
+    3. `useAiAttachments.ts`（原 `AiAssistantModal.tsx:908-919`）在 `setPendingAttachments((prev) => ...)` updater 内同步调用 `showToast`，切换至非视觉模型并剔除图片附件时在 React 开发态产生 1 条 `console.error`（`Cannot update a component (ToastContainer) while rendering a different component (AiAssistantModal)`）。
+- **未实测边界与后续**：
+  - 本次 `AiAssistantModal.tsx` 及 `src/components/modals/ai-assistant/` 改动保留在工作区，未执行 `git commit` 或 `git push`。
+  - 模拟接口未覆盖真实线上 AI 服务商鉴权/限流/异常格式差异，也未实测 IndexedDB 图片附件历史重新水合、多附件超限提示、`handleConfirmAction`/`handleConfirmAllInMessage` 失败态 Toast 不对称性；未在 Chrome MV3 扩展新标签页运行态中加载 `dist/` 实测。

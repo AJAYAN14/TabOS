@@ -1067,6 +1067,49 @@ body.tabos-dragging * {
   will-change: transform, opacity;
 }
 
+.agy-beam-canvas {
+  position: absolute;
+  inset: -6px;
+  width: calc(100% + 12px);
+  height: calc(100% + 12px);
+  pointer-events: none;
+  display: block;
+  z-index: 3;
+}
+
+.agy-beam-fallback-svg {
+  position: absolute;
+  inset: -5px;
+  width: calc(100% + 10px);
+  height: calc(100% + 10px);
+  pointer-events: none;
+  overflow: visible;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+
+.agy-beam-fallback-svg[data-active='true'] {
+  opacity: 1;
+}
+
+@keyframes agy-beam-dash {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+.agy-beam-fallback-arc {
+  animation: agy-beam-dash 2.8s linear infinite;
+}
+
+.agy-beam-fallback-svg:not([data-active='true']) .agy-beam-fallback-arc {
+  animation-play-state: paused;
+}
+
 @keyframes avatarSkeletonShimmer {
   0% {
     transform: translate3d(-130%, 0, 0);
@@ -1178,6 +1221,8 @@ body.tabos-dragging * {
   .ai-pet-arc-halo,
   .ai-assistant-bot-halo,
   .ai-assistant-focus-sweep,
+  .agy-beam-canvas,
+  .agy-beam-fallback-svg,
   .ai-pet-confetti-piece,
   .ai-pet-zzz,
   .ai-pet-rain-drop,
