@@ -1,0 +1,256 @@
+import type { AiSettings } from '../../types';
+import {
+  isLikelyToolUnsupportedError,
+  streamChatCompletion,
+  type AiChatMessage,
+  type AiImageAttachment,
+  type AiTokenUsage,
+} from '../../platform/ai';
+import type {
+  AiProposedAction,
+  AiRssUpdateEvent,
+  AiWeatherUpdateEvent,
+  AiWorkspaceSnapshot,
+  AssistantTurnResult,
+} from './types';
+import {
+  AI_ASSISTANT_TOOLS,
+  buildAssistantStaticSystemPrompt,
+  MUTATING_TOOL_NAMES,
+  READ_ONLY_TOOL_NAMES,
+} from './toolSchemas';
+import { buildAssistantContextSnapshot, selectStableHistoryWindow } from './contextBuilder';
+import { extractFallbackActionsFromText, parseToolCallToProposedAction } from './actionParser';
+import { executeReadOnlyToolAsync } from './readOnlyTools';
+
+function accumulateUsage(
+  total: AiTokenUsage | undefined,
+  next: AiTokenUsage | undefined
+): AiTokenUsage | undefined {
+  if (!next) return total;
+  if (!total) return { ...next };
+  return {
+    promptTokens: total.promptTokens + next.promptTokens,
+    completionTokens: total.completionTokens + next.completionTokens,
+    cachedTokens: total.cachedTokens + next.cachedTokens,
+  };
+}
+
+/**
+ * 执行一次完整的 AI 助手交互轮次：
+ * 1. 将静态系统规则与动态工作区快照分离，并按固定批次裁剪历史窗口，保持前缀稳定以命中服务端缓存。
+ * 2. 优先采用原生 tools 流式调用；若服务端不支持 tools 则自动降级为结构化 JSON 协议重试。
+ * 3. 若模型返回只读查询工具，则本地执行并自动回传给模型继续流式总结（最多 2 轮查询）。
+ * 4. 若模型返回写入/状态变更意图，则解析为待确认动作卡片返回给界面。
+ */
+export async function runAiAssistantTurn(params: {
+  ai?: Partial<AiSettings>;
+  history: Array<{ role: 'user' | 'assistant'; content: string }>;
+  currentImages?: AiImageAttachment[];
+  currentTextAttachmentsBlock?: string;
+  snapshot: AiWorkspaceSnapshot;
+  signal?: AbortSignal;
+  onStreamText?: (fullText: string) => void;
+  onStatusHint?: (hint: string) => void;
+  onWeatherUpdated?: (event: AiWeatherUpdateEvent) => void;
+  onRssUpdated?: (event: AiRssUpdateEvent) => void;
+}): Promise<AssistantTurnResult> {
+  const now = new Date();
+  let useFallback = false;
+  let workingSnapshot: AiWorkspaceSnapshot = params.snapshot;
+  const stableHistory = selectStableHistoryWindow(params.history);
+  const assistantHistory = stableHistory
+    .filter((m) => m.role === 'assistant')
+    .map((m) => m.content);
+  const latestUserEntry = [...stableHistory].reverse().find((m) => m.role === 'user');
+  const hasAttachments =
+    (Array.isArray(params.currentImages) && params.currentImages.length > 0) ||
+    Boolean(params.currentTextAttachmentsBlock?.trim());
+  const contextSnapshot = buildAssistantContextSnapshot(workingSnapshot, now, {
+    assistantHistory,
+    userQuery: latestUserEntry?.content,
+    hasAttachments,
+    cooldownTurns: 3,
+    maxSessionMentions: 2,
+  });
+
+  const applyRssUpdate = (event: AiRssUpdateEvent) => {
+    params.onRssUpdated?.(event);
+    if (workingSnapshot.rssWidgets) {
+      workingSnapshot = {
+        ...workingSnapshot,
+        rssWidgets: workingSnapshot.rssWidgets.map((r) =>
+          r.refId === event.ref.refId
+            ? { ...r, data: { ...r.data, cachedItems: event.items, updatedAt: event.updatedAt } }
+            : r
+        ),
+      };
+    }
+  };
+
+  const applyWeatherUpdate = (event: AiWeatherUpdateEvent) => {
+    params.onWeatherUpdated?.(event);
+    if (event.kind === 'widget' && workingSnapshot.weatherWidgets) {
+      workingSnapshot = {
+        ...workingSnapshot,
+        weatherWidgets: workingSnapshot.weatherWidgets.map((w) =>
+          w === event.widget ? { ...w, cached: event.snapshot } : w
+        ),
+      };
+    } else if (event.kind === 'saved_city' && workingSnapshot.weatherCities) {
+      workingSnapshot = {
+        ...workingSnapshot,
+        weatherCities: workingSnapshot.weatherCities.map((c) =>
+          c.locationId === event.locationId
+            ? { ...c, cached: event.snapshot, coord: event.snapshot.coord ?? c.coord }
+            : c
+        ),
+      };
+    }
+  };
+
+  const buildMessages = (fallbackMode: boolean): AiChatMessage[] => {
+    const historyMessages = stableHistory.map<AiChatMessage>((m) => ({
+      role: m.role,
+      content: m.content,
+    }));
+
+    const lastIdx = historyMessages.length - 1;
+    const attachmentText = params.currentTextAttachmentsBlock?.trim() ?? '';
+    const hasCurrentImages = Array.isArray(params.currentImages) && params.currentImages.length > 0;
+    if (lastIdx >= 0 && historyMessages[lastIdx].role === 'user') {
+      const latestText = historyMessages[lastIdx].content ?? '';
+      const combined = [contextSnapshot, attachmentText, latestText].filter(Boolean).join('\n\n');
+      historyMessages[lastIdx] = {
+        role: 'user',
+        content: combined,
+        ...(hasCurrentImages ? { images: params.currentImages } : {}),
+      };
+    } else {
+      const combined = [contextSnapshot, attachmentText].filter(Boolean).join('\n\n');
+      historyMessages.push({
+        role: 'user',
+        content: combined,
+        ...(hasCurrentImages ? { images: params.currentImages } : {}),
+      });
+    }
+
+    return [
+      {
+        role: 'system',
+        content: buildAssistantStaticSystemPrompt({ jsonFallbackMode: fallbackMode }),
+      },
+      ...historyMessages,
+    ];
+  };
+
+  let messages = buildMessages(false);
+  let collectedActions: AiProposedAction[] = [];
+  let finalText = '';
+  let totalUsage: AiTokenUsage | undefined;
+
+  for (let round = 0; round < 3; round += 1) {
+    const res = await streamChatCompletion({
+      ai: params.ai,
+      messages,
+      tools: useFallback ? undefined : AI_ASSISTANT_TOOLS,
+      signal: params.signal,
+      onDelta: (_delta, full) => {
+        params.onStreamText?.(full);
+      },
+    });
+    totalUsage = accumulateUsage(totalUsage, res.usage);
+
+    if (!res.ok) {
+      if (!useFallback && round === 0 && isLikelyToolUnsupportedError(res)) {
+        useFallback = true;
+        messages = buildMessages(true);
+        params.onStreamText?.('');
+        continue;
+      }
+      return {
+        ok: false,
+        text: finalText,
+        actions: collectedActions,
+        usedFallbackMode: useFallback,
+        usage: totalUsage,
+        error: res.error,
+        detail: res.detail,
+      };
+    }
+
+    if (useFallback) {
+      const extracted = extractFallbackActionsFromText(res.text);
+      finalText = extracted.cleanText;
+      for (const tc of extracted.toolCalls) {
+        const parsed = parseToolCallToProposedAction(tc, params.snapshot, now);
+        if (parsed) collectedActions.push(parsed);
+      }
+      params.onStreamText?.(finalText);
+      break;
+    }
+
+    const readOnlyCalls = res.toolCalls.filter((tc) => READ_ONLY_TOOL_NAMES.has(tc.function.name));
+    const mutatingCalls = res.toolCalls.filter((tc) => MUTATING_TOOL_NAMES.has(tc.function.name));
+
+    for (const tc of mutatingCalls) {
+      const parsed = parseToolCallToProposedAction(tc, params.snapshot, now);
+      if (parsed) collectedActions.push(parsed);
+    }
+
+    if (readOnlyCalls.length > 0 && round < 2) {
+      const hasWeatherOnly = readOnlyCalls.every((tc) => tc.function.name === 'query_weather');
+      params.onStatusHint?.(
+        hasWeatherOnly
+          ? params.snapshot.lang === 'en'
+            ? 'Checking weather…'
+            : '正在查询天气…'
+          : params.snapshot.lang === 'en'
+          ? 'Checking your records…'
+          : '正在查询你的记录…'
+      );
+      messages.push({
+        role: 'assistant',
+        content: res.text || null,
+        tool_calls: readOnlyCalls,
+        ...(res.reasoningContent !== undefined ? { reasoning_content: res.reasoningContent } : {}),
+      });
+      for (const rc of readOnlyCalls) {
+        const toolResult = await executeReadOnlyToolAsync(
+          rc,
+          workingSnapshot,
+          now,
+          applyWeatherUpdate,
+          applyRssUpdate
+        );
+        messages.push({
+          role: 'tool',
+          tool_call_id: rc.id,
+          name: rc.function.name,
+          content: toolResult,
+        });
+      }
+      params.onStreamText?.('');
+      continue;
+    }
+
+    finalText = res.text;
+    break;
+  }
+
+  if (!finalText && collectedActions.length > 0) {
+    finalText =
+      params.snapshot.lang === 'en'
+        ? '📋 I have prepared the following action(s). Please review and confirm:'
+        : '📋 已为你整理好以下操作，确认后即可写入：';
+    params.onStreamText?.(finalText);
+  }
+
+  return {
+    ok: true,
+    text: finalText,
+    actions: collectedActions,
+    usedFallbackMode: useFallback,
+    usage: totalUsage,
+  };
+}

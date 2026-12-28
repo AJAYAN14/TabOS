@@ -1,0 +1,177 @@
+import type { DockItem, Screen, WeatherWidgetData } from '../../types';
+import { readWidgetSnapshot } from '../../platform/storage';
+import type {
+  BookmarkSummary,
+  CountdownWidgetRef,
+  RssWidgetRef,
+  ScreenTimeSummary,
+} from './types';
+
+export function collectWeatherWidgets(screens: readonly Screen[]): WeatherWidgetData[] {
+  const result: WeatherWidgetData[] = [];
+  for (const screen of screens) {
+    for (const item of screen.layout) {
+      if (item.data.type === 'weather') {
+        result.push(item.data);
+      } else if (item.data.type === 'stack') {
+        for (const child of item.data.items) {
+          if (child.type === 'weather') {
+            result.push(child);
+          }
+        }
+      }
+    }
+  }
+  return result;
+}
+
+export function collectCountdownWidgets(screens: readonly Screen[]): CountdownWidgetRef[] {
+  const result: CountdownWidgetRef[] = [];
+  for (const screen of screens) {
+    for (const item of screen.layout) {
+      if (item.data.type === 'countdown') {
+        result.push({
+          refId: `${screen.id}:${item.id}`,
+          screenId: screen.id,
+          itemId: item.id,
+          data: item.data,
+        });
+      } else if (item.data.type === 'stack') {
+        item.data.items.forEach((child, idx) => {
+          if (child.type === 'countdown') {
+            result.push({
+              refId: `${screen.id}:${item.id}:${idx}`,
+              screenId: screen.id,
+              itemId: item.id,
+              stackIndex: idx,
+              data: child,
+            });
+          }
+        });
+      }
+    }
+  }
+  return result;
+}
+
+export function collectRssWidgets(screens: readonly Screen[]): RssWidgetRef[] {
+  const result: RssWidgetRef[] = [];
+  for (const screen of screens) {
+    for (const item of screen.layout) {
+      if (item.data.type === 'rss') {
+        result.push({
+          refId: `${screen.id}:${item.id}`,
+          screenId: screen.id,
+          itemId: item.id,
+          data: item.data,
+        });
+      } else if (item.data.type === 'stack') {
+        item.data.items.forEach((child, idx) => {
+          if (child.type === 'rss') {
+            result.push({
+              refId: `${screen.id}:${item.id}:${idx}`,
+              screenId: screen.id,
+              itemId: item.id,
+              stackIndex: idx,
+              data: child,
+            });
+          }
+        });
+      }
+    }
+  }
+  return result;
+}
+
+export function collectBookmarkSummaries(
+  screens: readonly Screen[],
+  dock: readonly DockItem[] = []
+): BookmarkSummary[] {
+  const result: BookmarkSummary[] = [];
+  for (const screen of screens) {
+    for (const item of screen.layout) {
+      if (item.data.type === 'bookmark') {
+        result.push({
+          title: item.data.title || item.data.url,
+          url: item.data.url,
+          location: 'desktop',
+        });
+      } else if (item.data.type === 'folder') {
+        for (const sub of item.data.items) {
+          result.push({
+            title: sub.data.title || sub.data.url,
+            url: sub.data.url,
+            location: 'desktop',
+            folderTitle: item.data.title,
+          });
+        }
+      }
+    }
+  }
+  for (const entry of dock) {
+    if (entry.data.type === 'bookmark') {
+      result.push({
+        title: entry.data.title || entry.data.url,
+        url: entry.data.url,
+        location: 'dock',
+      });
+    } else if (entry.data.type === 'folder') {
+      for (const sub of entry.data.items) {
+        result.push({
+          title: sub.data.title || sub.data.url,
+          url: sub.data.url,
+          location: 'dock',
+          folderTitle: entry.data.title,
+        });
+      }
+    }
+  }
+  return result;
+}
+
+interface RawScreenTimeSnap {
+  hasPerm: boolean;
+  stats: {
+    totalVisits: number;
+    uniqueDomains?: number;
+    deltaPercent?: number | null;
+    topDomains?: Array<{
+      domain?: string;
+      label?: string;
+      count?: number;
+    }>;
+  };
+}
+
+function isRawScreenTimeSnap(raw: unknown): raw is RawScreenTimeSnap {
+  if (!raw || typeof raw !== 'object') return false;
+  const cand = raw as Partial<RawScreenTimeSnap>;
+  return (
+    typeof cand.hasPerm === 'boolean' &&
+    Boolean(cand.stats) &&
+    typeof cand.stats?.totalVisits === 'number'
+  );
+}
+
+export function readScreenTimeSummary(): ScreenTimeSummary | null {
+  const snap = readWidgetSnapshot<RawScreenTimeSnap>('screen_time_v1', isRawScreenTimeSnap);
+  if (!snap) return null;
+  const topDomains = Array.isArray(snap.stats.topDomains)
+    ? snap.stats.topDomains
+        .filter((d) => typeof d?.domain === 'string' && typeof d?.count === 'number')
+        .slice(0, 10)
+        .map((d) => ({
+          domain: d.domain!,
+          label: typeof d.label === 'string' && d.label.trim() ? d.label.trim() : d.domain!,
+          count: d.count!,
+        }))
+    : [];
+  return {
+    hasPerm: snap.hasPerm,
+    totalVisits: snap.stats.totalVisits,
+    uniqueDomains:
+      typeof snap.stats.uniqueDomains === 'number' ? snap.stats.uniqueDomains : topDomains.length,
+    deltaPercent: typeof snap.stats.deltaPercent === 'number' ? snap.stats.deltaPercent : null,
+    topDomains,
+  };
+}

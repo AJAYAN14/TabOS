@@ -795,3 +795,36 @@
   - 新增四段生物钟参数、跨夜/日间/短离线补眠结算以及白天 `light-nap` 唤醒边界用例。
 - **偏离计划说明**：无偏离，未改动持久化结构（`tabos_state_v6` / `tabos_ai_pet_life_v1`）、`grokBotEngine.js` 内核与 `PetQuickBar.tsx` 布局。
 - **待复核问题**：可在日常使用中体感午休窗口（`12:00~14:30`）的入睡节奏与白天 `8m/7m` 空闲时长是否合适。
+
+
+## `src/engine/aiTools.ts` 分阶段解耦拆分（4,310 行 → 11 子模块 + 85 行门面）
+
+- **Git 推送核查**：任务前 `git status -sb` 为 `## main...origin/main`，`HEAD` 与 `origin/main` 均为 `cfee552dba326df62bb630eaf74fe719227cdfdc`，当前无待推送修改，未执行 `git push`。
+- **`modern-web-guidance` 执行与参考记录**：
+  - 本机全局技能目录 `C:\Users\AJIAN14\.agents\skills\modern-web-guidance\SKILL.md` 已就绪。
+  - 执行非交互 `$null | npx -y modern-web-guidance@latest install --telemetry=false` 成功（exit 0），但该 CLI 默认将技能安装到当前项目 `.\.agents\skills\modern-web-guidance` 与 `skills-lock.json`；校验两者 `SKILL.md` SHA256 与全局副本完全一致（`A7D4EF83CD43097BA2F79DA609C1C608602802B1A9D53AC49D7F656E09D42B91`）后，已立即移除项目根目录误产生的 `.agents/` 与 `skills-lock.json` 以保持工作区洁净。
+  - 只读检索并审阅 `js` 与 `capture-location-agnostic-data` 指南：`delete_countdown` 已使用 `structuredClone`；受「严禁改变任何既有行为与边缘逻辑」约束，未将既有 `Date` 计算、数组拷贝排序等改写为 `Temporal` 或 `.toSorted()`。
+- **分 5 阶段拆分为 11 个无环子模块（`src/engine/ai-tools/`）+ 纯 `re-export` 门面（`src/engine/aiTools.ts`）**：
+  - 阶段 1：`types.ts`（413 行，32 个纯领域类型/接口，零运行期代码、零 Store 依赖）、`toolSchemas.ts`（483 行，静态 Tool Schema 与系统提示词模板）。
+  - 阶段 2：`shared.ts`（205 行，通用纯函数、倒数日与文本去 Emoji）、`collectors.ts`（177 行，工作区与屏幕时间采集，唯一读取 `../platform/storage`）、`weatherHelpers.ts`（321 行，天气纯计算与摘要序列化，零网络 I/O）。
+  - 阶段 3：`proactiveSignals.ts`（497 行，主动信号筛选、语义去重与会话冷却阀）、`actionParser.ts`（554 行，`VALID_*` 校验、动作解析与 JSON 降级回退提取）、`contextBuilder.ts`（295 行，意图分类、上下文快照与稳定历史窗口裁剪）。
+  - 阶段 4：`readOnlyTools.ts`（630 行，天气/RSS/日程/待办/习惯/倒数日/书签/屏幕时间只读工具）。
+  - 阶段 5：`actionExecutor.ts`（574 行，`AiActionStoreDeps` 与 Store 写操作/撤销执行）、`turnRunner.ts`（256 行，多轮工具调用与轮次编排），并将 `src/engine/aiTools.ts` 切换为 85 行纯 `re-export` 门面（严格区分 `export type` 与值导出以契合 `isolatedModules: true`）。
+  - 4 个下游调用方（`src/platform/aiSessions.ts`、`src/components/modals/AiActionCard.tsx`、`src/components/modals/AiAssistantModal.tsx`、`src/engine/__tests__/aiTools.test.ts`）零修改；全部源文件保持纯 LF 与零元注释。
+- **16 项高风险边缘逻辑与逐行等价核验**：
+  - 自动化校验确认门面导出与 `HEAD:src/engine/aiTools.ts` 完全一致（`ORIG=59 NEW=59 MISSING=[] EXTRA=[]`），内部依赖零环（`CYCLES=[]`），16 项边缘逻辑锚点全部命中。
+  - 剔除 `import`、顶层 `export` 修饰符与空行缩进后，11 个子模块与 `HEAD:src/engine/aiTools.ts` 逐行计数完全一致（`MISSING_LINES=0 EXTRA_LINES=0`）。
+- **验证结果**：
+  - `npx tsc --noEmit`：通过（exit 0）。
+  - `npx vitest run src/engine/__tests__/aiTools.test.ts`：31/31 通过。
+  - `npm test`：29 个测试文件 / 353 项用例全部通过（耗时 3.08s）。
+  - `npm run build`：`tsc --noEmit` + Web `vite build` + Chrome MV3 `vite.background.config.ts` 全部通过。
+- **未验证项与偏离说明**：
+  - `modern-web-guidance` CLI 经 `--help` 确认不提供全局安装开关（本机全局副本 `C:\Users\AJIAN14\.agents\skills\modern-web-guidance\SKILL.md` 已就绪且哈希一致，项目级误装产物已清理）；除此之外无任何偏离计划的文件改动。
+  - **独立评审补测（真实 Chrome Headless + CDP 端到端验证）**：
+    - AST 逐声明等价复核（对比 `HEAD:src/engine/aiTools.ts`）：111 个顶层声明（59 导出 + 52 内部）`MISSING=[]`、`EXTRA=[]`、`DUPES=[]`、`BODY DIFF COUNT=0`、`COMMENT DIFF COUNT=0`、`DROPPED/ADDED COMMENTS=0`，值环与类型环均为空。
+    - `npx tsc --noEmit --noUnusedLocals --noUnusedParameters` 对 `src/engine/aiTools.ts` 与 `src/engine/ai-tools/` 零警告零报错；`types.ts` 零运行期代码、`weatherHelpers.ts` 与 `proactiveSignals.ts` 零网络 I/O。
+    - Vite dev 模式原生 ESM 导入实测：`import('/src/engine/aiTools.ts')` 导出恰好 26 个运行期值符号，`isDeleteProposedAction`、`stripEmojiFromText` 正常，零循环初始化 / TDZ / 控制台报错。
+    - 生产产物 `dist/` + 无头 Chrome CDP 实测：`Ctrl+K` 打开 AI 助手弹窗 → 切换历史会话 1 → 渲染 `add_todo` 动作卡片受控输入框 → 点击「确认写入」触发 `executeProposedAction`（`tabos_state_v6` 实测写入待办）→ 点击「撤销」触发 `revertProposedAction`（待办清空并显示「已撤销」）→ 切换历史会话 2 验证 `isDeleteProposedAction` 红色删除警示按钮（`#ff3b30`）与卡片渲染 → `Ctrl+K` 关闭弹窗，全程 `0` 运行时异常、`0` `console.error`、`0` `console.warn`、`0` 业务请求失败（仅静态托管 `dist/` 时 `/favicon.ico` 为既有 404）。
+  - **仍未覆盖范围**：未在预置真实 AI API Key / 和风天气凭证下进行联网流式对话回环，未在 Chrome 扩展 MV3 新标签页运行态中加载 `dist/` 实测。
+  - **后续建议**：`actionExecutor.ts` 与 `readOnlyTools.ts` 中保留的既有边缘逻辑（如 `add_habit` falsy `id` 仍返回 `ok: true`、`revert_deleted_countdown` 忽略 `previousStackItems`、`query_rss` 同步/异步差异等）如需修正，建议另开独立行为修复任务。

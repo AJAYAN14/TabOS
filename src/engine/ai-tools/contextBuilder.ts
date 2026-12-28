@@ -1,0 +1,295 @@
+import { DEFAULT_CALENDAR_ID } from '../calendar';
+import { DEFAULT_TODO_LIST_ID, getLocalDateKey } from '../todo';
+import { isHabitScheduledToday } from '../habits';
+import type {
+  AiQueryIntentKind,
+  AiWorkspaceSnapshot,
+  BuildAssistantContextSnapshotOptions,
+} from './types';
+import { buildAssistantStaticSystemPrompt } from './toolSchemas';
+import { expandCountdownEntries, getWeekdayZh } from './shared';
+import { buildWeatherSummaryLine } from './weatherHelpers';
+import { buildProactiveContextSignals } from './proactiveSignals';
+
+const WORKSPACE_RELEVANT_QUERY_RE =
+  /(?:日程|日历|会议|例会|约会|活动|安排|计划|今天|今日|明天|明日|后天|大后天|昨天|昨日|周[一二三四五六日天末]|星期|本周|这周|下周|本月|下月|早安|早上好|中午好|下午好|晚上好|晚安|待办|任务|事项|提醒|清单|逾期|过期|截止|到期|旗标|高优|习惯|打卡|坚持|倒数|倒计时|纪念日|生日|节日|放假|假期|还有几天|计时器|番茄钟|秒表|天气|气温|温度|降温|升温|下雨|有雨|降雪|下雪|大风|台风|雾霾|沙尘|湿度|干燥|紫外线|防晒|穿衣|穿什么|带伞|出门|外出|出行|户外|便签|笔记|备忘|随手记|记一下|帮我记|记个|加个|建个|设个|定个|新增|创建|添加|删掉|删除|移除|取消|修改|更新|改到|推迟|顺延|完成|搞定|打勾|勾选|恢复|撤回|补打|书签|收藏|网址|网站|链接|订阅|新闻|资讯|头条|屏幕|使用时间|访问量|统计|复盘|概览|忙不忙|有空|空闲)|\b(?:todo|todos|task|tasks|remind|reminder|reminders|list|calendar|schedule|event|events|meeting|habit|habits|checkin|check-in|countdown|timer|stopwatch|anniversary|birthday|holiday|weather|temperature|forecast|rain|snow|umbrella|uv|aqi|note|notes|memo|notepad|bookmark|bookmarks|rss|feed|feeds|news|screen\s*time|today|tomorrow|yesterday|weekend|week|morning|afternoon|evening|tonight|plan|busy|free|summary|add|create|delete|remove|complete|undo)\b/iu;
+
+const SHORT_FOLLOWUP_CONFIRM_RE =
+  /^(?:好的|好呀|好滴|行|可以|嗯|嗯嗯|是的|对|没问题|帮我|顺手|打上|补上|勾上|加上|完成吧|打卡吧|改一下|处理吧|yes|sure|ok|okay|please|do it|go ahead)/iu;
+
+const CASUAL_CHITCHAT_QUERY_RE =
+  /^(?:你好|您好|嗨|哈喽|嘿|在吗|在不在|早|早呀|早安|午安|晚安|你好呀|晚上好|下午好|早上好|中午好|辛苦了|好累|累死|忙完了|终于忙完|搞定了|下班了|下班啦|休息一下|歇会儿|摸鱼|无聊|聊聊天|陪我聊聊|在干嘛|干嘛呢|谢谢|多谢|感谢|哈哈|哈哈哈|hi|hello|hey|yo|good\s+(?:morning|afternoon|evening|night)|thanks|thank\s+you)[!！。.~～，,\s]*$/iu;
+
+const CASUAL_MOOD_PHRASE_RE =
+  /(?:终于忙完|刚忙完|好累啊|累趴|困死|不想干活|下班啦|总算搞定|休息会儿|歇一会|今天真忙|心情不好|有点焦虑)/iu;
+
+/**
+ * 将用户输入划分为三档语境：
+ * - workspace：涉及个人记录、时间安排、天气出行、附件提取或上一轮代办承接，保留完整工作区明细与主动信号；
+ * - casual：日常寒暄或状态倾诉，折叠冗长平淡明细，但保留完整主动轻推候选信号；
+ * - utility：纯知识问答、编程、翻译、写作等正交工具请求，折叠工作区明细且仅放行临期紧急日程（priority >= 95）。
+ */
+export function classifyUserQueryIntent(
+  query: string | undefined,
+  options?: { hasAttachments?: boolean; previousAssistantText?: string }
+): AiQueryIntentKind {
+  if (options?.hasAttachments) return 'workspace';
+  if (query === undefined) return 'workspace';
+  const trimmed = query.trim();
+  if (!trimmed) return 'workspace';
+
+  const charLen = Array.from(trimmed).length;
+  if (charLen <= 28 && CASUAL_CHITCHAT_QUERY_RE.test(trimmed)) {
+    return 'casual';
+  }
+  if (WORKSPACE_RELEVANT_QUERY_RE.test(trimmed)) {
+    return 'workspace';
+  }
+  if (charLen <= 18 && SHORT_FOLLOWUP_CONFIRM_RE.test(trimmed)) {
+    return 'workspace';
+  }
+  if (
+    charLen <= 24 &&
+    options?.previousAssistantText &&
+    /(?:帮你|代为|打卡|勾选|完成|改期|日程|待办|习惯)/.test(options.previousAssistantText)
+  ) {
+    return 'workspace';
+  }
+  if (charLen <= 36 && CASUAL_MOOD_PHRASE_RE.test(trimmed)) {
+    return 'casual';
+  }
+
+  return 'utility';
+}
+
+export function isWorkspaceRelevantQuery(
+  query: string | undefined,
+  options?: { hasAttachments?: boolean; previousAssistantText?: string }
+): boolean {
+  return classifyUserQueryIntent(query, options) === 'workspace';
+}
+
+export function buildAssistantContextSnapshot(
+  snapshot: AiWorkspaceSnapshot,
+  now: Date = new Date(),
+  options?: BuildAssistantContextSnapshotOptions
+): string {
+  const todayKey = getLocalDateKey(now);
+  const nowTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  const dateGuide: string[] = [];
+  for (let i = 0; i < 8; i += 1) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+    const key = getLocalDateKey(d);
+    const tag = i === 0 ? '今天' : i === 1 ? '明天' : i === 2 ? '后天' : `+${i}天`;
+    dateGuide.push(`${tag}=${key}(${getWeekdayZh(d)})`);
+  }
+
+  const calSummary =
+    snapshot.calendars.length > 0
+      ? snapshot.calendars.map((c) => `${c.id}:${c.name}`).join(' | ')
+      : `${DEFAULT_CALENDAR_ID}:个人`;
+
+  const listSummary =
+    snapshot.todoLists.length > 0
+      ? snapshot.todoLists.map((l) => `${l.id}:${l.name}`).join(' | ')
+      : `${DEFAULT_TODO_LIST_ID}:提醒事项`;
+
+  const petName = typeof snapshot.petName === 'string' ? snapshot.petName.trim() : '';
+  const userCallName =
+    typeof snapshot.userCallName === 'string' ? snapshot.userCallName.trim() : '';
+  const callNameParts: string[] = [];
+  if (petName) {
+    callNameParts.push(
+      snapshot.lang === 'en' ? `Your name is "${petName}"` : `你的名字是「${petName}」`
+    );
+  }
+  if (userCallName) {
+    callNameParts.push(
+      snapshot.lang === 'en'
+        ? `address the user as "${userCallName}"`
+        : `称呼用户为「${userCallName}」`
+    );
+  }
+  const callNameLine =
+    callNameParts.length > 0
+      ? snapshot.lang === 'en'
+        ? `Preferred names: ${callNameParts.join('; ')} (use naturally and sparingly).`
+        : `专属称呼约定：${callNameParts.join('，')}（自然适量使用，不必每句重复）。`
+      : '';
+
+  const previousAssistantText =
+    options?.assistantHistory && options.assistantHistory.length > 0
+      ? options.assistantHistory[options.assistantHistory.length - 1]
+      : undefined;
+  const queryIntent = classifyUserQueryIntent(options?.userQuery, {
+    hasAttachments: options?.hasAttachments,
+    previousAssistantText,
+  });
+  const includeWorkspaceDetails = queryIntent === 'workspace';
+
+  const countdownEntries = expandCountdownEntries(snapshot.countdownWidgets ?? [], now);
+
+  const rawProactiveSignals = buildProactiveContextSignals(snapshot, now, {
+    assistantHistory: options?.assistantHistory,
+    cooldownTurns: options?.cooldownTurns,
+    maxSessionMentions: options?.maxSessionMentions,
+  });
+  const proactiveSignals =
+    queryIntent === 'utility'
+      ? rawProactiveSignals.filter((s) => s.priority >= 95)
+      : rawProactiveSignals;
+  const proactiveSignalsBlock =
+    proactiveSignals.length > 0
+      ? [
+          '主动提醒候选信号（已按阈值筛选、会话去重并执行冷却节流；仅在语境适合时于结尾带出最多 1 条，无关问答/单点操作请保持静默）：',
+          ...proactiveSignals.map(
+            (s) =>
+              `- [${s.category}] ${s.text}（${
+                s.actionable
+                  ? '可顺带半句轻问是否代办，严禁擅自生成操作卡片'
+                  : '纯知会信号，点到即止勿反问'
+              }）`
+          ),
+        ]
+      : ['主动提醒候选信号：当前无紧急或异常提醒，无关对话请勿主动夹带天气、待办、日历或习惯播报。'];
+
+  if (!includeWorkspaceDetails) {
+    return [
+      '【当前工作区快照】',
+      ...(callNameLine ? [callNameLine] : []),
+      `当前本地时间：${todayKey} ${getWeekdayZh(now)} ${nowTime}`,
+      `近8天日期对照：${dateGuide.join('，')}`,
+      `可用日历分组：${calSummary}`,
+      `可用待办清单：${listSummary}`,
+      `工作区记录概览：未完成待办 ${snapshot.todos.length} 项、习惯 ${snapshot.habits.length} 项、倒数日 ${countdownEntries.length} 项（当前输入属于通用问答/创作，明细已折叠以避免干扰；如确需核查个人记录请调用 query_* 只读工具）`,
+      ...proactiveSignalsBlock,
+    ].join('\n');
+  }
+
+  const activeTodosSummary =
+    snapshot.todos.length > 0
+      ? snapshot.todos
+          .slice(0, 15)
+          .map(
+            (t) =>
+              `[${t.id}] ${t.title}${t.dueDate ? ` (${t.dueDate}${t.dueTime ? ` ${t.dueTime}` : ''})` : ''}`
+          )
+          .join('\n')
+      : '（暂无未完成待办）';
+
+  const habitsSummary =
+    snapshot.habits.length > 0
+      ? snapshot.habits
+          .slice(0, 15)
+          .map((h) => {
+            const doneToday = (h.completedDates ?? []).includes(todayKey);
+            const scheduledToday = isHabitScheduledToday(h, now);
+            const statusLabel = doneToday
+              ? '今日已打卡'
+              : scheduledToday
+              ? '今日未打卡'
+              : '非今日排期';
+            return `[${h.id}] ${h.title} (${statusLabel})`;
+          })
+          .join('\n')
+      : '（暂无习惯）';
+
+  const weatherLine = buildWeatherSummaryLine(snapshot, now.getTime());
+  const rssWidgets = snapshot.rssWidgets ?? [];
+  const rssSummaryLine =
+    rssWidgets.length > 0
+      ? `桌面 RSS 订阅源（${rssWidgets.length}个）：${rssWidgets
+          .slice(0, 8)
+          .map((r) => r.data.title || r.data.feedUrl)
+          .join(' | ')}`
+      : null;
+  const bookmarkCount = snapshot.bookmarks?.length ?? 0;
+  const bookmarkSummaryLine =
+    snapshot.bookmarks !== undefined
+      ? `桌面/Dock 书签总数：${bookmarkCount} 个（可通过 query_bookmarks 按关键词检索）`
+      : null;
+  const screenTimeLine = snapshot.screenTime?.hasPerm
+    ? `今日屏幕使用统计：共访问 ${snapshot.screenTime.totalVisits} 次，涉及 ${snapshot.screenTime.uniqueDomains} 个站点${
+        typeof snapshot.screenTime.deltaPercent === 'number'
+          ? `（较昨日 ${snapshot.screenTime.deltaPercent >= 0 ? '+' : ''}${snapshot.screenTime.deltaPercent}%）`
+          : ''
+      }`
+    : null;
+
+  const countdownSummary =
+    countdownEntries.length > 0
+      ? countdownEntries
+          .slice(0, 15)
+          .map((entry) => {
+            if (entry.mode === 'date') {
+              const target = entry.targetDate || '';
+              const leftText =
+                entry.daysLeft === null
+                  ? ''
+                  : entry.daysLeft > 0
+                  ? `，还有${entry.daysLeft}天`
+                  : entry.daysLeft === 0
+                  ? `，就是今天`
+                  : `，已过去${Math.abs(entry.daysLeft)}天`;
+              const repeatTag = entry.repeat === 'yearly' ? '，每年重复' : '';
+              return `[${entry.refId}] ${entry.title} (目标日期: ${target || '未设置'}${repeatTag}${leftText})`;
+            }
+            const mins = Math.round(Math.max(60, entry.durationSec ?? 1500) / 60);
+            return `[${entry.refId}] ${entry.title} (计时器: ${mins}分钟)`;
+          })
+          .join('\n')
+      : '（暂无倒数日小组件）';
+
+  return [
+    '【当前工作区快照】',
+    ...(callNameLine ? [callNameLine] : []),
+    `当前本地时间：${todayKey} ${getWeekdayZh(now)} ${nowTime}`,
+    `近8天日期对照：${dateGuide.join('，')}`,
+    ...(weatherLine ? [weatherLine] : []),
+    ...(rssSummaryLine ? [rssSummaryLine] : []),
+    ...(bookmarkSummaryLine ? [bookmarkSummaryLine] : []),
+    ...(screenTimeLine ? [screenTimeLine] : []),
+    `可用日历分组：${calSummary}`,
+    `可用待办清单：${listSummary}`,
+    '当前未完成待办（最多显示15条）：',
+    activeTodosSummary,
+    '当前习惯列表：',
+    habitsSummary,
+    '当前桌面倒数日小组件：',
+    countdownSummary,
+    ...proactiveSignalsBlock,
+  ].join('\n');
+}
+
+export function buildAssistantSystemPrompt(
+  snapshot: AiWorkspaceSnapshot,
+  options?: { now?: Date; jsonFallbackMode?: boolean }
+): string {
+  const staticPrompt = buildAssistantStaticSystemPrompt({
+    jsonFallbackMode: options?.jsonFallbackMode,
+  });
+  const contextSnapshot = buildAssistantContextSnapshot(snapshot, options?.now ?? new Date());
+  return `${staticPrompt}\n\n${contextSnapshot}`;
+}
+
+/**
+ * 按固定批次裁剪历史消息窗口，避免每新增一条消息就左移前缀导致服务端前缀缓存失效。
+ */
+export function selectStableHistoryWindow<T extends { role: 'user' | 'assistant' }>(
+  history: T[],
+  maxMessages = 20,
+  batchStep = 8
+): T[] {
+  if (history.length <= maxMessages) return history;
+  const overflow = history.length - maxMessages;
+  const safeStep = Math.max(2, batchStep);
+  let dropCount = Math.ceil(overflow / safeStep) * safeStep;
+  if (dropCount >= history.length) {
+    dropCount = Math.max(0, history.length - 1);
+  }
+  while (dropCount > 0 && dropCount < history.length && history[dropCount]?.role !== 'user') {
+    dropCount -= 1;
+  }
+  return history.slice(dropCount);
+}
