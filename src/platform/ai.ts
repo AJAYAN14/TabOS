@@ -64,6 +64,7 @@ export interface AiChatMessage {
   tool_calls?: AiToolCall[];
   tool_call_id?: string;
   name?: string;
+  reasoning_content?: string;
 }
 
 export interface AiTokenUsage {
@@ -76,6 +77,7 @@ export interface AiChatCompletionResult {
   ok: boolean;
   text: string;
   toolCalls: AiToolCall[];
+  reasoningContent?: string;
   usage?: AiTokenUsage;
   error?: AiErrorCode;
   detail?: string;
@@ -106,6 +108,7 @@ interface ChatCompletionResponse {
   choices?: Array<{
     message?: {
       content?: string | Array<{ type?: string; text?: string }> | null;
+      reasoning_content?: string | null;
       tool_calls?: Array<{
         id?: string;
         type?: string;
@@ -117,6 +120,7 @@ interface ChatCompletionResponse {
     };
     delta?: {
       content?: string | Array<{ type?: string; text?: string }> | null;
+      reasoning_content?: string | null;
       tool_calls?: RawToolCallDelta[];
     };
   }>;
@@ -814,13 +818,22 @@ export async function requestChatCompletion(params: {
     const payload = (await res.json()) as ChatCompletionResponse;
     const msg = payload.choices?.[0]?.message;
     const text = extractTextPiece(msg?.content).trim();
+    const reasoningContent =
+      typeof msg?.reasoning_content === 'string' ? msg.reasoning_content : undefined;
     const toolCalls = normalizeToolCalls(msg?.tool_calls);
     const usage = parseTokenUsage(payload.usage);
 
     if (!text && toolCalls.length === 0) {
-      return { ok: false, text: '', toolCalls: [], usage, error: 'empty_response' };
+      return {
+        ok: false,
+        text: '',
+        toolCalls: [],
+        reasoningContent,
+        usage,
+        error: 'empty_response',
+      };
     }
-    return { ok: true, text, toolCalls, usage };
+    return { ok: true, text, toolCalls, reasoningContent, usage };
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       return { ok: false, text: '', toolCalls: [], error: 'aborted' };
@@ -972,26 +985,44 @@ export async function streamChatCompletion(params: {
       const payload = (await res.json()) as ChatCompletionResponse;
       const msg = payload.choices?.[0]?.message;
       const text = extractTextPiece(msg?.content).trim();
+      const reasoningContent =
+        typeof msg?.reasoning_content === 'string' ? msg.reasoning_content : undefined;
       const toolCalls = normalizeToolCalls(msg?.tool_calls);
       const usage = parseTokenUsage(payload.usage);
       if (text) params.onDelta?.(text, text);
       if (!text && toolCalls.length === 0) {
-        return { ok: false, text: '', toolCalls: [], usage, error: 'empty_response' };
+        return {
+          ok: false,
+          text: '',
+          toolCalls: [],
+          reasoningContent,
+          usage,
+          error: 'empty_response',
+        };
       }
-      return { ok: true, text, toolCalls, usage };
+      return { ok: true, text, toolCalls, reasoningContent, usage };
     }
 
     if (contentType.includes('application/json')) {
       const payload = (await res.json()) as ChatCompletionResponse;
       const msg = payload.choices?.[0]?.message;
       const text = extractTextPiece(msg?.content).trim();
+      const reasoningContent =
+        typeof msg?.reasoning_content === 'string' ? msg.reasoning_content : undefined;
       const toolCalls = normalizeToolCalls(msg?.tool_calls);
       const usage = parseTokenUsage(payload.usage);
       if (text) params.onDelta?.(text, text);
       if (!text && toolCalls.length === 0) {
-        return { ok: false, text: '', toolCalls: [], usage, error: 'empty_response' };
+        return {
+          ok: false,
+          text: '',
+          toolCalls: [],
+          reasoningContent,
+          usage,
+          error: 'empty_response',
+        };
       }
-      return { ok: true, text, toolCalls, usage };
+      return { ok: true, text, toolCalls, reasoningContent, usage };
     }
 
     const reader = res.body?.getReader();
@@ -1002,6 +1033,8 @@ export async function streamChatCompletion(params: {
     const decoder = new TextDecoder('utf-8');
     let buffer = '';
     let fullText = '';
+    let reasoningContent = '';
+    let hasReasoningContent = false;
     let usage: AiTokenUsage | undefined;
     const toolCallMap = new Map<number, { id: string; name: string; arguments: string }>();
 
@@ -1019,6 +1052,12 @@ export async function streamChatCompletion(params: {
         }
         const choice = parsed.choices?.[0];
         if (!choice) return;
+
+        const deltaReasoning = choice.delta?.reasoning_content ?? choice.message?.reasoning_content;
+        if (typeof deltaReasoning === 'string') {
+          hasReasoningContent = true;
+          reasoningContent += deltaReasoning;
+        }
 
         const deltaContent = extractTextPiece(choice.delta?.content ?? choice.message?.content);
         if (deltaContent) {
@@ -1075,10 +1114,18 @@ export async function streamChatCompletion(params: {
       }));
 
     const trimmed = fullText.trim();
+    const resolvedReasoning = hasReasoningContent ? reasoningContent : undefined;
     if (!trimmed && toolCalls.length === 0) {
-      return { ok: false, text: '', toolCalls: [], usage, error: 'empty_response' };
+      return {
+        ok: false,
+        text: '',
+        toolCalls: [],
+        reasoningContent: resolvedReasoning,
+        usage,
+        error: 'empty_response',
+      };
     }
-    return { ok: true, text: trimmed, toolCalls, usage };
+    return { ok: true, text: trimmed, toolCalls, reasoningContent: resolvedReasoning, usage };
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       return { ok: false, text: '', toolCalls: [], error: 'aborted' };

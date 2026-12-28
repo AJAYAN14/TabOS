@@ -24,53 +24,70 @@ import {
   BOT_VIEWBOX_SIZE,
   CONFETTI_COLORS,
   DRAG_THRESHOLD_PX,
-  IDLE_BORED_MS,
-  IDLE_DROWSY_MS,
-  IDLE_SLEEP_MS,
+  FOCUS_SESSION_CARE_MIN_MS,
   MENU_CLOSE_DELAY_MS,
   MENU_HOVER_DELAY_MS,
   MORPH_PLAY_STATES,
   NOTICE_MIN_RADIUS,
   POKE_KINDS,
+  POST_CHAT_ECHO_WINDOW_MS,
   REST_STATES,
+  SELF_SNACK_COOLDOWN_MS,
+  SELF_SNACK_EMERGENCY_FULLNESS,
   STARTLE_COOLDOWN_MS,
   STARTLE_SPEED_PX_S,
   buildBotTheme,
   buildRestGlanceScript,
   clamp,
+  computeGrumpyAvoidGaze,
   computePetQuickMenuLayout,
   easeInOutSine,
   extractLatestWeatherSnapshot,
   formatTemplate,
   getSafeBounds,
   isSamePetQuickMenuLayout,
+  isTypingFlowActive,
   pickEdgePeekTarget,
   pickOne,
   pickRandomWaypoint,
+  pruneKeyTimestamps,
   resolveInitialPos,
+  shouldAutoWakeFromSleep,
+  shouldSuppressAmbientChatter,
   type PetAmbientBurst,
   type PetBehaviorMode,
   type PetConfettiBurst,
   type PetConfettiPiece,
+  type PetDanmakuInlineAction,
   type PetDanmakuItem,
   type PetFoodFlight,
+  type PetInlineActionKind,
   type PetMessageEntry,
   type PetQuickMenuLayout,
+  type PetSleepDepth,
   type RestGlanceStep,
   type RestMoodStage,
 } from './aiPet/petTypesAndUtils';
 import {
-  PET_FOOD_KINDS,
   applyPetAction,
+  applyPetFood,
+  canAcceptFeed,
+  canAcceptPlay,
   createDefaultPetLifeState,
   derivePetEmotion,
+  isGroggyWakeUp,
   loadPetLifeState,
+  pickBestPetFood,
+  resolveContextualPetCareAction,
+  resolvePetCircadianProfile,
   savePetLifeState,
   stepPetLife,
   type PetEmotion,
+  type PetFoodKind,
   type PetLifeAction,
   type PetLifeState,
 } from './aiPet/petLife';
+import { loadAiSessions } from '../../platform/aiSessions';
 import {
   REUNION_GAP_MS,
   buildIdentityReactionLine,
@@ -186,6 +203,10 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   const [petEmotion, setPetEmotion] = useState<PetEmotion>(() =>
     derivePetEmotion(createDefaultPetLifeState())
   );
+  const [lifeSnapshot, setLifeSnapshot] = useState<PetLifeState>(() =>
+    createDefaultPetLifeState()
+  );
+  const [restMoodUi, setRestMoodUi] = useState<RestMoodStage>('active');
   const [isSleepingUi, setIsSleepingUi] = useState(false);
   const [juggling, setJuggling] = useState(false);
   const [foodFlight, setFoodFlight] = useState<PetFoodFlight | null>(null);
@@ -195,12 +216,25 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   const ambientSeqRef = useRef(0);
   const lifeStateRef = useRef<PetLifeState>(createDefaultPetLifeState());
   const emotionRef = useRef<PetEmotion>(petEmotion);
+  const sleepDepthRef = useRef<PetSleepDepth>('none');
+  const manualNapRef = useRef(false);
+  const groggyRelapseAtRef = useRef(0);
   const grumpyUntilRef = useRef(0);
   const lifeSaveTimerRef = useRef<number | null>(null);
   const lastSelfActionAtRef = useRef(0);
+  const lastSelfSnackAtRef = useRef(0);
   const lastDownLineAtRef = useRef(0);
   const lastHungryLineAtRef = useRef(0);
+  const lastTiredLineAtRef = useRef(0);
+  const lastPlayInviteAtRef = useRef(0);
   const lastFulfilledAtRef = useRef(0);
+  const keyTimestampsRef = useRef<number[]>([]);
+  const inTypingFlowRef = useRef(false);
+  const focusFlowStartedAtRef = useRef(0);
+  const lastFocusBreakAtRef = useRef(0);
+  const lastEchoedSessionAtRef = useRef<number>(Date.now());
+  const lastAmbientGreetingAtRef = useRef(0);
+  const prevVisibleForEchoRef = useRef(visible);
   const identityMemoryRef = useRef<PetIdentityMemory>(createDefaultPetIdentityMemory());
   const identitySaveTimerRef = useRef<number | null>(null);
   const identityReadyRef = useRef(false);
@@ -590,16 +624,33 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     [recordSpokenText]
   );
 
-  const pushDanmaku = useCallback((text: string, prompt?: string, durationMs = 5600) => {
-    if (!text.trim()) return;
-    const id = ++danmakuSeqRef.current;
-    setDanmakuList((prev) => [...prev.slice(-1), { id, text, prompt }]);
-    const timer = window.setTimeout(() => {
-      setDanmakuList((prev) => prev.filter((item) => item.id !== id));
+  const dismissDanmaku = useCallback((id: number) => {
+    const timer = danmakuTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
       danmakuTimersRef.current.delete(id);
-    }, durationMs);
-    danmakuTimersRef.current.set(id, timer);
+    }
+    setDanmakuList((prev) => prev.filter((item) => item.id !== id));
   }, []);
+
+  const pushDanmaku = useCallback(
+    (
+      text: string,
+      prompt?: string,
+      durationMs = 5600,
+      inlineAction?: PetDanmakuInlineAction
+    ) => {
+      if (!text.trim()) return;
+      const id = ++danmakuSeqRef.current;
+      setDanmakuList((prev) => [...prev.slice(-1), { id, text, prompt, inlineAction }]);
+      const timer = window.setTimeout(() => {
+        setDanmakuList((prev) => prev.filter((item) => item.id !== id));
+        danmakuTimersRef.current.delete(id);
+      }, durationMs);
+      danmakuTimersRef.current.set(id, timer);
+    },
+    []
+  );
 
   const scheduleIdentitySave = useCallback((next: PetIdentityMemory) => {
     if (identitySaveTimerRef.current !== null) {
@@ -617,10 +668,16 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     if (!bot || !p.active) return;
     const m = motionRef.current;
     const curSize = petSizeRef.current;
+    const dx = p.x - (m.x + curSize / 2);
+    const dy = p.y - (m.y + curSize / 2);
+    if (emotionRef.current === 'grumpy') {
+      bot.setGaze(computeGrumpyAvoidGaze(dx, dy));
+      return;
+    }
     const span = Math.max(curSize * 1.9, 120);
     bot.setGaze([
-      clamp((p.x - (m.x + curSize / 2)) / span, -0.9, 0.9),
-      clamp(-(p.y - (m.y + curSize / 2)) / span, -0.75, 0.75),
+      clamp(dx / span, -0.9, 0.9),
+      clamp(-dy / span, -0.75, 0.75),
     ]);
   }, []);
 
@@ -632,6 +689,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         durationMs?: number;
         scene?: PetCallScene;
         bypassCooldown?: boolean;
+        inlineAction?: PetDanmakuInlineAction;
       }
     ) => {
       if (!rawText.trim()) return;
@@ -661,12 +719,12 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         if (!reducedMotion && visibleRef.current) {
           scheduleTransient(() => {
             if (!visibleRef.current) return;
-            pushDanmaku(result.text, opts?.prompt, opts?.durationMs);
+            pushDanmaku(result.text, opts?.prompt, opts?.durationMs, opts?.inlineAction);
           }, 200);
           return;
         }
       }
-      pushDanmaku(result.text, opts?.prompt, opts?.durationMs);
+      pushDanmaku(result.text, opts?.prompt, opts?.durationMs, opts?.inlineAction);
     },
     [lookTowardCursor, pushDanmaku, reducedMotion, scheduleIdentitySave, scheduleTransient]
   );
@@ -822,6 +880,19 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     [reducedMotion, scheduleTransient]
   );
 
+  const syncRestMoodStage = useCallback((stage: RestMoodStage, depth?: PetSleepDepth) => {
+    motionRef.current.restMood = stage;
+    setRestMoodUi(stage);
+    if (stage === 'sleeping') {
+      sleepDepthRef.current = depth ?? 'light-nap';
+      setIsSleepingUi(true);
+    } else {
+      sleepDepthRef.current = 'none';
+      manualNapRef.current = false;
+      setIsSleepingUi(false);
+    }
+  }, []);
+
   const performIdentityReaction = useCallback(
     (change: PetIdentityChange) => {
       if (change.kind === 'none') return;
@@ -831,11 +902,11 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       const nowPerf = performance.now();
       lastUserActivityRef.current = nowPerf;
       grumpyUntilRef.current = 0;
+      groggyRelapseAtRef.current = 0;
       const m = motionRef.current;
       if (m.restMood !== 'active') {
-        m.restMood = 'active';
+        syncRestMoodStage('active');
         m.sleepAnnounced = false;
-        setIsSleepingUi(false);
       }
       m.mode = 'rest';
       m.modeStart = nowPerf;
@@ -897,6 +968,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       reducedMotion,
       scheduleIdentitySave,
       scheduleTransient,
+      syncRestMoodStage,
     ]
   );
 
@@ -913,6 +985,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   const commitLifeUpdate = useCallback(
     (next: PetLifeState) => {
       lifeStateRef.current = next;
+      setLifeSnapshot(next);
       const perfNow = performance.now();
       const derived =
         grumpyUntilRef.current > perfNow ? 'grumpy' : derivePetEmotion(next);
@@ -937,6 +1010,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
           reunionPendingRef.current = true;
         }
         lifeStateRef.current = loadedLife;
+        setLifeSnapshot(loadedLife);
         const derived = derivePetEmotion(loadedLife);
         emotionRef.current = derived;
         setPetEmotion(derived);
@@ -965,18 +1039,44 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   }, []);
 
   const triggerFoodSequence = useCallback(
-    (source: 'feed' | 'self-snack') => {
+    (source: 'feed' | 'self-snack', preferredKind?: PetFoodKind) => {
       const nowPerf = performance.now();
+      if (source === 'feed' && !canAcceptFeed(lifeStateRef.current)) {
+        lastUserActivityRef.current = nowPerf;
+        groggyRelapseAtRef.current = 0;
+        if (motionRef.current.restMood === 'sleeping') {
+          syncRestMoodStage('active');
+          motionRef.current.sleepAnnounced = false;
+        }
+        impulseSquash(1.12, 0.9);
+        const bot = botRef.current;
+        if (bot) {
+          lookTowardCursor();
+          bot.setState('shy');
+          bot.setExpression('happy', { throughBlink: true });
+          bot.poke('nod');
+        }
+        speakWithPresence(pickFreshLine(tRef.current.aiPetLines.stuffed), {
+          durationMs: 4000,
+          scene: 'fed',
+        });
+        wakePhysicsRef.current?.();
+        return;
+      }
+
       lastSelfActionAtRef.current = nowPerf;
+      if (source === 'self-snack') {
+        lastSelfSnackAtRef.current = nowPerf;
+      }
       if (source === 'feed') {
         lastUserActivityRef.current = nowPerf;
         grumpyUntilRef.current = 0;
+        groggyRelapseAtRef.current = 0;
       }
       const m = motionRef.current;
-      if (m.restMood === 'sleeping') {
-        m.restMood = 'active';
+      if (m.restMood === 'sleeping' || m.restMood === 'drowsy') {
+        syncRestMoodStage('active');
         m.sleepAnnounced = false;
-        setIsSleepingUi(false);
       }
       m.mode = 'rest';
       m.modeStart = nowPerf;
@@ -984,13 +1084,16 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       m.morphPlayUntil = nowPerf + 2200;
       stateSeqRef.current += 1;
 
-      const kind = pickOne(PET_FOOD_KINDS);
+      const kind = preferredKind ?? pickBestPetFood(lifeStateRef.current);
       const id = ++foodSeqRef.current;
       const fromLeft = Math.random() < 0.5;
       setFoodFlight({ id, kind, fromLeft });
 
       const bot = botRef.current;
       if (bot) {
+        if (source === 'feed') {
+          lookTowardCursor();
+        }
         bot.setState('receiving');
         bot.setExpression('happy', { throughBlink: true });
       }
@@ -998,7 +1101,11 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
 
       scheduleTransient(() => {
         if (!visibleRef.current) return;
-        commitLifeUpdate(applyPetAction(lifeStateRef.current, source));
+        const nextLife =
+          source === 'feed'
+            ? applyPetFood(lifeStateRef.current, kind)
+            : applyPetAction(lifeStateRef.current, 'self-snack');
+        commitLifeUpdate(nextLife);
         impulseSquash(1.13, 0.88);
         botRef.current?.poke('bounce');
         emitAmbientBurst(source === 'feed' ? 'heart' : 'star');
@@ -1024,23 +1131,64 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
           botRef.current?.setState(source === 'feed' ? 'proud' : 'happy');
         }
       }, 1900);
+      wakePhysicsRef.current?.();
     },
-    [commitLifeUpdate, emitAmbientBurst, impulseSquash, pickFreshLine, scheduleTransient, speakWithPresence]
+    [
+      commitLifeUpdate,
+      emitAmbientBurst,
+      impulseSquash,
+      lookTowardCursor,
+      pickFreshLine,
+      scheduleTransient,
+      speakWithPresence,
+      syncRestMoodStage,
+    ]
   );
 
   const triggerPlaySequence = useCallback(
     (source: 'play' | 'self-play') => {
       const nowPerf = performance.now();
-      lastSelfActionAtRef.current = nowPerf;
       if (source === 'play') {
         lastUserActivityRef.current = nowPerf;
+        const gate = canAcceptPlay(lifeStateRef.current);
+        if (!gate.ok) {
+          impulseSquash(1.09, 0.92);
+          const bot = botRef.current;
+          if (gate.reason === 'tired') {
+            bot?.setState('drowsy');
+            bot?.setExpression('sleepy', { throughBlink: true });
+            speakWithPresence(pickFreshLine(tRef.current.aiPetLines.tooTiredToPlay), {
+              durationMs: 4600,
+              scene: 'selfAction',
+              inlineAction: {
+                kind: 'nap',
+                label: tRef.current.aiPetChipNap,
+              },
+            });
+          } else {
+            bot?.setState('confused');
+            bot?.setExpression('sad', { throughBlink: true });
+            speakWithPresence(pickFreshLine(tRef.current.aiPetLines.tooHungryToPlay), {
+              durationMs: 4600,
+              scene: 'selfAction',
+              inlineAction: {
+                kind: 'feed',
+                label: tRef.current.aiPetChipFeed,
+              },
+            });
+          }
+          wakePhysicsRef.current?.();
+          return;
+        }
         grumpyUntilRef.current = 0;
+        groggyRelapseAtRef.current = 0;
       }
+
+      lastSelfActionAtRef.current = nowPerf;
       const m = motionRef.current;
-      if (m.restMood === 'sleeping') {
-        m.restMood = 'active';
+      if (m.restMood === 'sleeping' || m.restMood === 'drowsy') {
+        syncRestMoodStage('active');
         m.sleepAnnounced = false;
-        setIsSleepingUi(false);
       }
       m.mode = 'rest';
       m.modeStart = nowPerf;
@@ -1059,6 +1207,9 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       impulseSquash(0.89, 1.13);
       const bot = botRef.current;
       if (bot) {
+        if (source === 'play') {
+          lookTowardCursor();
+        }
         bot.setState(Math.random() < 0.5 ? 'bouncing' : 'orbit');
         bot.poke('bounce');
       }
@@ -1075,19 +1226,128 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
           }
         );
       }
+      wakePhysicsRef.current?.();
     },
-    [commitLifeUpdate, emitAmbientBurst, impulseSquash, pickFreshLine, scheduleTransient, spawnConfetti, speakWithPresence]
+    [
+      commitLifeUpdate,
+      emitAmbientBurst,
+      impulseSquash,
+      lookTowardCursor,
+      pickFreshLine,
+      scheduleTransient,
+      spawnConfetti,
+      speakWithPresence,
+      syncRestMoodStage,
+    ]
   );
+
+  const triggerNapSequence = useCallback(() => {
+    const nowPerf = performance.now();
+    const circadian = resolvePetCircadianProfile(new Date());
+    lastUserActivityRef.current = nowPerf;
+    grumpyUntilRef.current = 0;
+    groggyRelapseAtRef.current = 0;
+    const m = motionRef.current;
+    syncRestMoodStage('sleeping', 'deep-sleep');
+    manualNapRef.current = true;
+    m.sleepAnnounced = true;
+    m.mode = 'rest';
+    m.modeStart = nowPerf;
+    m.modeUntil = nowPerf + 12000;
+    m.restGlances = [];
+    m.morphPlayUntil = 0;
+    m.peekSide = null;
+    stateSeqRef.current += 1;
+
+    commitLifeUpdate(applyPetAction(lifeStateRef.current, 'nap'));
+    impulseSquash(1.09, 0.92);
+    const bot = botRef.current;
+    if (bot) {
+      bot.setGaze(null);
+      bot.setExpression('sleepy', { throughBlink: true });
+      bot.setState('sleeping');
+    }
+    const napPool =
+      circadian.phase === 'midday'
+        ? tRef.current.aiPetLines.middayNap
+        : circadian.phase === 'lateNight'
+        ? tRef.current.aiPetLines.lateNightSleep
+        : tRef.current.aiPetLines.napStart;
+    speakWithPresence(pickFreshLine(napPool), {
+      durationMs: 4200,
+      scene: circadian.phase === 'lateNight' ? 'lateNight' : 'selfAction',
+    });
+    wakePhysicsRef.current?.();
+  }, [commitLifeUpdate, impulseSquash, pickFreshLine, speakWithPresence, syncRestMoodStage]);
+
+  const triggerManualWake = useCallback(() => {
+    const nowPerf = performance.now();
+    const circadian = resolvePetCircadianProfile(new Date());
+    lastUserActivityRef.current = nowPerf;
+    const m = motionRef.current;
+    const groggy =
+      sleepDepthRef.current === 'deep-sleep' &&
+      isGroggyWakeUp(lifeStateRef.current) &&
+      (circadian.allowAutoDeepSleep || manualNapRef.current);
+
+    m.sleepAnnounced = false;
+    m.mode = 'rest';
+    m.modeStart = nowPerf;
+    m.restGlances = [];
+    m.morphPlayUntil = 0;
+    stateSeqRef.current += 1;
+
+    if (groggy) {
+      syncRestMoodStage('drowsy');
+      m.modeUntil = nowPerf + 8000;
+      groggyRelapseAtRef.current = nowPerf + 25_000;
+      impulseSquash(1.06, 0.95);
+      const bot = botRef.current;
+      if (bot) {
+        bot.setState('drowsy');
+        bot.setExpression('sleepy', { throughBlink: true });
+      }
+      speakWithPresence(pickFreshLine(tRef.current.aiPetLines.groggyWake), {
+        durationMs: 4800,
+        scene: 'selfAction',
+        inlineAction: {
+          kind: 'nap',
+          label: tRef.current.aiPetChipNap,
+        },
+      });
+    } else {
+      syncRestMoodStage('active');
+      groggyRelapseAtRef.current = 0;
+      m.modeUntil = nowPerf + 4200;
+      impulseSquash(0.88, 1.14);
+      const bot = botRef.current;
+      if (bot) {
+        lookTowardCursor();
+        bot.setState('waking');
+        bot.setExpression('happy', { throughBlink: true });
+        bot.poke('bounce');
+      }
+      const wakePool =
+        circadian.phase === 'lateNight'
+          ? tRef.current.aiPetLines.wakeUp
+          : tRef.current.aiPetLines.daytimeWakeUp;
+      speakWithPresence(pickFreshLine(wakePool), {
+        durationMs: 3800,
+        scene: 'normal',
+      });
+    }
+    wakePhysicsRef.current?.();
+  }, [impulseSquash, lookTowardCursor, pickFreshLine, speakWithPresence, syncRestMoodStage]);
 
   const triggerComfortSequence = useCallback(() => {
     const nowPerf = performance.now();
     lastUserActivityRef.current = nowPerf;
     const wasDown = emotionRef.current === 'down' || emotionRef.current === 'grumpy';
     grumpyUntilRef.current = 0;
+    groggyRelapseAtRef.current = 0;
     const m = motionRef.current;
-    m.restMood = 'active';
+    syncRestMoodStage('active');
     m.sleepAnnounced = false;
-    setIsSleepingUi(false);
     m.morphPlayUntil = nowPerf + 1800;
     stateSeqRef.current += 1;
 
@@ -1099,6 +1359,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     impulseSquash(0.86, 1.15);
     const bot = botRef.current;
     if (bot) {
+      lookTowardCursor();
       bot.setState(
         stillHungry
           ? 'confused'
@@ -1122,19 +1383,31 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     speakWithPresence(pickFreshLine(linePool), {
       durationMs: 4400,
       scene: stillHungry ? 'selfAction' : nextEmotion === 'down' ? 'down' : 'comfort',
+      inlineAction: stillHungry
+        ? { kind: 'feed', label: tRef.current.aiPetChipFeed }
+        : undefined,
     });
-  }, [commitLifeUpdate, emitAmbientBurst, impulseSquash, pickFreshLine, spawnConfetti, speakWithPresence]);
+  }, [
+    commitLifeUpdate,
+    emitAmbientBurst,
+    impulseSquash,
+    lookTowardCursor,
+    pickFreshLine,
+    spawnConfetti,
+    speakWithPresence,
+    syncRestMoodStage,
+  ]);
 
   const triggerCelebration = useCallback(
     (kind: 'todo' | 'allTodos' | 'habit' | 'allHabits') => {
       const now = performance.now();
       lastUserActivityRef.current = now;
       grumpyUntilRef.current = 0;
+      groggyRelapseAtRef.current = 0;
       const m = motionRef.current;
       if (m.restMood !== 'active') {
-        m.restMood = 'active';
+        syncRestMoodStage('active');
         m.sleepAnnounced = false;
-        setIsSleepingUi(false);
       }
       m.morphPlayUntil = now + 2200;
       stateSeqRef.current += 1;
@@ -1194,11 +1467,23 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         }
       );
     },
-    [commitLifeUpdate, emitAmbientBurst, impulseSquash, pickFreshLine, spawnConfetti, speakWithPresence]
+    [
+      commitLifeUpdate,
+      emitAmbientBurst,
+      impulseSquash,
+      pickFreshLine,
+      spawnConfetti,
+      speakWithPresence,
+      syncRestMoodStage,
+    ]
   );
 
   useEffect(() => {
+    const wasVisible = prevVisibleForEchoRef.current;
+    prevVisibleForEchoRef.current = visible;
     if (!visible) return;
+
+    const justReturnedFromOverlay = !wasVisible;
     const pending = pendingCelebrationRef.current;
     if (pending) {
       pendingCelebrationRef.current = null;
@@ -1208,81 +1493,152 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       }, 450);
       return () => window.clearTimeout(timer);
     }
-    const timer = window.setTimeout(() => {
-      if (!visibleRef.current || document.hidden || suppressedRef.current) return;
-      if (pendingIdentityChangeRef.current) return;
-      const todayKey = toDateKey(new Date());
-      if (
-        reunionPendingRef.current &&
-        (petNameRef.current !== '' || userCallNameRef.current !== '')
-      ) {
-        reunionPendingRef.current = false;
-        initialGreetingDoneRef.current = true;
-        const nowMs = Date.now();
-        const updatedMemory: PetIdentityMemory = {
-          ...identityMemoryRef.current,
-          lastGreetedDate: todayKey,
-          lastNameSpokenAt: userCallNameRef.current
-            ? nowMs
-            : identityMemoryRef.current.lastNameSpokenAt,
-        };
-        identityMemoryRef.current = updatedMemory;
-        scheduleIdentitySave(updatedMemory);
-        const reunionText = userCallNameRef.current
-          ? formatTemplate(tRef.current.aiPetReunionLine, {
-              userName: userCallNameRef.current,
-            })
-          : formatTemplate(tRef.current.aiPetReunionPetOnlyLine, {
-              petName: petNameRef.current,
-            });
-        lookTowardCursor();
-        botRef.current?.setState('excited');
-        botRef.current?.poke('bounce');
-        emitAmbientBurst('heart');
-        impulseSquash(0.88, 1.14);
-        pushDanmaku(reunionText, undefined, 5400);
-        return;
-      }
 
-      const { priority, all } = getFreshDynamicMessages();
-      const chosen = pickFreshEntry(priority.length > 0 ? priority : all);
-      if (chosen) {
-        const shouldGreetWithName =
-          identityReadyRef.current &&
-          !initialGreetingDoneRef.current &&
-          identityMemoryRef.current.lastGreetedDate !== todayKey;
-        initialGreetingDoneRef.current = true;
-        if (shouldGreetWithName) {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        if (cancelled || !visibleRef.current || document.hidden || suppressedRef.current) {
+          return;
+        }
+        if (pendingIdentityChangeRef.current) return;
+
+        if (justReturnedFromOverlay) {
+          const sessions = await loadAiSessions();
+          if (cancelled || !visibleRef.current) return;
+          const latest = sessions[0];
+          const nowMs = Date.now();
+          if (
+            latest &&
+            latest.updatedAt > lastEchoedSessionAtRef.current &&
+            nowMs - latest.updatedAt <= POST_CHAT_ECHO_WINDOW_MS
+          ) {
+            lastEchoedSessionAtRef.current = latest.updatedAt;
+            grumpyUntilRef.current = 0;
+            groggyRelapseAtRef.current = 0;
+            if (motionRef.current.restMood !== 'active') {
+              syncRestMoodStage('active');
+              motionRef.current.sleepAnnounced = false;
+            }
+            commitLifeUpdate(applyPetAction(lifeStateRef.current, 'chat-echo', nowMs));
+            const hasActions = latest.messages
+              .slice(-4)
+              .some((msg) => Array.isArray(msg.actions) && msg.actions.length > 0);
+            lookTowardCursor();
+            botRef.current?.setState(hasActions ? 'approving' : 'happy');
+            botRef.current?.setExpression('happy', { throughBlink: true });
+            botRef.current?.poke('nod');
+            emitAmbientBurst(hasActions ? 'star' : 'heart');
+            impulseSquash(0.9, 1.11);
+            speakWithPresence(
+              pickFreshLine(
+                hasActions
+                  ? tRef.current.aiPetLines.chatActionEcho
+                  : tRef.current.aiPetLines.chatEcho
+              ),
+              {
+                durationMs: 4800,
+                scene: 'normal',
+              }
+            );
+            return;
+          }
+        }
+
+        const todayKey = toDateKey(new Date());
+        if (
+          reunionPendingRef.current &&
+          (petNameRef.current !== '' || userCallNameRef.current !== '')
+        ) {
+          reunionPendingRef.current = false;
+          initialGreetingDoneRef.current = true;
+          lastAmbientGreetingAtRef.current = performance.now();
+          const nowMs = Date.now();
           const updatedMemory: PetIdentityMemory = {
             ...identityMemoryRef.current,
             lastGreetedDate: todayKey,
+            lastNameSpokenAt: userCallNameRef.current
+              ? nowMs
+              : identityMemoryRef.current.lastNameSpokenAt,
           };
           identityMemoryRef.current = updatedMemory;
           scheduleIdentitySave(updatedMemory);
+          const reunionText = userCallNameRef.current
+            ? formatTemplate(tRef.current.aiPetReunionLine, {
+                userName: userCallNameRef.current,
+              })
+            : formatTemplate(tRef.current.aiPetReunionPetOnlyLine, {
+                petName: petNameRef.current,
+              });
+          lookTowardCursor();
+          botRef.current?.setState('excited');
+          botRef.current?.poke('bounce');
+          emitAmbientBurst('heart');
+          impulseSquash(0.88, 1.14);
+          pushDanmaku(reunionText, undefined, 5400);
+          return;
         }
-        speakWithPresence(chosen.text, {
-          prompt: chosen.prompt,
-          durationMs: 5200,
-          scene: shouldGreetWithName ? 'greet' : 'normal',
-          bypassCooldown: shouldGreetWithName,
-        });
-        if (chosen.state) {
-          botRef.current?.setState(chosen.state === 'celebrate' ? 'excited' : chosen.state);
+
+        const perfNow = performance.now();
+        if (
+          initialGreetingDoneRef.current &&
+          (perfNow - lastAmbientGreetingAtRef.current < 4 * 60 * 1000 ||
+            shouldSuppressAmbientChatter({
+              emotion: emotionRef.current,
+              sleepDepth: sleepDepthRef.current,
+              restMood: motionRef.current.restMood,
+              inTypingFlow: inTypingFlowRef.current,
+            }))
+        ) {
+          return;
         }
-        impulseSquash(0.9, 1.12);
-        botRef.current?.poke('bounce');
-      }
-    }, 1500);
-    return () => window.clearTimeout(timer);
+
+        const { priority, all } = getFreshDynamicMessages();
+        const chosen = pickFreshEntry(priority.length > 0 ? priority : all);
+        if (chosen) {
+          const shouldGreetWithName =
+            identityReadyRef.current &&
+            !initialGreetingDoneRef.current &&
+            identityMemoryRef.current.lastGreetedDate !== todayKey;
+          initialGreetingDoneRef.current = true;
+          lastAmbientGreetingAtRef.current = perfNow;
+          if (shouldGreetWithName) {
+            const updatedMemory: PetIdentityMemory = {
+              ...identityMemoryRef.current,
+              lastGreetedDate: todayKey,
+            };
+            identityMemoryRef.current = updatedMemory;
+            scheduleIdentitySave(updatedMemory);
+          }
+          speakWithPresence(chosen.text, {
+            prompt: chosen.prompt,
+            durationMs: 5200,
+            scene: shouldGreetWithName ? 'greet' : 'normal',
+            bypassCooldown: shouldGreetWithName,
+          });
+          if (chosen.state) {
+            botRef.current?.setState(chosen.state === 'celebrate' ? 'excited' : chosen.state);
+          }
+          impulseSquash(0.9, 1.12);
+          botRef.current?.poke('bounce');
+        }
+      })();
+    }, justReturnedFromOverlay ? 680 : 1500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [
+    commitLifeUpdate,
     emitAmbientBurst,
     getFreshDynamicMessages,
     impulseSquash,
     lookTowardCursor,
     pickFreshEntry,
+    pickFreshLine,
     pushDanmaku,
     scheduleIdentitySave,
     speakWithPresence,
+    syncRestMoodStage,
     triggerCelebration,
     visible,
   ]);
@@ -1336,7 +1692,41 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       const perfNow = performance.now();
       const nowMs = Date.now();
       const m = motionRef.current;
+
+      if (inTypingFlowRef.current) {
+        keyTimestampsRef.current = pruneKeyTimestamps(keyTimestampsRef.current, perfNow);
+        if (!isTypingFlowActive(keyTimestampsRef.current, perfNow)) {
+          inTypingFlowRef.current = false;
+          const focusedMs =
+            focusFlowStartedAtRef.current > 0
+              ? perfNow - focusFlowStartedAtRef.current
+              : 0;
+          focusFlowStartedAtRef.current = 0;
+          if (
+            m.restMood !== 'sleeping' &&
+            focusedMs >= FOCUS_SESSION_CARE_MIN_MS &&
+            perfNow - lastFocusBreakAtRef.current > 10 * 60 * 1000
+          ) {
+            lastFocusBreakAtRef.current = perfNow;
+            lookTowardCursor();
+            botRef.current?.setState('happy');
+            botRef.current?.poke('nod');
+            speakWithPresence(pickFreshLine(tRef.current.aiPetLines.focusBreak), {
+              durationMs: 5000,
+              scene: 'comfort',
+            });
+          } else if (
+            m.restMood === 'active' &&
+            emotionRef.current !== 'down' &&
+            emotionRef.current !== 'grumpy'
+          ) {
+            botRef.current?.setState('idle');
+          }
+        }
+      }
+
       const sleeping = m.restMood === 'sleeping';
+      const circadian = resolvePetCircadianProfile(new Date(nowMs));
       const isIdleLong = perfNow - lastUserActivityRef.current > 150_000;
       const stepped = stepPetLife(lifeStateRef.current, nowMs, {
         isSleeping: sleeping,
@@ -1346,97 +1736,188 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
 
       if (draggingRef.current || menuOpenRef.current) return;
 
-      if (sleeping && (stepped.energy >= 96 || (stepped.fullness < 38 && stepped.energy >= 70))) {
-        m.restMood = 'active';
+      if (
+        !sleeping &&
+        groggyRelapseAtRef.current > 0 &&
+        perfNow >= groggyRelapseAtRef.current
+      ) {
+        groggyRelapseAtRef.current = 0;
+        if (circadian.allowAutoDeepSleep || manualNapRef.current) {
+          syncRestMoodStage('sleeping', 'deep-sleep');
+          m.sleepAnnounced = true;
+          m.mode = 'rest';
+          m.modeStart = perfNow;
+          m.restGlances = [];
+          m.morphPlayUntil = 0;
+          botRef.current?.setGaze(null);
+          botRef.current?.setState('sleeping');
+          wakePhysicsRef.current?.();
+          return;
+        }
+      }
+
+      if (
+        sleeping &&
+        (stepped.energy >= circadian.napFullEnergy ||
+          (stepped.fullness < 26 && stepped.energy >= 68))
+      ) {
+        syncRestMoodStage('active');
         m.sleepAnnounced = false;
         m.mode = 'rest';
         m.modeStart = perfNow;
         m.modeUntil = perfNow + 4400;
-        setIsSleepingUi(false);
         botRef.current?.setState('waking');
+        botRef.current?.setExpression('happy', { throughBlink: true });
         botRef.current?.poke('bounce');
         emitAmbientBurst('star');
-        if (stepped.fullness < 38) {
+        if (stepped.fullness < 26) {
           speakWithPresence(pickFreshLine(tRef.current.aiPetLines.hungry), {
-            durationMs: 4000,
+            durationMs: 4800,
             scene: 'selfAction',
+            inlineAction: {
+              kind: 'feed',
+              label: tRef.current.aiPetChipFeed,
+            },
           });
-          scheduleTransient(() => {
-            if (visibleRef.current && motionRef.current.restMood === 'active') {
-              triggerFoodSequence('self-snack');
-            }
-          }, 1800);
         } else {
-          speakWithPresence(pickFreshLine(tRef.current.aiPetLines.napFull), {
-            durationMs: 4000,
-            scene: 'selfAction',
-          });
+          speakWithPresence(
+            pickFreshLine(
+              circadian.phase === 'lateNight'
+                ? tRef.current.aiPetLines.napFull
+                : tRef.current.aiPetLines.daytimeWakeUp
+            ),
+            {
+              durationMs: 4200,
+              scene: 'selfAction',
+            }
+          );
         }
         wakePhysicsRef.current?.();
         return;
       }
 
-      if (!sleeping && stepped.energy < 30 && m.restMood !== 'sleeping') {
-        m.restMood = 'sleeping';
+      if (!sleeping && stepped.energy < 26 && m.restMood !== 'sleeping') {
+        const nextDepth: PetSleepDepth = circadian.allowAutoDeepSleep
+          ? 'deep-sleep'
+          : 'light-nap';
+        syncRestMoodStage('sleeping', nextDepth);
         m.sleepAnnounced = true;
         m.mode = 'rest';
         m.modeStart = perfNow;
         m.restGlances = [];
         m.morphPlayUntil = 0;
-        setIsSleepingUi(true);
         botRef.current?.setGaze(null);
         botRef.current?.setState('sleeping');
-        speakWithPresence(pickFreshLine(tRef.current.aiPetLines.sleepy), {
+        const tiredPool = circadian.allowAutoDeepSleep
+          ? tRef.current.aiPetLines.lateNightSleep
+          : circadian.phase === 'midday'
+          ? tRef.current.aiPetLines.middayNap
+          : tRef.current.aiPetLines.sleepy;
+        speakWithPresence(pickFreshLine(tiredPool), {
           durationMs: 4200,
-          scene: 'selfAction',
+          scene: circadian.allowAutoDeepSleep ? 'lateNight' : 'selfAction',
         });
         wakePhysicsRef.current?.();
         return;
       }
 
-      if (sleeping) return;
+      if (sleeping || inTypingFlowRef.current) return;
+
+      if (nextEmotion === 'grumpy') {
+        botRef.current?.setState('angry');
+        return;
+      }
 
       if (nextEmotion === 'down') {
         botRef.current?.setState(Math.random() < 0.65 ? 'sad' : 'blocked');
-        if (perfNow - lastDownLineAtRef.current > 65_000) {
+        if (perfNow - lastDownLineAtRef.current > 70_000) {
           lastDownLineAtRef.current = perfNow;
           speakWithPresence(pickFreshLine(tRef.current.aiPetLines.sadDown), {
-            durationMs: 4600,
+            durationMs: 5000,
             scene: 'down',
+            inlineAction: {
+              kind: 'comfort',
+              label: tRef.current.aiPetChipComfort,
+            },
+          });
+        }
+        return;
+      }
+
+      if (nextEmotion === 'tired') {
+        botRef.current?.setState('drowsy');
+        if (perfNow - lastTiredLineAtRef.current > 75_000) {
+          lastTiredLineAtRef.current = perfNow;
+          speakWithPresence(pickFreshLine(tRef.current.aiPetLines.tiredSigh), {
+            durationMs: 5000,
+            scene: 'selfAction',
+            inlineAction: {
+              kind: 'nap',
+              label: tRef.current.aiPetChipNap,
+            },
           });
         }
         return;
       }
 
       if (
-        perfNow - lastSelfActionAtRef.current > 48_000 &&
-        (stepped.fullness < 55 || (stepped.fullness < 74 && Math.random() < 0.25))
+        stepped.fullness < SELF_SNACK_EMERGENCY_FULLNESS &&
+        perfNow - lastSelfSnackAtRef.current > SELF_SNACK_COOLDOWN_MS &&
+        perfNow - lastHungryLineAtRef.current > 45_000
       ) {
         triggerFoodSequence('self-snack');
         return;
       }
 
-      if (stepped.fullness < 38 && perfNow - lastHungryLineAtRef.current > 55_000) {
+      if (stepped.fullness < 45 && perfNow - lastHungryLineAtRef.current > 68_000) {
         lastHungryLineAtRef.current = perfNow;
+        lookTowardCursor();
         botRef.current?.setState('confused');
         speakWithPresence(pickFreshLine(tRef.current.aiPetLines.hungry), {
-          durationMs: 4200,
+          durationMs: 5000,
           scene: 'selfAction',
+          inlineAction: {
+            kind: 'feed',
+            label: tRef.current.aiPetChipFeed,
+          },
         });
         return;
       }
 
       if (
-        perfNow - lastSelfActionAtRef.current > 42_000 &&
-        stepped.energy >= 45 &&
-        stepped.mood >= 42 &&
-        Math.random() < 0.4
+        (nextEmotion === 'happy' || nextEmotion === 'fulfilled') &&
+        stepped.energy >= 72 &&
+        perfNow - lastPlayInviteAtRef.current > 115_000 &&
+        perfNow - lastSelfActionAtRef.current > 50_000 &&
+        Math.random() < 0.26
+      ) {
+        lastPlayInviteAtRef.current = perfNow;
+        lookTowardCursor();
+        botRef.current?.setState('playful');
+        botRef.current?.poke('bounce');
+        speakWithPresence(pickFreshLine(tRef.current.aiPetLines.playInvite), {
+          durationMs: 5000,
+          scene: 'play',
+          inlineAction: {
+            kind: 'play',
+            label: tRef.current.aiPetChipPlay,
+          },
+        });
+        return;
+      }
+
+      if (
+        perfNow - lastSelfActionAtRef.current > 54_000 &&
+        stepped.energy >= 50 &&
+        stepped.fullness >= 48 &&
+        stepped.mood >= 48 &&
+        Math.random() < 0.34
       ) {
         triggerPlaySequence('self-play');
         return;
       }
 
-      if (nextEmotion === 'fulfilled' && perfNow - lastFulfilledAtRef.current > 62_000) {
+      if (nextEmotion === 'fulfilled' && perfNow - lastFulfilledAtRef.current > 68_000) {
         lastFulfilledAtRef.current = perfNow;
         emitAmbientBurst(Math.random() < 0.5 ? 'note' : 'star');
         botRef.current?.setState(Math.random() < 0.5 ? 'proud' : 'finished');
@@ -1452,9 +1933,10 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   }, [
     commitLifeUpdate,
     emitAmbientBurst,
+    lookTowardCursor,
     pickFreshLine,
-    scheduleTransient,
     speakWithPresence,
+    syncRestMoodStage,
     triggerFoodSequence,
     triggerPlaySequence,
     visible,
@@ -1473,8 +1955,12 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
           !suppressedRef.current &&
           !draggingRef.current &&
           !menuOpenRef.current &&
-          motionRef.current.restMood !== 'sleeping' &&
-          motionRef.current.restMood !== 'drowsy'
+          !shouldSuppressAmbientChatter({
+            emotion: emotionRef.current,
+            sleepDepth: sleepDepthRef.current,
+            restMood: motionRef.current.restMood,
+            inTypingFlow: inTypingFlowRef.current,
+          })
         ) {
           const { all } = getFreshDynamicMessages();
           const chosen = pickFreshEntry(all);
@@ -1568,45 +2054,76 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   useEffect(() => {
     if (!visible) return;
 
-    const wakeFromSleepIfNeeded = (now: number) => {
+    const wakeFromLightNap = (now: number) => {
       const m = motionRef.current;
-      if (m.restMood === 'sleeping') {
-        m.restMood = 'active';
-        m.sleepAnnounced = false;
-        m.mode = 'rest';
-        m.modeStart = now;
-        m.modeUntil = now + 3800;
-        m.restGlances = [];
-        m.morphPlayUntil = 0;
-        stateSeqRef.current += 1;
-        setIsSleepingUi(false);
-        const bot = botRef.current;
-        if (bot) {
-          bot.setState('waking');
-          bot.poke('bounce');
-        }
-        impulseSquash(0.88, 1.14);
-        speakWithPresence(pickFreshLine(tRef.current.aiPetLines.wakeUp), {
-          durationMs: 3600,
-          scene: 'normal',
-        });
-        wakePhysicsRef.current?.();
-      } else if (m.restMood === 'bored' || m.restMood === 'drowsy') {
-        m.restMood = 'active';
-        m.modeUntil = Math.min(m.modeUntil, now + 2600);
-        botRef.current?.setState('curious');
-        botRef.current?.blink();
+      syncRestMoodStage('active');
+      groggyRelapseAtRef.current = 0;
+      m.sleepAnnounced = false;
+      m.mode = 'rest';
+      m.modeStart = now;
+      m.modeUntil = now + 3800;
+      m.restGlances = [];
+      m.morphPlayUntil = 0;
+      stateSeqRef.current += 1;
+      const bot = botRef.current;
+      if (bot) {
+        bot.setState('waking');
+        bot.poke('bounce');
       }
+      impulseSquash(0.88, 1.14);
+      const wakePool =
+        resolvePetCircadianProfile(new Date()).phase === 'lateNight'
+          ? tRef.current.aiPetLines.wakeUp
+          : tRef.current.aiPetLines.daytimeWakeUp;
+      speakWithPresence(pickFreshLine(wakePool), {
+        durationMs: 3600,
+        scene: 'normal',
+      });
+      wakePhysicsRef.current?.();
     };
 
     const handleUserKeyDown = () => {
       const now = performance.now();
+      const idleBeforeMoveMs = now - lastUserActivityRef.current;
       lastUserActivityRef.current = now;
-      wakeFromSleepIfNeeded(now);
+
+      const updatedKeys = pruneKeyTimestamps([...keyTimestampsRef.current, now], now);
+      keyTimestampsRef.current = updatedKeys;
+      if (!inTypingFlowRef.current && isTypingFlowActive(updatedKeys, now)) {
+        inTypingFlowRef.current = true;
+        if (focusFlowStartedAtRef.current <= 0) {
+          focusFlowStartedAtRef.current = now;
+        }
+        if (
+          motionRef.current.restMood !== 'sleeping' &&
+          emotionRef.current !== 'down' &&
+          emotionRef.current !== 'grumpy'
+        ) {
+          motionRef.current.mode = 'rest';
+          motionRef.current.modeStart = now;
+          motionRef.current.modeUntil = now + 14_000;
+          botRef.current?.setState(Math.random() < 0.5 ? 'reading' : 'working');
+        }
+      }
+
+      if (
+        motionRef.current.restMood === 'sleeping' &&
+        shouldAutoWakeFromSleep({
+          sleepDepth: sleepDepthRef.current,
+          pointerDist: Infinity,
+          enterRadius: Math.max(132, petSizeRef.current * 1.55),
+          idleBeforeMoveMs,
+          source: 'keydown',
+          isDaytime: !resolvePetCircadianProfile(new Date()).allowAutoDeepSleep,
+        })
+      ) {
+        wakeFromLightNap(now);
+      }
     };
 
     const handlePointerMove = (ev: PointerEvent) => {
       const now = performance.now();
+      const idleBeforeMoveMs = now - lastUserActivityRef.current;
       lastUserActivityRef.current = now;
       if (draggingRef.current || suppressedRef.current) return;
 
@@ -1620,8 +2137,6 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       p.lastMoveAt = now;
       p.active = true;
 
-      wakeFromSleepIfNeeded(now);
-
       const m = motionRef.current;
       const curSize = petSizeRef.current;
       const enterRadius = Math.max(132, curSize * 1.55);
@@ -1633,7 +2148,44 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       const dy = ev.clientY - cy;
       const dist = Math.hypot(dx, dy);
 
+      if (m.restMood === 'sleeping') {
+        if (
+          shouldAutoWakeFromSleep({
+            sleepDepth: sleepDepthRef.current,
+            pointerDist: dist,
+            enterRadius,
+            idleBeforeMoveMs,
+            source: 'pointermove',
+            isDaytime: !resolvePetCircadianProfile(new Date()).allowAutoDeepSleep,
+          })
+        ) {
+          wakeFromLightNap(now);
+        } else {
+          return;
+        }
+      } else if (
+        (m.restMood === 'bored' || m.restMood === 'drowsy') &&
+        groggyRelapseAtRef.current <= 0 &&
+        dist <= enterRadius * 1.35
+      ) {
+        syncRestMoodStage('active');
+        m.modeUntil = Math.min(m.modeUntil, now + 2600);
+        botRef.current?.setState('curious');
+        botRef.current?.blink();
+      }
+
+      if (grumpyUntilRef.current > 0 && now >= grumpyUntilRef.current) {
+        grumpyUntilRef.current = 0;
+        const recovered = derivePetEmotion(lifeStateRef.current);
+        emotionRef.current = recovered;
+        setPetEmotion(recovered);
+      }
+      const isGrumpyNow = emotionRef.current === 'grumpy';
+
       const computeGazeToPointer = (): [number, number] => {
+        if (isGrumpyNow) {
+          return computeGrumpyAvoidGaze(dx, dy);
+        }
         const span = Math.max(curSize * 1.9, 120);
         return [clamp(dx / span, -0.95, 0.95), clamp(-dy / span, -0.8, 0.8)];
       };
@@ -1707,8 +2259,13 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         const bot = botRef.current;
         if (bot) {
           bot.setGaze(computeGazeToPointer());
-          bot.setState(Math.random() < 0.56 ? 'happy' : 'curious');
-          bot.poke(Math.random() < 0.45 ? 'bounce' : 'nod');
+          if (isGrumpyNow) {
+            bot.setState('angry');
+            bot.setExpression('squinted', { throughBlink: true });
+          } else {
+            bot.setState(Math.random() < 0.56 ? 'happy' : 'curious');
+            bot.poke(Math.random() < 0.45 ? 'bounce' : 'nod');
+          }
         }
       } else if (engagedRef.current) {
         if (!menuOpenRef.current && !menuHoverRef.current && dist > leaveRadius) {
@@ -1717,11 +2274,12 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
           const bot = botRef.current;
           if (bot) {
             bot.setGaze(null);
-            bot.setState('idle');
+            bot.setState(isGrumpyNow ? 'angry' : 'idle');
           }
         } else {
           botRef.current?.setGaze(computeGazeToPointer());
           if (
+            !isGrumpyNow &&
             !reducedMotion &&
             !menuOpenRef.current &&
             now - engagedSinceRef.current > 2400 &&
@@ -1730,7 +2288,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
             speedPxS < 650
           ) {
             lastNuzzleAtRef.current = now;
-            if (emotionRef.current === 'down' || emotionRef.current === 'grumpy') {
+            if (emotionRef.current === 'down') {
               triggerComfortSequence();
             } else {
               commitLifeUpdate(applyPetAction(lifeStateRef.current, 'nuzzle'));
@@ -1752,7 +2310,18 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('keydown', handleUserKeyDown);
     };
-  }, [impulseSquash, pickFreshLine, reducedMotion, scheduleTransient, speakWithPresence, visible]);
+  }, [
+    commitLifeUpdate,
+    emitAmbientBurst,
+    impulseSquash,
+    pickFreshLine,
+    reducedMotion,
+    scheduleTransient,
+    speakWithPresence,
+    syncRestMoodStage,
+    triggerComfortSequence,
+    visible,
+  ]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -1852,8 +2421,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         m.vScaleX = 0;
         m.vScaleY = 0;
       }
-      const hour = new Date().getHours();
-      const isLateNight = hour >= 23 || hour < 6;
+      const circadian = resolvePetCircadianProfile(new Date());
       const chosenState: GrokBotState =
         nextState ??
         (m.restMood === 'drowsy'
@@ -1862,11 +2430,16 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
           ? Math.random() < 0.65
             ? 'bored'
             : 'humming'
-          : isLateNight && Math.random() < 0.28
+          : circadian.allowAutoDeepSleep && Math.random() < 0.28
           ? 'sleeping'
           : pickOne(REST_STATES));
       if (chosenState === 'sleeping') {
-        m.restMood = 'sleeping';
+        syncRestMoodStage(
+          'sleeping',
+          circadian.allowAutoDeepSleep && lifeStateRef.current.energy < 42
+            ? 'deep-sleep'
+            : 'light-nap'
+        );
         m.restGlances = [];
       }
       m.morphPlayUntil = 0;
@@ -1881,6 +2454,17 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       now: number,
       curSize: number
     ) => {
+      if (inTypingFlowRef.current) {
+        enterRest(
+          m,
+          now,
+          9000 + Math.random() * 4000,
+          Math.random() < 0.5 ? 'reading' : 'working',
+          false
+        );
+        return;
+      }
+
       // 失落/小脾气时收起跳跃撒欢，保留真实低落情绪
       if (emotionRef.current === 'down' || emotionRef.current === 'grumpy') {
         enterRest(
@@ -1890,6 +2474,29 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
           emotionRef.current === 'grumpy' ? 'angry' : 'sad',
           false
         );
+        return;
+      }
+
+      // 疲惫时收起蹦跳与绕圈，优先原地休息或慢速短距滑行
+      if (emotionRef.current === 'tired') {
+        if (Math.random() < 0.7) {
+          enterRest(m, now, 9000 + Math.random() * 4000, 'drowsy', false);
+          return;
+        }
+        const bounds = getSafeBounds(curSize);
+        const wp = pickRandomWaypoint(m.x, m.y, curSize);
+        const tx = clamp(m.x + (wp.x - m.x) * 0.3, bounds.minX, bounds.maxX);
+        const ty = clamp(m.y + (wp.y - m.y) * 0.3, bounds.minY, bounds.maxY);
+        m.mode = 'arc-glide';
+        m.modeStart = now;
+        m.startX = m.x;
+        m.startY = m.y;
+        m.targetX = tx;
+        m.targetY = ty;
+        m.moveDuration = 3100 + Math.random() * 1100;
+        m.arcAmp = (Math.random() < 0.5 ? -1 : 1) * 10;
+        m.peekSide = null;
+        botRef.current?.setState('drowsy');
         return;
       }
 
@@ -1927,13 +2534,14 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       const pointerDist = p.active ? Math.hypot(p.x - cx, p.y - cy) : Infinity;
       const pointerRecent = p.active && now - p.lastMoveAt < 14000;
 
-      // 活泼粘人：优先考虑中远距离主动悄悄凑近鼠标（不挡光标点击）
+      // 活泼粘人或饥饿讨食：优先考虑中远距离主动悄悄凑近鼠标（不挡光标点击）
+      const approachChance = emotionRef.current === 'hungry' ? 0.85 : 0.62;
       if (
         pointerRecent &&
         pointerDist > 175 &&
-        pointerDist < 540 &&
+        pointerDist < 560 &&
         now - p.lastApproachAt > APPROACH_COOLDOWN_MS &&
-        Math.random() < 0.62
+        Math.random() < approachChance
       ) {
         const stopDist = Math.max(146, curSize * 1.72);
         const stepRatio = clamp((pointerDist - stopDist) / pointerDist, 0.28, 0.78);
@@ -1958,6 +2566,11 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
           botRef.current?.poke('nod');
           return;
         }
+      }
+
+      if (emotionRef.current === 'hungry') {
+        enterRest(m, now, 6800 + Math.random() * 3200, 'curious', false);
+        return;
       }
 
       const roll = Math.random();
@@ -2390,28 +3003,41 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         }
 
         const idleMs = now - lastUserActivityRef.current;
-        if (idleMs > IDLE_SLEEP_MS && m.restMood !== 'sleeping') {
-          m.restMood = 'sleeping';
+        const circadian = resolvePetCircadianProfile(new Date());
+        if (idleMs > circadian.idleSleepMs && m.restMood !== 'sleeping') {
+          const sleepDepth: PetSleepDepth =
+            circadian.allowAutoDeepSleep && lifeStateRef.current.energy < 38
+              ? 'deep-sleep'
+              : 'light-nap';
+          syncRestMoodStage('sleeping', sleepDepth);
           m.restGlances = [];
           m.morphPlayUntil = 0;
           m.peekSide = null;
-          setIsSleepingUi(true);
           botRef.current?.setGaze(null);
           botRef.current?.setState('sleeping');
           if (!m.sleepAnnounced) {
             m.sleepAnnounced = true;
-            speakWithPresence(pickFreshLine(tRef.current.aiPetLines.sleepy), {
+            const sleepPool = circadian.allowAutoDeepSleep
+              ? tRef.current.aiPetLines.lateNightSleep
+              : circadian.phase === 'midday'
+              ? tRef.current.aiPetLines.middayNap
+              : tRef.current.aiPetLines.sleepy;
+            speakWithPresence(pickFreshLine(sleepPool), {
               durationMs: 4200,
-              scene: 'selfAction',
+              scene: circadian.allowAutoDeepSleep ? 'lateNight' : 'selfAction',
             });
           }
-        } else if (idleMs > IDLE_DROWSY_MS && m.restMood !== 'drowsy' && m.restMood !== 'sleeping') {
-          m.restMood = 'drowsy';
+        } else if (
+          idleMs > circadian.idleDrowsyMs &&
+          m.restMood !== 'drowsy' &&
+          m.restMood !== 'sleeping'
+        ) {
+          syncRestMoodStage('drowsy');
           m.morphPlayUntil = 0;
           m.modeUntil = now + 10000;
           botRef.current?.setState('drowsy');
-        } else if (idleMs > IDLE_BORED_MS && m.restMood === 'active') {
-          m.restMood = 'bored';
+        } else if (idleMs > circadian.idleBoredMs && m.restMood === 'active') {
+          syncRestMoodStage('bored');
           m.morphPlayUntil = 0;
           m.modeUntil = now + 8000;
           botRef.current?.setState('bored');
@@ -2443,8 +3069,11 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       }
 
       const isSleeping = m.mode === 'rest' && m.restMood === 'sleeping';
+      const isLowEnergy = emotionRef.current === 'tired' || emotionRef.current === 'down';
       const bobSpeed = isSleeping
         ? 1.15
+        : isLowEnergy
+        ? 1.45
         : m.mode !== 'rest' && !isEngaged && !isPaused
         ? 3.6
         : 2.1;
@@ -2529,7 +3158,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       stopLoop();
     };
-  }, [pickFreshLine, reducedMotion, speakWithPresence, updateSettings, visible]);
+  }, [pickFreshLine, reducedMotion, speakWithPresence, syncRestMoodStage, updateSettings, visible]);
 
   const handleBodyPointerEnter = () => {
     bodyHoverRef.current = true;
@@ -2638,6 +3267,11 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       session.moved = true;
       draggingRef.current = true;
       setDragging(true);
+      groggyRelapseAtRef.current = 0;
+      if (motionRef.current.restMood !== 'active') {
+        syncRestMoodStage('active');
+        motionRef.current.sleepAnnounced = false;
+      }
       botRef.current?.setGaze(null);
       botRef.current?.setState('dragging');
     }
@@ -2699,7 +3333,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       m.mode = 'rest';
       m.modeStart = now;
       m.modeUntil = now + 4600;
-      m.restMood = 'active';
+      syncRestMoodStage('active');
       m.restGlances = buildRestGlanceScript(now, 4600);
       m.targetX = m.x;
       m.targetY = m.y;
@@ -2778,31 +3412,114 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     }
   };
 
-  const handlePoke = useCallback(() => {
+  const careAction = useMemo(
+    () =>
+      resolveContextualPetCareAction({
+        state: lifeSnapshot,
+        emotion: petEmotion,
+        isSleeping: isSleepingUi,
+        restMood: restMoodUi,
+        hour: new Date().getHours(),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isSleepingUi, lifeSnapshot, petEmotion, restMoodUi, timeBucketTick]
+  );
+
+  const handleInlineDanmakuAction = useCallback(
+    (itemId: number, kind: PetInlineActionKind) => {
+      dismissDanmaku(itemId);
+      switch (kind) {
+        case 'feed':
+          triggerFoodSequence('feed');
+          break;
+        case 'play':
+          triggerPlaySequence('play');
+          break;
+        case 'nap':
+          triggerNapSequence();
+          break;
+        case 'comfort':
+          triggerComfortSequence();
+          break;
+      }
+    },
+    [
+      dismissDanmaku,
+      triggerComfortSequence,
+      triggerFoodSequence,
+      triggerNapSequence,
+      triggerPlaySequence,
+    ]
+  );
+
+  const handleContextualCare = useCallback(() => {
     const now = performance.now();
     lastUserActivityRef.current = now;
+
+    if (careAction.kind === 'wake') {
+      pokeStreakRef.current = { count: 0, lastAt: 0 };
+      triggerManualWake();
+      return;
+    }
+    if (careAction.kind === 'feed') {
+      pokeStreakRef.current = { count: 0, lastAt: 0 };
+      triggerFoodSequence('feed');
+      return;
+    }
+    if (careAction.kind === 'comfort') {
+      pokeStreakRef.current = { count: 0, lastAt: 0 };
+      triggerComfortSequence();
+      return;
+    }
+    if (careAction.kind === 'nap') {
+      pokeStreakRef.current = { count: 0, lastAt: 0 };
+      triggerNapSequence();
+      return;
+    }
+
     const streak = pokeStreakRef.current;
     const nextCount = now - streak.lastAt < 4000 ? streak.count + 1 : 1;
     streak.count = nextCount;
     streak.lastAt = now;
 
+    if (nextCount === 1) {
+      triggerPlaySequence('play');
+      return;
+    }
+
     if (nextCount >= 3) {
       streak.count = 0;
       const updated = applyPetAction(lifeStateRef.current, 'poke-dizzy');
-      const shouldGrump = updated.mood < 68 || Math.random() < 0.55;
+      const shouldGrump = updated.mood < 74 || Math.random() < 0.65;
       if (shouldGrump) {
-        grumpyUntilRef.current = now + 8500;
+        grumpyUntilRef.current = now + 18_000;
       }
       commitLifeUpdate(updated);
       impulseSquash(1.18, 0.84);
+      if (shouldGrump) {
+        const p = pointerRef.current;
+        if (p.active) {
+          const curSize = petSizeRef.current;
+          const m = motionRef.current;
+          botRef.current?.setGaze(
+            computeGrumpyAvoidGaze(
+              p.x - (m.x + curSize / 2),
+              p.y - (m.y + curSize / 2)
+            )
+          );
+        }
+      }
       botRef.current?.setState(shouldGrump ? 'angry' : Math.random() < 0.5 ? 'shy' : 'laughing');
       botRef.current?.setExpression('squinted', { throughBlink: true });
       botRef.current?.poke('spin', 2);
       speakWithPresence(
         pickFreshLine(shouldGrump ? t.aiPetLines.grumpy : t.aiPetLines.pokeDizzy),
         {
-          durationMs: 4000,
+          durationMs: 4400,
           scene: shouldGrump ? 'grumpy' : 'pokeDizzy',
+          inlineAction: shouldGrump
+            ? { kind: 'comfort', label: t.aiPetChipComfort }
+            : undefined,
         }
       );
       return;
@@ -2817,7 +3534,19 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       durationMs: 3800,
       scene: 'normal',
     });
-  }, [commitLifeUpdate, impulseSquash, pickFreshLine, speakWithPresence, t]);
+  }, [
+    careAction.kind,
+    commitLifeUpdate,
+    impulseSquash,
+    pickFreshLine,
+    speakWithPresence,
+    t,
+    triggerComfortSequence,
+    triggerFoodSequence,
+    triggerManualWake,
+    triggerNapSequence,
+    triggerPlaySequence,
+  ]);
 
   const handleQuickWallpaper = useCallback(() => {
     impulseSquash(0.88, 1.13);
@@ -2848,7 +3577,8 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     m.targetX = m.x;
     m.targetY = m.y;
     m.peekSide = null;
-    m.restMood = 'active';
+    syncRestMoodStage('active');
+    groggyRelapseAtRef.current = 0;
     m.morphPlayUntil = 0;
     m.sleepAnnounced = false;
     updateSettings({
@@ -2865,7 +3595,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
       botRef.current?.poke('bounce');
       pushDanmaku(t.aiPetRoamResumedMsg, undefined, 3400);
     }
-  }, [impulseSquash, pushDanmaku, t, updateSettings]);
+  }, [impulseSquash, pushDanmaku, syncRestMoodStage, t, updateSettings]);
 
   const handleHidePet = useCallback(() => {
     const m = motionRef.current;
@@ -2926,6 +3656,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
             primePetBodyOrigin();
             onOpenAssistant(prompt);
           }}
+          onInlineAction={handleInlineDanmakuAction}
         />
 
         <div
@@ -2997,6 +3728,8 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
             colorEditorOpen={colorEditorOpen}
             reducedMotion={reducedMotion}
             roamPaused={roamPaused}
+            careKind={careAction.kind}
+            careUrgent={careAction.urgent}
             onMenuHoverChange={setMenuHover}
             onToggleSizeEditor={() => {
               setSizeEditorOpen((v) => !v);
@@ -3010,7 +3743,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
             onChangeSize={(aiPetSize) => updateSettings({ aiPetSize })}
             onQuickTodo={handleQuickTodo}
             onQuickWallpaper={handleQuickWallpaper}
-            onPoke={handlePoke}
+            onContextualCare={handleContextualCare}
             onToggleRoam={handleToggleRoam}
             onHidePet={handleHidePet}
           />

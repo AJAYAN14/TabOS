@@ -245,6 +245,7 @@ interface BookmarkArtworkProps {
   data: BookmarkData;
   appearance: IconTileAppearance;
   useSquircleMask?: boolean;
+  eager?: boolean;
 }
 
 function isLightHexColor(hex?: string): boolean {
@@ -268,6 +269,7 @@ const BookmarkIconArtwork: React.FC<BookmarkArtworkProps> = ({
   data,
   appearance,
   useSquircleMask = true,
+  eager = false,
 }) => {
   const resolvedIcon = resolveBookmarkIconSrc(data.icon);
   const [stage, setStage] = useState<'primary' | 'favicon' | 'letter'>(() =>
@@ -347,7 +349,7 @@ const BookmarkIconArtwork: React.FC<BookmarkArtworkProps> = ({
           : {}),
         ...(showFullImage ? {} : appearance.tileStyle),
       }}
-      className="relative flex h-full w-full items-center justify-center overflow-hidden shadow-[0_4px_12px_rgba(0,0,0,0.14)]"
+      className="relative flex h-full w-full items-center justify-center overflow-hidden"
     >
       {showLetter ? (
         <span
@@ -365,7 +367,7 @@ const BookmarkIconArtwork: React.FC<BookmarkArtworkProps> = ({
           src={imgSrc}
           alt={data.title}
           draggable={false}
-          loading="lazy"
+          loading={eager ? 'eager' : 'lazy'}
           style={mediaStyle}
           className={
             isFullCover
@@ -413,6 +415,8 @@ export interface AppLibrarySiteTileProps {
   iconSize?: number;
   pushing?: boolean;
   showLabel?: boolean;
+  eager?: boolean;
+  useSquircleMask?: boolean;
   onLaunch: (entry: LibraryDisplayEntry) => void;
   onContextMenuEntry: (
     entry: LibraryDisplayEntry,
@@ -427,6 +431,8 @@ export const AppLibrarySiteTile: React.FC<AppLibrarySiteTileProps> = ({
   iconSize,
   pushing = false,
   showLabel = true,
+  eager = false,
+  useSquircleMask = true,
   onLaunch,
   onContextMenuEntry,
 }) => {
@@ -462,7 +468,12 @@ export const AppLibrarySiteTile: React.FC<AppLibrarySiteTileProps> = ({
           iconSize ? 'shrink-0' : 'aspect-square w-full'
         }`}
       >
-        <BookmarkIconArtwork data={entry.data} appearance={appearance} />
+        <BookmarkIconArtwork
+          data={entry.data}
+          appearance={appearance}
+          useSquircleMask={useSquircleMask}
+          eager={eager}
+        />
       </div>
 
       {showLabel && (
@@ -503,6 +514,107 @@ export interface AppLibraryCategoryPodProps {
   registerPodEl?: (categoryId: string, el: HTMLDivElement | null) => void;
 }
 
+export interface AppLibraryPodMiniGridProps {
+  entries: LibraryDisplayEntry[];
+  iconStyle: IconStyle;
+  isDark: boolean;
+  pushingKey?: string | null;
+  interactive?: boolean;
+  title?: string;
+  onLaunchEntry?: (entry: LibraryDisplayEntry) => void;
+  onContextMenuEntry?: (
+    entry: LibraryDisplayEntry,
+    pos: { x: number; y: number }
+  ) => void;
+  onExpandMiniCluster?: () => void;
+  onContextMenuPod?: (e: React.MouseEvent) => void;
+}
+
+export const AppLibraryPodMiniGrid: React.FC<AppLibraryPodMiniGridProps> = ({
+  entries,
+  iconStyle,
+  isDark,
+  pushingKey = null,
+  interactive = false,
+  title = '',
+  onLaunchEntry,
+  onContextMenuEntry,
+  onExpandMiniCluster,
+  onContextMenuPod,
+}) => {
+  const appearance = getIconTileAppearance(iconStyle);
+  // 对齐原生 iPadOS：条目数 <= 4 时 4 格全部渲染可直接启动的大图标；> 4 时右下角第 4 格聚合为 2×2 迷你四宫格展开入口
+  const hasMiniCluster = entries.length > 4;
+  const directEntries = hasMiniCluster ? entries.slice(0, 3) : entries.slice(0, 4);
+  const miniEntries = hasMiniCluster ? entries.slice(3, 7) : [];
+
+  return (
+    <div className="grid h-full w-full grid-cols-2 grid-rows-2 gap-[11.5%]">
+      {directEntries.map((entry) => (
+        <div
+          key={entry.entryId}
+          className={`min-h-0 min-w-0 ${interactive ? '' : 'pointer-events-none'}`}
+        >
+          <AppLibrarySiteTile
+            entry={entry}
+            iconStyle={iconStyle}
+            isDark={isDark}
+            pushing={interactive && pushingKey === entry.entryId}
+            showLabel={false}
+            eager={!interactive}
+            useSquircleMask
+            onLaunch={(it) => onLaunchEntry?.(it)}
+            onContextMenuEntry={(it, pos) => onContextMenuEntry?.(it, pos)}
+          />
+        </div>
+      ))}
+
+      {hasMiniCluster &&
+        (interactive ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onExpandMiniCluster?.();
+            }}
+            onContextMenu={onContextMenuPod}
+            aria-label={title}
+            className="group/mini grid h-full w-full min-h-0 min-w-0 grid-cols-2 grid-rows-2 gap-[13%] p-[3%] rounded-[24%] cursor-pointer transition-transform duration-150 ease-out hover:scale-[1.05] active:scale-[0.94] focus:outline-none"
+          >
+            {miniEntries.map((entry) => (
+              <div
+                key={`mini-${entry.entryId}`}
+                className="pointer-events-none relative min-h-0 min-w-0"
+              >
+                <BookmarkIconArtwork
+                  data={entry.data}
+                  appearance={appearance}
+                  useSquircleMask={false}
+                />
+              </div>
+            ))}
+          </button>
+        ) : (
+          <div className="pointer-events-none grid h-full w-full min-h-0 min-w-0 grid-cols-2 grid-rows-2 gap-[13%] p-[3%] rounded-[24%]">
+            {miniEntries.map((entry) => (
+              <div
+                key={`mini-${entry.entryId}`}
+                className="pointer-events-none relative min-h-0 min-w-0"
+              >
+                <BookmarkIconArtwork
+                  data={entry.data}
+                  appearance={appearance}
+                  useSquircleMask={false}
+                  eager
+                />
+              </div>
+            ))}
+          </div>
+        ))}
+    </div>
+  );
+};
+
 export const AppLibraryCategoryPod: React.FC<AppLibraryCategoryPodProps> = ({
   categoryId,
   title,
@@ -520,7 +632,6 @@ export const AppLibraryCategoryPod: React.FC<AppLibraryCategoryPodProps> = ({
   registerPodEl,
 }) => {
   const podBoxRef = useRef<HTMLDivElement | null>(null);
-  const appearance = getIconTileAppearance(iconStyle);
 
   const setPodRef = (el: HTMLDivElement | null) => {
     podBoxRef.current = el;
@@ -537,11 +648,6 @@ export const AppLibraryCategoryPod: React.FC<AppLibraryCategoryPodProps> = ({
     e.stopPropagation();
     onContextMenuPod(categoryId, { x: e.clientX, y: e.clientY });
   };
-
-  // 对齐原生 iPadOS：条目数 <= 4 时 4 格全部渲染可直接启动的大图标；> 4 时右下角第 4 格聚合为 2×2 迷你四宫格展开入口
-  const hasMiniCluster = entries.length > 4;
-  const directEntries = hasMiniCluster ? entries.slice(0, 3) : entries.slice(0, 4);
-  const miniEntries = hasMiniCluster ? entries.slice(3, 7) : [];
 
   const podSize = iconSize ? Math.round(iconSize / (0.4425 * 0.73)) : undefined;
 
@@ -563,12 +669,12 @@ export const AppLibraryCategoryPod: React.FC<AppLibraryCategoryPodProps> = ({
 
   return (
     <div
-      className={`flex w-full flex-col items-center gap-2.5 transition-[transform,opacity] duration-250 ease-out ${
+      className={`flex w-full flex-col items-center gap-2.5 ${
         hiddenAsMorphOrigin
           ? 'opacity-0 pointer-events-none'
           : dimmed
-          ? 'scale-[0.95] opacity-40 pointer-events-none'
-          : 'opacity-100'
+          ? 'pointer-events-none'
+          : ''
       }`}
     >
       <div
@@ -576,48 +682,21 @@ export const AppLibraryCategoryPod: React.FC<AppLibraryCategoryPodProps> = ({
         onClick={triggerExpand}
         onContextMenu={handlePodContextMenu}
         style={podSurfaceStyle}
-        className="relative aspect-square w-full rounded-[22.5%] p-[13.5%] cursor-pointer transition-transform duration-200 ease-out hover:scale-[1.015]"
+        className="relative aspect-square w-full rounded-[22.5%] cursor-pointer transition-transform duration-200 ease-out hover:scale-[1.015]"
       >
-        <div className="grid h-full w-full grid-cols-2 grid-rows-2 gap-[11.5%]">
-          {directEntries.map((entry) => (
-            <div key={entry.entryId} className="min-h-0 min-w-0">
-              <AppLibrarySiteTile
-                entry={entry}
-                iconStyle={iconStyle}
-                isDark={isDark}
-                pushing={pushingKey === entry.entryId}
-                showLabel={false}
-                onLaunch={onLaunchEntry}
-                onContextMenuEntry={onContextMenuEntry}
-              />
-            </div>
-          ))}
-
-          {hasMiniCluster && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                triggerExpand();
-              }}
-              onContextMenu={handlePodContextMenu}
-              aria-label={title}
-              className="group/mini grid h-full w-full min-h-0 min-w-0 grid-cols-2 grid-rows-2 gap-[13%] p-[3%] rounded-[24%] cursor-pointer transition-transform duration-150 ease-out hover:scale-[1.05] active:scale-[0.94] focus:outline-none"
-            >
-              {miniEntries.map((entry) => (
-                <div
-                  key={`mini-${entry.entryId}`}
-                  className="pointer-events-none relative min-h-0 min-w-0"
-                >
-                  <BookmarkIconArtwork
-                    data={entry.data}
-                    appearance={appearance}
-                    useSquircleMask={false}
-                  />
-                </div>
-              ))}
-            </button>
-          )}
+        <div className="h-full w-full p-[13.5%]">
+          <AppLibraryPodMiniGrid
+            entries={entries}
+            iconStyle={iconStyle}
+            isDark={isDark}
+            pushingKey={pushingKey}
+            interactive
+            title={title}
+            onLaunchEntry={onLaunchEntry}
+            onContextMenuEntry={onContextMenuEntry}
+            onExpandMiniCluster={triggerExpand}
+            onContextMenuPod={handlePodContextMenu}
+          />
         </div>
       </div>
 

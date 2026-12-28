@@ -102,6 +102,7 @@ export interface GrokBotOptions {
   glow?: GrokBotGlow | null;
   recipesUrl?: string | URL;
   data?: unknown;
+  syncKey?: string;
 }
 
 export interface GrokBotInstance {

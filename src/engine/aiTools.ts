@@ -4267,6 +4267,7 @@ export async function runAiAssistantTurn(params: {
         role: 'assistant',
         content: res.text || null,
         tool_calls: readOnlyCalls,
+        ...(res.reasoningContent !== undefined ? { reasoning_content: res.reasoningContent } : {}),
       });
       for (const rc of readOnlyCalls) {
         const toolResult = await executeReadOnlyToolAsync(

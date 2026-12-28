@@ -200,6 +200,27 @@ describe('parseAiMarkdown', () => {
     expect(rendered).toContain('[数据](data:text/html,hi)');
   });
 
+  it('自动识别裸 URL 并剥离末尾标点、保护成对括号与行内代码', () => {
+    const nodes = parseInlineMarkdown(
+      '网址是：https://gemini.google.com/app，参考 (https://en.wikipedia.org/wiki/Foo_(bar)). 还有 `https://raw.example.com`'
+    );
+    const links = nodes.filter((n) => n.type === 'link');
+    expect(links).toHaveLength(2);
+    expect(links[0]).toMatchObject({
+      type: 'link',
+      href: 'https://gemini.google.com/app',
+    });
+    expect(links[1]).toMatchObject({
+      type: 'link',
+      href: 'https://en.wikipedia.org/wiki/Foo_(bar)',
+    });
+    expect(nodes.some((n) => n.type === 'code' && n.value === 'https://raw.example.com')).toBe(
+      true
+    );
+    expect(flattenText(nodes)).toContain('，参考 (');
+    expect(flattenText(nodes)).toContain('). 还有 ');
+  });
+
   it('超长重复星号输入可在极短时间内线性完成', () => {
     const evil = '*'.repeat(20000) + '结尾';
     const start = Date.now();

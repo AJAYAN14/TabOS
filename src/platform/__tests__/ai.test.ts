@@ -421,4 +421,50 @@ describe('多配置归一化与云同步密钥脱敏', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('streamChatCompletion 解析并透传 DeepSeek 思考模式的 reasoning_content', async () => {
+    const sseBody = [
+      'data: {"choices":[{"delta":{"reasoning_content":"先查询"}}]}',
+      'data: {"choices":[{"delta":{"reasoning_content":"书签列表。","tool_calls":[{"index":0,"id":"call_1","function":{"name":"query_bookmarks","arguments":"{\\"q\\":\\"gemini\\"}"}}]}}]}',
+      'data: [DONE]',
+      '',
+    ].join('\n');
+
+    const mockFetch = vi.fn(async () => {
+      return new Response(sseBody, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+      });
+    });
+
+    vi.stubGlobal('fetch', mockFetch);
+    try {
+      const res = await streamChatCompletion({
+        ai: {
+          platform: 'deepseek',
+          baseUrl: 'https://api.deepseek.com/v1',
+          apiKey: 'sk-ds-test',
+          model: 'deepseek-v4-flash',
+        },
+        messages: [{ role: 'user', content: 'Gemini的网址' }],
+      });
+
+      expect(res.ok).toBe(true);
+      expect(res.reasoningContent).toBe('先查询书签列表。');
+      expect(res.toolCalls).toHaveLength(1);
+      expect(res.toolCalls[0].function.name).toBe('query_bookmarks');
+
+      const formatted = formatOpenAiMessages([
+        {
+          role: 'assistant',
+          content: res.text || null,
+          tool_calls: res.toolCalls,
+          reasoning_content: res.reasoningContent,
+        },
+      ]);
+      expect(formatted[0].reasoning_content).toBe('先查询书签列表。');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

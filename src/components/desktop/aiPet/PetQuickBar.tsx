@@ -8,6 +8,7 @@ import {
   Heart,
   Image,
   ListTodo,
+  Moon,
   Music,
   Palette,
   Pause,
@@ -15,6 +16,7 @@ import {
   Scaling,
   Sparkles,
   Star,
+  Sun,
 } from 'lucide-react';
 import {
   AI_PET_MAX_SIZE,
@@ -25,12 +27,13 @@ import {
 } from '../../../store/slices/persistence';
 import type { LocaleMessages } from '../../../i18n';
 import { LiquidSlider } from '../../ui/LiquidControls';
-import type { PetFoodKind } from './petLife';
+import type { PetContextualCareKind, PetFoodKind } from './petLife';
 import type {
   PetAmbientBurst,
   PetConfettiBurst,
   PetDanmakuItem,
   PetFoodFlight,
+  PetInlineActionKind,
   PetQuickMenuLayout,
 } from './petTypesAndUtils';
 
@@ -41,6 +44,7 @@ interface PetDanmakuOverlayProps {
   danmakuAlignClass: string;
   danmakuStyle?: React.CSSProperties;
   onOpenAssistant: (prompt?: string) => void;
+  onInlineAction?: (itemId: number, kind: PetInlineActionKind) => void;
 }
 
 export const PetDanmakuOverlay: React.FC<PetDanmakuOverlayProps> = ({
@@ -50,35 +54,77 @@ export const PetDanmakuOverlay: React.FC<PetDanmakuOverlayProps> = ({
   danmakuAlignClass,
   danmakuStyle,
   onOpenAssistant,
+  onInlineAction,
 }) => {
   if (items.length === 0) return null;
+
+  const surfaceCls = isDark
+    ? 'border-white/16 bg-[#1c1c1e]/82 text-white/92 hover:bg-[#2c2c2e]/90'
+    : 'border-white/75 bg-white/86 text-[#1d1d1f] hover:bg-white/96';
+
+  const chipCls = isDark
+    ? 'bg-[#0a84ff]/24 text-[#64d2ff] ring-1 ring-inset ring-[#64d2ff]/28 hover:bg-[#0a84ff]/36'
+    : 'bg-[#007aff]/11 text-[#007aff] ring-1 ring-inset ring-[#007aff]/20 hover:bg-[#007aff]/18';
 
   return (
     <div
       style={danmakuStyle}
-      className={`pointer-events-none absolute flex w-max max-w-[248px] flex-col gap-1.5 transition-[margin] duration-150 ${danmakuPositionClass} ${danmakuAlignClass}`}
+      className={`pointer-events-none absolute flex w-max max-w-[276px] flex-col gap-1.5 transition-[margin] duration-150 ${danmakuPositionClass} ${danmakuAlignClass}`}
     >
-      {items.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenAssistant(item.prompt);
-          }}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-          }}
-          className={`ai-pet-danmaku pointer-events-auto max-w-[248px] rounded-2xl border px-3 py-1.5 text-left text-[12px] font-medium leading-[1.38] shadow-[0_10px_26px_rgba(0,0,0,0.18)] backdrop-blur-xl transition-transform duration-150 hover:scale-[1.03] active:scale-[0.98] cursor-pointer ${
-            isDark
-              ? 'border-white/16 bg-[#1c1c1e]/82 text-white/92 hover:bg-[#2c2c2e]/90'
-              : 'border-white/75 bg-white/86 text-[#1d1d1f] hover:bg-white/96'
-          }`}
-        >
-          <span className="line-clamp-2">{item.text}</span>
-        </button>
-      ))}
+      {items.map((item) => {
+        if (item.inlineAction && onInlineAction) {
+          const action = item.inlineAction;
+          return (
+            <div
+              key={item.id}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              className={`ai-pet-danmaku pointer-events-auto flex max-w-[276px] items-center gap-2 rounded-2xl border py-1.5 pr-2 pl-3 text-[12px] font-medium leading-[1.38] shadow-[0_10px_26px_rgba(0,0,0,0.18)] backdrop-blur-xl ${surfaceCls}`}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenAssistant(item.prompt);
+                }}
+                className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none"
+              >
+                <span className="line-clamp-2">{item.text}</span>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onInlineAction(item.id, action.kind);
+                }}
+                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap transition-[transform,background-color] duration-150 hover:scale-105 active:scale-95 cursor-pointer ${chipCls}`}
+              >
+                {action.label}
+              </button>
+            </div>
+          );
+        }
+
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenAssistant(item.prompt);
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            className={`ai-pet-danmaku pointer-events-auto max-w-[248px] rounded-2xl border px-3 py-1.5 text-left text-[12px] font-medium leading-[1.38] shadow-[0_10px_26px_rgba(0,0,0,0.18)] backdrop-blur-xl transition-transform duration-150 hover:scale-[1.03] active:scale-[0.98] cursor-pointer ${surfaceCls}`}
+          >
+            <span className="line-clamp-2">{item.text}</span>
+          </button>
+        );
+      })}
     </div>
   );
 };
@@ -270,6 +316,8 @@ interface PetQuickBarProps {
   colorEditorOpen: boolean;
   reducedMotion: boolean;
   roamPaused: boolean;
+  careKind: PetContextualCareKind;
+  careUrgent: boolean;
   onMenuHoverChange: (hover: boolean) => void;
   onToggleSizeEditor: () => void;
   onToggleColorEditor: () => void;
@@ -277,7 +325,7 @@ interface PetQuickBarProps {
   onChangeSize: (size: number) => void;
   onQuickTodo: () => void;
   onQuickWallpaper: () => void;
-  onPoke: () => void;
+  onContextualCare: () => void;
   onToggleRoam: () => void;
   onHidePet: () => void;
 }
@@ -292,6 +340,8 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
   colorEditorOpen,
   reducedMotion,
   roamPaused,
+  careKind,
+  careUrgent,
   onMenuHoverChange,
   onToggleSizeEditor,
   onToggleColorEditor,
@@ -299,7 +349,7 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
   onChangeSize,
   onQuickTodo,
   onQuickWallpaper,
-  onPoke,
+  onContextualCare,
   onToggleRoam,
   onHidePet,
 }) => {
@@ -316,10 +366,52 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
     active?: boolean;
     accentClass?: string;
     showColorDot?: boolean;
+    statusDotColor?: string;
     delayMs: number;
     angleDeg: number;
     tooltipSide: 'left' | 'right';
   };
+
+  const careMeta = (() => {
+    switch (careKind) {
+      case 'wake':
+        return {
+          label: t.aiPetActionWake,
+          icon: <Sun className="h-4 w-4" />,
+          accentClass: 'text-[#ff9f0a]',
+          statusDotColor: undefined,
+        };
+      case 'feed':
+        return {
+          label: t.aiPetActionFeed,
+          icon: <Cookie className="h-4 w-4" />,
+          accentClass: 'text-[#ff9f0a]',
+          statusDotColor: careUrgent ? '#ff9f0a' : undefined,
+        };
+      case 'comfort':
+        return {
+          label: t.aiPetActionComfort,
+          icon: <Heart className="h-4 w-4" />,
+          accentClass: 'text-[#ff4d6d]',
+          statusDotColor: '#ff4d6d',
+        };
+      case 'nap':
+        return {
+          label: t.aiPetActionNap,
+          icon: <Moon className="h-4 w-4" />,
+          accentClass: isDark ? 'text-[#64d2ff]' : 'text-[#5856d6]',
+          statusDotColor: careUrgent ? (isDark ? '#64d2ff' : '#5856d6') : undefined,
+        };
+      case 'play':
+      default:
+        return {
+          label: t.aiPetActionPlay,
+          icon: <Sparkles className="h-4 w-4" />,
+          accentClass: 'text-[#ff9f0a]',
+          statusDotColor: undefined,
+        };
+    }
+  })();
 
   const rawLeftActions = [
     {
@@ -351,11 +443,12 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
 
   const rawRightActions = [
     {
-      id: 'poke',
-      label: t.aiPetActionPoke,
-      icon: <Sparkles className="h-4 w-4" />,
-      onClick: onPoke,
-      accentClass: 'text-[#ff9f0a]',
+      id: 'care',
+      label: careMeta.label,
+      icon: careMeta.icon,
+      onClick: onContextualCare,
+      accentClass: careMeta.accentClass,
+      statusDotColor: careMeta.statusDotColor,
       delayMs: 0,
     },
     {
@@ -607,6 +700,15 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
                     isDark ? 'ring-[#1c1c1e]' : 'ring-white'
                   }`}
                   style={{ backgroundColor: petColor }}
+                />
+              )}
+              {item.statusDotColor && (
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -top-0.5 -right-0.5 h-[8px] w-[8px] rounded-full ring-[1.5px] ${
+                    isDark ? 'ring-[#1c1c1e]' : 'ring-white'
+                  }`}
+                  style={{ backgroundColor: item.statusDotColor }}
                 />
               )}
             </button>

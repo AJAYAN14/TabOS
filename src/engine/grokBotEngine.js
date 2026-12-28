@@ -1734,6 +1734,98 @@ const FE = () => typeof window > "u" || typeof window.matchMedia != "function"
   ? !1 : window.matchMedia("(prefers-reduced-motion: reduce)").matches; // FE
 
 let gpCounter = 0;
+const syncHubs = new Map();
+
+function acquireSyncHub(key, opts) {
+  let hub = syncHubs.get(key);
+  if (!hub) {
+    const { doc, win, G, seedNum, zoomMul, gazeAlways, state, compact, firstPhase, maxFps } = opts;
+    const rt = createRuntime(G, { zoomMul, isGazeAlways: gazeAlways });
+    const nx = createStateMachine(G, rt, state, {
+      seed: seedNum,
+      isCompact: compact,
+      isResting: !1,
+      firstPhase,
+    });
+    const members = new Set();
+    const frameDur = 1e3 / maxFps;
+    hub = {
+      key,
+      doc,
+      win,
+      rt,
+      nx,
+      members,
+      rafId: 0,
+      lastT: 0,
+      running: !1,
+      hasVisibleMember() {
+        for (const m of members) {
+          if (!m.isDestroyed() && m.isInView()) return !0;
+        }
+        return !1;
+      },
+      broadcast() {
+        const frame = rt.frame();
+        for (const m of members) {
+          if (!m.isDestroyed() && m.isInView()) {
+            m.render(frame);
+          }
+        }
+      },
+      tick(now) {
+        hub.rafId = 0;
+        if (doc.hidden || !hub.hasVisibleMember()) {
+          hub.running = !1;
+          return;
+        }
+        if (now - hub.lastT < frameDur - 1) {
+          hub.rafId = win.requestAnimationFrame(hub.tick);
+          return;
+        }
+        const dt = (now - hub.lastT) / 1e3;
+        hub.lastT = now;
+        nx.advance(dt);
+        rt.advance(dt);
+        hub.broadcast();
+        if (!rt.isPlaying && rt.isSettled) {
+          hub.running = !1;
+          return;
+        }
+        hub.rafId = win.requestAnimationFrame(hub.tick);
+      },
+      wake() {
+        if (hub.running || doc.hidden || !hub.hasVisibleMember()) return;
+        hub.running = !0;
+        hub.lastT = win.performance.now();
+        hub.rafId = win.requestAnimationFrame(hub.tick);
+      },
+      stop() {
+        hub.running = !1;
+        hub.rafId && (win.cancelAnimationFrame(hub.rafId), hub.rafId = 0);
+      },
+      onVisibilityChange() {
+        doc.hidden ? hub.stop() : hub.wake();
+      },
+    };
+    doc.addEventListener("visibilitychange", hub.onVisibilityChange);
+    syncHubs.set(key, hub);
+  }
+  return hub;
+}
+
+function releaseSyncHubMember(hub, member) {
+  if (!hub || !member) return;
+  hub.members.delete(member);
+  if (hub.members.size === 0) {
+    hub.stop();
+    hub.doc.removeEventListener("visibilitychange", hub.onVisibilityChange);
+    syncHubs.delete(hub.key);
+  } else if (!hub.hasVisibleMember()) {
+    hub.stop();
+  }
+}
+
 export function createGrokBot(container, opts = {}) {
   const doc = container.ownerDocument, win = doc.defaultView,
     uid = `gp${++gpCounter}`,
@@ -1742,10 +1834,13 @@ export function createGrokBot(container, opts = {}) {
     seedNum = typeof opts.seed == "string" ? NE(opts.seed) : opts.seed ?? 1,
     isStatic = (opts.staticMode ?? !1) || (opts.reducedMotion ?? FE()),
     maxFps = Math.max(1, opts.maxFps ?? 60),
-    frozenAt = opts.frozenAt;
+    frozenAt = opts.frozenAt,
+    syncKey = typeof opts.syncKey == "string" && opts.syncKey ? opts.syncKey : null,
+    useSync = Boolean(syncKey && !isStatic && frozenAt == null);
 
   let G = null, rt = null, nx = null, renderer = null, gE = null, trail = null,
-    ready = !1, destroyed = !1, loadError = null;
+    ready = !1, destroyed = !1, loadError = null,
+    syncHub = null, syncMember = null;
   const pending = [];
 
   // ---------- rAF 循环 ----------
@@ -1762,19 +1857,24 @@ export function createGrokBot(container, opts = {}) {
     rafId = win.requestAnimationFrame(tick);
   };
   const wake = () => {
+    if (useSync) { syncHub?.wake(); return; }
     if (running || !inView || doc.hidden || destroyed || !ready || isStatic || frozenAt != null) return;
     running = !0, lastT = win.performance.now();
     rafId = win.requestAnimationFrame(tick);
   };
   const stopLoop = () => {
+    if (useSync) return;
     running = !1;
     rafId && (win.cancelAnimationFrame(rafId), rafId = 0);
   };
   const onVisibilityChange = () => {
     doc.hidden ? stopLoop() : wake();
   };
+  const renderWithFrame = frame => {
+    renderer.render(buildModel(frame, theme, size, G, gE, trail));
+  };
   const renderFrame = () => {
-    renderer.render(buildModel(rt.frame(), theme, size, G, gE, trail));
+    renderWithFrame(rt.frame());
   };
 
   // ---------- 指针跟随 ----------
@@ -1802,13 +1902,36 @@ export function createGrokBot(container, opts = {}) {
     G = makeConfig(recipes);
     gE = makeMorphGenerators(G);
     trail = makeTrail(G);
-    rt = createRuntime(G, { zoomMul: opts.zoomMul ?? 1, isGazeAlways: opts.follow ?? opts.gazeAlways ?? !1 });
-    nx = createStateMachine(G, rt, opts.state ?? "idle", {
-      seed: seedNum,
-      isCompact: opts.compact ?? size < Ti,
-      isResting: isStatic,
-      firstPhase: opts.firstPhase,
-    });
+    if (useSync) {
+      syncHub = acquireSyncHub(syncKey, {
+        doc,
+        win,
+        G,
+        seedNum,
+        zoomMul: opts.zoomMul ?? 1,
+        gazeAlways: opts.follow ?? opts.gazeAlways ?? !1,
+        state: opts.state ?? "idle",
+        compact: opts.compact ?? size < Ti,
+        firstPhase: opts.firstPhase,
+        maxFps,
+      });
+      rt = syncHub.rt;
+      nx = syncHub.nx;
+      syncMember = {
+        render: renderWithFrame,
+        isInView: () => inView,
+        isDestroyed: () => destroyed,
+      };
+      syncHub.members.add(syncMember);
+    } else {
+      rt = createRuntime(G, { zoomMul: opts.zoomMul ?? 1, isGazeAlways: opts.follow ?? opts.gazeAlways ?? !1 });
+      nx = createStateMachine(G, rt, opts.state ?? "idle", {
+        seed: seedNum,
+        isCompact: opts.compact ?? size < Ti,
+        isResting: isStatic,
+        firstPhase: opts.firstPhase,
+      });
+    }
     opts.glow && rt.setGlow(opts.glow);
     renderer = createRenderer(doc, uid, size, G);
     container.appendChild(renderer.svg);
@@ -1826,12 +1949,23 @@ export function createGrokBot(container, opts = {}) {
       if (typeof IntersectionObserver < "u") {
         io = new IntersectionObserver(entries => {
           inView = entries.at(-1)?.isIntersecting ?? !0;
-          inView ? wake() : stopLoop();
+          if (useSync) {
+            if (inView) {
+              renderFrame();
+              syncHub?.wake();
+            } else if (!syncHub?.hasVisibleMember()) {
+              syncHub?.stop();
+            }
+          } else {
+            inView ? wake() : stopLoop();
+          }
         });
         io.observe(renderer.svg);
       }
-      doc.addEventListener("visibilitychange", onVisibilityChange);
-      visibilityBound = !0;
+      if (!useSync) {
+        doc.addEventListener("visibilitychange", onVisibilityChange);
+        visibilityBound = !0;
+      }
       wake();
     }
     if (opts.follow && !isStatic && frozenAt == null) setFollow(true);
@@ -1873,6 +2007,9 @@ export function createGrokBot(container, opts = {}) {
       if (destroyed) return;
       destroyed = !0;
       stopLoop();
+      releaseSyncHubMember(syncHub, syncMember);
+      syncHub = null;
+      syncMember = null;
       io?.disconnect();
       visibilityBound && doc.removeEventListener("visibilitychange", onVisibilityChange);
       followOn && win.removeEventListener("pointermove", onPointerMove);

@@ -10,16 +10,22 @@ export interface PresetRssFeed {
 
 export const PRESET_RSS_FEEDS: PresetRssFeed[] = [
   {
-    id: 'hn-front',
-    titleZh: 'Hacker News 热门',
-    titleEn: 'Hacker News Top',
-    url: 'https://hn.algolia.com/api/v1/search?tags=front_page',
+    id: 'baidu-hot',
+    titleZh: '百度热搜',
+    titleEn: 'Baidu Hot Search',
+    url: 'https://top.baidu.com/api/board?platform=pc&tab=realtime',
   },
   {
     id: 'v2ex-hot',
     titleZh: 'V2EX 每日热议',
     titleEn: 'V2EX Hot',
     url: 'https://www.v2ex.com/api/topics/hot.json',
+  },
+  {
+    id: 'hn-front',
+    titleZh: 'Hacker News 热门',
+    titleEn: 'Hacker News Top',
+    url: 'https://hn.algolia.com/api/v1/search?tags=front_page',
   },
   {
     id: 'github-blog',
@@ -87,6 +93,15 @@ export function parseRssOrAtomXml(xmlText: string, sourceTitle?: string): RssFee
   return items;
 }
 
+function formatHotScore(rawScore: string | number | undefined): string {
+  const score = typeof rawScore === 'number' ? rawScore : Number(rawScore);
+  if (!Number.isFinite(score) || score <= 0) return '';
+  if (score >= 10000) {
+    return `${Math.round(score / 10000)}万`;
+  }
+  return String(Math.round(score));
+}
+
 export async function fetchRssFeed(
   feedUrl: string,
   options?: { requestPermissionIfNeeded?: boolean }
@@ -109,9 +124,53 @@ export async function fetchRssFeed(
     }
     const text = await res.text();
 
-    // 支持内置 HN Algolia JSON 与 V2EX Hot JSON
     if (text.trim().startsWith('{') || text.trim().startsWith('[')) {
       const parsed = JSON.parse(text) as unknown;
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        'data' in parsed &&
+        (parsed as { data?: { cards?: unknown } }).data &&
+        Array.isArray((parsed as { data: { cards?: unknown } }).data.cards)
+      ) {
+        const cards = (
+          parsed as {
+            data: {
+              cards: Array<{
+                content?: Array<{
+                  word?: string;
+                  url?: string;
+                  hotScore?: string | number;
+                  content?: Array<{ word?: string; url?: string; hotScore?: string | number }>;
+                }>;
+              }>;
+            };
+          }
+        ).data.cards;
+        const firstContent = cards[0]?.content;
+        const entries =
+          Array.isArray(firstContent) && firstContent[0] && Array.isArray(firstContent[0].content)
+            ? firstContent[0].content
+            : firstContent;
+        if (Array.isArray(entries)) {
+          const items: RssFeedItem[] = [];
+          for (const entry of entries.slice(0, 12)) {
+            const title = typeof entry.word === 'string' ? entry.word.trim() : '';
+            const link = typeof entry.url === 'string' ? entry.url.trim() : '';
+            if (title && isSafeHttpLikeUrl(link)) {
+              items.push({
+                title,
+                link,
+                source: formatHotScore(entry.hotScore) || '百度热搜',
+              });
+            }
+          }
+          if (items.length > 0) {
+            return { items };
+          }
+        }
+      }
+
       if (
         parsed &&
         typeof parsed === 'object' &&

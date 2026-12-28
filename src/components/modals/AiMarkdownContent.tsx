@@ -1,16 +1,73 @@
 import React, { useMemo } from 'react';
-import { Check } from 'lucide-react';
+import { ArrowUpRight, Check } from 'lucide-react';
 import {
   parseAiMarkdown,
   type MarkdownBlockNode,
   type MarkdownInlineNode,
   type MarkdownTextAlign,
 } from '../../engine/aiMarkdown';
+import {
+  collectExistingBookmarks,
+  isExtensionEnv,
+  isSafeHttpLikeUrl,
+  normalizeUrlForCompare,
+} from '../../platform/browser';
+import { useAppStore } from '../../store/useAppStore';
+import { SiteTinyFavicon } from '../widgets/BrowserWidgetShared';
+
+interface BookmarkIconMeta {
+  icon?: string;
+  title?: string;
+}
+
+type BookmarkIconMap = Map<string, BookmarkIconMeta>;
+
+const STANDALONE_HTTP_URL_RE = /^https?:\/\/\S+$/i;
+
+function getStandaloneHttpUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!STANDALONE_HTTP_URL_RE.test(trimmed)) return null;
+  return isSafeHttpLikeUrl(trimmed) ? trimmed : null;
+}
 
 interface AiMarkdownContentProps {
   content: string;
   isDark: boolean;
 }
+
+const AiMarkdownLink: React.FC<{
+  href: string;
+  isDark: boolean;
+  bookmarkIconMap: BookmarkIconMap;
+  children: React.ReactNode;
+}> = ({ href, isDark, bookmarkIconMap, children }) => {
+  const matched = bookmarkIconMap.get(normalizeUrlForCompare(href));
+  const linkCls = isDark
+    ? 'border-white/[0.12] bg-white/[0.07] text-[#6cb4ff] hover:border-[#409cff]/45 hover:bg-white/[0.12]'
+    : 'border-black/[0.08] bg-black/[0.035] text-[#0066cc] hover:border-[#007aff]/35 hover:bg-black/[0.06]';
+
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={href}
+      className={`mx-0.5 inline-flex max-w-full items-center gap-1.5 rounded-[7px] border px-2 py-[1px] align-baseline text-[13.5px] leading-[21px] font-medium transition-colors ${linkCls}`}
+    >
+      <SiteTinyFavicon
+        url={href}
+        title={matched?.title}
+        iconSrc={matched?.icon}
+        useExtensionFavicon={isExtensionEnv()}
+        size={32}
+        className="h-3.5 w-3.5 rounded-[3.5px]"
+        textClassName="text-[9px]"
+      />
+      <span className="truncate">{children}</span>
+      <ArrowUpRight className="h-3 w-3 shrink-0 opacity-65" aria-hidden="true" />
+    </a>
+  );
+};
 
 function getAlignClass(align?: MarkdownTextAlign): string {
   if (align === 'center') return 'text-center';
@@ -21,15 +78,12 @@ function getAlignClass(align?: MarkdownTextAlign): string {
 function renderInlineNodes(
   nodes: MarkdownInlineNode[],
   isDark: boolean,
-  keyPrefix: string
+  keyPrefix: string,
+  bookmarkIconMap: BookmarkIconMap
 ): React.ReactNode[] {
   const inlineCodeCls = isDark
     ? 'rounded-[6px] bg-white/[0.11] px-1.5 py-[2px] font-mono text-[13.5px] text-[#f5f5f7]'
     : 'rounded-[6px] bg-black/[0.06] px-1.5 py-[2px] font-mono text-[13.5px] text-[#1d1d1f]';
-
-  const linkCls = isDark
-    ? 'text-[#409cff] underline decoration-[#409cff]/45 underline-offset-2 transition-opacity hover:opacity-80'
-    : 'text-[#007aff] underline decoration-[#007aff]/40 underline-offset-2 transition-opacity hover:opacity-80';
 
   const strongCls = isDark ? 'font-bold text-white' : 'font-bold text-[#0b0b0d]';
 
@@ -43,44 +97,57 @@ function renderInlineNodes(
       case 'strong':
         return (
           <strong key={key} className={strongCls}>
-            {renderInlineNodes(node.children, isDark, key)}
+            {renderInlineNodes(node.children, isDark, key, bookmarkIconMap)}
           </strong>
         );
       case 'em':
         return (
           <em key={key} className="italic">
-            {renderInlineNodes(node.children, isDark, key)}
+            {renderInlineNodes(node.children, isDark, key, bookmarkIconMap)}
           </em>
         );
       case 'strong_em':
         return (
           <strong key={key} className={`${strongCls} italic`}>
-            {renderInlineNodes(node.children, isDark, key)}
+            {renderInlineNodes(node.children, isDark, key, bookmarkIconMap)}
           </strong>
         );
       case 'del':
         return (
           <del key={key} className="line-through opacity-65">
-            {renderInlineNodes(node.children, isDark, key)}
+            {renderInlineNodes(node.children, isDark, key, bookmarkIconMap)}
           </del>
         );
-      case 'code':
+      case 'code': {
+        const standaloneUrl = getStandaloneHttpUrl(node.value);
+        if (standaloneUrl) {
+          return (
+            <AiMarkdownLink
+              key={key}
+              href={standaloneUrl}
+              isDark={isDark}
+              bookmarkIconMap={bookmarkIconMap}
+            >
+              {standaloneUrl}
+            </AiMarkdownLink>
+          );
+        }
         return (
           <code key={key} className={inlineCodeCls}>
             {node.value}
           </code>
         );
+      }
       case 'link':
         return (
-          <a
+          <AiMarkdownLink
             key={key}
             href={node.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={linkCls}
+            isDark={isDark}
+            bookmarkIconMap={bookmarkIconMap}
           >
-            {renderInlineNodes(node.children, isDark, key)}
-          </a>
+            {renderInlineNodes(node.children, isDark, key, bookmarkIconMap)}
+          </AiMarkdownLink>
         );
     }
   });
@@ -89,7 +156,8 @@ function renderInlineNodes(
 function renderBlockNodes(
   blocks: MarkdownBlockNode[],
   isDark: boolean,
-  keyPrefix: string
+  keyPrefix: string,
+  bookmarkIconMap: BookmarkIconMap
 ): React.ReactNode[] {
   const headingColor = isDark ? 'text-white' : 'text-[#0b0b0d]';
   const mutedText = isDark ? 'text-[#a1a1a6]' : 'text-[#6e6e73]';
@@ -124,7 +192,7 @@ function renderBlockNodes(
         const Tag = block.level === 1 ? 'h3' : block.level === 2 ? 'h4' : 'h5';
         return (
           <Tag key={key} className={`${idx > 0 ? 'pt-1.5' : ''} ${sizeCls} ${headingColor}`}>
-            {renderInlineNodes(block.children, isDark, key)}
+            {renderInlineNodes(block.children, isDark, key, bookmarkIconMap)}
           </Tag>
         );
       }
@@ -132,7 +200,7 @@ function renderBlockNodes(
       case 'paragraph':
         return (
           <p key={key} className="leading-[27px]">
-            {renderInlineNodes(block.children, isDark, key)}
+            {renderInlineNodes(block.children, isDark, key, bookmarkIconMap)}
           </p>
         );
 
@@ -142,7 +210,7 @@ function renderBlockNodes(
       case 'blockquote':
         return (
           <blockquote key={key} className={`rounded-r-[10px] px-3.5 py-2 space-y-2 ${quoteCls}`}>
-            {renderBlockNodes(block.blocks, isDark, key)}
+            {renderBlockNodes(block.blocks, isDark, key, bookmarkIconMap)}
           </blockquote>
         );
 
@@ -207,11 +275,11 @@ function renderBlockNodes(
                   )}
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <span className={item.checked ? `line-through ${mutedText}` : undefined}>
-                      {renderInlineNodes(item.children, isDark, itemKey)}
+                      {renderInlineNodes(item.children, isDark, itemKey, bookmarkIconMap)}
                     </span>
                     {item.subBlocks.length > 0 && (
                       <div className="pt-1 space-y-1.5">
-                        {renderBlockNodes(item.subBlocks, isDark, `${itemKey}-sub`)}
+                        {renderBlockNodes(item.subBlocks, isDark, `${itemKey}-sub`, bookmarkIconMap)}
                       </div>
                     )}
                   </div>
@@ -235,7 +303,7 @@ function renderBlockNodes(
                         block.aligns[colIdx]
                       )}`}
                     >
-                      {renderInlineNodes(headerCells, isDark, `${key}-h${colIdx}`)}
+                      {renderInlineNodes(headerCells, isDark, `${key}-h${colIdx}`, bookmarkIconMap)}
                     </th>
                   ))}
                 </tr>
@@ -255,7 +323,12 @@ function renderBlockNodes(
                           block.aligns[colIdx]
                         )}`}
                       >
-                        {renderInlineNodes(cellNodes, isDark, `${key}-r${rowIdx}-c${colIdx}`)}
+                        {renderInlineNodes(
+                          cellNodes,
+                          isDark,
+                          `${key}-r${rowIdx}-c${colIdx}`,
+                          bookmarkIconMap
+                        )}
                       </td>
                     ))}
                   </tr>
@@ -270,9 +343,25 @@ function renderBlockNodes(
 
 export const AiMarkdownContent: React.FC<AiMarkdownContentProps> = React.memo(
   ({ content, isDark }) => {
+    const screens = useAppStore((s) => s.screens);
+    const dock = useAppStore((s) => s.dock);
     const blocks = useMemo(() => parseAiMarkdown(content), [content]);
+    const bookmarkIconMap = useMemo<BookmarkIconMap>(() => {
+      const map: BookmarkIconMap = new Map();
+      for (const entry of collectExistingBookmarks(screens, dock)) {
+        const key = normalizeUrlForCompare(entry.url);
+        if (!key) continue;
+        map.set(key, { icon: entry.icon, title: entry.title });
+      }
+      return map;
+    }, [screens, dock]);
+
     if (blocks.length === 0) return null;
-    return <div className="space-y-3.5 break-words">{renderBlockNodes(blocks, isDark, 'md')}</div>;
+    return (
+      <div className="space-y-3.5 break-words">
+        {renderBlockNodes(blocks, isDark, 'md', bookmarkIconMap)}
+      </div>
+    );
   }
 );
 AiMarkdownContent.displayName = 'AiMarkdownContent';

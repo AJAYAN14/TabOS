@@ -48,6 +48,8 @@ const ESCAPABLE_CHAR_RE = /^[\\`*_{}[\]()#+\-.!~|]/;
 const ASCII_WORD_RE = /[A-Za-z0-9_]/;
 const ASCII_ALNUM_RE = /[A-Za-z0-9]/;
 const EXPLICIT_HTTP_SCHEME_RE = /^https?:\/\//i;
+const AUTOLINK_STOP_CHAR_RE = /[\s<>"'`\u3000-\u303F\uFF00-\uFFEF\u4E00-\u9FFF]/;
+const AUTOLINK_TRAILING_PUNCT_RE = /[.,;:!?)\]}>]$/;
 
 function expandLeadingTabs(line: string): string {
   let i = 0;
@@ -324,6 +326,57 @@ function parseLinkAt(
   };
 }
 
+function trimAutolinkTrailingPunctuation(raw: string): string {
+  let end = raw.length;
+  while (end > 0) {
+    const ch = raw[end - 1];
+    if (!AUTOLINK_TRAILING_PUNCT_RE.test(ch)) break;
+    if (ch === ')') {
+      const slice = raw.slice(0, end);
+      const opens = (slice.match(/\(/g) ?? []).length;
+      const closes = (slice.match(/\)/g) ?? []).length;
+      if (closes <= opens) break;
+    } else if (ch === ']') {
+      const slice = raw.slice(0, end);
+      const opens = (slice.match(/\[/g) ?? []).length;
+      const closes = (slice.match(/\]/g) ?? []).length;
+      if (closes <= opens) break;
+    }
+    end -= 1;
+  }
+  return raw.slice(0, end);
+}
+
+function parseAutolinkAt(
+  text: string,
+  start: number
+): { node: MarkdownInlineNode; nextIndex: number } | null {
+  if (text[start] !== 'h' && text[start] !== 'H') return null;
+  const prevChar = start > 0 ? text[start - 1] : '';
+  if (prevChar && ASCII_WORD_RE.test(prevChar)) return null;
+
+  const rest = text.slice(start);
+  if (!EXPLICIT_HTTP_SCHEME_RE.test(rest)) return null;
+
+  let end = start;
+  while (end < text.length && !AUTOLINK_STOP_CHAR_RE.test(text[end])) {
+    end += 1;
+  }
+  const candidate = trimAutolinkTrailingPunctuation(text.slice(start, end));
+  if (!candidate || !EXPLICIT_HTTP_SCHEME_RE.test(candidate) || !isSafeHttpLikeUrl(candidate)) {
+    return null;
+  }
+
+  return {
+    node: {
+      type: 'link',
+      href: candidate,
+      children: [{ type: 'text', value: candidate }],
+    },
+    nextIndex: start + candidate.length,
+  };
+}
+
 function parseInlineSegment(text: string, depth: number): MarkdownInlineNode[] {
   const nodes: MarkdownInlineNode[] = [];
   if (!text) return nodes;
@@ -383,6 +436,15 @@ function parseInlineSegment(text: string, depth: number): MarkdownInlineNode[] {
       pushTextNode(nodes, '[');
       i += 1;
       continue;
+    }
+
+    if (ch === 'h' || ch === 'H') {
+      const autolink = parseAutolinkAt(text, i);
+      if (autolink) {
+        nodes.push(autolink.node);
+        i = autolink.nextIndex;
+        continue;
+      }
     }
 
     if (ch === '*' || ch === '_') {

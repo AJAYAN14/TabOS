@@ -7,12 +7,20 @@ import { getWeatherIconKind } from '../../../platform/weather';
 import type { Screen, WeatherSnapshot } from '../../../types';
 import { normalizeAiPetColor } from '../../../store/slices/persistence';
 
-import type { PetFoodKind } from './petLife';
+import type { PetEmotion, PetFoodKind } from './petLife';
+
+export type PetInlineActionKind = 'feed' | 'play' | 'nap' | 'comfort';
+
+export interface PetDanmakuInlineAction {
+  kind: PetInlineActionKind;
+  label: string;
+}
 
 export interface PetDanmakuItem {
   id: number;
   text: string;
   prompt?: string;
+  inlineAction?: PetDanmakuInlineAction;
 }
 
 export interface PetFoodFlight {
@@ -70,6 +78,8 @@ export type PetBehaviorMode =
 
 export type RestMoodStage = 'active' | 'bored' | 'drowsy' | 'sleeping';
 
+export type PetSleepDepth = 'none' | 'light-nap' | 'deep-sleep';
+
 export interface RestGlanceStep {
   at: number;
   gaze: [number, number] | null;
@@ -97,6 +107,91 @@ export const MENU_CLOSE_DELAY_MS = 260;
 export const IDLE_BORED_MS = 45000;
 export const IDLE_DROWSY_MS = 90000;
 export const IDLE_SLEEP_MS = 140000;
+export const DAYTIME_IDLE_WAKE_MS = 90 * 1000;
+export const LONG_ABSENCE_WAKE_MS = 5 * 60 * 1000;
+export const TYPING_FLOW_WINDOW_MS = 12000;
+export const TYPING_FLOW_MIN_KEYS = 10;
+export const FOCUS_SESSION_CARE_MIN_MS = 3 * 60 * 1000;
+export const SELF_SNACK_EMERGENCY_FULLNESS = 24;
+export const SELF_SNACK_COOLDOWN_MS = 3 * 60 * 1000;
+export const POST_CHAT_ECHO_WINDOW_MS = 90 * 1000;
+
+export function pruneKeyTimestamps(
+  timestamps: readonly number[],
+  now: number,
+  windowMs = TYPING_FLOW_WINDOW_MS
+): number[] {
+  const cutoff = now - windowMs;
+  return timestamps.filter((ts) => ts >= cutoff && ts <= now);
+}
+
+export function isTypingFlowActive(
+  timestamps: readonly number[],
+  now: number
+): boolean {
+  return pruneKeyTimestamps(timestamps, now).length >= TYPING_FLOW_MIN_KEYS;
+}
+
+export function shouldAutoWakeFromSleep(params: {
+  sleepDepth: PetSleepDepth;
+  pointerDist: number;
+  enterRadius: number;
+  idleBeforeMoveMs: number;
+  source: 'pointermove' | 'keydown';
+  isDaytime?: boolean;
+}): boolean {
+  const {
+    sleepDepth,
+    pointerDist,
+    enterRadius,
+    idleBeforeMoveMs,
+    source,
+    isDaytime = false,
+  } = params;
+  if (sleepDepth === 'none' || sleepDepth === 'deep-sleep') {
+    return false;
+  }
+  if (idleBeforeMoveMs >= LONG_ABSENCE_WAKE_MS) {
+    return true;
+  }
+  if (isDaytime && idleBeforeMoveMs >= DAYTIME_IDLE_WAKE_MS) {
+    return true;
+  }
+  if (source === 'keydown') {
+    return false;
+  }
+  return pointerDist <= enterRadius * 1.32;
+}
+
+export function shouldSuppressAmbientChatter(params: {
+  emotion: PetEmotion;
+  sleepDepth: PetSleepDepth;
+  restMood: RestMoodStage;
+  inTypingFlow: boolean;
+}): boolean {
+  const { emotion, sleepDepth, restMood, inTypingFlow } = params;
+  if (inTypingFlow) {
+    return true;
+  }
+  if (sleepDepth !== 'none' || restMood === 'sleeping' || restMood === 'drowsy') {
+    return true;
+  }
+  return (
+    emotion === 'down' ||
+    emotion === 'grumpy' ||
+    emotion === 'tired' ||
+    emotion === 'hungry'
+  );
+}
+
+export function computeGrumpyAvoidGaze(
+  dxToPointer: number,
+  dyToPointer: number
+): [number, number] {
+  const awayX = dxToPointer >= 0 ? -0.78 : 0.78;
+  const awayY = dyToPointer >= 0 ? 0.24 : -0.18;
+  return [awayX, awayY];
+}
 
 export const REST_STATES: readonly GrokBotState[] = [
   'idle',

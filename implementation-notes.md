@@ -745,3 +745,53 @@
   - 跨屏时若松手前刚完成翻页且尚未触发末次 `onDragMove`，`handleDragEnd` 会直接基于最新 `activeScreenId` 与 `e.active.rect.current.translated` 二次核算堆叠热区或目标格位，防止错屏落位。
 - **偏离计划说明**：无偏离；按用户要求保持最小范围，未改动书签合并文件夹逻辑（用户已规划后续独立做编辑模式多选建文件夹）。
 - **待复核问题**：请在桌面实机体验从第三屏连续拖到第一屏直接堆叠的手感、以及右键菜单保留的堆叠入口是否正常。
+
+
+## AI 桌宠高拟人化闭环升级（零新增按钮 · 双层睡眠 · 情绪门控 · 心流与对话回响）
+
+- **交互闭环与零视觉臃肿（[PetQuickBar.tsx](file:///e:/Web/TabOS/src/components/desktop/aiPet/PetQuickBar.tsx)、[petLife.ts](file:///e:/Web/TabOS/src/components/desktop/aiPet/petLife.ts)、[AiPetCompanion.tsx](file:///e:/Web/TabOS/src/components/desktop/AiPetCompanion.tsx)）**：
+  - 采用「0 新增环绕按钮、0 二级面板、0 电子数值进度条」方案：环绕菜单首个互动按钮由 `resolveContextualPetCareAction` 按实时生理状态智能变身为「轻拍唤醒 / 投喂小零食 / 摸头哄哄 / 哄它小憩 / 陪它玩耍」（急需照顾时仅显示一枚 `8px` 柔和状态色点）；健康态下快速三连点仍保留戳晕与赌气彩蛋。
+  - 在 `PetDanmakuOverlay` 中新增气泡内联微芯片回应（`[投喂]` / `[陪玩]` / `[哄睡]` / `[哄哄]`），采用外层 `<div>` + 左右兄弟 `<button>` 布局杜绝 `<button>` 嵌套；点击微芯片即刻关闭需求气泡并触发对应照顾动作。
+  - 实装 4 种食物差异化营养（`applyPetFood` + `pickBestPetFood` 按当前短板智能选品）与生理边界：饱腹 `>= 94` 继续投喂触发吃撑揉肚子摇头婉拒（`stuffed`）；精力 `< 24` 或饱腹 `< 26` 请求陪玩触发撒娇婉拒并附带哄睡/投喂微芯片；自主偷吃兜底（`self-snack`）阈值由 `< 55` 收紧至 `< 24` 且冷却延长至 3 分钟。
+- **双层睡眠状态机与迷糊赖床（[petTypesAndUtils.ts](file:///e:/Web/TabOS/src/components/desktop/aiPet/petTypesAndUtils.ts)、[AiPetCompanion.tsx](file:///e:/Web/TabOS/src/components/desktop/AiPetCompanion.tsx)）**：
+  - 区分 `light-nap`（闲置浅盹）与 `deep-sleep`（低精力入睡或用户主动哄睡）：`deep-sleep` 完全免疫全局 `pointermove` 与 `keydown` 唤醒，根除低精力入睡后移动鼠标即秒醒的循环；`light-nap` 忽略远端鼠标微移与键盘输入，仅在光标进入 `1.32 倍 enterRadius` 近距圈或离开超 5 分钟归来时才自然苏醒。
+  - 在低精力（`energy < 45`）的 `deep-sleep` 期间若用户手动点击「轻拍唤醒」，触发迷糊赖床态（`groggyWake` + 眯眼犯困），若 25 秒内无后续交互则自动重新缩回深睡补觉。
+- **统一情绪门控、赌气视线回避、心流陪读与对话回响**：
+  - 28~44 秒环境闲聊定时器与弹窗返回问候接入 `shouldSuppressAmbientChatter` 守卫，在 `down` / `grumpy` / `tired` / `hungry`、睡眠/犯困及高频打字期间静默元气播报与撒花；`tired` 降低移动速度与呼吸频率，`hungry` 提高主动凑近光标讨食概率；`grumpy` 期间光标靠近时通过 `computeGrumpyAvoidGaze` 向反方向偏转视线（赌气扭头），摸头或投喂可立即哄好。
+  - 滑动窗口检测最近 `12 秒` 内 `>= 10 次` 敲键进入打字心流静音陪读（`reading` / `working`），连续专注满 3 分钟后停笔时轻声递上休息关怀（`focusBreak`）。
+  - 关闭 `AiAssistantModal` 返回桌面时，离线比对 `loadAiSessions()` 最新会话时间戳（90 秒窗口且晚于本次挂载基线），结算 `chat-echo` 好感加成并按是否包含日程/待办动作卡片弹出专属对话归来回响。
+- **新发现并处理的边界情况**：
+  - 修复原先睡眠态下被拖拽或由 `enterRest` 深夜随机入睡时未同步更新 `isSleepingUi`（导致睡眠中被拎起拖拽头顶仍残留 `Zzz`，或深夜入睡缺少 `Zzz`）的问题，统一收口至 `syncRestMoodStage`。
+  - `lastEchoedSessionAtRef` 初始化为组件挂载时刻 `Date.now()`，防止页面首次刷新加载时将历史旧 AI 会话误判为刚刚结束的对话。
+  - 已完成首屏问候后 4 分钟内短时间开关普通弹窗不再重复刷天气/时段问候。
+- **偏离计划说明**：按用户在规划阶段审阅批注中选定的方案 A 实施，未新增环绕图标与二级照顾面板，其余所有底层拟人机制均按计划完整落地。
+- **待复核问题**：可在日常使用中体验 `12 秒 10 键` 的打字心流触发灵敏度，以及 `18 秒` 的三连戳小生气扭头持续时长是否适中。
+
+
+## AI 聊天助手头像生成动画升级为「劳模奋笔疾书」
+
+- **保留圆球本体与球面视线追踪（[AiAssistantModal.tsx](file:///e:/Web/TabOS/src/components/modals/AiAssistantModal.tsx)）**：
+  - 移除原先生成期间将 `GrokBotAvatar` 设为 `'thinking'`（触发 `dots` 变形把小球拆成三个无眼跳动圆点）的逻辑。
+  - 生成期间保持圆球与 3D 球面双目本体，开启 `gazeAlways: true` 并切入专注微眯表情（`squinted`），通过 `setGaze` 让视线实时跟随右下角笔尖从左往右扫视、抬笔换行回看；正常生成完成瞬间切入 `'finished'` 状态（弯起笑眼点头收工后自动平滑回到 `'idle'` 待机眨眼），报错时维持 `'sad'` 状态。
+- **零 React 重渲染的 SVG「奋笔疾书」道具叠加层**：
+  - 在 `64×64` 头像安全区内叠加迷你小铅笔、双层高对比波浪墨迹（自适应深浅色底衬 + 桌宠主题色 `petColor`）与左上角努力小汗珠；通过 `requestAnimationFrame` 直接操作 SVG `ref` 属性并在开始流式吐字（`fastWriting`）时平滑提速、不跳变相位；标签页后台隐藏或系统开启 `prefers-reduced-motion` 时自动停止帧循环并降级为静态落笔姿态。
+- **新发现并处理的边界情况**：
+  - 初始化打开历史旧会话时 `wasScribblingRef` 为 `false`，直接进入 `'idle'`（或报错项 `'sad'`），避免切换历史会话时所有旧回复头像误触发 `'finished'` 收工笑眼动画。
+  - 笔尖行程严格约束在 `x: 28.5..48.0`（橡皮头右界 `<= 55px`），保证在 `64px` 头像框内留有充足安全边距，不会遮挡右侧首行回复正文。
+- **偏离计划说明**：无偏离，未修改底层动画引擎、配方 JSON 或任何构建与依赖配置。
+
+
+## AI 桌宠拟人化昼夜作息与离线补眠升级
+
+- **昼夜生物钟曲线（[petLife.ts](file:///e:/Web/TabOS/src/components/desktop/aiPet/petLife.ts)）**：
+  - 新增 `resolvePetCircadianProfile`，将原本全天统一的 `45s / 90s / 140s` 空闲阈值与 `0.35/min` 精力消耗拆为四段作息：`morning`（`06:00~12:00`，`90s/4m/8m`、`0.6x` 耗能）、`midday`（`12:00~14:30`，`60s/2.5m/4.5m`、`1.1x` 耗能午休感）、`afternoon`（`14:30~22:30`，`90s/3.5m/7m`、`0.9x` 耗能）、`lateNight`（`22:30~06:00`，`45s/1.5m/2.5m`、`1.35x` 耗能）；仅 `lateNight` 允许自动进入 `deep-sleep`，白天自动入睡与低精力 `< 26` 一律走 `light-nap` 并加速恢复（`12~13/min`，`napFullEnergy: 92`）。
+- **离线补眠结算（[petLife.ts](file:///e:/Web/TabOS/src/components/desktop/aiPet/petLife.ts)）**：
+  - 新增 `settleOfflinePetLife` 并接入 `loadPetLifeState`：离线 `< 15 分钟` 按清醒轻度衰减；`15 分钟 ~ 6 小时` 视为趁用户不在自己补眠回血（白天保底 `energy >= 78`，跨 `23:00~06:00` 深夜时段保底 `energy >= 92`），饱腹度温和下降且原本 `>= 40` 时不跌破 `40`，彻底消除“大白天打开浏览器就精力触底 10、12 秒后倒头深睡”的问题。
+- **白天自然唤醒与赖床边界（[petTypesAndUtils.ts](file:///e:/Web/TabOS/src/components/desktop/aiPet/petTypesAndUtils.ts)、[AiPetCompanion.tsx](file:///e:/Web/TabOS/src/components/desktop/AiPetCompanion.tsx)）**：
+  - `shouldAutoWakeFromSleep` 新增可选 `isDaytime` 参数：白天 `light-nap` 在空闲超过 `DAYTIME_IDLE_WAKE_MS`（`90s`）后移动鼠标或敲键盘即可自然醒来；新增 `manualNapRef` 区分用户主动哄睡与自动入睡，迷糊赖床与 25 秒回笼觉仅在深夜或主动哄睡的 `deep-sleep` 且 `energy < 45` 时触发；`enterRest` 深夜随机入睡判定同步复用 `resolvePetCircadianProfile`。
+- **中英文对称台词（[zh/aiPetLines.ts](file:///e:/Web/TabOS/src/i18n/locales/zh/aiPetLines.ts)、[en/aiPetLines.ts](file:///e:/Web/TabOS/src/i18n/locales/en/aiPetLines.ts)）**：
+  - 对称补入 `middayNap`、`daytimeWakeUp` 与 `lateNightSleep` 三组短句，在午休/白天醒来/深夜入睡时按时段切换口吻。
+- **单元测试（[petLife.test.ts](file:///e:/Web/TabOS/src/components/desktop/aiPet/__tests__/petLife.test.ts)）**：
+  - 新增四段生物钟参数、跨夜/日间/短离线补眠结算以及白天 `light-nap` 唤醒边界用例。
+- **偏离计划说明**：无偏离，未改动持久化结构（`tabos_state_v6` / `tabos_ai_pet_life_v1`）、`grokBotEngine.js` 内核与 `PetQuickBar.tsx` 布局。
+- **待复核问题**：可在日常使用中体感午休窗口（`12:00~14:30`）的入睡节奏与白天 `8m/7m` 空闲时长是否合适。

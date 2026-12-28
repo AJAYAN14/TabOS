@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Rss } from 'lucide-react';
-import type { RssWidgetData } from '../../types';
+import type { RssFeedItem, RssWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { openLink } from '../../platform/browser';
@@ -27,6 +27,69 @@ interface RssWidgetProps {
 
 const RSS_TTL_MS = 15 * 60 * 1000;
 
+function extractShortDomain(rawUrl: string): string {
+  try {
+    const hostname = new URL(rawUrl).hostname.replace(/^www\./i, '');
+    const parts = hostname.split('.');
+    return parts.length >= 2 ? parts[0] : hostname;
+  } catch {
+    return '';
+  }
+}
+
+function formatCompactRelativeTime(
+  value: string | number | undefined,
+  lang: 'zh-CN' | 'en',
+  omitAgoSuffix = false
+): string {
+  if (value === undefined || value === '') return '';
+  const ts = typeof value === 'number' ? value : Date.parse(value);
+  if (!Number.isFinite(ts)) return '';
+  const diffMs = Math.max(0, Date.now() - ts);
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 1) return lang === 'zh-CN' ? '刚刚' : 'Now';
+  if (mins < 60) {
+    if (lang === 'zh-CN') return omitAgoSuffix ? `${mins}分` : `${mins}分钟前`;
+    return `${mins}m`;
+  }
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) {
+    if (lang === 'zh-CN') return omitAgoSuffix ? `${hours}时` : `${hours}小时前`;
+    return `${hours}h`;
+  }
+  const days = Math.floor(hours / 24);
+  if (days === 1) return lang === 'zh-CN' ? '昨天' : '1d';
+  if (days < 30) {
+    if (lang === 'zh-CN') return omitAgoSuffix ? `${days}天` : `${days}天前`;
+    return `${days}d`;
+  }
+  const date = new Date(ts);
+  return `${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+function getRowMeta(
+  item: RssFeedItem,
+  is2x2: boolean,
+  lang: 'zh-CN' | 'en'
+): string {
+  if (item.source && /^\d+万?$/.test(item.source)) {
+    return item.source;
+  }
+  if (is2x2) {
+    return (
+      extractShortDomain(item.link) ||
+      item.source ||
+      formatCompactRelativeTime(item.pubDate, lang, true)
+    );
+  }
+  return (
+    formatCompactRelativeTime(item.pubDate, lang, true) ||
+    extractShortDomain(item.link) ||
+    item.source ||
+    ''
+  );
+}
+
 export const RssWidget: React.FC<RssWidgetProps> = ({
   data,
   widthCells = 2,
@@ -36,6 +99,7 @@ export const RssWidget: React.FC<RssWidgetProps> = ({
   onOpenModal,
 }) => {
   const t = useT();
+  const lang = useAppStore((s) => s.settings.lang);
   const openCase = useAppStore((s) => s.settings.openCase);
   const surface = useWidgetSurface();
   const [loading, setLoading] = useState(false);
@@ -44,6 +108,7 @@ export const RssWidget: React.FC<RssWidgetProps> = ({
   const isDark = surface.isDark;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
   const feedUrl = data.feedUrl || PRESET_RSS_FEEDS[0].url;
+  const hasCachedItems = Array.isArray(data.cachedItems) && data.cachedItems.length > 0;
 
   const refreshFeed = useCallback(
     async (askPerm: boolean) => {
@@ -64,92 +129,178 @@ export const RssWidget: React.FC<RssWidgetProps> = ({
   useEffect(() => {
     if (preview) return;
     const fresh =
-      Array.isArray(data.cachedItems) &&
-      data.cachedItems.length > 0 &&
+      hasCachedItems &&
       typeof data.updatedAt === 'number' &&
       Date.now() - data.updatedAt < RSS_TTL_MS;
     if (!fresh) {
       void refreshFeed(false);
     }
-  }, [feedUrl, data.cachedItems, data.updatedAt, preview, refreshFeed]);
+  }, [feedUrl, hasCachedItems, data.updatedAt, preview, refreshFeed]);
 
-  const items =
-    preview && (!data.cachedItems || data.cachedItems.length === 0)
-      ? OFFLINE_DEMO_RSS_ITEMS
-      : data.cachedItems && data.cachedItems.length > 0
-      ? data.cachedItems
-      : OFFLINE_DEMO_RSS_ITEMS;
-
-  const displayItems = items.slice(0, is2x2 ? 5 : 2);
+  const items = hasCachedItems ? data.cachedItems! : OFFLINE_DEMO_RSS_ITEMS;
+  const isScrollable = items.length > (is2x2 ? 6 : 3);
+  const updatedLabel = preview
+    ? ''
+    : formatCompactRelativeTime(data.updatedAt, lang);
 
   const surfaceStyle: React.CSSProperties = {
     ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
+    containerType: 'size',
   };
+
+  const dividerClass = isDark ? 'border-white/[0.085]' : 'border-black/[0.06]';
+  const rowHoverClass = isDark ? 'hover:bg-white/[0.08]' : 'hover:bg-black/[0.04]';
+  const mutedTextClass = isDark ? 'text-white/45' : 'text-[#1d1d1f]/45';
+  const rankMutedClass = isDark ? 'text-white/35' : 'text-[#1d1d1f]/35';
 
   return (
     <div
       onClick={onOpenModal}
       style={surfaceStyle}
-      className={`flex h-full w-full flex-col justify-between p-[1.7vmin] cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
+      className={`h-full w-full cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
         isDark ? 'text-white' : 'text-[#1d1d1f]'
       }`}
     >
-      <div className="flex items-center justify-between gap-2 pb-[0.6vmin]">
-        <div className="flex min-w-0 items-center gap-[0.65vmin]">
-          <span className="flex h-[2.4vmin] w-[2.4vmin] shrink-0 items-center justify-center rounded-lg bg-[#ff9500] text-white">
-            <Rss className="h-[1.35vmin] w-[1.35vmin]" />
-          </span>
-          <span className="truncate text-[1.4vmin] font-semibold">
-            {data.title?.trim() || t.rssWidget}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            void refreshFeed(true);
-          }}
-          className={`flex h-[2.6vmin] w-[2.6vmin] shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
-            isDark ? 'hover:bg-white/12 text-white/70' : 'hover:bg-black/6 text-[#6e6e73]'
+      <div
+        className={`flex h-full w-full flex-col justify-between ${
+          is2x2 ? 'px-[5.5cqw] py-[4.6cqh]' : 'px-[5.5cqw] py-[9.2cqh]'
+        }`}
+      >
+        <div
+          className={`flex shrink-0 items-center justify-between gap-[2cqw] ${
+            is2x2 ? 'pb-[2cqh]' : 'pb-[2.6cqh]'
           }`}
-          aria-label={t.rssRefresh}
         >
-          <RefreshCw className={`h-[1.3vmin] w-[1.3vmin] ${loading ? 'animate-spin' : ''}`} />
-        </button>
-      </div>
+          <div className={`flex min-w-0 items-center ${is2x2 ? 'gap-[1.8cqw]' : 'gap-[1.6cqw]'}`}>
+            <Rss
+              className={`shrink-0 text-[#ff9500] ${
+                is2x2 ? 'h-[4.4cqh] w-[4.4cqh]' : 'h-[8.4cqh] w-[8.4cqh]'
+              }`}
+              strokeWidth={2.3}
+            />
+            <span
+              className={`truncate font-bold tracking-[-0.02em] ${
+                is2x2 ? 'text-[4.8cqh]' : 'text-[9cqh]'
+              }`}
+            >
+              {data.title?.trim() || t.rssWidget}
+            </span>
+          </div>
 
-      {errorMsg && (!data.cachedItems || data.cachedItems.length === 0) ? (
-        <div className={`flex flex-1 items-center text-[1.15vmin] ${isDark ? 'text-white/60' : 'text-[#8e8e93]'}`}>
-          {t.rssFetchFailedTip}
-        </div>
-      ) : (
-        <div className="flex flex-1 flex-col justify-center gap-[0.55vmin] overflow-hidden">
-          {displayItems.map((item, idx) => (
+          <div className={`flex shrink-0 items-center ${is2x2 ? 'gap-[1.5cqw]' : 'gap-[1.2cqw]'}`}>
+            {updatedLabel && (
+              <span
+                className={`shrink-0 tabular-nums ${rankMutedClass} ${
+                  is2x2 ? 'text-[3.2cqh]' : 'text-[6.4cqh]'
+                }`}
+              >
+                {updatedLabel}
+              </span>
+            )}
             <button
-              key={`${item.link}-${idx}`}
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
-                if (!preview) openLink(item.link, openCase);
+                void refreshFeed(true);
               }}
-              className={`flex items-center gap-[0.7vmin] rounded-lg px-[0.7vmin] py-[0.45vmin] text-left transition cursor-pointer ${
-                isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+              className={`-mr-[1.2cqw] flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 ${
+                is2x2 ? 'h-[6.6cqh] w-[6.6cqh]' : 'h-[13cqh] w-[13cqh]'
+              } ${
+                isDark
+                  ? 'text-white/55 hover:bg-white/10 hover:text-white'
+                  : 'text-[#1d1d1f]/45 hover:bg-black/[0.06] hover:text-[#1d1d1f]'
               }`}
+              aria-label={t.rssRefresh}
             >
-              <span className="w-[1.6vmin] shrink-0 text-[1.1vmin] font-semibold text-[#ff9500] tabular-nums">
-                {idx + 1}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-[1.22vmin] font-medium">
-                {item.title}
-              </span>
+              <RefreshCw
+                className={`${is2x2 ? 'h-[3.7cqh] w-[3.7cqh]' : 'h-[7.4cqh] w-[7.4cqh]'} ${
+                  loading ? 'animate-spin' : ''
+                }`}
+              />
             </button>
-          ))}
+          </div>
         </div>
-      )}
+
+        {errorMsg && !hasCachedItems ? (
+          <div
+            className={`flex flex-1 items-center justify-center text-center leading-snug ${mutedTextClass} ${
+              is2x2 ? 'px-[4cqw] text-[3.6cqh]' : 'px-[2cqw] text-[7.2cqh]'
+            }`}
+          >
+            {t.rssFetchFailedTip}
+          </div>
+        ) : (
+          <div
+            onWheel={(e) => {
+              if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight) {
+                e.stopPropagation();
+              }
+            }}
+            style={
+              isScrollable
+                ? {
+                    maskImage: 'linear-gradient(to bottom, #000 0%, #000 88%, transparent 100%)',
+                    WebkitMaskImage:
+                      'linear-gradient(to bottom, #000 0%, #000 88%, transparent 100%)',
+                  }
+                : undefined
+            }
+            className={`-mx-[2.2cqw] flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+              isScrollable ? (is2x2 ? 'pb-[3cqh]' : 'pb-[6cqh]') : ''
+            }`}
+          >
+            {items.map((item, idx) => {
+              const meta = getRowMeta(item, is2x2, lang);
+              return (
+                <button
+                  key={`${item.link}-${idx}`}
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!preview) openLink(item.link, openCase);
+                  }}
+                  className={`flex shrink-0 cursor-pointer items-center text-left transition-[transform,background-color] duration-150 active:scale-[0.985] ${rowHoverClass} ${
+                    idx > 0 ? `border-t ${dividerClass}` : ''
+                  } ${
+                    is2x2
+                      ? 'h-[16.66%] gap-[2.8cqw] rounded-[2.8cqh] px-[2.2cqw]'
+                      : 'h-[33.33%] gap-[2.6cqw] rounded-[5cqh] px-[2.2cqw]'
+                  }`}
+                >
+                  <span
+                    className={`shrink-0 text-center font-bold tabular-nums ${
+                      idx < 3 ? 'text-[#ff9500]' : rankMutedClass
+                    } ${
+                      is2x2 ? 'w-[3.4cqw] text-[3.4cqh]' : 'w-[3.4cqw] text-[7cqh]'
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <span
+                    className={`min-w-0 flex-1 truncate font-medium ${
+                      is2x2 ? 'text-[3.9cqh]' : 'text-[7.8cqh]'
+                    }`}
+                  >
+                    {item.title}
+                  </span>
+                  {meta && (
+                    <span
+                      className={`shrink-0 tabular-nums ${mutedTextClass} ${
+                        is2x2 ? 'text-[3.2cqh]' : 'text-[6.6cqh]'
+                      }`}
+                    >
+                      {meta}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 };
