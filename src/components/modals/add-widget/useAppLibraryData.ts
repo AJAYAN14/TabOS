@@ -7,6 +7,8 @@ import {
 import {
   flattenBookmarkTree,
   formatDisplayDomain,
+  getBrowserPasswordManagerInfo,
+  isExtensionEnv,
   isValidUrl,
   normalizeUrl,
   normalizeUrlForCompare,
@@ -98,6 +100,21 @@ export function useAppLibraryData({
     return opts;
   }, [libraryGroups, lang, t.appLibraryFavoritesCategory]);
 
+  const passwordManager = useMemo(() => getBrowserPasswordManagerInfo(), []);
+  const passwordManagerLabelMap = useMemo<Record<typeof passwordManager.browser, string>>(
+    () => ({
+      chrome: t.passwordManagerChrome,
+      edge: t.passwordManagerEdge,
+      brave: t.passwordManagerBrave,
+      opera: t.passwordManagerOpera,
+      vivaldi: t.passwordManagerVivaldi,
+      firefox: t.passwordManagerFirefox,
+      generic: t.passwordManagerGeneric,
+    }),
+    [t]
+  );
+  const passwordManagerLabel = passwordManagerLabelMap[passwordManager.browser];
+
   const allLibraryPods = useMemo(() => {
     const customByCat = new Map<string, LibraryDisplayEntry[]>();
     for (const item of libraryItems) {
@@ -141,6 +158,21 @@ export function useAppLibraryData({
       }
     }
 
+    const passwordManagerEntry: LibraryDisplayEntry = {
+      entryId: 'preset-browser-password-manager',
+      source: 'preset',
+      category: 'search_apps',
+      data: {
+        type: 'bookmark',
+        title: passwordManagerLabel,
+        url: passwordManager.url,
+        background: '#1c1c1e',
+        iconBg: '#ffffff',
+        icon: passwordManager.icon,
+        previewType: 'icon',
+      },
+    };
+
     for (const cat of PRESET_SITE_CATEGORIES) {
       const customInPreset = customByCat.get(cat.id) ?? [];
       const presetEntries: LibraryDisplayEntry[] = PRESET_SITES.filter(
@@ -159,16 +191,25 @@ export function useAppLibraryData({
           previewType: 'icon',
         },
       }));
+      const extraEntries = cat.id === 'search_apps' ? [passwordManagerEntry] : [];
       pods.push({
         id: cat.id,
         title: lang === 'zh-CN' ? cat.labelZh : cat.labelEn,
         isCustomGroup: false,
-        entries: [...customInPreset, ...presetEntries],
+        entries: [...customInPreset, ...extraEntries, ...presetEntries],
       });
     }
 
     return pods;
-  }, [libraryItems, libraryGroups, lang, t.appLibraryFavoritesCategory]);
+  }, [
+    libraryItems,
+    libraryGroups,
+    lang,
+    t.appLibraryFavoritesCategory,
+    passwordManager.icon,
+    passwordManager.url,
+    passwordManagerLabel,
+  ]);
 
   const activePod = useMemo(
     () => allLibraryPods.find((p) => p.id === activeCategoryId) ?? null,
@@ -318,9 +359,40 @@ export function useAppLibraryData({
   const handleLaunchEntry = useCallback(
     (entry: LibraryDisplayEntry, mode: 'default' | 'newTab' = 'default') => {
       triggerPush(entry.entryId);
-      openLink(entry.data.url, mode === 'newTab' ? 'newTab' : openCase);
+      const targetUrl = entry.data.url;
+      const isInternalBrowserScheme = /^(chrome|edge|brave|opera|vivaldi|about):/i.test(
+        targetUrl
+      );
+      if (isInternalBrowserScheme && !isExtensionEnv()) {
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard
+            .writeText(targetUrl)
+            .then(() => {
+              showToast({
+                message: t.passwordManagerWebCopyToast.replace('{url}', targetUrl),
+              });
+            })
+            .catch(() => {
+              showToast({
+                message: t.passwordManagerWebTipToast.replace('{url}', targetUrl),
+              });
+            });
+        } else {
+          showToast({
+            message: t.passwordManagerWebTipToast.replace('{url}', targetUrl),
+          });
+        }
+        return;
+      }
+      openLink(targetUrl, mode === 'newTab' ? 'newTab' : openCase);
     },
-    [openCase, triggerPush]
+    [
+      openCase,
+      showToast,
+      t.passwordManagerWebCopyToast,
+      t.passwordManagerWebTipToast,
+      triggerPush,
+    ]
   );
 
   const handleAddEntryToDesktop = useCallback(

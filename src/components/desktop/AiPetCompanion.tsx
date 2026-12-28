@@ -39,6 +39,7 @@ import {
   createDefaultPetIdentityMemory,
   type PetIdentityMemory,
 } from './aiPet/petIdentity';
+import { SLINGSHOT_SPARK_POOL } from '../ui/Slingshot';
 import {
   createInitialPetMotionState,
   createInitialPetPointerState,
@@ -128,6 +129,9 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   const roamPaused = reducedMotion || savedRoamPaused === true;
 
   const anchorRef = useRef<HTMLDivElement | null>(null);
+  const slingshotSvgRef = useRef<SVGSVGElement | null>(null);
+  const slingshotBandRef = useRef<SVGPathElement | null>(null);
+  const slingshotDustRef = useRef<SVGGElement | null>(null);
   const bodyTiltRef = useRef<HTMLDivElement | null>(null);
   const shadowRef = useRef<HTMLDivElement | null>(null);
   const botMountRef = useRef<HTMLDivElement | null>(null);
@@ -140,6 +144,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   const [sizeEditorOpen, setSizeEditorOpen] = useState(false);
   const [colorEditorOpen, setColorEditorOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [slingshotFlying, setSlingshotFlying] = useState(false);
 
   const lifeStateRef = useRef<PetLifeState>(createDefaultPetLifeState());
   const emotionRef = useRef<PetEmotion>(derivePetEmotion(lifeStateRef.current));
@@ -301,6 +306,9 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     bodyHoverRef,
     petSizeRef,
     anchorRef,
+    slingshotSvgRef,
+    slingshotBandRef,
+    slingshotDustRef,
     bodyTiltRef,
     shadowRef,
     botRef,
@@ -311,6 +319,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     setEngaged,
     setMenuOpen,
     setDragging,
+    setSlingshotFlying,
     setSizeEditorOpen,
     setColorEditorOpen,
     impulseSquash,
@@ -524,6 +533,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
     inTypingFlowRef,
     lastUserActivityRef,
     setMenuLayout,
+    setSlingshotFlying,
     emitAmbientBurst: overlays.emitAmbientBurst,
     pickFreshLine: overlays.pickFreshLine,
     speakWithPresence: lifeActions.speakWithPresence,
@@ -783,23 +793,43 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         visible ? '' : 'hidden'
       }`}
     >
+      <svg
+        ref={slingshotSvgRef}
+        aria-hidden="true"
+        className="sls-svg pointer-events-none fixed inset-0 h-full w-full"
+        style={
+          {
+            display: 'none',
+            '--fill-on': isDark ? '#ffffff' : '#17181a',
+          } as React.CSSProperties
+        }
+      >
+        <path ref={slingshotBandRef} className="sls-band" />
+        <g ref={slingshotDustRef} className="sls-dust">
+          {Array.from({ length: SLINGSHOT_SPARK_POOL }, (_, i) => (
+            <line key={i} opacity="0" />
+          ))}
+        </g>
+      </svg>
       <div
         ref={anchorRef}
         className="pointer-events-none absolute top-0 left-0 will-change-transform"
         style={{ width: petSize, height: petSize }}
       >
-        <PetDanmakuOverlay
-          items={overlays.danmakuList}
-          isDark={isDark}
-          danmakuPositionClass={danmakuPositionClass}
-          danmakuAlignClass={danmakuAlignClass}
-          danmakuStyle={danmakuStyle}
-          onOpenAssistant={(prompt) => {
-            primePetBodyOrigin();
-            onOpenAssistant(prompt);
-          }}
-          onInlineAction={handleInlineDanmakuAction}
-        />
+        {!dragging && !slingshotFlying && (
+          <PetDanmakuOverlay
+            items={overlays.danmakuList}
+            isDark={isDark}
+            danmakuPositionClass={danmakuPositionClass}
+            danmakuAlignClass={danmakuAlignClass}
+            danmakuStyle={danmakuStyle}
+            onOpenAssistant={(prompt) => {
+              primePetBodyOrigin();
+              onOpenAssistant(prompt);
+            }}
+            onInlineAction={handleInlineDanmakuAction}
+          />
+        )}
 
         <div
           ref={shadowRef}

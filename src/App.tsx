@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
+import { Sparkles } from 'lucide-react';
 import { useAppStore } from './store/useAppStore';
 import { initSyncBridge } from './services/sync/storeBridge';
 import { useNextWallpaper } from './hooks/useNextWallpaper';
@@ -17,7 +18,15 @@ import { BackgroundLayer } from './components/desktop/BackgroundLayer';
 import { ScreenSwitcher } from './components/desktop/ScreenSwitcher';
 import { ScreenGrid } from './components/desktop/ScreenGrid';
 import { MobileScreenFlow } from './components/desktop/MobileScreenFlow';
-import { Dock } from './components/desktop/Dock';
+import { Dock, type MinimizedDockWindow } from './components/desktop/Dock';
+import {
+  MacGenieEffect,
+  MacWindowThumbnail,
+  captureWindowSnapshot,
+  type GenieAnimationPayload,
+  type GenieRect,
+  type GenieWindowSnapshot,
+} from './components/ui/MacGenieEffect';
 import { DesktopContextMenu } from './components/desktop/DesktopContextMenu';
 import { WidgetContextMenu } from './components/desktop/WidgetContextMenu';
 import { ScreenSaverOverlay } from './components/desktop/ScreenSaverOverlay';
@@ -232,8 +241,189 @@ export const App: React.FC = () => {
   const [activeTranslateModal, setActiveTranslateModal] = useState<WidgetTargetRef | null>(null);
   const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
   const [aiAssistantMinimized, setAiAssistantMinimized] = useState(false);
+  const [aiGenieHiding, setAiGenieHiding] = useState(false);
+  const [aiMinimizedSnapshot, setAiMinimizedSnapshot] =
+    useState<GenieWindowSnapshot | null>(null);
+  const [geniePayload, setGeniePayload] = useState<GenieAnimationPayload | null>(null);
+  const genieBusyRef = useRef(false);
+  const genieSeqRef = useRef(0);
+  const aiDialogElRef = useRef<HTMLDivElement | null>(null);
+  const minimizedSlotRefs = useRef<Record<string, HTMLElement | null>>({});
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string>('');
   const [aiInitialDraftOnly, setAiInitialDraftOnly] = useState(false);
+
+  const resolveDockGenieTargetRect = useCallback((id: string): GenieRect => {
+    const slotEl = minimizedSlotRefs.current[id];
+    if (slotEl) {
+      const rect = slotEl.getBoundingClientRect();
+      if (rect.width > 4 && rect.height > 4) {
+        return {
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+        };
+      }
+    }
+    const size = Math.max(40, dockItemSize || 52);
+    const dockEl = document.querySelector<HTMLElement>('.glass-dock');
+    if (dockEl) {
+      const dr = dockEl.getBoundingClientRect();
+      return {
+        left: dr.right - size - 14,
+        top: dr.top + (dr.height - size) / 2,
+        width: size,
+        height: size,
+      };
+    }
+    return {
+      left: Math.max(0, window.innerWidth / 2 + 120),
+      top: Math.max(0, window.innerHeight - size - 24),
+      width: size,
+      height: size,
+    };
+  }, [dockItemSize]);
+
+  const handleMinimizeAiAssistant = useCallback(
+    async (dialogEl: HTMLDivElement | null) => {
+      if (geniePayload || genieBusyRef.current) return;
+      const sourceEl = dialogEl ?? aiDialogElRef.current;
+      if (!sourceEl) {
+        setAiAssistantMinimized(true);
+        setAiAssistantOpen(false);
+        return;
+      }
+      const sr = sourceEl.getBoundingClientRect();
+      if (sr.width < 4 || sr.height < 4) {
+        setAiAssistantMinimized(true);
+        setAiAssistantOpen(false);
+        return;
+      }
+      genieBusyRef.current = true;
+      try {
+        const snapshot = await captureWindowSnapshot(sourceEl);
+        const sourceRect: GenieRect = {
+          left: sr.left,
+          top: sr.top,
+          width: sr.width,
+          height: sr.height,
+        };
+        setAiMinimizedSnapshot(snapshot);
+        setAiAssistantMinimized(true);
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        );
+        const targetRect = resolveDockGenieTargetRect('ai-assistant');
+        genieSeqRef.current += 1;
+        setGeniePayload({
+          id: genieSeqRef.current,
+          mode: 'minimize',
+          sourceRect,
+          targetRect,
+          snapshot,
+        });
+      } finally {
+        genieBusyRef.current = false;
+      }
+    },
+    [geniePayload, resolveDockGenieTargetRect]
+  );
+
+  const handleRestoreMinimizedWindow = useCallback(
+    (id: string, slotEl: HTMLElement | null) => {
+      if (id !== 'ai-assistant' || geniePayload || genieBusyRef.current) return;
+      const rectEl = slotEl ?? minimizedSlotRefs.current[id];
+      const tr = rectEl?.getBoundingClientRect();
+      const targetRect: GenieRect =
+        tr && tr.width > 4 && tr.height > 4
+          ? { left: tr.left, top: tr.top, width: tr.width, height: tr.height }
+          : resolveDockGenieTargetRect(id);
+
+      setAiGenieHiding(true);
+      setAiAssistantOpen(true);
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(async () => {
+          const dialogEl = aiDialogElRef.current;
+          if (!dialogEl) {
+            setAiGenieHiding(false);
+            setAiAssistantMinimized(false);
+            setAiMinimizedSnapshot(null);
+            return;
+          }
+          const sr = dialogEl.getBoundingClientRect();
+          if (sr.width < 4 || sr.height < 4) {
+            setAiGenieHiding(false);
+            setAiAssistantMinimized(false);
+            setAiMinimizedSnapshot(null);
+            return;
+          }
+          const snapshot =
+            aiMinimizedSnapshot ?? (await captureWindowSnapshot(dialogEl));
+          genieSeqRef.current += 1;
+          setGeniePayload({
+            id: genieSeqRef.current,
+            mode: 'restore',
+            sourceRect: {
+              left: sr.left,
+              top: sr.top,
+              width: sr.width,
+              height: sr.height,
+            },
+            targetRect,
+            snapshot,
+          });
+        });
+      });
+    },
+    [aiMinimizedSnapshot, geniePayload, resolveDockGenieTargetRect]
+  );
+
+  const handleGenieFirstFrame = useCallback((started: GenieAnimationPayload) => {
+    if (started.mode === 'minimize') {
+      setAiGenieHiding(true);
+    }
+  }, []);
+
+  const handleGenieComplete = useCallback((finished: GenieAnimationPayload) => {
+    setGeniePayload((prev) => (prev && prev.id === finished.id ? null : prev));
+    if (finished.mode === 'minimize') {
+      setAiAssistantOpen(false);
+      setAiGenieHiding(false);
+    } else {
+      setAiGenieHiding(false);
+      setAiAssistantMinimized(false);
+      setAiMinimizedSnapshot(null);
+    }
+  }, []);
+
+  const minimizedDockWindows = useMemo<MinimizedDockWindow[]>(() => {
+    if (!aiAssistantMinimized) return [];
+    const fallbackIcon = (
+      <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] bg-gradient-to-br from-[#0a84ff] via-[#5e5ce6] to-[#bf5af2] text-white">
+        <Sparkles className="h-[46%] w-[46%]" strokeWidth={2} />
+      </span>
+    );
+    const badgeIcon = (
+      <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0a84ff] via-[#5e5ce6] to-[#bf5af2] text-white">
+        <Sparkles className="h-[62%] w-[62%]" strokeWidth={2.2} />
+      </span>
+    );
+    return [
+      {
+        id: 'ai-assistant',
+        label: t.aiAssistantTitle ?? 'AI 助手',
+        hiddenDuringGenie: Boolean(geniePayload),
+        icon: (
+          <MacWindowThumbnail
+            snapshot={aiMinimizedSnapshot}
+            badgeIcon={badgeIcon}
+            fallbackIcon={fallbackIcon}
+          />
+        ),
+      },
+    ];
+  }, [aiAssistantMinimized, aiMinimizedSnapshot, geniePayload, t]);
 
   const openAiAssistant = useCallback(
     (prompt?: string, options?: { draftOnly?: boolean }) => {
@@ -244,6 +434,7 @@ export const App: React.FC = () => {
         setAiInitialPrompt('');
         setAiInitialDraftOnly(false);
       }
+      setAiGenieHiding(false);
       setAiAssistantMinimized(false);
       setAiAssistantOpen(true);
     },
@@ -1102,6 +1293,9 @@ export const App: React.FC = () => {
           insertIndex={dockInsertIndex}
           hiddenFolderId={openFolderState?.location === 'dock' ? openFolderState.id : null}
           folderClosing={folderClosing}
+          minimizedWindows={minimizedDockWindows}
+          onRestoreMinimizedWindow={handleRestoreMinimizedWindow}
+          minimizedSlotRefs={minimizedSlotRefs}
           onSetEditMode={setEditMode}
           onOpenFolder={(id, originRect) => {
             setFolderClosing(false);
@@ -1375,7 +1569,11 @@ export const App: React.FC = () => {
           setAiAssistantMinimized(true);
           setAiAssistantOpen(false);
         }}
+        onMinimizeWindow={handleMinimizeAiAssistant}
+        dialogElementRef={aiDialogElRef}
+        hiddenForGenie={aiGenieHiding}
         onClose={() => {
+          setAiGenieHiding(false);
           setAiAssistantMinimized(false);
           setAiAssistantOpen(false);
         }}
@@ -1610,6 +1808,11 @@ export const App: React.FC = () => {
         />
       )}
 
+      <MacGenieEffect
+        payload={geniePayload}
+        onFirstFrame={handleGenieFirstFrame}
+        onComplete={handleGenieComplete}
+      />
       <ToastContainer />
       <ScreenSaverOverlay />
     </div>

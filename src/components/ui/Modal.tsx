@@ -218,6 +218,9 @@ interface ModalProps {
   open: boolean;
   onClose: () => void;
   onMinimize?: () => void;
+  onMinimizeWindow?: (dialogEl: HTMLDivElement | null) => void;
+  dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  hiddenForGenie?: boolean;
   title?: string;
   children: React.ReactNode;
   maxWidthClass?: string;
@@ -239,6 +242,9 @@ export const Modal: React.FC<ModalProps> = ({
   open,
   onClose,
   onMinimize,
+  onMinimizeWindow,
+  dialogElementRef,
+  hiddenForGenie = false,
   title,
   children,
   maxWidthClass = 'max-w-[650px]',
@@ -277,6 +283,20 @@ export const Modal: React.FC<ModalProps> = ({
     animateOpacity: false,
     animateBackdropOpacity: false,
   });
+
+  useEffect(() => {
+    if (!dialogElementRef) return;
+    dialogElementRef.current = open ? dialogRef.current : null;
+    return () => {
+      if (dialogElementRef.current === dialogRef.current) {
+        dialogElementRef.current = null;
+      }
+    };
+  }, [open, dialogElementRef, dialogRef]);
+
+  const handleMinimizeClick = onMinimizeWindow
+    ? () => onMinimizeWindow(dialogRef.current)
+    : onMinimize;
 
   useEffect(() => {
     if (!open) return;
@@ -336,7 +356,7 @@ export const Modal: React.FC<ModalProps> = ({
             <MacTrafficLights
               variant={isDark ? 'dark' : 'light'}
               onClose={requestClose}
-              onMinimize={onMinimize}
+              onMinimize={handleMinimizeClick}
               onToggleFullscreen={
                 allowFullscreen
                   ? () =>
@@ -377,7 +397,8 @@ export const Modal: React.FC<ModalProps> = ({
       data-theme={isDark ? 'dark' : 'light'}
       className={`mac-modal-glass fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''}`}
+      } ${isClosing || hiddenForGenie ? 'pointer-events-none' : ''}`}
+      style={hiddenForGenie ? { opacity: 0, visibility: 'hidden' } : undefined}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) requestClose();
       }}

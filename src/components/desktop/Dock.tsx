@@ -2,14 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useDndContext, useDraggable, useDroppable } from '@dnd-kit/core';
 import { Minus } from 'lucide-react';
 import { DOCK_MAX_LENGTH, useAppStore } from '../../store/useAppStore';
-import { useToastStore } from '../../store/useToastStore';
 import type { DockItem } from '../../types';
 import { useT } from '../../i18n';
-import {
-  getBrowserPasswordManagerInfo,
-  isExtensionEnv,
-  openLink,
-} from '../../platform/browser';
 import { useAccountDisplay } from '../../hooks/useAccountDisplay';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useSystemDark } from '../../hooks/useSystemDark';
@@ -66,12 +60,22 @@ interface MagnifyTarget {
   content: HTMLElement | null;
 }
 
+export interface MinimizedDockWindow {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  hiddenDuringGenie?: boolean;
+}
+
 interface DockProps {
   editMode: boolean;
   forceHidden?: boolean;
   insertIndex?: number | null;
   hiddenFolderId?: string | null;
   folderClosing?: boolean;
+  minimizedWindows?: MinimizedDockWindow[];
+  onRestoreMinimizedWindow?: (id: string, slotEl: HTMLElement | null) => void;
+  minimizedSlotRefs?: React.MutableRefObject<Record<string, HTMLElement | null>>;
   onSetEditMode: (active: boolean) => void;
   onOpenFolder: (folderId: string, originRect?: OriginRect | null) => void;
   onEditBookmark?: (dockId: string) => void;
@@ -234,6 +238,9 @@ export const Dock: React.FC<DockProps> = ({
   insertIndex = null,
   hiddenFolderId = null,
   folderClosing = false,
+  minimizedWindows = [],
+  onRestoreMinimizedWindow,
+  minimizedSlotRefs,
   onSetEditMode,
   onOpenFolder,
   onEditBookmark,
@@ -242,7 +249,6 @@ export const Dock: React.FC<DockProps> = ({
 }) => {
   const dock = useAppStore((s) => s.dock);
   const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
-  const openCase = useAppStore((s) => s.settings.openCase);
   const accountDisplay = useAccountDisplay();
   const isDark = useSystemDark();
   const iconAppearance = getIconTileAppearance(iconStyle);
@@ -250,46 +256,6 @@ export const Dock: React.FC<DockProps> = ({
   const t = useT();
   const { dockItemSize } = useGridMetrics();
   const isMobile = useViewportMode() === 'mobile';
-  const passwordManager = useMemo(() => getBrowserPasswordManagerInfo(), []);
-  const passwordManagerLabelMap: Record<typeof passwordManager.browser, string> = {
-    chrome: t.passwordManagerChrome,
-    edge: t.passwordManagerEdge,
-    brave: t.passwordManagerBrave,
-    opera: t.passwordManagerOpera,
-    vivaldi: t.passwordManagerVivaldi,
-    firefox: t.passwordManagerFirefox,
-    generic: t.passwordManagerGeneric,
-  };
-  const passwordManagerLabel = passwordManagerLabelMap[passwordManager.browser];
-
-  const handleOpenPasswordManager = useCallback(
-    (targetCase: 'current' | 'newTab') => {
-      if (isExtensionEnv()) {
-        openLink(passwordManager.url, targetCase);
-        return;
-      }
-      const copyUrl = passwordManager.url;
-      if (navigator.clipboard?.writeText) {
-        navigator.clipboard
-          .writeText(copyUrl)
-          .then(() => {
-            useToastStore.getState().showToast({
-              message: t.passwordManagerWebCopyToast.replace('{url}', copyUrl),
-            });
-          })
-          .catch(() => {
-            useToastStore.getState().showToast({
-              message: t.passwordManagerWebTipToast.replace('{url}', copyUrl),
-            });
-          });
-      } else {
-        useToastStore.getState().showToast({
-          message: t.passwordManagerWebTipToast.replace('{url}', copyUrl),
-        });
-      }
-    },
-    [passwordManager.url, t.passwordManagerWebCopyToast, t.passwordManagerWebTipToast]
-  );
 
   const settingsButtonStyle: React.CSSProperties = {
     ...systemButtonAppearance.style,
@@ -310,9 +276,6 @@ export const Dock: React.FC<DockProps> = ({
   });
 
   const dockSurfaceRef = useRef<HTMLDivElement | null>(null);
-  const passwordButtonSquircleRef = useSquircle<HTMLButtonElement>(null, {
-    radius: getAppleIconRadiusPx,
-  });
   const addButtonSquircleRef = useSquircle<HTMLButtonElement>(null, {
     radius: getAppleIconRadiusPx,
   });
@@ -447,14 +410,6 @@ export const Dock: React.FC<DockProps> = ({
     }
   }, []);
 
-  const passwordSlotRef = useCallback(
-    (el: HTMLElement | null) => registerMagnifySlot('__dock_password__', el),
-    [registerMagnifySlot],
-  );
-  const passwordContentRef = useCallback(
-    (el: HTMLElement | null) => registerMagnifyContent('__dock_password__', el),
-    [registerMagnifyContent],
-  );
   const addSlotRef = useCallback(
     (el: HTMLElement | null) => registerMagnifySlot('__dock_add__', el),
     [registerMagnifySlot],
@@ -566,13 +521,13 @@ export const Dock: React.FC<DockProps> = ({
               'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
           } as React.CSSProperties
         }
-        className={`max-w-[94vw] ${
-          isMobile ? 'w-[94vw]' : ''
+        className={`max-w-[96vw] ${
+          isMobile ? 'w-[94vw]' : 'w-fit'
         } ${shouldHideDock ? 'pointer-events-none' : 'pointer-events-auto'}`}
       >
         <div
           className={`${
-            isMobile ? 'w-full' : ''
+            isMobile ? 'w-full' : 'w-fit max-w-full'
           } ${showDockFullAlert ? 'dock-full-shake' : ''}`}
         >
           <div
@@ -582,7 +537,7 @@ export const Dock: React.FC<DockProps> = ({
             className={`relative flex items-center transition-all duration-200 ${
               isMobile
                 ? 'w-full gap-2.5 px-2.5 py-2'
-                : 'gap-[5vmin] p-[1.4vmin]'
+                : 'w-fit max-w-full gap-[3.6vmin] p-[1.4vmin]'
             }`}
           >
             <div
@@ -620,7 +575,9 @@ export const Dock: React.FC<DockProps> = ({
                 } as React.CSSProperties
               }
               className={`relative z-10 flex items-center ${
-                isMobile ? 'min-w-0 flex-1 overflow-x-auto gap-2.5 py-0.5' : 'gap-[2vmin]'
+                isMobile
+                  ? 'min-w-0 flex-1 overflow-x-auto gap-2.5 py-0.5'
+                  : 'min-w-0 flex-1 overflow-x-auto gap-[2vmin] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
               }`}
             >
               {reorderTargetIndex !== null && (
@@ -688,7 +645,7 @@ export const Dock: React.FC<DockProps> = ({
                   className={`pointer-events-none absolute top-[30%] h-[40%] w-px ${
                     isDark ? 'bg-white/24' : 'bg-black/14'
                   }`}
-                  style={{ right: '-2.5vmin' }}
+                  style={{ right: '-1.8vmin' }}
                 />
               )}
             </div>
@@ -699,47 +656,6 @@ export const Dock: React.FC<DockProps> = ({
           )}
 
           <div className={`relative z-10 flex items-center shrink-0 ${isMobile ? 'gap-2' : 'gap-[1.5vmin]'}`}>
-            <div
-              ref={passwordSlotRef}
-              className="group/dock-item relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
-            >
-              {canMagnify && <DockTooltip label={passwordManagerLabel} />}
-              <div
-                ref={passwordContentRef}
-                className="absolute bottom-0 left-0 h-full w-full"
-              >
-                <button
-                  ref={passwordButtonSquircleRef}
-                  type="button"
-                  onClick={() => handleOpenPasswordManager(openCase)}
-                  onAuxClick={(e) => {
-                    if (e.button === 1) {
-                      e.preventDefault();
-                      handleOpenPasswordManager('newTab');
-                    }
-                  }}
-                  aria-label={passwordManagerLabel}
-                  style={systemButtonAppearance.style}
-                  className="mac-pressable relative flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] cursor-pointer"
-                >
-                  <img
-                    src={passwordManager.icon}
-                    alt={passwordManagerLabel}
-                    draggable={false}
-                    style={iconAppearance.getMediaStyle(false)}
-                    className="h-[62%] w-[62%] object-contain"
-                  />
-                  {systemButtonAppearance.overlayRingShadow && (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-[25.6%]"
-                      style={{ boxShadow: systemButtonAppearance.overlayRingShadow }}
-                    />
-                  )}
-                </button>
-              </div>
-            </div>
-
             <div
               ref={addSlotRef}
               className="group/dock-item relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
@@ -855,6 +771,51 @@ export const Dock: React.FC<DockProps> = ({
                 </button>
               </div>
             </div>
+
+            {minimizedWindows.length > 0 && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className={`mx-0.5 h-6 w-px shrink-0 ${
+                    isDark ? 'bg-white/24' : 'bg-black/14'
+                  }`}
+                />
+                {minimizedWindows.map((win) => {
+                  const key = `__dock_min_${win.id}__`;
+                  return (
+                    <div
+                      key={win.id}
+                      ref={(el) => {
+                        registerMagnifySlot(key, el);
+                        if (minimizedSlotRefs) {
+                          minimizedSlotRefs.current[win.id] = el;
+                        }
+                      }}
+                      className="group/dock-item relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
+                    >
+                      {canMagnify && <DockTooltip label={win.label} />}
+                      <div
+                        ref={(el) => registerMagnifyContent(key, el)}
+                        className={`absolute bottom-0 left-0 h-full w-full transition-[opacity,transform] duration-180 ease-out ${
+                          win.hiddenDuringGenie
+                            ? 'pointer-events-none opacity-0 scale-75'
+                            : 'opacity-100 scale-100'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => onRestoreMinimizedWindow?.(win.id, e.currentTarget)}
+                          aria-label={win.label}
+                          className="mac-pressable relative flex h-full w-full items-center justify-center overflow-visible cursor-pointer"
+                        >
+                          {win.icon}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </>
+            )}
           </div>
           </div>
         </div>

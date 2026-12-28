@@ -56,6 +56,7 @@ export interface UsePetPhysicsLoopParams {
   inTypingFlowRef: React.RefObject<boolean>;
   lastUserActivityRef: React.RefObject<number>;
   setMenuLayout: React.Dispatch<React.SetStateAction<PetQuickMenuLayout>>;
+  setSlingshotFlying: React.Dispatch<React.SetStateAction<boolean>>;
   emitAmbientBurst: (kind: 'heart' | 'star' | 'note') => void;
   pickFreshLine: (
     lines: readonly string[],
@@ -88,6 +89,7 @@ export function usePetPhysicsLoop({
   inTypingFlowRef,
   lastUserActivityRef,
   setMenuLayout,
+  setSlingshotFlying,
   emitAmbientBurst,
   pickFreshLine,
   speakWithPresence,
@@ -507,7 +509,7 @@ export function usePetPhysicsLoop({
       stepSquashSpring(m, dt);
       let extraBobY = 0;
 
-      if (isEngaged || isPaused) {
+      if ((isEngaged || isPaused) && !m.isSlingshotFlight) {
         const damp = Math.exp(-8.5 * dt);
         m.vx *= damp;
         m.vy *= damp;
@@ -726,36 +728,72 @@ export function usePetPhysicsLoop({
         }
       } else {
         // rest 阶段：处理惯性滑行、张望微剧本与空闲犯困演变
-        const damp = Math.exp(-7.2 * dt);
+        const isSlingshot = m.isSlingshotFlight;
+        const damp = Math.exp((isSlingshot ? -1.15 : -7.2) * dt);
+        const bounceFactor = isSlingshot ? -0.92 : -0.45;
+        const stopSpeed = isSlingshot ? 28 : 0.5;
         m.vx *= damp;
         m.vy *= damp;
-        if (Math.hypot(m.vx, m.vy) > 0.5) {
+        const curSpeed = Math.hypot(m.vx, m.vy);
+        if (curSpeed > stopSpeed) {
           let nextX = m.x + m.vx * dt;
           let nextY = m.y + m.vy * dt;
           if (nextX < bounds.minX || nextX > bounds.maxX) {
             nextX = clamp(nextX, bounds.minX, bounds.maxX);
-            m.vx *= -0.45;
-            m.scaleX = 0.89;
-            m.scaleY = 1.1;
+            m.vx *= bounceFactor;
+            m.scaleX = isSlingshot ? 0.76 : 0.89;
+            m.scaleY = isSlingshot ? 1.24 : 1.1;
+            if (isSlingshot) {
+              botRef.current?.poke('bounce');
+            }
           }
           if (nextY < bounds.minY || nextY > bounds.maxY) {
             nextY = clamp(nextY, bounds.minY, bounds.maxY);
-            m.vy *= -0.45;
-            m.scaleX = 1.1;
-            m.scaleY = 0.89;
+            m.vy *= bounceFactor;
+            m.scaleX = isSlingshot ? 1.24 : 1.1;
+            m.scaleY = isSlingshot ? 0.76 : 0.89;
+            if (isSlingshot) {
+              botRef.current?.poke('bounce');
+            }
           }
           m.x = nextX;
           m.y = nextY;
-        } else if (m.pendingPersistAfterSlide) {
-          m.pendingPersistAfterSlide = false;
-          updateSettings({
-            aiPetPosition: { x: Math.round(m.x), y: Math.round(m.y) },
-          });
+          if (isSlingshot) {
+            const targetFlightTilt = clamp(m.vx * 0.022, -22, 22);
+            m.tiltDeg += (targetFlightTilt - m.tiltDeg) * (1 - Math.exp(-10 * dt));
+          }
+        } else {
+          if (m.pendingDizzyAfterSlide) {
+            m.isSlingshotFlight = false;
+            m.pendingDizzyAfterSlide = false;
+            setSlingshotFlying(false);
+            m.vx = 0;
+            m.vy = 0;
+            m.scaleX = 1.18;
+            m.scaleY = 0.82;
+            m.vScaleX = 0;
+            m.vScaleY = 0;
+            botRef.current?.setState('confused');
+            botRef.current?.setExpression('confused', { throughBlink: true });
+            botRef.current?.poke('spin', 2);
+            speakWithPresence(pickFreshLine(tRef.current.aiPetLines.pokeDizzy), {
+              durationMs: 4400,
+              scene: 'pokeDizzy',
+            });
+          }
+          if (m.pendingPersistAfterSlide) {
+            m.pendingPersistAfterSlide = false;
+            updateSettings({
+              aiPetPosition: { x: Math.round(m.x), y: Math.round(m.y) },
+            });
+          }
         }
 
         const restTiltTarget =
           m.peekSide === 'left' ? 5.5 : m.peekSide === 'right' ? -5.5 : 0;
-        m.tiltDeg += (restTiltTarget - m.tiltDeg) * (1 - Math.exp(-7 * dt));
+        if (!isSlingshot || curSpeed <= stopSpeed) {
+          m.tiltDeg += (restTiltTarget - m.tiltDeg) * (1 - Math.exp(-7 * dt));
+        }
 
         if (m.morphPlayUntil > 0 && now >= m.morphPlayUntil) {
           m.morphPlayUntil = 0;

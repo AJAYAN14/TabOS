@@ -46,6 +46,8 @@ export interface PetMotionState {
   morphPlayUntil: number;
   sleepAnnounced: boolean;
   pendingPersistAfterSlide: boolean;
+  isSlingshotFlight: boolean;
+  pendingDizzyAfterSlide: boolean;
   bobPhase: number;
   tiltDeg: number;
   scaleX: number;
@@ -66,6 +68,7 @@ export interface PetPointerState {
 
 export interface PetDragSession {
   pointerId: number;
+  button: number;
   startClientX: number;
   startClientY: number;
   originX: number;
@@ -78,6 +81,7 @@ export interface PetDragSession {
   moved: boolean;
   longPressed: boolean;
   chargeTriggered: boolean;
+  slingshotCharging: boolean;
   chargeTimer: number | null;
   longPressTimer: number | null;
 }
@@ -152,6 +156,8 @@ export function createInitialPetMotionState(
     morphPlayUntil: 0,
     sleepAnnounced: false,
     pendingPersistAfterSlide: false,
+    isSlingshotFlight: false,
+    pendingDizzyAfterSlide: false,
     bobPhase: 0,
     tiltDeg: 0,
     scaleX: 1,

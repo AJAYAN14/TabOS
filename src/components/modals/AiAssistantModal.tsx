@@ -47,6 +47,9 @@ interface AiAssistantModalProps {
   onConsumeInitialPrompt?: () => void;
   onOpenAiSettings: () => void;
   onMinimize?: () => void;
+  onMinimizeWindow?: (dialogEl: HTMLDivElement | null) => void;
+  dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  hiddenForGenie?: boolean;
   onClose: () => void;
 }
 
@@ -58,6 +61,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   onConsumeInitialPrompt,
   onOpenAiSettings,
   onMinimize,
+  onMinimizeWindow,
+  dialogElementRef,
+  hiddenForGenie = false,
   onClose,
 }) => {
   const t = useT();
@@ -244,6 +250,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       open={open}
       onClose={onClose}
       onMinimize={onMinimize}
+      onMinimizeWindow={onMinimizeWindow}
+      dialogElementRef={dialogElementRef}
+      hiddenForGenie={hiddenForGenie}
       title={session.currentSessionTitle}
       maxWidthClass={session.isFullscreen ? 'max-w-none' : 'max-w-[920px]'}
       allowFullscreen
