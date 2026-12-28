@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 
 export interface GenieRect {
   left: number;
@@ -19,6 +19,7 @@ export interface GenieAnimationPayload {
   sourceRect: GenieRect;
   targetRect: GenieRect;
   snapshot: GenieWindowSnapshot | null;
+  backdropEl?: HTMLElement | null;
 }
 
 interface MacGenieEffectProps {
@@ -27,188 +28,226 @@ interface MacGenieEffectProps {
   onComplete: (payload: GenieAnimationPayload) => void;
 }
 
-const GRID_COLS = 24;
-const GRID_ROWS = 56;
-const DURATION_MS = 620;
-
-const VERT_SRC = `
-attribute vec2 a_pos;
-attribute vec2 a_uv;
-uniform vec2 u_res;
-varying vec2 v_uv;
-void main() {
-  vec2 clip = (a_pos / u_res) * 2.0 - 1.0;
-  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
-  v_uv = a_uv;
-}
-`;
-
-const FRAG_SRC = `
-precision highp float;
-varying vec2 v_uv;
-uniform sampler2D u_tex;
-uniform float u_alpha;
-void main() {
-  vec4 c = texture2D(u_tex, v_uv);
-  float a = c.a * u_alpha;
-  if (a < 0.01) discard;
-  gl_FragColor = vec4(c.rgb * u_alpha, a);
-}
-`;
+const DURATION_MS = 540;
+const REDUCED_DURATION_MS = 160;
+const SLIDE_END = 0.46;
+const TRANSLATE_START = 0.32;
+const TRANSPARENT_PIXEL_DATA_URL =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
 }
 
-function computeGenieVertex(
-  u: number,
-  v: number,
-  progress: number,
-  cardX: number,
-  cardY: number,
-  cardW: number,
-  cardH: number,
-  dockX: number,
-  dockY: number
-): { x: number; y: number } {
-  const origY = cardY + v * cardH;
-  const centerX = cardX + cardW * 0.5;
-
-  const stagger = Math.pow(1 - v, 1.6);
-  const startP = stagger * 0.4;
-  const endP = 0.5 + stagger * 0.5;
-  const t = clamp((progress - startP) / (endP - startP), 0, 1);
-
-  const flow = t * t * t * (t * (t * 6 - 15) + 10);
-
-  const pinchExp = 1.0 + v * 2.5;
-  const widthScale = Math.pow(Math.max(1 - flow, 0), pinchExp);
-
-  const centerShift = flow * flow;
-  const newCenterX = centerX + (dockX - centerX) * centerShift;
-
-  let newX = newCenterX + (u - 0.5) * cardW * widthScale;
-
-  const waveEnvelope = 6 * Math.sqrt(Math.max(progress * (1 - progress), 0));
-  const phase = progress * Math.PI * 2.5;
-  const wave1 = Math.sin(v * Math.PI * 3.5 - phase) * waveEnvelope;
-  const wave2 = Math.sin(v * Math.PI * 7.0 + phase * 0.7) * waveEnvelope * 0.3;
-  newX += (wave1 + wave2) * widthScale;
-
-  const verticalFlow = Math.pow(flow, 1.0 + v * 0.8);
-  const newY = origY + (dockY - origY) * verticalFlow;
-
-  return { x: newX, y: newY };
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
 }
 
-function fillGenieVertical(
+function quadEaseInOut(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) * 0.5;
+}
+
+function cubicEaseInOut(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) * 0.5;
+}
+
+function isReducedMotionPreferred(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
+}
+
+export function computeThumbnailRectInSlot(
+  slotRect: GenieRect,
+  snapshotWidth: number,
+  snapshotHeight: number
+): GenieRect {
+  const sw = Math.max(1, snapshotWidth);
+  const sh = Math.max(1, snapshotHeight);
+  const scale = Math.min(slotRect.width / sw, slotRect.height / sh);
+  const width = Math.max(1, sw * scale);
+  const height = Math.max(1, sh * scale);
+  return {
+    left: slotRect.left + (slotRect.width - width) * 0.5,
+    top: slotRect.top + (slotRect.height - height),
+    width,
+    height,
+  };
+}
+
+interface FunnelRowBounds {
+  topY: number;
+  bottomY: number;
+  winLeft: number;
+  winRight: number;
+  winTop: number;
+  winBottom: number;
+  dockTop: number;
+  dockBottom: number;
+  leftMouth: number;
+  rightMouth: number;
+  curveH: number;
+  toTop: boolean;
+}
+
+function computeFunnelBounds(
   progress: number,
   win: GenieRect,
-  dock: GenieRect,
-  out: Float32Array,
-  cols: number,
-  rows: number
-) {
-  const dockCenterX = dock.left + dock.width * 0.5;
-  const dockCenterY = dock.top + dock.height * 0.5;
+  dock: GenieRect
+): FunnelRowBounds {
+  const p = clamp(progress, 0, 1);
+  const slide = quadEaseInOut(clamp(p / SLIDE_END, 0, 1));
+  const translate = quadEaseInOut(
+    clamp((p - TRANSLATE_START) / (1 - TRANSLATE_START), 0, 1)
+  );
 
-  let i = 0;
-  for (let r = 0; r <= rows; r += 1) {
-    const v = r / rows;
-    for (let c = 0; c <= cols; c += 1) {
-      const u = c / cols;
-      const pt = computeGenieVertex(
-        u,
-        v,
-        progress,
-        win.left,
-        win.top,
-        win.width,
-        win.height,
-        dockCenterX,
-        dockCenterY
-      );
-      out[i] = pt.x;
-      out[i + 1] = pt.y;
-      i += 2;
-    }
+  const winLeft = win.left;
+  const winRight = win.left + win.width;
+  const winTop = win.top;
+  const winBottom = win.top + win.height;
+
+  const dockLeft = dock.left;
+  const dockRight = dock.left + dock.width;
+  const dockTop = dock.top;
+  const dockBottom = dock.top + dock.height;
+
+  const winCenterY = winTop + win.height * 0.5;
+  const dockCenterY = dockTop + dock.height * 0.5;
+  const toTop = dockCenterY < winCenterY && dockBottom <= winTop + win.height * 0.35;
+
+  let topY: number;
+  let bottomY: number;
+  if (toTop) {
+    const dy = dockBottom - winBottom;
+    bottomY = winBottom + translate * dy;
+    topY =
+      winTop < dockTop
+        ? lerp(winTop, dockTop, slide)
+        : Math.max(winTop + translate * dy, dockTop);
+  } else {
+    const dy = dockTop - winTop;
+    topY = winTop + translate * dy;
+    bottomY =
+      winBottom > dockBottom
+        ? lerp(winBottom, dockBottom, slide)
+        : Math.min(winBottom + translate * dy, dockBottom);
   }
+
+  if (bottomY < topY + 0.5) {
+    bottomY = topY + 0.5;
+  }
+
+  const leftMouth = lerp(winLeft, dockLeft, slide);
+  const rightMouth = lerp(winRight, dockRight, slide);
+  const curveH = Math.max(toTop ? winBottom - dockBottom : dockTop - winTop, 1);
+
+  return {
+    topY,
+    bottomY,
+    winLeft,
+    winRight,
+    winTop,
+    winBottom,
+    dockTop,
+    dockBottom,
+    leftMouth,
+    rightMouth,
+    curveH,
+    toTop,
+  };
 }
 
-function genieAlpha(progress: number): number {
-  return progress < 0.72 ? 1 : clamp(1 - (progress - 0.72) / 0.28, 0, 1);
+function resolveFunnelEdgeX(
+  y: number,
+  farX: number,
+  mouthX: number,
+  bounds: FunnelRowBounds
+): number {
+  if (bounds.toTop) {
+    if (y >= bounds.winBottom) return farX;
+    if (y <= bounds.dockBottom) return mouthX;
+    return lerp(farX, mouthX, quadEaseInOut((bounds.winBottom - y) / bounds.curveH));
+  }
+  if (y <= bounds.winTop) return farX;
+  if (y >= bounds.dockTop) return mouthX;
+  return lerp(farX, mouthX, quadEaseInOut((y - bounds.winTop) / bounds.curveH));
 }
 
+/**
+ * Chromium 安全模型会将任何绘制过 `<svg><foreignObject>` 的画布标记为 tainted canvas，
+ * 上传至 WebGL `texImage2D` 会抛出 `SecurityError`，且已获取过 WebGL 上下文的 `<canvas>` 无法再回退到 2D 上下文。
+ * 因此此处固定使用纯 Canvas 2D 配合连续漏斗剪影与仿射斜切切片绘制。
+ */
 function drawGenieCanvas2D(
   ctx: CanvasRenderingContext2D,
   source: HTMLCanvasElement,
   progress: number,
   win: GenieRect,
   dock: GenieRect,
-  dpr: number
-) {
+  dpr: number,
+  alpha: number
+): void {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  if (alpha <= 0.002) return;
+
+  ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.globalAlpha = genieAlpha(progress);
+  ctx.globalAlpha = alpha;
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
-  const dockCenterX = dock.left + dock.width * 0.5;
-  const dockCenterY = dock.top + dock.height * 0.5;
-  const edgeSteps = 120;
+  const bounds = computeFunnelBounds(progress, win, dock);
+  const edgeSteps = 160;
 
-  ctx.save();
   ctx.beginPath();
   for (let i = 0; i <= edgeSteps; i += 1) {
-    const v = i / edgeSteps;
-    const pLeft = computeGenieVertex(
-      0,
-      v,
-      progress,
-      win.left,
-      win.top,
-      win.width,
-      win.height,
-      dockCenterX,
-      dockCenterY
-    );
-    if (i === 0) ctx.moveTo(pLeft.x, pLeft.y);
-    else ctx.lineTo(pLeft.x, pLeft.y);
+    const y = lerp(bounds.topY, bounds.bottomY, i / edgeSteps);
+    const lx = resolveFunnelEdgeX(y, bounds.winLeft, bounds.leftMouth, bounds);
+    if (i === 0) ctx.moveTo(lx, y);
+    else ctx.lineTo(lx, y);
   }
   for (let i = edgeSteps; i >= 0; i -= 1) {
-    const v = i / edgeSteps;
-    const pRight = computeGenieVertex(
-      1,
-      v,
-      progress,
-      win.left,
-      win.top,
-      win.width,
-      win.height,
-      dockCenterX,
-      dockCenterY
-    );
-    ctx.lineTo(pRight.x, pRight.y);
+    const y = lerp(bounds.topY, bounds.bottomY, i / edgeSteps);
+    const rx = resolveFunnelEdgeX(y, bounds.winRight, bounds.rightMouth, bounds);
+    ctx.lineTo(rx, y);
   }
   ctx.closePath();
   ctx.clip();
 
-  const strips = Math.max(180, Math.min(480, Math.ceil(win.height)));
+  const spanH = Math.max(1, bounds.bottomY - bounds.topY);
+  const strips = Math.max(120, Math.min(420, Math.ceil(spanH * 0.75)));
   const srcH = source.height;
   const srcW = source.width;
 
   for (let i = 0; i < strips; i += 1) {
     const v0 = i / strips;
     const v1 = (i + 1) / strips;
-    const pLeft0 = computeGenieVertex(0, v0, progress, win.left, win.top, win.width, win.height, dockCenterX, dockCenterY);
-    const pRight0 = computeGenieVertex(1, v0, progress, win.left, win.top, win.width, win.height, dockCenterX, dockCenterY);
-    const pLeft1 = computeGenieVertex(0, v1, progress, win.left, win.top, win.width, win.height, dockCenterX, dockCenterY);
+    const y0 = lerp(bounds.topY, bounds.bottomY, v0);
+    const y1 = lerp(bounds.topY, bounds.bottomY, v1);
+    const lx0 = resolveFunnelEdgeX(y0, bounds.winLeft, bounds.leftMouth, bounds);
+    const rx0 = resolveFunnelEdgeX(y0, bounds.winRight, bounds.rightMouth, bounds);
+    const lx1 = resolveFunnelEdgeX(y1, bounds.winLeft, bounds.leftMouth, bounds);
+    const rx1 = resolveFunnelEdgeX(y1, bounds.winRight, bounds.rightMouth, bounds);
 
-    const drawX = pLeft0.x - 1;
-    const drawY = pLeft0.y;
-    const drawW = Math.max(1, pRight0.x - pLeft0.x + 2);
-    const drawH = Math.max(0.5, pLeft1.y - pLeft0.y + 0.5);
+    const w0 = Math.max(1, rx0 - lx0);
+    const w1 = Math.max(1, rx1 - lx1);
+    const cx0 = (lx0 + rx0) * 0.5;
+    const cx1 = (lx1 + rx1) * 0.5;
+    const rawH = Math.max(0.25, y1 - y0);
+    const shearX = clamp((cx1 - cx0) / rawH, -6, 6);
+    const stripW = Math.max(1, Math.max(w0, w1) + 1.2);
+    const startX = cx0 - stripW * 0.5;
+
+    ctx.setTransform(
+      dpr,
+      0,
+      dpr * shearX,
+      dpr,
+      dpr * startX,
+      dpr * y0
+    );
 
     ctx.drawImage(
       source,
@@ -216,186 +255,16 @@ function drawGenieCanvas2D(
       v0 * srcH,
       srcW,
       Math.max(1, (v1 - v0) * srcH),
-      drawX,
-      drawY,
-      drawW,
-      drawH
+      0,
+      0,
+      stripW,
+      rawH + 0.65
     );
   }
   ctx.restore();
 }
 
-function compileShader(
-  gl: WebGLRenderingContext,
-  type: number,
-  source: string
-): WebGLShader {
-  const shader = gl.createShader(type);
-  if (!shader) throw new Error('WebGL shader allocation failed');
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    throw new Error(gl.getShaderInfoLog(shader) || 'WebGL shader compile failed');
-  }
-  return shader;
-}
-
-class GenieMeshRenderer {
-  readonly canvas: HTMLCanvasElement;
-  readonly gl: WebGLRenderingContext;
-  private program: WebGLProgram;
-  private posBuf: WebGLBuffer;
-  private uvBuf: WebGLBuffer;
-  private idxBuf: WebGLBuffer;
-  private texture: WebGLTexture;
-  private indexCount: number;
-  readonly positions: Float32Array;
-  private aPos: number;
-  private aUv: number;
-  private uRes: WebGLUniformLocation | null;
-  private uTex: WebGLUniformLocation | null;
-  private uAlpha: WebGLUniformLocation | null;
-
-  constructor(canvas: HTMLCanvasElement) {
-    const gl =
-      canvas.getContext('webgl2', {
-        alpha: true,
-        antialias: true,
-        premultipliedAlpha: true,
-      }) ||
-      canvas.getContext('webgl', {
-        alpha: true,
-        antialias: true,
-        premultipliedAlpha: true,
-      });
-    if (!gl) throw new Error('WebGL unavailable');
-
-    this.canvas = canvas;
-    this.gl = gl;
-
-    const program = gl.createProgram();
-    if (!program) throw new Error('WebGL program allocation failed');
-    gl.attachShader(program, compileShader(gl, gl.VERTEX_SHADER, VERT_SRC));
-    gl.attachShader(program, compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC));
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(program) || 'WebGL link failed');
-    }
-    this.program = program;
-
-    this.posBuf = gl.createBuffer()!;
-    this.uvBuf = gl.createBuffer()!;
-    this.idxBuf = gl.createBuffer()!;
-    this.texture = gl.createTexture()!;
-
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-
-    this.aPos = gl.getAttribLocation(program, 'a_pos');
-    this.aUv = gl.getAttribLocation(program, 'a_uv');
-    this.uRes = gl.getUniformLocation(program, 'u_res');
-    this.uTex = gl.getUniformLocation(program, 'u_tex');
-    this.uAlpha = gl.getUniformLocation(program, 'u_alpha');
-
-    const vCount = (GRID_COLS + 1) * (GRID_ROWS + 1);
-    this.positions = new Float32Array(vCount * 2);
-    const uvs = new Float32Array(vCount * 2);
-    const indices = new Uint16Array(GRID_COLS * GRID_ROWS * 6);
-
-    let u = 0;
-    for (let r = 0; r <= GRID_ROWS; r += 1) {
-      for (let c = 0; c <= GRID_COLS; c += 1) {
-        uvs[u] = c / GRID_COLS;
-        uvs[u + 1] = 1 - r / GRID_ROWS;
-        u += 2;
-      }
-    }
-
-    let t = 0;
-    for (let r = 0; r < GRID_ROWS; r += 1) {
-      for (let c = 0; c < GRID_COLS; c += 1) {
-        const i = r * (GRID_COLS + 1) + c;
-        const n = i + GRID_COLS + 1;
-        indices[t++] = i;
-        indices[t++] = i + 1;
-        indices[t++] = n + 1;
-        indices[t++] = i;
-        indices[t++] = n + 1;
-        indices[t++] = n;
-      }
-    }
-
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.uvBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
-    this.indexCount = indices.length;
-  }
-
-  resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.round(window.innerWidth * dpr);
-    const h = Math.round(window.innerHeight * dpr);
-    if (this.canvas.width !== w || this.canvas.height !== h) {
-      this.canvas.width = w;
-      this.canvas.height = h;
-    }
-    this.gl.viewport(0, 0, w, h);
-  }
-
-  upload(source: HTMLCanvasElement) {
-    const gl = this.gl;
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      source
-    );
-  }
-
-  draw(alpha: number) {
-    const gl = this.gl;
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-
-    gl.useProgram(this.program);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, this.positions, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(this.aPos);
-    gl.vertexAttribPointer(this.aPos, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.uvBuf);
-    gl.enableVertexAttribArray(this.aUv);
-    gl.vertexAttribPointer(this.aUv, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    gl.uniform2f(this.uRes, window.innerWidth, window.innerHeight);
-    gl.uniform1i(this.uTex, 0);
-    gl.uniform1f(this.uAlpha, alpha);
-    gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0);
-  }
-
-  destroy() {
-    const gl = this.gl;
-    gl.deleteBuffer(this.posBuf);
-    gl.deleteBuffer(this.uvBuf);
-    gl.deleteBuffer(this.idxBuf);
-    gl.deleteTexture(this.texture);
-    gl.deleteProgram(this.program);
-  }
-}
-
-const VISUAL_STYLE_PROPS = [
+const HTML_STYLE_PROPS = [
   'display',
   'position',
   'box-sizing',
@@ -430,6 +299,9 @@ const VISUAL_STYLE_PROPS = [
   'background',
   'background-color',
   'background-image',
+  'background-size',
+  'background-position',
+  'background-repeat',
   'color',
   'opacity',
   'font-family',
@@ -452,11 +324,10 @@ const VISUAL_STYLE_PROPS = [
   'border-left',
   'border-radius',
   'box-shadow',
-  'fill',
-  'stroke',
-  'stroke-width',
   'object-fit',
+  'object-position',
   'transform',
+  'transform-origin',
   'visibility',
   'z-index',
   'top',
@@ -465,23 +336,85 @@ const VISUAL_STYLE_PROPS = [
   'left',
 ];
 
-function copyComputedStyles(from: Element, to: Element) {
-  if (!(from instanceof HTMLElement) || !(to instanceof HTMLElement)) return;
-  const cs = getComputedStyle(from);
-  const parts: string[] = [];
-  for (let i = 0; i < VISUAL_STYLE_PROPS.length; i += 1) {
-    const key = VISUAL_STYLE_PROPS[i];
-    const val = cs.getPropertyValue(key);
-    if (val) parts.push(`${key}:${val};`);
-  }
-  to.style.cssText = parts.join('');
-  to.style.transition = 'none';
-  to.style.animation = 'none';
-  if (from instanceof HTMLInputElement && to instanceof HTMLInputElement) {
-    to.setAttribute('value', from.value);
-    if (from.checked) to.setAttribute('checked', 'checked');
-  } else if (from instanceof HTMLTextAreaElement && to instanceof HTMLTextAreaElement) {
-    to.textContent = from.value;
+const SVG_STYLE_PROPS = [
+  'display',
+  'visibility',
+  'opacity',
+  'color',
+  'fill',
+  'fill-opacity',
+  'fill-rule',
+  'stroke',
+  'stroke-width',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'stroke-dasharray',
+  'stroke-dashoffset',
+  'stroke-opacity',
+  'transform',
+  'transform-origin',
+  'overflow',
+];
+
+function copyComputedStyles(from: Element, to: Element): void {
+  if (from instanceof HTMLElement && to instanceof HTMLElement) {
+    const cs = getComputedStyle(from);
+    const parts: string[] = [];
+    for (let i = 0; i < HTML_STYLE_PROPS.length; i += 1) {
+      const key = HTML_STYLE_PROPS[i];
+      const val = cs.getPropertyValue(key);
+      if (!val) continue;
+      if (
+        (key === 'background' || key === 'background-image') &&
+        val.includes('url(') &&
+        !val.includes('data:')
+      ) {
+        continue;
+      }
+      parts.push(`${key}:${val};`);
+    }
+    to.style.cssText = parts.join('');
+    to.style.transition = 'none';
+    to.style.animation = 'none';
+
+    if (from instanceof HTMLInputElement && to instanceof HTMLInputElement) {
+      to.setAttribute('value', from.value);
+      if (from.checked) to.setAttribute('checked', 'checked');
+    } else if (
+      from instanceof HTMLTextAreaElement &&
+      to instanceof HTMLTextAreaElement
+    ) {
+      to.textContent = from.value;
+    }
+  } else if (from instanceof SVGElement && to instanceof SVGElement) {
+    const cs = getComputedStyle(from);
+    const parts: string[] = [];
+    if (from instanceof SVGSVGElement) {
+      const box = from.getBoundingClientRect();
+      if (box.width > 0 && box.height > 0) {
+        parts.push(`width:${box.width}px;`, `height:${box.height}px;`, 'flex-shrink:0;');
+      }
+    }
+    for (let i = 0; i < SVG_STYLE_PROPS.length; i += 1) {
+      const key = SVG_STYLE_PROPS[i];
+      if (
+        (key === 'fill' || key === 'stroke') &&
+        from.getAttribute(key)?.trim().startsWith('url(#')
+      ) {
+        continue;
+      }
+      const val = cs.getPropertyValue(key);
+      if (!val) continue;
+      if (val.includes('url(') && !val.includes('url("#') && !val.includes('url(#')) {
+        continue;
+      }
+      parts.push(`${key}:${val};`);
+    }
+    to.style.cssText = parts.join('');
+    to.style.transition = 'none';
+    to.style.animation = 'none';
+  } else {
+    return;
   }
 
   const fromKids = from.children;
@@ -489,6 +422,71 @@ function copyComputedStyles(from: Element, to: Element) {
   const count = Math.min(fromKids.length, toKids.length);
   for (let i = 0; i < count; i += 1) {
     copyComputedStyles(fromKids[i], toKids[i]);
+  }
+}
+
+/**
+ * SVG `<foreignObject>` 作为独立 Blob Image 解码时禁止请求外部 URL，且 `<canvas>` 序列化后无像素。
+ * 预先将源节点中已就绪的图片与画布转为内联 `data:` URL，跨域受限资源降级为透明占位像素，避免触发整图解码失败。
+ */
+function inlineCloneMediaElements(
+  sourceRoot: HTMLElement,
+  cloneRoot: HTMLElement
+): void {
+  const srcImages = sourceRoot.querySelectorAll('img');
+  const dstImages = cloneRoot.querySelectorAll('img');
+  const imgCount = Math.min(srcImages.length, dstImages.length);
+
+  for (let i = 0; i < imgCount; i += 1) {
+    const srcImg = srcImages[i];
+    const dstImg = dstImages[i];
+    dstImg.removeAttribute('srcset');
+    dstImg.removeAttribute('loading');
+
+    const rawAttr = dstImg.getAttribute('src') ?? '';
+    if (rawAttr.startsWith('data:')) continue;
+
+    if (srcImg.complete && srcImg.naturalWidth > 0 && srcImg.naturalHeight > 0) {
+      try {
+        const w = Math.min(512, srcImg.naturalWidth);
+        const h = Math.max(
+          1,
+          Math.round((srcImg.naturalHeight / srcImg.naturalWidth) * w)
+        );
+        const off = document.createElement('canvas');
+        off.width = w;
+        off.height = h;
+        const offCtx = off.getContext('2d');
+        if (offCtx) {
+          offCtx.drawImage(srcImg, 0, 0, w, h);
+          dstImg.setAttribute('src', off.toDataURL('image/png'));
+          continue;
+        }
+      } catch {
+        // 跨域无 CORS 头的图片无法导出像素，降级为透明占位避免炸毁整张 SVG 快照
+      }
+    }
+    dstImg.setAttribute('src', TRANSPARENT_PIXEL_DATA_URL);
+  }
+
+  const srcCanvases = sourceRoot.querySelectorAll('canvas');
+  const dstCanvases = cloneRoot.querySelectorAll('canvas');
+  const canvasCount = Math.min(srcCanvases.length, dstCanvases.length);
+
+  for (let i = 0; i < canvasCount; i += 1) {
+    const srcCanvas = srcCanvases[i];
+    const dstCanvas = dstCanvases[i];
+    if (srcCanvas.width <= 0 || srcCanvas.height <= 0) continue;
+    try {
+      const dataUrl = srcCanvas.toDataURL('image/png');
+      const replacement = document.createElement('img');
+      replacement.setAttribute('src', dataUrl);
+      replacement.style.cssText = dstCanvas.style.cssText;
+      replacement.setAttribute('aria-hidden', 'true');
+      dstCanvas.replaceWith(replacement);
+    } catch {
+      // 受污染画布保持空节点
+    }
   }
 }
 
@@ -528,13 +526,23 @@ export async function captureWindowSnapshot(
   try {
     const clone = el.cloneNode(true) as HTMLElement;
     copyComputedStyles(el, clone);
+    inlineCloneMediaElements(el, clone);
+
     clone.style.margin = '0';
     clone.style.width = `${rect.width}px`;
     clone.style.height = `${rect.height}px`;
     clone.style.transform = 'none';
+    clone.style.boxShadow = 'none';
     clone.style.setProperty('visibility', 'visible', 'important');
     clone.style.setProperty('opacity', '1', 'important');
-    clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+    if (!clone.namespaceURI) {
+      clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+    }
+
+    const firstSurface = clone.firstElementChild;
+    if (firstSurface instanceof HTMLElement) {
+      firstSurface.style.boxShadow = 'none';
+    }
 
     const serialized = new XMLSerializer().serializeToString(clone);
     const svg =
@@ -600,7 +608,7 @@ export const MacWindowThumbnail: React.FC<MacWindowThumbnailProps> = ({
     if (!out || !snapshot) return;
     const { canvas: src } = snapshot;
     const aspect = Math.max(0.2, snapshot.width / Math.max(1, snapshot.height));
-    const maxEdge = 128;
+    const maxEdge = 256;
     const w = aspect >= 1 ? maxEdge : Math.max(1, Math.round(maxEdge * aspect));
     const h = aspect >= 1 ? Math.max(1, Math.round(maxEdge / aspect)) : maxEdge;
     out.width = w;
@@ -618,12 +626,20 @@ export const MacWindowThumbnail: React.FC<MacWindowThumbnailProps> = ({
     return <>{fallbackIcon}</>;
   }
 
+  const aspect = Math.max(0.2, snapshot.width / Math.max(1, snapshot.height));
+  const sizeStyle: React.CSSProperties =
+    aspect >= 1
+      ? { width: '100%', height: `${(100 / aspect).toFixed(4)}%` }
+      : { width: `${(100 * aspect).toFixed(4)}%`, height: '100%' };
+
   return (
     <div className="relative flex h-full w-full items-end justify-center overflow-visible">
       <canvas
         ref={canvasRef}
+        data-genie-thumb-canvas="true"
         aria-hidden="true"
-        className="max-h-full max-w-full rounded-[4px] shadow-[0_3px_10px_rgba(0,0,0,0.36)]"
+        style={sizeStyle}
+        className="block rounded-[4px] shadow-[0_3px_10px_rgba(0,0,0,0.36)]"
       />
       <span
         aria-hidden="true"
@@ -646,46 +662,78 @@ const ActiveGenieCanvas: React.FC<{
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
+    const { sourceRect, targetRect, mode, snapshot, backdropEl } = payload;
+
+    const finalizeBackdrop = () => {
+      if (!backdropEl) return;
+      if (mode === 'restore') {
+        backdropEl.style.opacity = '';
+      } else {
+        backdropEl.style.opacity = '0';
+      }
+    };
+
     if (
       !canvas ||
-      !payload.snapshot ||
-      payload.sourceRect.width < 4 ||
-      payload.sourceRect.height < 4 ||
-      payload.targetRect.width < 2 ||
-      payload.targetRect.height < 2
+      !snapshot ||
+      sourceRect.width < 4 ||
+      sourceRect.height < 4 ||
+      targetRect.width < 2 ||
+      targetRect.height < 2
     ) {
+      finalizeBackdrop();
       onFirstFrameRef.current?.(payload);
       onCompleteRef.current(payload);
       return;
     }
 
-    const { sourceRect, targetRect, mode, snapshot } = payload;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    canvas.width = Math.round(window.innerWidth * dpr);
-    canvas.height = Math.round(window.innerHeight * dpr);
     const ctx2d = canvas.getContext('2d');
-
     if (!ctx2d) {
+      finalizeBackdrop();
       onFirstFrameRef.current?.(payload);
       onCompleteRef.current(payload);
       return;
     }
 
-    const drawFrame = (progress: number) => {
+    const reducedMotion = isReducedMotionPreferred();
+    const durationMs = reducedMotion ? REDUCED_DURATION_MS : DURATION_MS;
+
+    const syncCanvasSize = (): number => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round(window.innerWidth * dpr));
+      const h = Math.max(1, Math.round(window.innerHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      return dpr;
+    };
+
+    const drawFrame = (rawT: number) => {
+      const easedT = cubicEaseInOut(clamp(rawT, 0, 1));
+      const progress = mode === 'minimize' ? easedT : 1 - easedT;
+      const shapeProgress = reducedMotion ? 0 : progress;
+      const alpha = reducedMotion ? 1 - progress : 1;
+
+      if (backdropEl) {
+        backdropEl.style.opacity = (1 - progress).toFixed(4);
+      }
+
+      const dpr = syncCanvasSize();
       drawGenieCanvas2D(
         ctx2d,
         snapshot.canvas,
-        progress,
+        shapeProgress,
         sourceRect,
         targetRect,
-        dpr
+        dpr,
+        alpha
       );
     };
 
-    drawFrame(mode === 'minimize' ? 0 : 1);
+    drawFrame(0);
     onFirstFrameRef.current?.(payload);
 
     let rafId = 0;
@@ -701,13 +749,13 @@ const ActiveGenieCanvas: React.FC<{
         elapsedMs += Math.min(34, Math.max(0, now - lastNow));
         lastNow = now;
       }
-      const t = clamp(elapsedMs / DURATION_MS, 0, 1);
-      const progress = mode === 'minimize' ? t : 1 - t;
-      drawFrame(progress);
+      const rawT = clamp(elapsedMs / durationMs, 0, 1);
+      drawFrame(rawT);
 
-      if (t < 1) {
+      if (rawT < 1) {
         rafId = requestAnimationFrame(tick);
       } else {
+        finalizeBackdrop();
         onCompleteRef.current(payload);
       }
     };
@@ -717,6 +765,9 @@ const ActiveGenieCanvas: React.FC<{
     return () => {
       cancelled = true;
       cancelAnimationFrame(rafId);
+      if (backdropEl && mode === 'restore') {
+        backdropEl.style.opacity = '';
+      }
     };
   }, [payload]);
 

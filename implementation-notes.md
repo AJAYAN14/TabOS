@@ -985,3 +985,25 @@
 - **对话内一键授权并自动继续（2026-12-28）**：
   - 在 `turnRunner.ts` 拦截 `query_browser_bookmarks` 返回 `permission_required`，确定性注入 `request_browser_permission`（`bookmarks`）待确认卡片（不入 `MUTATING_TOOL_NAMES`，避免模型误调）。
   - 在 `AiActionCard.tsx` 渲染带 `ShieldCheck` 图标的「授权并继续」卡片；`useAiActionHandlers.ts` 在用户点击事件同步栈内直接调用 `requestOptionalPermissions`（满足 Chrome MV3 用户手势要求）；若授权成功且该卡片位于最新一条消息上，立即调用 `onPermissionGrantedContinue`（即 `session.handleRegenerate(msgId)`）让 AI 自动重跑刚才的提问并立即读取收藏夹，无需用户手动输入“继续”。
+
+
+## macOS Genie Minimize & Dock Thumbnail Restore Fix
+
+- **纯 Canvas 2D 仿射斜切渲染与真 macOS S 型漏斗滑轨曲线（[MacGenieEffect.tsx](file:///e:/Web/TabOS/src/components/ui/MacGenieEffect.tsx)）**：
+  - 彻底移除 `GenieMeshRenderer` 及所有 WebGL 上下文获取逻辑（Chromium 会将绘制过 `<svg><foreignObject>` 的画布标记为 tainted canvas，调用 `gl.texImage2D` 必抛 `SecurityError` 且同一 `<canvas>` 被 WebGL 永久锁死后 `getContext('2d')` 返回 `null` 会导致真实 Chrome 0ms 静默跳过动画）；统一使用 **100% 纯 Canvas 2D** 配合 `160` 段连续漏斗抗锯齿 `ctx.clip()` 剪影与每切片顺应漏斗中心切线的 `ctx.setTransform` 水平斜切仿射变换，移除非原生的正弦左右波浪摇摆与 `progress > 0.72` 透明衰减逻辑。
+  - 改为两阶段 S 型漏斗滑轨变形（`SLIDE_END = 0.46` 收口对齐缩略图左右边，`TRANSLATE_START = 0.32` 沿漏斗滑入/抽出），时长精调至 `540ms` 并采用三次平滑缓动，支持 `prefers-reduced-motion: reduce` 简化过渡。
+  - 新增 `computeThumbnailRectInSlot` 并在 `MacWindowThumbnail` 内标记 `[data-genie-thumb-canvas="true"]`（纹理提升至 `256px` 并按源窗口真实宽高比自适应槽位），确保 `progress = 1` 时神灯网格与 Dock 缩略图像素级 `1:1` 重合，彻底消除恢复起飞前约 `170ms` 的透明空窗。
+- **窗口高保真快照修复（[MacGenieEffect.tsx](file:///e:/Web/TabOS/src/components/ui/MacGenieEffect.tsx)）**：
+  - 扩展 `copyComputedStyles` 同时处理 `HTMLElement` 与 `SVGElement`（保护 `url(#...)` 本地渐变引用并固化根 `<svg>` 像素尺寸，防止脱离外部样式表后图标坍缩或撑爆）。
+  - 新增 `inlineCloneMediaElements` 将源窗口中已加载的 `<img>` 与 `<canvas>` 安全转为内联 `data:` URL，跨域无 CORS 资源单节点隔离降级为透明占位像素，避免触发整张 `<foreignObject>` SVG 解码失败退化为纯色空板。
+- **消除恢复终点跳变与遮罩瞬切（[useMacWindowMotion.ts](file:///e:/Web/TabOS/src/hooks/motion/useMacWindowMotion.ts)、[Modal.tsx](file:///e:/Web/TabOS/src/components/ui/Modal.tsx)）**：
+  - 新增可选 `skipEnterAnimation` 与 `backdropElementRef`：神灯恢复挂载 `Modal` 时跳过默认 `0.91` 缩放偏移弹簧，首帧即测得精确的居中静止窗口矩形，消除恢复落地瞬间的跳位与尺寸突变。
+  - `hiddenForGenie` 改为仅隐藏内层 `dialogRef` 并在飞行期间屏蔽 `Escape` 抢跑关闭；外层 `backdropRef` 在神灯动画期间随实时 `1 - progress` 命令式平滑淡出与淡入，恢复落地同帧清空内联 `opacity`。
+- **缩略图无闪烁交接与全入口统一恢复（[Dock.tsx](file:///e:/Web/TabOS/src/components/desktop/Dock.tsx)、[App.tsx](file:///e:/Web/TabOS/src/App.tsx)、[AiAssistantModal.tsx](file:///e:/Web/TabOS/src/components/modals/AiAssistantModal.tsx)）**：
+  - 移除 `Dock.tsx` 最小化槽位上的 `180ms` 缩放透明度 CSS 过渡，结合 `ActiveGenieCanvas` 的 `useLayoutEffect` 首帧同步绘制回调，实现最小化与恢复首尾帧的零延迟瞬切无双影交接，消除最小化前缩略图提前露脸闪现。
+  - 处于最小化状态时，点击 Dock 缩略图、点击桌宠、点击桌面 AI 助手小组件或按下 `Ctrl/Cmd + K` 均统一走 `restoreMinimizedAiAssistant` 从 Dock 缩略图沿神灯动画抽出展开。
+- **Discovered Edge Cases（已处理的边界情况）**：
+  - **全屏或超高窗口（`winBottom > dockBottom`）最小化与恢复**：漏斗下沿在 `winBottom > dockBottom` 时按 `slide` 平滑上收至 `dockBottom`，避免首帧底边被 `Math.min` 硬截断；全屏最小化后恢复为常规居中窗口（或最小化期间视口尺寸变化 `> 8px`）时自动重采匹配尺寸的窗口快照，避免纵横比拉伸跳变。
+  - **Dock 悬停放大态点击恢复**：点击缩略图时直接读取此刻（含 `1.4x` 放大态）`[data-genie-thumb-canvas="true"]` 的实时屏幕矩形作为起飞锚点，保证从鼠标下当前放大的缩略图原位无缝拔起。
+- **Deviations**：无偏离已确认清单的改动，仅针对已接入的 AI 助手窗口生效，未改动其他业务弹窗或持久化结构。
+- **Questions for Review**：无阻塞性待决问题。

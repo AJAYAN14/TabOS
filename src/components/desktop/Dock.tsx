@@ -796,10 +796,10 @@ export const Dock: React.FC<DockProps> = ({
                       {canMagnify && <DockTooltip label={win.label} />}
                       <div
                         ref={(el) => registerMagnifyContent(key, el)}
-                        className={`absolute bottom-0 left-0 h-full w-full transition-[opacity,transform] duration-180 ease-out ${
+                        className={`absolute bottom-0 left-0 h-full w-full ${
                           win.hiddenDuringGenie
-                            ? 'pointer-events-none opacity-0 scale-75'
-                            : 'opacity-100 scale-100'
+                            ? 'pointer-events-none opacity-0'
+                            : 'opacity-100'
                         }`}
                       >
                         <button

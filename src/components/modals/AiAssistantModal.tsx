@@ -49,7 +49,9 @@ interface AiAssistantModalProps {
   onMinimize?: () => void;
   onMinimizeWindow?: (dialogEl: HTMLDivElement | null) => void;
   dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  backdropElementRef?: React.MutableRefObject<HTMLDivElement | null>;
   hiddenForGenie?: boolean;
+  skipEnterAnimation?: boolean;
   onClose: () => void;
 }
 
@@ -63,7 +65,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   onMinimize,
   onMinimizeWindow,
   dialogElementRef,
+  backdropElementRef,
   hiddenForGenie = false,
+  skipEnterAnimation = false,
   onClose,
 }) => {
   const t = useT();
@@ -252,7 +256,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       onMinimize={onMinimize}
       onMinimizeWindow={onMinimizeWindow}
       dialogElementRef={dialogElementRef}
+      backdropElementRef={backdropElementRef}
       hiddenForGenie={hiddenForGenie}
+      skipEnterAnimation={skipEnterAnimation}
       title={session.currentSessionTitle}
       maxWidthClass={session.isFullscreen ? 'max-w-none' : 'max-w-[920px]'}
       allowFullscreen

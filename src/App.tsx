@@ -23,6 +23,7 @@ import {
   MacGenieEffect,
   MacWindowThumbnail,
   captureWindowSnapshot,
+  computeThumbnailRectInSlot,
   type GenieAnimationPayload,
   type GenieRect,
   type GenieWindowSnapshot,
@@ -242,59 +243,92 @@ export const App: React.FC = () => {
   const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
   const [aiAssistantMinimized, setAiAssistantMinimized] = useState(false);
   const [aiGenieHiding, setAiGenieHiding] = useState(false);
+  const [aiSkipEnterAnim, setAiSkipEnterAnim] = useState(false);
+  const [aiDockThumbHidden, setAiDockThumbHidden] = useState(false);
   const [aiMinimizedSnapshot, setAiMinimizedSnapshot] =
     useState<GenieWindowSnapshot | null>(null);
   const [geniePayload, setGeniePayload] = useState<GenieAnimationPayload | null>(null);
   const genieBusyRef = useRef(false);
   const genieSeqRef = useRef(0);
   const aiDialogElRef = useRef<HTMLDivElement | null>(null);
+  const aiBackdropElRef = useRef<HTMLDivElement | null>(null);
   const minimizedSlotRefs = useRef<Record<string, HTMLElement | null>>({});
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string>('');
   const [aiInitialDraftOnly, setAiInitialDraftOnly] = useState(false);
 
-  const resolveDockGenieTargetRect = useCallback((id: string): GenieRect => {
-    const slotEl = minimizedSlotRefs.current[id];
-    if (slotEl) {
-      const rect = slotEl.getBoundingClientRect();
-      if (rect.width > 4 && rect.height > 4) {
-        return {
-          left: rect.left,
-          top: rect.top,
-          width: rect.width,
-          height: rect.height,
-        };
+  const resolveDockGenieTargetRect = useCallback(
+    (
+      id: string,
+      snapshot?: GenieWindowSnapshot | null,
+      slotOverride?: HTMLElement | null
+    ): GenieRect => {
+      const slotEl = slotOverride ?? minimizedSlotRefs.current[id];
+      if (slotEl) {
+        const thumbCanvas = slotEl.querySelector<HTMLElement>(
+          '[data-genie-thumb-canvas="true"]'
+        );
+        if (thumbCanvas) {
+          const cr = thumbCanvas.getBoundingClientRect();
+          if (cr.width > 2 && cr.height > 2) {
+            return {
+              left: cr.left,
+              top: cr.top,
+              width: cr.width,
+              height: cr.height,
+            };
+          }
+        }
+        const rect = slotEl.getBoundingClientRect();
+        if (rect.width > 4 && rect.height > 4) {
+          const slotRect: GenieRect = {
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+          };
+          return snapshot
+            ? computeThumbnailRectInSlot(slotRect, snapshot.width, snapshot.height)
+            : slotRect;
+        }
       }
-    }
-    const size = Math.max(40, dockItemSize || 52);
-    const dockEl = document.querySelector<HTMLElement>('.glass-dock');
-    if (dockEl) {
-      const dr = dockEl.getBoundingClientRect();
-      return {
-        left: dr.right - size - 14,
-        top: dr.top + (dr.height - size) / 2,
-        width: size,
-        height: size,
-      };
-    }
-    return {
-      left: Math.max(0, window.innerWidth / 2 + 120),
-      top: Math.max(0, window.innerHeight - size - 24),
-      width: size,
-      height: size,
-    };
-  }, [dockItemSize]);
+      const size = Math.max(40, dockItemSize || 52);
+      const dockEl = document.querySelector<HTMLElement>('.glass-dock');
+      const fallbackSlot: GenieRect = dockEl
+        ? (() => {
+            const dr = dockEl.getBoundingClientRect();
+            return {
+              left: dr.right - size - 14,
+              top: dr.top + (dr.height - size) / 2,
+              width: size,
+              height: size,
+            };
+          })()
+        : {
+            left: Math.max(0, window.innerWidth / 2 + 120),
+            top: Math.max(0, window.innerHeight - size - 24),
+            width: size,
+            height: size,
+          };
+      return snapshot
+        ? computeThumbnailRectInSlot(fallbackSlot, snapshot.width, snapshot.height)
+        : fallbackSlot;
+    },
+    [dockItemSize]
+  );
 
   const handleMinimizeAiAssistant = useCallback(
     async (dialogEl: HTMLDivElement | null) => {
       if (geniePayload || genieBusyRef.current) return;
       const sourceEl = dialogEl ?? aiDialogElRef.current;
       if (!sourceEl) {
+        setAiDockThumbHidden(false);
         setAiAssistantMinimized(true);
         setAiAssistantOpen(false);
         return;
       }
       const sr = sourceEl.getBoundingClientRect();
       if (sr.width < 4 || sr.height < 4) {
+        setAiDockThumbHidden(false);
         setAiAssistantMinimized(true);
         setAiAssistantOpen(false);
         return;
@@ -308,12 +342,13 @@ export const App: React.FC = () => {
           width: sr.width,
           height: sr.height,
         };
+        setAiDockThumbHidden(true);
         setAiMinimizedSnapshot(snapshot);
         setAiAssistantMinimized(true);
         await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+          requestAnimationFrame(() => resolve())
         );
-        const targetRect = resolveDockGenieTargetRect('ai-assistant');
+        const targetRect = resolveDockGenieTargetRect('ai-assistant', snapshot);
         genieSeqRef.current += 1;
         setGeniePayload({
           id: genieSeqRef.current,
@@ -321,6 +356,7 @@ export const App: React.FC = () => {
           sourceRect,
           targetRect,
           snapshot,
+          backdropEl: aiBackdropElRef.current,
         });
       } finally {
         genieBusyRef.current = false;
@@ -329,37 +365,52 @@ export const App: React.FC = () => {
     [geniePayload, resolveDockGenieTargetRect]
   );
 
-  const handleRestoreMinimizedWindow = useCallback(
-    (id: string, slotEl: HTMLElement | null) => {
-      if (id !== 'ai-assistant' || geniePayload || genieBusyRef.current) return;
-      const rectEl = slotEl ?? minimizedSlotRefs.current[id];
-      const tr = rectEl?.getBoundingClientRect();
-      const targetRect: GenieRect =
-        tr && tr.width > 4 && tr.height > 4
-          ? { left: tr.left, top: tr.top, width: tr.width, height: tr.height }
-          : resolveDockGenieTargetRect(id);
+  const restoreMinimizedAiAssistant = useCallback(
+    (slotEl?: HTMLElement | null) => {
+      if (!aiAssistantMinimized || geniePayload || genieBusyRef.current) return;
+      genieBusyRef.current = true;
 
+      const targetRect = resolveDockGenieTargetRect(
+        'ai-assistant',
+        aiMinimizedSnapshot,
+        slotEl ?? null
+      );
+
+      setAiSkipEnterAnim(true);
       setAiGenieHiding(true);
       setAiAssistantOpen(true);
 
-      requestAnimationFrame(() => {
-        requestAnimationFrame(async () => {
+      requestAnimationFrame(async () => {
+        try {
           const dialogEl = aiDialogElRef.current;
           if (!dialogEl) {
+            if (aiBackdropElRef.current) {
+              aiBackdropElRef.current.style.opacity = '';
+            }
             setAiGenieHiding(false);
+            setAiDockThumbHidden(false);
             setAiAssistantMinimized(false);
             setAiMinimizedSnapshot(null);
             return;
           }
           const sr = dialogEl.getBoundingClientRect();
           if (sr.width < 4 || sr.height < 4) {
+            if (aiBackdropElRef.current) {
+              aiBackdropElRef.current.style.opacity = '';
+            }
             setAiGenieHiding(false);
+            setAiDockThumbHidden(false);
             setAiAssistantMinimized(false);
             setAiMinimizedSnapshot(null);
             return;
           }
-          const snapshot =
-            aiMinimizedSnapshot ?? (await captureWindowSnapshot(dialogEl));
+          const sizeMismatch =
+            !aiMinimizedSnapshot ||
+            Math.abs(aiMinimizedSnapshot.width - sr.width) > 8 ||
+            Math.abs(aiMinimizedSnapshot.height - sr.height) > 8;
+          const snapshot = sizeMismatch
+            ? await captureWindowSnapshot(dialogEl)
+            : aiMinimizedSnapshot;
           genieSeqRef.current += 1;
           setGeniePayload({
             id: genieSeqRef.current,
@@ -372,26 +423,42 @@ export const App: React.FC = () => {
             },
             targetRect,
             snapshot,
+            backdropEl: aiBackdropElRef.current,
           });
-        });
+        } finally {
+          genieBusyRef.current = false;
+        }
       });
     },
-    [aiMinimizedSnapshot, geniePayload, resolveDockGenieTargetRect]
+    [aiAssistantMinimized, aiMinimizedSnapshot, geniePayload, resolveDockGenieTargetRect]
+  );
+
+  const handleRestoreMinimizedWindow = useCallback(
+    (id: string, slotEl: HTMLElement | null) => {
+      if (id !== 'ai-assistant') return;
+      restoreMinimizedAiAssistant(slotEl);
+    },
+    [restoreMinimizedAiAssistant]
   );
 
   const handleGenieFirstFrame = useCallback((started: GenieAnimationPayload) => {
     if (started.mode === 'minimize') {
       setAiGenieHiding(true);
+    } else {
+      setAiDockThumbHidden(true);
     }
   }, []);
 
   const handleGenieComplete = useCallback((finished: GenieAnimationPayload) => {
     setGeniePayload((prev) => (prev && prev.id === finished.id ? null : prev));
     if (finished.mode === 'minimize') {
+      setAiDockThumbHidden(false);
       setAiAssistantOpen(false);
       setAiGenieHiding(false);
+      setAiSkipEnterAnim(false);
     } else {
       setAiGenieHiding(false);
+      setAiDockThumbHidden(false);
       setAiAssistantMinimized(false);
       setAiMinimizedSnapshot(null);
     }
@@ -413,7 +480,7 @@ export const App: React.FC = () => {
       {
         id: 'ai-assistant',
         label: t.aiAssistantTitle ?? 'AI 助手',
-        hiddenDuringGenie: Boolean(geniePayload),
+        hiddenDuringGenie: aiDockThumbHidden,
         icon: (
           <MacWindowThumbnail
             snapshot={aiMinimizedSnapshot}
@@ -423,10 +490,11 @@ export const App: React.FC = () => {
         ),
       },
     ];
-  }, [aiAssistantMinimized, aiMinimizedSnapshot, geniePayload, t]);
+  }, [aiAssistantMinimized, aiDockThumbHidden, aiMinimizedSnapshot, t]);
 
   const openAiAssistant = useCallback(
     (prompt?: string, options?: { draftOnly?: boolean }) => {
+      if (geniePayload || genieBusyRef.current) return;
       if (prompt) {
         setAiInitialPrompt(prompt);
         setAiInitialDraftOnly(Boolean(options?.draftOnly));
@@ -434,22 +502,33 @@ export const App: React.FC = () => {
         setAiInitialPrompt('');
         setAiInitialDraftOnly(false);
       }
+      if (aiAssistantMinimized) {
+        restoreMinimizedAiAssistant();
+        return;
+      }
+      setAiSkipEnterAnim(false);
       setAiGenieHiding(false);
-      setAiAssistantMinimized(false);
+      setAiDockThumbHidden(false);
       setAiAssistantOpen(true);
     },
-    []
+    [aiAssistantMinimized, geniePayload, restoreMinimizedAiAssistant]
   );
 
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
-        if (screensaverActive) return;
+        if (screensaverActive || geniePayload || genieBusyRef.current) return;
         e.preventDefault();
         if (aiAssistantOpen) {
+          setAiSkipEnterAnim(false);
+          setAiDockThumbHidden(false);
           setAiAssistantMinimized(false);
           setAiAssistantOpen(false);
+        } else if (aiAssistantMinimized) {
+          restoreMinimizedAiAssistant();
         } else if (openModalCount === 0) {
+          setAiSkipEnterAnim(false);
+          setAiDockThumbHidden(false);
           setAiAssistantMinimized(false);
           setAiAssistantOpen(true);
         }
@@ -457,7 +536,14 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onGlobalKeyDown);
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
-  }, [aiAssistantOpen, openModalCount, screensaverActive]);
+  }, [
+    aiAssistantMinimized,
+    aiAssistantOpen,
+    geniePayload,
+    openModalCount,
+    restoreMinimizedAiAssistant,
+    screensaverActive,
+  ]);
 
   const [activeCalculatorModal, setActiveCalculatorModal] = useState<WidgetTargetRef | null>(null);
   const [activeBookmarkFolderModal, setActiveBookmarkFolderModal] =
@@ -1560,20 +1646,28 @@ export const App: React.FC = () => {
           setAiInitialDraftOnly(false);
         }}
         onOpenAiSettings={() => {
+          setAiSkipEnterAnim(false);
+          setAiDockThumbHidden(false);
           setAiAssistantMinimized(false);
           setAiAssistantOpen(false);
           setSettingsInitialTab('ai');
           setSettingsOpen(true);
         }}
         onMinimize={() => {
+          setAiSkipEnterAnim(false);
+          setAiDockThumbHidden(false);
           setAiAssistantMinimized(true);
           setAiAssistantOpen(false);
         }}
         onMinimizeWindow={handleMinimizeAiAssistant}
         dialogElementRef={aiDialogElRef}
+        backdropElementRef={aiBackdropElRef}
         hiddenForGenie={aiGenieHiding}
+        skipEnterAnimation={aiSkipEnterAnim}
         onClose={() => {
+          setAiSkipEnterAnim(false);
           setAiGenieHiding(false);
+          setAiDockThumbHidden(false);
           setAiAssistantMinimized(false);
           setAiAssistantOpen(false);
         }}

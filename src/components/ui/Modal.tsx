@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
@@ -220,7 +220,9 @@ interface ModalProps {
   onMinimize?: () => void;
   onMinimizeWindow?: (dialogEl: HTMLDivElement | null) => void;
   dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  backdropElementRef?: React.MutableRefObject<HTMLDivElement | null>;
   hiddenForGenie?: boolean;
+  skipEnterAnimation?: boolean;
   title?: string;
   children: React.ReactNode;
   maxWidthClass?: string;
@@ -244,7 +246,9 @@ export const Modal: React.FC<ModalProps> = ({
   onMinimize,
   onMinimizeWindow,
   dialogElementRef,
+  backdropElementRef,
   hiddenForGenie = false,
+  skipEnterAnimation = false,
   title,
   children,
   maxWidthClass = 'max-w-[650px]',
@@ -268,6 +272,8 @@ export const Modal: React.FC<ModalProps> = ({
   const [fullscreen, setFullscreen] = useState(false);
   const onFullscreenChangeRef = useRef(onFullscreenChange);
   onFullscreenChangeRef.current = onFullscreenChange;
+  const hiddenForGenieRef = useRef(hiddenForGenie);
+  hiddenForGenieRef.current = hiddenForGenie;
 
   const isDark = appearance === 'dark' ? true : appearance === 'light' ? false : systemDark;
 
@@ -275,6 +281,7 @@ export const Modal: React.FC<ModalProps> = ({
     open,
     onClose,
     fullscreen,
+    skipEnterAnimation,
     offsetDamp: 0.24,
     initialScale: 0.91,
     response: 0.27,
@@ -284,15 +291,25 @@ export const Modal: React.FC<ModalProps> = ({
     animateBackdropOpacity: false,
   });
 
-  useEffect(() => {
-    if (!dialogElementRef) return;
-    dialogElementRef.current = open ? dialogRef.current : null;
+  useLayoutEffect(() => {
+    if (dialogElementRef) {
+      dialogElementRef.current = open ? dialogRef.current : null;
+    }
+    if (backdropElementRef) {
+      backdropElementRef.current = open ? backdropRef.current : null;
+    }
+    if (open && skipEnterAnimation && hiddenForGenie && backdropRef.current) {
+      backdropRef.current.style.opacity = '0';
+    }
     return () => {
-      if (dialogElementRef.current === dialogRef.current) {
+      if (dialogElementRef && dialogElementRef.current === dialogRef.current) {
         dialogElementRef.current = null;
       }
+      if (backdropElementRef && backdropElementRef.current === backdropRef.current) {
+        backdropElementRef.current = null;
+      }
     };
-  }, [open, dialogElementRef, dialogRef]);
+  }, [open, dialogElementRef, backdropElementRef, dialogRef, backdropRef, skipEnterAnimation, hiddenForGenie]);
 
   const handleMinimizeClick = onMinimizeWindow
     ? () => onMinimizeWindow(dialogRef.current)
@@ -304,7 +321,7 @@ export const Modal: React.FC<ModalProps> = ({
     onFullscreenChangeRef.current?.(false);
     registerModal();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') requestClose();
+      if (e.key === 'Escape' && !hiddenForGenieRef.current) requestClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
@@ -398,13 +415,17 @@ export const Modal: React.FC<ModalProps> = ({
       className={`mac-modal-glass fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing || hiddenForGenie ? 'pointer-events-none' : ''}`}
-      style={hiddenForGenie ? { opacity: 0, visibility: 'hidden' } : undefined}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
         ref={dialogRef}
+        style={
+          hiddenForGenie
+            ? { opacity: 0, visibility: 'hidden', pointerEvents: 'none' }
+            : undefined
+        }
         className={`flex flex-col will-change-transform ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none'

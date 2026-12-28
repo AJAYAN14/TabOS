@@ -26,6 +26,7 @@ export interface UseMacWindowMotionOptions {
   dampingRatio?: number;
   exitDurationMs?: number;
   fullscreen?: boolean;
+  skipEnterAnimation?: boolean;
   autoCaptureOrigin?: boolean;
   animateOpacity?: boolean;
   animateBackdropOpacity?: boolean;
@@ -72,6 +73,7 @@ export function useMacWindowMotion({
   dampingRatio = 1.0,
   exitDurationMs = 190,
   fullscreen = false,
+  skipEnterAnimation = false,
   autoCaptureOrigin = true,
   animateOpacity = true,
   animateBackdropOpacity = true,
@@ -103,6 +105,7 @@ export function useMacWindowMotion({
     response,
     dampingRatio,
     exitDurationMs,
+    skipEnterAnimation,
     autoCaptureOrigin,
     animateOpacity,
     animateBackdropOpacity,
@@ -122,6 +125,7 @@ export function useMacWindowMotion({
     response,
     dampingRatio,
     exitDurationMs,
+    skipEnterAnimation,
     autoCaptureOrigin,
     animateOpacity,
     animateBackdropOpacity,
@@ -187,6 +191,20 @@ export function useMacWindowMotion({
     }
 
     clearPendingAnimations();
+    if (cfg.skipEnterAnimation) {
+      dialogEl.style.transform = '';
+      baseRectRef.current = getElementOriginRect(dialogEl);
+      onEnterCompleteRef.current?.();
+      return () => {
+        if (!isClosingRef.current) {
+          prevOpenRef.current = false;
+          clearPendingAnimations();
+        } else if (closeTimerRef.current !== null) {
+          window.clearTimeout(closeTimerRef.current);
+          closeTimerRef.current = null;
+        }
+      };
+    }
     const anims: Animation[] = [];
 
     if (prefersReducedMotion()) {
