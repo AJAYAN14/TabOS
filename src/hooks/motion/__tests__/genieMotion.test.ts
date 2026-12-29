@@ -8,8 +8,10 @@ import {
   computeGenieLayerBounds,
   computeGenieShadowParams,
   drawGenieCanvas2D,
+  parseCssShadowValue,
   resolveFallbackSnapshotRadius,
   resolveGenieFinishResetState,
+  SNAPSHOT_DEFAULT_SCROLLBAR_CSS,
   withElementVisibleForSnapshot,
   type GenieOffscreenBuffers,
   type GenieRect,
@@ -343,6 +345,9 @@ function createMockCanvas2D(name: string, width = 1280, height = 720) {
     beginPath() {
       this.record('beginPath', []);
     },
+    rect(...args: unknown[]) {
+      this.record('rect', args);
+    },
     roundRect(...args: unknown[]) {
       this.record('roundRect', args);
     },
@@ -404,6 +409,43 @@ describe('computeGenieShadowParams', () => {
 
     expect(computeGenieShadowParams(-0.5)).toEqual(start);
     expect(computeGenieShadowParams(1.8)).toEqual(end);
+
+    const customRest = { blurCss: 64, offsetXCss: 4, offsetYCss: 28, rawAlpha: 0.44 };
+    expect(computeGenieShadowParams(0, customRest)).toEqual(customRest);
+    const customMid = computeGenieShadowParams(0.5, customRest);
+    expect(customMid.blurCss).toBeCloseTo(37, 5);
+    expect(customMid.offsetXCss).toBeCloseTo(2, 5);
+    expect(customMid.offsetYCss).toBeCloseTo(15.5, 5);
+    expect(customMid.rawAlpha).toBeCloseTo(0.4, 5);
+  });
+});
+
+describe('parseCssShadowValue', () => {
+  it('解析 box-shadow、drop-shadow 与多段阴影并忽略 inset 与透明阴影', () => {
+    expect(parseCssShadowValue('rgba(0, 0, 0, 0.32) 0px 26px 58px 0px')).toEqual({
+      blurCss: 58,
+      offsetYCss: 26,
+      rawAlpha: 0.32,
+    });
+    expect(
+      parseCssShadowValue('drop-shadow(rgba(0, 0, 0, 0.34) 0px 24px 64px)')
+    ).toEqual({
+      blurCss: 128,
+      offsetYCss: 24,
+      rawAlpha: 0.34,
+    });
+    expect(
+      parseCssShadowValue(
+        'inset rgba(255, 255, 255, 0.4) 0px 1px 0px 0px, rgba(0, 0, 0, 0) 0px 10px 80px 0px, rgba(15, 23, 42, 0.38) 2px 24px 68px 0px'
+      )
+    ).toEqual({
+      blurCss: 68,
+      offsetXCss: 2,
+      offsetYCss: 24,
+      rawAlpha: 0.38,
+    });
+    expect(parseCssShadowValue('none')).toBeNull();
+    expect(parseCssShadowValue('inset rgba(0, 0, 0, 0.5) 0px 0px 10px 0px')).toBeNull();
   });
 });
 
@@ -607,6 +649,46 @@ describe('drawGenieCanvas2D', () => {
     expect(layer.calls).toHaveLength(0);
     expect(shadow.calls).toHaveLength(0);
   });
+
+  it('形变极微弱（p <= 0.025 且边缘偏移不足 0.75px）时切回整图绘制，且条带阶段使用互补像素行 clip', () => {
+    vi.stubGlobal('Path2D', MockPath2D);
+
+    const flatMain = createMockCanvas2D('main', 2560, 1440);
+    const flatBuf = createMockBuffers();
+    drawGenieCanvas2D(
+      flatMain.ctx,
+      source,
+      0.008,
+      win,
+      dock,
+      2,
+      1,
+      20,
+      flatBuf.buffers,
+      { blurCss: 64, offsetYCss: 24, rawAlpha: 0.34 }
+    );
+    expect(flatBuf.layer.calls.filter((x) => x.op === 'clip')).toHaveLength(0);
+    expect(flatBuf.layer.calls.filter((x) => x.op === 'drawImage')).toHaveLength(1);
+    const flatMainDraw = flatMain.calls.find((x) => x.op === 'drawImage');
+    expect(flatMainDraw?.shadowBlur).toBeCloseTo(
+      computeGenieShadowParams(0.008, { blurCss: 64, offsetYCss: 24, rawAlpha: 0.34 }).blurCss * 2,
+      4
+    );
+
+    const midMain = createMockCanvas2D('main', 2560, 1440);
+    const midBuf = createMockBuffers();
+    drawGenieCanvas2D(midMain.ctx, source, 0.4, win, dock, 2, 1, 20, midBuf.buffers);
+    const rectClips = midBuf.layer.calls.filter((x) => x.op === 'rect');
+    expect(rectClips.length).toBeGreaterThan(70);
+    // 相邻条带的整数物理像素区间必须严格首尾相接、零重叠零间隙
+    for (let i = 1; i < rectClips.length; i += 1) {
+      const prevY = rectClips[i - 1].args[1] as number;
+      const prevH = rectClips[i - 1].args[3] as number;
+      const currY = rectClips[i].args[1] as number;
+      expect(currY).toBe(prevY + prevH);
+    }
+    expect(midBuf.layer.rawCtx.saveCount).toBe(midBuf.layer.rawCtx.restoreCount);
+  });
 });
 
 describe('buildSnapshotSvgMarkup', () => {
@@ -623,6 +705,21 @@ describe('buildSnapshotSvgMarkup', () => {
     expect(hidpi).toContain(
       '<foreignObject width="800" height="500" transform="scale(2)">'
     );
+
+    const withFont = buildSnapshotSvgMarkup(
+      '<div/>',
+      1600,
+      1000,
+      800,
+      500,
+      2,
+      '@font-face{font-family:"San Francisco Display";src:url("data:font/otf;base64,AA==") format("opentype");}' +
+        SNAPSHOT_DEFAULT_SCROLLBAR_CSS
+    );
+    expect(withFont).toContain('<defs><style><![CDATA[@font-face');
+    expect(withFont).toContain('data:font/otf;base64,AA==');
+    expect(withFont).toContain('::-webkit-scrollbar{width:6px;height:6px;}');
+    expect(withFont).toContain('[data-genie-nosb="1"]::-webkit-scrollbar');
   });
 });
 

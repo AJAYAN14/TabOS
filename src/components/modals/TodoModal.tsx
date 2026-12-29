@@ -289,7 +289,7 @@ const TodoRow: React.FC<TodoRowProps> = ({
           type="button"
           onClick={onComplete}
           aria-label={completing ? t.todoRestore : t.todoMarkDone}
-          className={`mt-0.5 flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full border-[1.6px] p-[2.5px] transition-all cursor-pointer ${
+          className={`mt-0.5 flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full border-[1.6px] p-[2.5px] transition cursor-pointer ${
             completing
               ? ''
               : isDark

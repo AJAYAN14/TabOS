@@ -8,11 +8,19 @@ export interface GenieRect {
   height: number;
 }
 
+export interface GenieShadowParams {
+  blurCss: number;
+  offsetXCss?: number;
+  offsetYCss: number;
+  rawAlpha: number;
+}
+
 export interface GenieWindowSnapshot {
   canvas: HTMLCanvasElement;
   width: number;
   height: number;
   borderRadius?: number;
+  restShadow?: GenieShadowParams;
 }
 
 export interface GenieAnimationPayload {
@@ -260,12 +268,6 @@ export interface GenieOffscreenBuffers {
   shadowCtx: CanvasRenderingContext2D;
 }
 
-export interface GenieShadowParams {
-  blurCss: number;
-  offsetYCss: number;
-  rawAlpha: number;
-}
-
 export interface GenieLayerBounds {
   originX: number;
   originY: number;
@@ -279,13 +281,34 @@ export interface GenieLayerBounds {
   shadowH: number;
 }
 
-export function computeGenieShadowParams(progress: number): GenieShadowParams {
+const DEFAULT_REST_SHADOW: GenieShadowParams = {
+  blurCss: 48,
+  offsetYCss: 24,
+  rawAlpha: 0.32,
+};
+
+const DOCK_THUMB_SHADOW: GenieShadowParams = {
+  blurCss: 10,
+  offsetYCss: 3,
+  rawAlpha: 0.36,
+};
+
+export function computeGenieShadowParams(
+  progress: number,
+  restShadow?: GenieShadowParams
+): GenieShadowParams {
   const p = clamp(progress, 0, 1);
-  return {
-    blurCss: lerp(48, 10, p),
-    offsetYCss: lerp(24, 3, p),
-    rawAlpha: lerp(0.32, 0.36, p),
+  const start = restShadow ?? DEFAULT_REST_SHADOW;
+  const offsetXCss = lerp(start.offsetXCss ?? 0, DOCK_THUMB_SHADOW.offsetXCss ?? 0, p);
+  const result: GenieShadowParams = {
+    blurCss: lerp(start.blurCss, DOCK_THUMB_SHADOW.blurCss, p),
+    offsetYCss: lerp(start.offsetYCss, DOCK_THUMB_SHADOW.offsetYCss, p),
+    rawAlpha: lerp(start.rawAlpha, DOCK_THUMB_SHADOW.rawAlpha, p),
   };
+  if (Math.abs(offsetXCss) > 0.001) {
+    result.offsetXCss = offsetXCss;
+  }
+  return result;
 }
 
 export function computeGenieLayerBounds(
@@ -293,7 +316,8 @@ export function computeGenieLayerBounds(
   win: GenieRect,
   dock: GenieRect,
   dpr: number,
-  envelope?: { minX: number; maxX: number; topY: number; bottomY: number }
+  envelope?: { minX: number; maxX: number; topY: number; bottomY: number },
+  restShadow?: GenieShadowParams
 ): GenieLayerBounds {
   const p = clamp(progress, 0, 1);
   const safeDpr = Math.max(0.001, dpr);
@@ -328,12 +352,13 @@ export function computeGenieLayerBounds(
   const layerW = Math.max(1, endX - originX);
   const layerH = Math.max(1, endY - originY);
 
-  const shadow = computeGenieShadowParams(p);
+  const shadow = computeGenieShadowParams(p, restShadow);
   // Canvas 2D 高斯模糊标准差为 blur / 2，按 2 * blur 预留 4σ 扩散空间避免边缘裁切
   const spreadPx = Math.ceil(shadow.blurCss * safeDpr * 2);
+  const offsetXPx = (shadow.offsetXCss ?? 0) * safeDpr;
   const offsetYPx = shadow.offsetYCss * safeDpr;
-  const padLeftPx = spreadPx;
-  const padRightPx = spreadPx;
+  const padLeftPx = Math.max(0, Math.ceil(spreadPx - offsetXPx));
+  const padRightPx = Math.max(0, Math.ceil(spreadPx + offsetXPx));
   const padTopPx = Math.max(0, Math.ceil(spreadPx - offsetYPx));
   const padBottomPx = Math.ceil(spreadPx + Math.max(0, offsetYPx));
 
@@ -389,6 +414,32 @@ export function releaseGenieOffscreenBuffers(
   buffers.shadowCanvas.height = 0;
 }
 
+function isFunnelEffectivelyFlat(
+  funnel: FunnelGeometry,
+  win: GenieRect,
+  dpr: number
+): boolean {
+  const safeDpr = Math.max(0.001, dpr);
+  const edgeTol = 0.75 / safeDpr;
+  const topBottomTol = 0.5 / safeDpr;
+  if (
+    Math.abs(funnel.topY - win.top) > topBottomTol ||
+    Math.abs(funnel.bottomY - (win.top + win.height)) > topBottomTol
+  ) {
+    return false;
+  }
+  const winRight = win.left + win.width;
+  for (let i = 0; i < funnel.leftXs.length; i += 1) {
+    if (
+      Math.abs(funnel.leftXs[i] - win.left) > edgeTol ||
+      Math.abs(funnel.rightXs[i] - winRight) > edgeTol
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Chromium 安全模型会将任何绘制过 `<svg><foreignObject>` 的画布标记为 tainted canvas，
  * 上传至 WebGL `texImage2D` 会抛出 `SecurityError`，且已获取过 WebGL 上下文的 `<canvas>` 无法再回退到 2D 上下文。
@@ -403,7 +454,8 @@ export function drawGenieCanvas2D(
   dpr: number,
   alpha: number,
   _borderRadius = 0,
-  buffers?: GenieOffscreenBuffers
+  buffers?: GenieOffscreenBuffers,
+  restShadow?: GenieShadowParams
 ): void {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -415,8 +467,12 @@ export function drawGenieCanvas2D(
 
   try {
     const p = clamp(progress, 0, 1);
-    const shadowParams = computeGenieShadowParams(p);
-    const funnel = p > 0.002 ? sampleFunnelGeometry(p, win, dock) : null;
+    const shadowParams = computeGenieShadowParams(p, restShadow);
+    const rawFunnel = p > 0.002 ? sampleFunnelGeometry(p, win, dock) : null;
+    const funnel =
+      rawFunnel && !(p <= 0.025 && isFunnelEffectivelyFlat(rawFunnel, win, dpr))
+        ? rawFunnel
+        : null;
     const layerBounds = computeGenieLayerBounds(
       p,
       win,
@@ -429,7 +485,8 @@ export function drawGenieCanvas2D(
             topY: funnel.topY,
             bottomY: funnel.bottomY,
           }
-        : undefined
+        : undefined,
+      restShadow
     );
 
     ensureOffscreenCanvasSize(
@@ -492,7 +549,7 @@ export function drawGenieCanvas2D(
         -layerBounds.originY
       );
       layerCtx.imageSmoothingEnabled = true;
-      layerCtx.imageSmoothingQuality = 'medium';
+      layerCtx.imageSmoothingQuality = 'high';
       layerCtx.clip(funnelPath);
 
       const spanH = Math.max(1, bounds.bottomY - bounds.topY);
@@ -505,6 +562,11 @@ export function drawGenieCanvas2D(
         const v1 = (i + 1) / strips;
         const y0 = lerp(bounds.topY, bounds.bottomY, v0);
         const y1 = lerp(bounds.topY, bounds.bottomY, v1);
+        const yPx0 = Math.round(y0 * dpr) - layerBounds.originY;
+        const yPx1 = Math.round(y1 * dpr) - layerBounds.originY;
+        const clipHpx = yPx1 - yPx0;
+        if (clipHpx <= 0) continue;
+
         const lx0 = resolveFunnelEdgeX(y0, bounds.winLeft, bounds.leftMouth, bounds);
         const rx0 = resolveFunnelEdgeX(y0, bounds.winRight, bounds.rightMouth, bounds);
         const lx1 = resolveFunnelEdgeX(y1, bounds.winLeft, bounds.leftMouth, bounds);
@@ -519,6 +581,13 @@ export function drawGenieCanvas2D(
         const stripW = Math.max(1, Math.max(w0, w1) + 1.2);
         const startX = cx0 - stripW * 0.5;
 
+        // 按严格互补的整数物理像素行裁剪条带，避免半透明毛玻璃快照在重叠区叠出横纹
+        layerCtx.save();
+        layerCtx.setTransform(1, 0, 0, 1, 0, 0);
+        layerCtx.beginPath();
+        layerCtx.rect(0, yPx0, layerBounds.layerW, clipHpx);
+        layerCtx.clip();
+
         layerCtx.setTransform(
           dpr,
           0,
@@ -528,17 +597,22 @@ export function drawGenieCanvas2D(
           dpr * y0 - layerBounds.originY
         );
 
+        const srcPad = 0.5;
+        const sy0 = Math.max(0, v0 * srcH - srcPad);
+        const sy1 = Math.min(srcH, v1 * srcH + srcPad);
+        const dyPad = srcPad / Math.max(1, srcH) * (bounds.bottomY - bounds.topY);
         layerCtx.drawImage(
           source,
           0,
-          v0 * srcH,
+          sy0,
           srcW,
-          Math.max(1, (v1 - v0) * srcH),
+          Math.max(1, sy1 - sy0),
           0,
-          0,
+          -dyPad,
           stripW,
-          rawH + 0.65
+          rawH + dyPad * 2
         );
+        layerCtx.restore();
       }
     }
     layerCtx.restore();
@@ -566,7 +640,7 @@ export function drawGenieCanvas2D(
 
       shadowCtx.shadowColor = `rgba(0, 0, 0, ${shadowParams.rawAlpha.toFixed(4)})`;
       shadowCtx.shadowBlur = shadowParams.blurCss * dpr;
-      shadowCtx.shadowOffsetX = 0;
+      shadowCtx.shadowOffsetX = (shadowParams.offsetXCss ?? 0) * dpr;
       shadowCtx.shadowOffsetY = shadowParams.offsetYCss * dpr;
       shadowCtx.drawImage(
         activeBuffers.layerCanvas,
@@ -607,7 +681,7 @@ export function drawGenieCanvas2D(
       if (shouldDrawShadow) {
         ctx.shadowColor = `rgba(0, 0, 0, ${shadowParams.rawAlpha.toFixed(4)})`;
         ctx.shadowBlur = shadowParams.blurCss * dpr;
-        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetX = (shadowParams.offsetXCss ?? 0) * dpr;
         ctx.shadowOffsetY = shadowParams.offsetYCss * dpr;
       }
       ctx.drawImage(
@@ -662,12 +736,21 @@ const HTML_STYLE_PROPS = [
   'flex-basis',
   'align-items',
   'align-self',
+  'align-content',
   'justify-content',
+  'justify-items',
+  'justify-self',
+  'place-items',
+  'place-content',
+  'place-self',
   'gap',
   'row-gap',
   'column-gap',
   'grid-template-columns',
   'grid-template-rows',
+  'grid-auto-flow',
+  'grid-auto-columns',
+  'grid-auto-rows',
   'grid-column',
   'grid-column-start',
   'grid-column-end',
@@ -686,10 +769,25 @@ const HTML_STYLE_PROPS = [
   'font-size',
   'font-weight',
   'font-style',
+  'font-variant-numeric',
+  'font-feature-settings',
+  'font-variation-settings',
+  'font-kerning',
+  'font-optical-sizing',
   'line-height',
   'letter-spacing',
+  'word-spacing',
   'text-align',
   'text-overflow',
+  'text-decoration-line',
+  'text-decoration-color',
+  'text-decoration-thickness',
+  'text-underline-offset',
+  'text-rendering',
+  '-webkit-font-smoothing',
+  'vertical-align',
+  'direction',
+  'writing-mode',
   'white-space',
   'word-break',
   'overflow-wrap',
@@ -705,11 +803,19 @@ const HTML_STYLE_PROPS = [
   'border-top-right-radius',
   'border-bottom-right-radius',
   'border-bottom-left-radius',
+  'outline',
+  'outline-offset',
   'box-shadow',
   'object-fit',
   'object-position',
+  'aspect-ratio',
+  'list-style-type',
+  'list-style-position',
   'transform',
   'transform-origin',
+  'translate',
+  'rotate',
+  'scale',
   'mix-blend-mode',
   'filter',
   'mask-image',
@@ -724,6 +830,18 @@ const HTML_STYLE_PROPS = [
 ];
 
 const SVG_STYLE_PROPS = [
+  'position',
+  'top',
+  'right',
+  'bottom',
+  'left',
+  'z-index',
+  'box-sizing',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+  'flex-shrink',
   'display',
   'visibility',
   'opacity',
@@ -738,30 +856,344 @@ const SVG_STYLE_PROPS = [
   'stroke-dasharray',
   'stroke-dashoffset',
   'stroke-opacity',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'letter-spacing',
+  'text-anchor',
+  'dominant-baseline',
   'transform',
   'transform-origin',
+  'translate',
+  'rotate',
+  'scale',
   'overflow',
 ];
 
-function copyComputedStyles(from: Element, to: Element): void {
+const NON_LOCK_INLINE_SKIP_PROPS = new Set([
+  'width',
+  'height',
+  'min-width',
+  'min-height',
+]);
+
+const SKIP_NOWRAP_TAGS = new Set([
+  'INPUT',
+  'TEXTAREA',
+  'SELECT',
+  'OPTION',
+  'PRE',
+  'CODE',
+]);
+
+function shouldProtectSingleLineText(el: HTMLElement, cs: CSSStyleDeclaration): boolean {
+  if (SKIP_NOWRAP_TAGS.has(el.tagName)) return false;
+  if (cs.whiteSpace !== 'normal') return false;
+  const nodes = el.childNodes;
+  if (nodes.length === 0) return false;
+  let hasText = false;
+  for (let i = 0; i < nodes.length; i += 1) {
+    const node = nodes[i];
+    if (node.nodeType === 3) {
+      if (node.textContent && node.textContent.trim().length > 0) {
+        hasText = true;
+      }
+    } else if (node.nodeType === 1) {
+      return false;
+    }
+  }
+  if (!hasText) return false;
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const rects = range.getClientRects();
+    let lineCount = 0;
+    let firstMidY = 0;
+    for (let i = 0; i < rects.length; i += 1) {
+      const r = rects[i];
+      if (r.width <= 0.5 || r.height <= 0.5) continue;
+      const midY = r.top + r.height * 0.5;
+      if (lineCount === 0) {
+        firstMidY = midY;
+        lineCount = 1;
+      } else if (Math.abs(midY - firstMidY) > Math.max(4, r.height * 0.45)) {
+        return false;
+      }
+    }
+    return lineCount === 1;
+  } catch {
+    return false;
+  }
+}
+
+const MARGIN_STYLE_PROPS = new Set([
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+]);
+
+const PSEUDO_STYLE_PROPS = [
+  'content',
+  'display',
+  'position',
+  'top',
+  'right',
+  'bottom',
+  'left',
+  'width',
+  'height',
+  'min-width',
+  'min-height',
+  'box-sizing',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'background',
+  'background-color',
+  'background-image',
+  'background-size',
+  'background-position',
+  'background-repeat',
+  'color',
+  'opacity',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'line-height',
+  'letter-spacing',
+  'text-align',
+  'white-space',
+  'border-top',
+  'border-right',
+  'border-bottom',
+  'border-left',
+  'border-radius',
+  'box-shadow',
+  'transform',
+  'transform-origin',
+  'z-index',
+  'pointer-events',
+  'flex-shrink',
+  'vertical-align',
+  'filter',
+];
+
+const PLACEHOLDER_STYLE_PROPS = [
+  'color',
+  'opacity',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'line-height',
+  'letter-spacing',
+  'vertical-align',
+  'text-indent',
+];
+
+const SCROLL_WRAPPER_LAYOUT_PROPS = [
+  'display',
+  'flex-direction',
+  'flex-wrap',
+  'align-items',
+  'align-content',
+  'justify-content',
+  'justify-items',
+  'place-items',
+  'place-content',
+  'gap',
+  'row-gap',
+  'column-gap',
+  'grid-template-columns',
+  'grid-template-rows',
+  'grid-auto-flow',
+  'grid-auto-columns',
+  'grid-auto-rows',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'box-sizing',
+  'text-align',
+];
+
+export const SNAPSHOT_DEFAULT_SCROLLBAR_CSS =
+  '::-webkit-scrollbar{width:6px;height:6px;}' +
+  '::-webkit-scrollbar-track{background:transparent;}' +
+  '::-webkit-scrollbar-thumb{background:rgba(0,0,0,0.18);border-radius:999px;}' +
+  '[data-genie-nosb="1"]::-webkit-scrollbar{display:none;width:0;height:0;}';
+
+interface SnapshotStyleCollector {
+  extraCss: string[];
+  placeholderSeq: number;
+  pseudoSeq: number;
+}
+
+function readAutoMarginProp(
+  el: HTMLElement,
+  key: string,
+  styleMap: StylePropertyMapReadOnly | null
+): boolean {
+  if (!styleMap || !MARGIN_STYLE_PROPS.has(key)) return false;
+  try {
+    return styleMap.get(key)?.toString() === 'auto';
+  } catch {
+    return false;
+  }
+}
+
+function collectPlaceholderStyle(
+  from: HTMLInputElement | HTMLTextAreaElement,
+  to: HTMLInputElement | HTMLTextAreaElement,
+  collector: SnapshotStyleCollector
+): void {
+  if (from.value || !from.placeholder) return;
+  try {
+    const pcs = getComputedStyle(from, '::placeholder');
+    const parts: string[] = [];
+    for (let i = 0; i < PLACEHOLDER_STYLE_PROPS.length; i += 1) {
+      const key = PLACEHOLDER_STYLE_PROPS[i];
+      const val = pcs.getPropertyValue(key);
+      if (!val || (val.includes('url(') && !val.includes('data:'))) continue;
+      parts.push(`${key}:${val};`);
+    }
+    if (parts.length === 0) return;
+    collector.placeholderSeq += 1;
+    const id = String(collector.placeholderSeq);
+    to.setAttribute('data-genie-ph', id);
+    collector.extraCss.push(`[data-genie-ph="${id}"]::placeholder{${parts.join('')}}`);
+  } catch {
+    // 忽略不支持伪元素样式读取的环境
+  }
+}
+
+function collectPseudoElementStyles(
+  from: Element,
+  to: Element,
+  collector: SnapshotStyleCollector
+): void {
+  let pseudoId: string | null = null;
+  for (const pseudo of ['::before', '::after'] as const) {
+    try {
+      const pcs = getComputedStyle(from, pseudo);
+      const content = pcs.getPropertyValue('content');
+      if (
+        !content ||
+        content === 'none' ||
+        content === 'normal' ||
+        pcs.display === 'none' ||
+        pcs.visibility === 'hidden'
+      ) {
+        continue;
+      }
+      const isEmptyContent = content === '""' || content === "''";
+      const hasVisualBox =
+        pcs.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+        pcs.backgroundColor !== 'transparent' ||
+        (pcs.backgroundImage && pcs.backgroundImage !== 'none') ||
+        (pcs.boxShadow && pcs.boxShadow !== 'none') ||
+        parseFloat(pcs.borderTopWidth) > 0 ||
+        parseFloat(pcs.borderRightWidth) > 0 ||
+        parseFloat(pcs.borderBottomWidth) > 0 ||
+        parseFloat(pcs.borderLeftWidth) > 0;
+      if (isEmptyContent && !hasVisualBox) {
+        continue;
+      }
+      const parts: string[] = [];
+      for (let i = 0; i < PSEUDO_STYLE_PROPS.length; i += 1) {
+        const key = PSEUDO_STYLE_PROPS[i];
+        const val = pcs.getPropertyValue(key);
+        if (!val) continue;
+        if (
+          val === 'none' &&
+          (key === 'transform' ||
+            key === 'filter' ||
+            key === 'box-shadow' ||
+            key === 'background-image')
+        ) {
+          continue;
+        }
+        if (
+          (key === 'background' || key === 'background-image' || key === 'filter') &&
+          val.includes('url(') &&
+          !val.includes('data:')
+        ) {
+          continue;
+        }
+        parts.push(`${key}:${val};`);
+      }
+      if (parts.length === 0) continue;
+      if (!pseudoId) {
+        collector.pseudoSeq += 1;
+        pseudoId = String(collector.pseudoSeq);
+        to.setAttribute('data-genie-ps', pseudoId);
+      }
+      collector.extraCss.push(`[data-genie-ps="${pseudoId}"]${pseudo}{${parts.join('')}}`);
+    } catch {
+      // 忽略不支持伪元素读取的环境
+    }
+  }
+}
+
+function copyComputedStyles(
+  from: Element,
+  to: Element,
+  collector?: SnapshotStyleCollector
+): void {
   let skipChildren = false;
   if (from instanceof HTMLElement && to instanceof HTMLElement) {
     const cs = getComputedStyle(from);
     skipChildren = cs.display === 'none';
+    const isPlainInline =
+      cs.display === 'inline' &&
+      !(from instanceof HTMLImageElement) &&
+      !(from instanceof HTMLCanvasElement) &&
+      !(from instanceof HTMLInputElement) &&
+      !(from instanceof HTMLTextAreaElement) &&
+      !(from instanceof HTMLSelectElement);
+    // CSS Grid/Flex 子项的 margin: auto 在 Chromium getComputedStyle 中可能被解析为 0px，
+    // 通过 CSS Typed OM 的 computedStyleMap 还原 auto 关键字避免居中子元素在快照中错位。
+    let styleMap: StylePropertyMapReadOnly | null = null;
+    if (typeof from.computedStyleMap === 'function') {
+      try {
+        styleMap = from.computedStyleMap();
+      } catch {
+        styleMap = null;
+      }
+    }
     const parts: string[] = [];
     for (let i = 0; i < HTML_STYLE_PROPS.length; i += 1) {
       const key = HTML_STYLE_PROPS[i];
+      if (isPlainInline && NON_LOCK_INLINE_SKIP_PROPS.has(key)) {
+        continue;
+      }
+      if (readAutoMarginProp(from, key, styleMap)) {
+        parts.push(`${key}:auto;`);
+        continue;
+      }
       const val = cs.getPropertyValue(key);
       if (!val) continue;
       if (
         val === 'none' &&
         (key === 'transform' ||
+          key === 'translate' ||
+          key === 'rotate' ||
+          key === 'scale' ||
           key === 'filter' ||
           key === 'clip-path' ||
           key === 'mask-image' ||
           key === '-webkit-mask-image' ||
           key === 'box-shadow' ||
-          key === 'background-image')
+          key === 'background-image' ||
+          key === 'outline' ||
+          key === 'text-decoration-line')
       ) {
         continue;
       }
@@ -785,15 +1217,26 @@ function copyComputedStyles(from: Element, to: Element): void {
     to.style.cssText = parts.join('');
     to.style.transition = 'none';
     to.style.animation = 'none';
+    if (!skipChildren && shouldProtectSingleLineText(from, cs)) {
+      to.style.whiteSpace = 'nowrap';
+    }
+    if (cs.getPropertyValue('scrollbar-width') === 'none') {
+      to.setAttribute('data-genie-nosb', '1');
+    }
 
     if (from instanceof HTMLInputElement && to instanceof HTMLInputElement) {
       to.setAttribute('value', from.value);
       if (from.checked) to.setAttribute('checked', 'checked');
+      if (collector) collectPlaceholderStyle(from, to, collector);
     } else if (
       from instanceof HTMLTextAreaElement &&
       to instanceof HTMLTextAreaElement
     ) {
       to.textContent = from.value;
+      if (collector) collectPlaceholderStyle(from, to, collector);
+    }
+    if (collector && !skipChildren) {
+      collectPseudoElementStyles(from, to, collector);
     }
   } else if (from instanceof SVGElement && to instanceof SVGElement) {
     const cs = getComputedStyle(from);
@@ -814,6 +1257,15 @@ function copyComputedStyles(from: Element, to: Element): void {
       }
       const val = cs.getPropertyValue(key);
       if (!val) continue;
+      if (
+        val === 'none' &&
+        (key === 'transform' ||
+          key === 'translate' ||
+          key === 'rotate' ||
+          key === 'scale')
+      ) {
+        continue;
+      }
       if (val.includes('url(') && !val.includes('url("#') && !val.includes('url(#')) {
         continue;
       }
@@ -834,8 +1286,59 @@ function copyComputedStyles(from: Element, to: Element): void {
   const toKids = to.children;
   const count = Math.min(fromKids.length, toKids.length);
   for (let i = 0; i < count; i += 1) {
-    copyComputedStyles(fromKids[i], toKids[i]);
+    copyComputedStyles(fromKids[i], toKids[i], collector);
   }
+}
+
+/**
+ * 克隆 DOM 不会保留子容器的 scrollTop/scrollLeft，后序遍历将已滚动容器的内容
+ * 包裹进平移层并隐藏原生滚动条，避免恢复动画结束时内容从顶部闪回原滚动位置。
+ */
+function preserveCloneScrollOffsets(sourceNode: Element, cloneNode: Element): void {
+  const fromKids = sourceNode.children;
+  const toKids = cloneNode.children;
+  const count = Math.min(fromKids.length, toKids.length);
+  for (let i = 0; i < count; i += 1) {
+    preserveCloneScrollOffsets(fromKids[i], toKids[i]);
+  }
+  if (
+    !(sourceNode instanceof HTMLElement) ||
+    !(cloneNode instanceof HTMLElement) ||
+    sourceNode instanceof HTMLInputElement ||
+    sourceNode instanceof HTMLTextAreaElement ||
+    sourceNode instanceof HTMLSelectElement
+  ) {
+    return;
+  }
+  const scrollTop = sourceNode.scrollTop;
+  const scrollLeft = sourceNode.scrollLeft;
+  if (scrollTop <= 0.5 && scrollLeft <= 0.5) return;
+  if (!cloneNode.firstChild) return;
+
+  const wrapper = document.createElement('div');
+  const wrapperParts: string[] = [];
+  for (let i = 0; i < SCROLL_WRAPPER_LAYOUT_PROPS.length; i += 1) {
+    const prop = SCROLL_WRAPPER_LAYOUT_PROPS[i];
+    const val = cloneNode.style.getPropertyValue(prop);
+    if (val) wrapperParts.push(`${prop}:${val};`);
+  }
+  const wrapperWidth = sourceNode.clientWidth;
+  const wrapperHeight = sourceNode.clientHeight;
+  wrapperParts.push(
+    wrapperWidth > 0 ? `width:${wrapperWidth}px;` : 'width:100%;',
+    wrapperHeight > 0 ? `min-height:${wrapperHeight}px;` : 'min-height:100%;',
+    `transform:translate3d(${-scrollLeft}px,${-scrollTop}px,0);`
+  );
+  wrapper.style.cssText = wrapperParts.join('');
+  while (cloneNode.firstChild) {
+    wrapper.appendChild(cloneNode.firstChild);
+  }
+  cloneNode.appendChild(wrapper);
+  cloneNode.style.display = 'block';
+  cloneNode.style.padding = '0px';
+  cloneNode.style.overflow = 'hidden';
+  cloneNode.style.overflowX = 'hidden';
+  cloneNode.style.overflowY = 'hidden';
 }
 
 /**
@@ -935,13 +1438,314 @@ export function buildSnapshotSvgMarkup(
   height: number,
   logicalWidth: number,
   logicalHeight: number,
-  dpr: number
+  dpr: number,
+  extraCss?: string
 ): string {
+  const safeStyle = extraCss
+    ? `<defs><style><![CDATA[${extraCss.replace(/\]\]>/g, '')}]]></style></defs>`
+    : '';
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+    safeStyle +
     `<foreignObject width="${logicalWidth}" height="${logicalHeight}" transform="scale(${dpr})">${serialized}</foreignObject>` +
     `</svg>`
   );
+}
+
+function parseCssColorAlpha(colorStr: string): number | null {
+  const trimmed = colorStr.trim();
+  const rgbMatch = trimmed.match(
+    /^rgba?\(\s*\d+(?:\.\d+)?\s*[,\s]\s*\d+(?:\.\d+)?\s*[,\s]\s*\d+(?:\.\d+)?(?:\s*[,/]\s*(\d+(?:\.\d+)?))?\s*\)$/i
+  );
+  if (rgbMatch) {
+    const a = rgbMatch[1] !== undefined ? Number(rgbMatch[1]) : 1;
+    return Number.isFinite(a) ? clamp(a, 0, 1) : null;
+  }
+  const slashMatch = trimmed.match(/\/\s*(\d+(?:\.\d+)?)\s*\)$/);
+  if (slashMatch) {
+    const a = Number(slashMatch[1]);
+    return Number.isFinite(a) ? clamp(a, 0, 1) : null;
+  }
+  if (/^(oklab|oklch|lab|lch|color)\(/i.test(trimmed)) {
+    return 1;
+  }
+  return null;
+}
+
+function splitTopLevelCommas(raw: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch === '(') depth += 1;
+    else if (ch === ')' && depth > 0) depth -= 1;
+    else if (ch === ',' && depth === 0) {
+      parts.push(raw.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  const tail = raw.slice(start).trim();
+  if (tail) parts.push(tail);
+  return parts;
+}
+
+function parseSingleShadowEntry(entry: string): GenieShadowParams | null {
+  if (!entry || entry === 'none') return null;
+  if (/\binset\b/i.test(entry)) return null;
+  const colorMatch = entry.match(/(?:rgba?|oklab|oklch|lab|lch|color)\([^)]*\)/i);
+  const rawAlpha = colorMatch ? parseCssColorAlpha(colorMatch[0]) : null;
+  if (rawAlpha === null || rawAlpha <= 0.004) return null;
+  const withoutColor = colorMatch ? entry.replace(colorMatch[0], ' ') : entry;
+  const lengthMatches = withoutColor.match(/-?\d+(?:\.\d+)?px|-?\b0\b/g);
+  if (!lengthMatches || lengthMatches.length < 2) return null;
+  const offsetXCss = parseFloat(lengthMatches[0]);
+  const offsetYCss = parseFloat(lengthMatches[1]);
+  const blurCss = lengthMatches.length >= 3 ? parseFloat(lengthMatches[2]) : 0;
+  if (
+    !Number.isFinite(offsetXCss) ||
+    !Number.isFinite(offsetYCss) ||
+    !Number.isFinite(blurCss)
+  ) {
+    return null;
+  }
+  const parsed: GenieShadowParams = {
+    blurCss: Math.max(0, blurCss),
+    offsetYCss,
+    rawAlpha,
+  };
+  if (Math.abs(offsetXCss) > 0.001) {
+    parsed.offsetXCss = offsetXCss;
+  }
+  return parsed;
+}
+
+export function parseCssShadowValue(raw: string): GenieShadowParams | null {
+  if (!raw || raw === 'none') return null;
+  const dropMatch = raw.match(/drop-shadow\(([^()]*(?:\([^()]*\)[^()]*)*)\)/i);
+  const isDropShadow = Boolean(dropMatch);
+  const target = dropMatch ? dropMatch[1] : raw;
+  const entries = splitTopLevelCommas(target);
+  let best: GenieShadowParams | null = null;
+  for (let i = 0; i < entries.length; i += 1) {
+    const parsed = parseSingleShadowEntry(entries[i]);
+    if (!parsed) continue;
+    // W3C 规范中 filter: drop-shadow 的 blur 参数为 σ，而 Canvas 2D shadowBlur 与 box-shadow 约为 2σ
+    if (isDropShadow) {
+      parsed.blurCss *= 2;
+    }
+    if (!best || parsed.blurCss > best.blurCss) {
+      best = parsed;
+    }
+  }
+  return best;
+}
+
+function parseWindowRestShadow(el: HTMLElement): GenieShadowParams | undefined {
+  const candidates: string[] = [];
+  const elCs = getComputedStyle(el);
+  if (elCs.filter && elCs.filter !== 'none') {
+    candidates.push(elCs.filter);
+  }
+  if (elCs.boxShadow && elCs.boxShadow !== 'none') {
+    candidates.push(elCs.boxShadow);
+  }
+  const firstSurface = el.firstElementChild;
+  if (firstSurface instanceof HTMLElement) {
+    const fsCs = getComputedStyle(firstSurface);
+    if (fsCs.filter && fsCs.filter !== 'none') {
+      candidates.push(fsCs.filter);
+    }
+    if (fsCs.boxShadow && fsCs.boxShadow !== 'none') {
+      candidates.push(fsCs.boxShadow);
+    }
+    for (let i = 0; i < firstSurface.children.length; i += 1) {
+      const layer = firstSurface.children[i];
+      if (
+        layer instanceof HTMLElement &&
+        layer.getAttribute('aria-hidden') === 'true' &&
+        !layer.classList.contains('mac-modal-glass')
+      ) {
+        const lCs = getComputedStyle(layer);
+        if (lCs.boxShadow && lCs.boxShadow !== 'none') {
+          candidates.push(lCs.boxShadow);
+        }
+      }
+    }
+  }
+  for (let i = 0; i < candidates.length; i += 1) {
+    const parsed = parseCssShadowValue(candidates[i]);
+    if (parsed && parsed.blurCss > 0) {
+      return parsed;
+    }
+  }
+  return undefined;
+}
+
+const inlineFontDataUrlCache = new Map<string, Promise<string | null>>();
+
+function normalizeFontFamilyName(raw: string): string {
+  return raw.trim().replace(/^['"]|['"]$/g, '').toLowerCase();
+}
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function inferFontMime(url: string, formatHint: string): string {
+  const lower = `${formatHint} ${url}`.toLowerCase();
+  if (lower.includes('woff2')) return 'font/woff2';
+  if (lower.includes('woff')) return 'font/woff';
+  if (lower.includes('opentype') || lower.includes('.otf')) return 'font/otf';
+  if (lower.includes('truetype') || lower.includes('.ttf')) return 'font/ttf';
+  return 'application/octet-stream';
+}
+
+function fetchFontAsDataUrl(absUrl: string, formatHint: string): Promise<string | null> {
+  const cached = inlineFontDataUrlCache.get(absUrl);
+  if (cached) return cached;
+  const task = (async () => {
+    try {
+      const parsed = new URL(absUrl);
+      if (parsed.origin !== window.location.origin) return null;
+      const resp = await fetch(absUrl);
+      if (!resp.ok) return null;
+      const buf = await resp.arrayBuffer();
+      const mime = inferFontMime(absUrl, formatHint);
+      return `data:${mime};base64,${arrayBufferToBase64(buf)}`;
+    } catch {
+      return null;
+    }
+  })();
+  inlineFontDataUrlCache.set(absUrl, task);
+  return task;
+}
+
+function collectFontFaceRulesFromList(
+  rules: CSSRuleList,
+  baseHref: string,
+  out: Array<{ rule: CSSFontFaceRule; baseHref: string }>
+): void {
+  for (let i = 0; i < rules.length; i += 1) {
+    const rule = rules[i];
+    if (rule instanceof CSSFontFaceRule) {
+      out.push({ rule, baseHref });
+    } else if ('cssRules' in rule && (rule as CSSGroupingRule).cssRules) {
+      collectFontFaceRulesFromList((rule as CSSGroupingRule).cssRules, baseHref, out);
+    }
+  }
+}
+
+function matchesFontWeight(ruleWeight: string, usedWeights: Set<string>): boolean {
+  const norm = ruleWeight.trim() || '400';
+  if (usedWeights.has(norm)) return true;
+  if (norm === 'normal' && usedWeights.has('400')) return true;
+  if (norm === 'bold' && usedWeights.has('700')) return true;
+  return false;
+}
+
+/**
+ * 独立 Blob SVG `<foreignObject>` 无法加载外部或同源 `/fonts/*` 资源，
+ * 会导致本地 `@font-face`（如 San Francisco Display/Text）回退为宽体系统字并引发折行跳变。
+ * 仅内联目标窗口实际使用且浏览器已完成加载的同源字体，按绝对 URL 模块级缓存避免重复读取。
+ */
+async function collectInlineFontFaceCss(sourceRoot: HTMLElement): Promise<string> {
+  if (typeof document === 'undefined' || !document.fonts || !document.styleSheets) {
+    return '';
+  }
+  const loadedKeys = new Set<string>();
+  document.fonts.forEach((face) => {
+    if (face.status === 'loaded') {
+      loadedKeys.add(
+        `${normalizeFontFamilyName(face.family)}|${face.weight}|${face.style || 'normal'}`
+      );
+    }
+  });
+  if (loadedKeys.size === 0) return '';
+
+  const usedFamilies = new Set<string>();
+  const usedWeights = new Set<string>();
+  const visit = (node: Element) => {
+    if (!(node instanceof HTMLElement) && !(node instanceof SVGElement)) return;
+    const cs = getComputedStyle(node);
+    if (cs.display === 'none') return;
+    const famParts = cs.fontFamily.split(',');
+    for (let i = 0; i < famParts.length; i += 1) {
+      const name = normalizeFontFamilyName(famParts[i]);
+      if (name) usedFamilies.add(name);
+    }
+    if (cs.fontWeight) usedWeights.add(cs.fontWeight.trim());
+    for (let i = 0; i < node.children.length; i += 1) {
+      visit(node.children[i]);
+    }
+  };
+  visit(sourceRoot);
+  if (usedFamilies.size === 0) return '';
+
+  const faceRules: Array<{ rule: CSSFontFaceRule; baseHref: string }> = [];
+  for (let i = 0; i < document.styleSheets.length; i += 1) {
+    const sheet = document.styleSheets[i];
+    try {
+      const baseHref = sheet.href || document.baseURI;
+      if (sheet.cssRules) {
+        collectFontFaceRulesFromList(sheet.cssRules, baseHref, faceRules);
+      }
+    } catch {
+      // 忽略跨域样式表访问异常
+    }
+  }
+
+  const pendingCss: Array<Promise<string | null>> = [];
+  for (let i = 0; i < faceRules.length; i += 1) {
+    const { rule, baseHref } = faceRules[i];
+    const familyRaw = rule.style.getPropertyValue('font-family');
+    const familyNorm = normalizeFontFamilyName(familyRaw);
+    if (!familyNorm || !usedFamilies.has(familyNorm)) continue;
+    const weight = rule.style.getPropertyValue('font-weight').trim() || '400';
+    const style = rule.style.getPropertyValue('font-style').trim() || 'normal';
+    if (!matchesFontWeight(weight, usedWeights)) continue;
+    if (!loadedKeys.has(`${familyNorm}|${weight}|${style}`)) continue;
+
+    const srcVal = rule.style.getPropertyValue('src');
+    const urlMatch = srcVal.match(
+      /url\(\s*['"]?([^'")]+)['"]?\s*\)(?:\s*format\(\s*['"]?([^'")]+)['"]?\s*\))?/i
+    );
+    if (!urlMatch) continue;
+    const rawUrl = urlMatch[1];
+    if (rawUrl.startsWith('data:')) {
+      pendingCss.push(Promise.resolve(rule.cssText));
+      continue;
+    }
+    const formatHint = urlMatch[2] ?? '';
+    let absUrl: string;
+    try {
+      absUrl = new URL(rawUrl, baseHref).href;
+    } catch {
+      continue;
+    }
+    const unicodeRange = rule.style.getPropertyValue('unicode-range').trim();
+    pendingCss.push(
+      fetchFontAsDataUrl(absUrl, formatHint).then((dataUrl) => {
+        if (!dataUrl) return null;
+        const fmt = formatHint ? ` format("${formatHint}")` : '';
+        const rangeCss = unicodeRange ? `unicode-range:${unicodeRange};` : '';
+        return (
+          `@font-face{font-family:${familyRaw};font-style:${style};font-weight:${weight};` +
+          `${rangeCss}src:url("${dataUrl}")${fmt};}`
+        );
+      })
+    );
+  }
+
+  if (pendingCss.length === 0) return '';
+  const resolved = await Promise.all(pendingCss);
+  return resolved.filter((item): item is string => Boolean(item)).join('');
 }
 
 function createFallbackSnapshotCanvas(
@@ -1024,96 +1828,54 @@ function resolveWindowSurfaceBorderRadius(
   return 0;
 }
 
-/**
- * SVG `<foreignObject>` 不支持渲染 `backdrop-filter`，主毛玻璃壳层若保留透明通道会导致快照透底并在条带拼接处产生叠加色差。
- * 将主壳层半透明底色与明暗主题基底合成为等效不透明磨砂实色，同时保持窗口内部子层的相对透明度层次不变。
- */
-function solidifyPrimaryGlassBackdrop(cloneRoot: HTMLElement, isDark: boolean): void {
-  const baseR = isDark ? 24 : 245;
-  const baseG = isDark ? 24 : 245;
-  const baseB = isDark ? 28 : 247;
-
-  const blendToOpaque = (bgColor: string): string | null => {
-    const match = bgColor.match(
-      /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*[,/]\s*(\d+(?:\.\d+)?))?\s*\)$/i
-    );
-    if (!match) return null;
-    const r = Number(match[1]);
-    const g = Number(match[2]);
-    const b = Number(match[3]);
-    const a = match[4] !== undefined ? Number(match[4]) : 1;
-    if (!Number.isFinite(a) || a <= 0.02 || a >= 0.999) return null;
-    const outR = Math.round(r * a + baseR * (1 - a));
-    const outG = Math.round(g * a + baseG * (1 - a));
-    const outB = Math.round(b * a + baseB * (1 - a));
-    return `rgb(${outR}, ${outG}, ${outB})`;
-  };
-
-  const candidates: HTMLElement[] = [cloneRoot];
-  const firstSurface = cloneRoot.firstElementChild;
-  if (firstSurface instanceof HTMLElement) {
-    candidates.push(firstSurface);
-    for (let i = 0; i < firstSurface.children.length; i += 1) {
-      const child = firstSurface.children[i];
-      if (child instanceof HTMLElement && child.classList.contains('mac-modal-glass')) {
-        candidates.unshift(child);
-      }
-    }
-  }
-
-  for (let i = 0; i < candidates.length; i += 1) {
-    const node = candidates[i];
-    const opaqueColor = blendToOpaque(node.style.backgroundColor);
-    if (opaqueColor) {
-      node.style.backgroundColor = opaqueColor;
-      return;
-    }
-    const bgImg = node.style.backgroundImage;
-    if (bgImg && bgImg !== 'none') {
-      if (!node.style.backgroundColor || node.style.backgroundColor === 'rgba(0, 0, 0, 0)') {
-        node.style.backgroundColor = `rgb(${baseR}, ${baseG}, ${baseB})`;
-      }
-      return;
-    }
-    if (
-      node.style.backgroundColor &&
-      node.style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
-      node.style.backgroundColor !== 'transparent'
-    ) {
-      return;
-    }
-  }
-}
-
 export async function captureWindowSnapshot(
   el: HTMLElement
 ): Promise<GenieWindowSnapshot> {
   const rect = el.getBoundingClientRect();
+  const logicalWidth = el.offsetWidth >= 1 ? el.offsetWidth : rect.width;
+  const logicalHeight = el.offsetHeight >= 1 ? el.offsetHeight : rect.height;
   const baseDpr = Math.min(window.devicePixelRatio || 1, 2);
-  const maxSnapshotEdge = 2048;
-  const maxLogicalEdge = Math.max(1, rect.width, rect.height);
+  // 覆盖 1440p Retina 下桌面主窗口的 1:1 物理像素快照，避免降采样拉伸导致交接瞬间文字从模糊跳回锐利
+  const maxSnapshotEdge = 3200;
+  const maxLogicalEdge = Math.max(1, logicalWidth, logicalHeight);
   const dpr = Math.min(baseDpr, maxSnapshotEdge / maxLogicalEdge);
-  const width = Math.max(1, Math.round(rect.width * dpr));
-  const height = Math.max(1, Math.round(rect.height * dpr));
-  const borderRadius = resolveWindowSurfaceBorderRadius(el, rect.width, rect.height);
+  const width = Math.max(1, Math.round(logicalWidth * dpr));
+  const height = Math.max(1, Math.round(logicalHeight * dpr));
+  const borderRadius = resolveWindowSurfaceBorderRadius(el, logicalWidth, logicalHeight);
+  const restShadow = parseWindowRestShadow(el);
   const isDark =
     el.getAttribute('data-theme') === 'dark' ||
     Boolean(el.querySelector('[data-theme="dark"]'));
 
+  const firstLiveSurface = el.firstElementChild;
+  const hasSquircleClipPath = Boolean(
+    firstLiveSurface instanceof HTMLElement &&
+      getComputedStyle(firstLiveSurface).clipPath?.trim().startsWith('path(')
+  );
+
   try {
     const clone = el.cloneNode(true) as HTMLElement;
+    const styleCollector: SnapshotStyleCollector = {
+      extraCss: [],
+      placeholderSeq: 0,
+      pseudoSeq: 0,
+    };
+    const fontFaceCssPromise = collectInlineFontFaceCss(el);
     withElementVisibleForSnapshot(
       el.style,
       getComputedStyle(el).visibility,
-      () => copyComputedStyles(el, clone)
+      () => copyComputedStyles(el, clone, styleCollector)
     );
+    preserveCloneScrollOffsets(el, clone);
     inlineCloneMediaElements(el, clone);
-    solidifyPrimaryGlassBackdrop(clone, isDark);
 
     clone.style.margin = '0';
-    clone.style.width = `${rect.width}px`;
-    clone.style.height = `${rect.height}px`;
+    clone.style.width = `${logicalWidth}px`;
+    clone.style.height = `${logicalHeight}px`;
     clone.style.transform = 'none';
+    clone.style.translate = 'none';
+    clone.style.rotate = 'none';
+    clone.style.scale = 'none';
     clone.style.filter = 'none';
     clone.style.boxShadow = 'none';
     clone.style.setProperty('visibility', 'visible', 'important');
@@ -1140,14 +1902,20 @@ export async function captureWindowSnapshot(
       }
     }
 
+    const fontFaceCss = await fontFaceCssPromise;
+    const combinedSvgCss =
+      fontFaceCss +
+      SNAPSHOT_DEFAULT_SCROLLBAR_CSS +
+      styleCollector.extraCss.join('');
     const serialized = new XMLSerializer().serializeToString(clone);
     const svg = buildSnapshotSvgMarkup(
       serialized,
       width,
       height,
-      rect.width,
-      rect.height,
-      dpr
+      logicalWidth,
+      logicalHeight,
+      dpr,
+      combinedSvgCss
     );
 
     const url = URL.createObjectURL(
@@ -1159,7 +1927,7 @@ export async function captureWindowSnapshot(
       await new Promise<void>((resolve, reject) => {
         const timer = window.setTimeout(
           () => reject(new Error('snapshot timeout')),
-          1200
+          1800
         );
         img.onload = () => {
           window.clearTimeout(timer);
@@ -1177,7 +1945,7 @@ export async function captureWindowSnapshot(
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('2d context unavailable');
       ctx.drawImage(img, 0, 0);
-      if (borderRadius > 0) {
+      if (borderRadius > 0 && !hasSquircleClipPath) {
         const snapR = clamp(borderRadius * dpr, 0, Math.min(width, height) * 0.5);
         ctx.save();
         ctx.globalCompositeOperation = 'destination-in';
@@ -1187,7 +1955,13 @@ export async function captureWindowSnapshot(
         ctx.fill();
         ctx.restore();
       }
-      return { canvas, width: rect.width, height: rect.height, borderRadius };
+      return {
+        canvas,
+        width: logicalWidth,
+        height: logicalHeight,
+        borderRadius,
+        restShadow,
+      };
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -1205,9 +1979,10 @@ export async function captureWindowSnapshot(
         isDark,
         fallbackRadius.radiusPx
       ),
-      width: rect.width,
-      height: rect.height,
+      width: logicalWidth,
+      height: logicalHeight,
       borderRadius: fallbackRadius.cssBorderRadius,
+      restShadow,
     };
   }
 }
@@ -1360,7 +2135,8 @@ const ActiveGenieCanvas: React.FC<{
         dpr,
         alpha,
         snapshot.borderRadius ?? 0,
-        offscreenBuffers
+        offscreenBuffers,
+        snapshot.restShadow
       );
     };
 
@@ -1383,7 +2159,9 @@ const ActiveGenieCanvas: React.FC<{
       if (rawT < 1) {
         rafId = requestAnimationFrame(tick);
       } else {
-        finalizeBackdrop();
+        if (mode === 'minimize') {
+          finalizeBackdrop();
+        }
         onCompleteRef.current(payload);
       }
     };

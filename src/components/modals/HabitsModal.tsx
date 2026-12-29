@@ -807,7 +807,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                             setContextMenu({ habitId: h.id, x, y });
                           }}
                           style={{ boxShadow: cardRing }}
-                          className={`flex flex-col justify-between gap-4 rounded-[22px] p-5 transition-all duration-150 active:scale-[0.985] cursor-pointer ${cardSurfaceCls} ${
+                          className={`flex flex-col justify-between gap-4 rounded-[22px] p-5 transition duration-150 active:scale-[0.985] cursor-pointer ${cardSurfaceCls} ${
                             draggingId === h.id ? 'opacity-45' : ''
                           }`}
                         >

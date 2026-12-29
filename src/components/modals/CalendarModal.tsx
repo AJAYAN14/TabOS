@@ -381,7 +381,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
 
   const gridLineClass = systemDark ? 'border-white/[0.08]' : 'border-[#e6e6ea]';
   const sidebarMotionClass =
-    'transition-all duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none';
+    'transition-[width,max-height,padding,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none';
 
   const nowMinutesOfDay = nowTick.getHours() * 60 + nowTick.getMinutes();
 

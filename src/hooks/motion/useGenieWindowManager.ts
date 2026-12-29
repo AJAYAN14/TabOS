@@ -581,8 +581,8 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
         const canInstantLaunch =
           sr.width >= 4 &&
           sr.height >= 4 &&
-          Math.abs(cachedSnapshot.width - sr.width) <= 8 &&
-          Math.abs(cachedSnapshot.height - sr.height) <= 8;
+          Math.abs(cachedSnapshot.width - sr.width) <= 1.5 &&
+          Math.abs(cachedSnapshot.height - sr.height) <= 1.5;
         if (canInstantLaunch) {
           if (dormantBackdropEl) {
             dormantBackdropEl.style.opacity = '0';
@@ -640,8 +640,8 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
           }
           const sizeMismatch =
             !cachedSnapshot ||
-            Math.abs(cachedSnapshot.width - sr.width) > 8 ||
-            Math.abs(cachedSnapshot.height - sr.height) > 8;
+            Math.abs(cachedSnapshot.width - sr.width) > 1.5 ||
+            Math.abs(cachedSnapshot.height - sr.height) > 1.5;
           const snapshot =
             options?.forceRecapture || sizeMismatch
               ? await captureWindowSnapshot(dialogEl)
