@@ -41,6 +41,28 @@ export interface UseMacWindowMotionResult {
   requestClose: () => void;
 }
 
+export interface WindowEnterStyleTarget {
+  opacity: string;
+  visibility?: string;
+  transform?: string;
+}
+
+export function prepareWindowEnterStyles(
+  dialogStyle: WindowEnterStyleTarget,
+  backdropStyle: WindowEnterStyleTarget | null | undefined,
+  skipEnterAnimation?: boolean
+): void {
+  if (skipEnterAnimation) {
+    dialogStyle.transform = '';
+    return;
+  }
+  dialogStyle.opacity = '';
+  dialogStyle.visibility = '';
+  if (backdropStyle) {
+    backdropStyle.opacity = '';
+  }
+}
+
 function parseTransformPose(transform: string): { tx: number; ty: number; scale: number } {
   if (!transform || transform === 'none' || typeof DOMMatrixReadOnly === 'undefined') {
     return { tx: 0, ty: 0, scale: 1 };
@@ -184,15 +206,14 @@ export function useMacWindowMotion({
       return;
     }
 
-    dialogEl.style.opacity = '';
-    dialogEl.style.visibility = '';
-    if (backdropEl) {
-      backdropEl.style.opacity = '';
-    }
+    prepareWindowEnterStyles(
+      dialogEl.style,
+      backdropEl?.style,
+      cfg.skipEnterAnimation
+    );
 
     clearPendingAnimations();
     if (cfg.skipEnterAnimation) {
-      dialogEl.style.transform = '';
       baseRectRef.current = getElementOriginRect(dialogEl);
       onEnterCompleteRef.current?.();
       return () => {

@@ -421,12 +421,9 @@ export const Modal: React.FC<ModalProps> = ({
     >
       <div
         ref={dialogRef}
-        style={
-          hiddenForGenie
-            ? { opacity: 0, visibility: 'hidden', pointerEvents: 'none' }
-            : undefined
-        }
         className={`flex flex-col will-change-transform ${
+          hiddenForGenie ? 'opacity-0 invisible pointer-events-none' : ''
+        } ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none'
             : `w-full ${maxWidthClass} max-h-[90vh]`

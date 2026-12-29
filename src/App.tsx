@@ -24,6 +24,7 @@ import {
   MacWindowThumbnail,
   captureWindowSnapshot,
   computeThumbnailRectInSlot,
+  resolveGenieFinishResetState,
   type GenieAnimationPayload,
   type GenieRect,
   type GenieWindowSnapshot,
@@ -389,6 +390,7 @@ export const App: React.FC = () => {
             }
             setAiGenieHiding(false);
             setAiDockThumbHidden(false);
+            setAiSkipEnterAnim(false);
             setAiAssistantMinimized(false);
             setAiMinimizedSnapshot(null);
             return;
@@ -400,6 +402,7 @@ export const App: React.FC = () => {
             }
             setAiGenieHiding(false);
             setAiDockThumbHidden(false);
+            setAiSkipEnterAnim(false);
             setAiAssistantMinimized(false);
             setAiMinimizedSnapshot(null);
             return;
@@ -451,14 +454,14 @@ export const App: React.FC = () => {
 
   const handleGenieComplete = useCallback((finished: GenieAnimationPayload) => {
     setGeniePayload((prev) => (prev && prev.id === finished.id ? null : prev));
-    if (finished.mode === 'minimize') {
-      setAiDockThumbHidden(false);
+    const reset = resolveGenieFinishResetState(finished.mode);
+    setAiDockThumbHidden(reset.aiDockThumbHidden);
+    setAiGenieHiding(reset.aiGenieHiding);
+    setAiSkipEnterAnim(reset.aiSkipEnterAnim);
+    if (reset.closeWindow) {
       setAiAssistantOpen(false);
-      setAiGenieHiding(false);
-      setAiSkipEnterAnim(false);
-    } else {
-      setAiGenieHiding(false);
-      setAiDockThumbHidden(false);
+    }
+    if (reset.clearMinimized) {
       setAiAssistantMinimized(false);
       setAiMinimizedSnapshot(null);
     }

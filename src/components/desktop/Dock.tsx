@@ -577,7 +577,7 @@ export const Dock: React.FC<DockProps> = ({
               className={`relative z-10 flex items-center ${
                 isMobile
                   ? 'min-w-0 flex-1 overflow-x-auto gap-2.5 py-0.5'
-                  : 'min-w-0 flex-1 overflow-x-auto gap-[2vmin] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+                  : 'gap-[2vmin]'
               }`}
             >
               {reorderTargetIndex !== null && (

@@ -249,6 +249,15 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     ? 'hover:bg-white/[0.08] text-white/70 hover:text-white'
     : 'hover:bg-black/[0.05] text-[#6e6e73] hover:text-[#1d1d1f]';
 
+  const prevOpenRef = useRef(false);
+  const suppressFocusSweepRef = useRef(false);
+  if (open && !prevOpenRef.current) {
+    suppressFocusSweepRef.current = Boolean(skipEnterAnimation);
+  } else if (!open) {
+    suppressFocusSweepRef.current = false;
+  }
+  prevOpenRef.current = open;
+
   return (
     <Modal
       open={open}
@@ -490,6 +499,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           <AiComposer
             isDark={isDark}
             aiReady={aiReady}
+            suppressFocusSweep={suppressFocusSweepRef.current}
             sending={session.sending}
             petRgb={petRgb}
             input={session.input}

@@ -58,6 +58,34 @@ function isReducedMotionPreferred(): boolean {
   );
 }
 
+export interface GenieFinishResetState {
+  aiDockThumbHidden: false;
+  aiGenieHiding: false;
+  aiSkipEnterAnim: false;
+  closeWindow: boolean;
+  clearMinimized: boolean;
+}
+
+export function resolveGenieFinishResetState(
+  mode: GenieAnimationPayload['mode']
+): GenieFinishResetState {
+  return mode === 'minimize'
+    ? {
+        aiDockThumbHidden: false,
+        aiGenieHiding: false,
+        aiSkipEnterAnim: false,
+        closeWindow: true,
+        clearMinimized: false,
+      }
+    : {
+        aiDockThumbHidden: false,
+        aiGenieHiding: false,
+        aiSkipEnterAnim: false,
+        closeWindow: false,
+        clearMinimized: true,
+      };
+}
+
 export function computeThumbnailRectInSlot(
   slotRect: GenieRect,
   snapshotWidth: number,
@@ -512,6 +540,39 @@ function createFallbackSnapshotCanvas(
   return canvas;
 }
 
+export interface StyleVisibilityTarget {
+  getPropertyValue(property: string): string;
+  getPropertyPriority(property: string): string;
+  setProperty(property: string, value: string, priority?: string): void;
+  removeProperty(property: string): string;
+}
+
+/**
+ * 节点处于 `visibility: hidden` 时，后代元素会继承该计算值并被逐层内联固化进克隆节点。
+ * 在保持 `opacity: 0` 的前提下仅在同步读取样式期间临时置为 `visible`，结束后按原值与优先级还原。
+ */
+export function withElementVisibleForSnapshot<T>(
+  style: StyleVisibilityTarget,
+  computedVisibility: string,
+  fn: () => T
+): T {
+  if (computedVisibility !== 'hidden') {
+    return fn();
+  }
+  const prevValue = style.getPropertyValue('visibility');
+  const prevPriority = style.getPropertyPriority('visibility');
+  style.setProperty('visibility', 'visible', 'important');
+  try {
+    return fn();
+  } finally {
+    if (prevValue) {
+      style.setProperty('visibility', prevValue, prevPriority);
+    } else {
+      style.removeProperty('visibility');
+    }
+  }
+}
+
 export async function captureWindowSnapshot(
   el: HTMLElement
 ): Promise<GenieWindowSnapshot> {
@@ -525,7 +586,11 @@ export async function captureWindowSnapshot(
 
   try {
     const clone = el.cloneNode(true) as HTMLElement;
-    copyComputedStyles(el, clone);
+    withElementVisibleForSnapshot(
+      el.style,
+      getComputedStyle(el).visibility,
+      () => copyComputedStyles(el, clone)
+    );
     inlineCloneMediaElements(el, clone);
 
     clone.style.margin = '0';

@@ -24,6 +24,7 @@ import { AiComposerWorkingBeam } from './AiComposerWorkingBeam';
 interface AiComposerProps {
   isDark: boolean;
   aiReady: boolean;
+  suppressFocusSweep?: boolean;
   sending: boolean;
   petRgb: string;
   input: string;
@@ -52,6 +53,7 @@ interface AiComposerProps {
 export const AiComposer: React.FC<AiComposerProps> = ({
   isDark,
   aiReady,
+  suppressFocusSweep = false,
   sending,
   petRgb,
   input,
@@ -90,7 +92,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
             : 'border-black/[0.06] bg-[#f7f7f8] opacity-75'
         }`}
       >
-        {aiReady && (
+        {aiReady && !suppressFocusSweep && (
           <span
             aria-hidden="true"
             style={{
