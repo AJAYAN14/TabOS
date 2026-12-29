@@ -9,7 +9,11 @@ import {
   toDateKey,
 } from '../../../engine/calendar';
 import type { LocaleMessages } from '../../../i18n';
-import type { CalendarContextMenuState, CalendarViewMode } from './calendarModalUtils';
+import type {
+  CalendarContextMenuState,
+  CalendarViewMode,
+  ProjectedReminder,
+} from './calendarModalUtils';
 
 interface UseCalendarActionsParams {
   viewMode: CalendarViewMode;
@@ -36,7 +40,25 @@ interface UseCalendarActionsParams {
   setContextMenu: React.Dispatch<React.SetStateAction<CalendarContextMenuState | null>>;
   setIcsNotice: React.Dispatch<React.SetStateAction<string>>;
   addCalendar: (name: string) => string;
-  updateCalendar: (id: string, patch: Partial<Pick<CalendarGroup, 'name' | 'color' | 'visible'>>) => void;
+  updateCalendar: (
+    id: string,
+    patch: Partial<
+      Pick<
+        CalendarGroup,
+        | 'name'
+        | 'color'
+        | 'visible'
+        | 'groupName'
+        | 'customColorHex'
+        | 'description'
+        | 'ignoreAlerts'
+        | 'isSubscription'
+        | 'subscriptionUrl'
+        | 'lastSyncedAt'
+        | 'updatedAt'
+      >
+    >
+  ) => void;
   importCalendarEvents: (
     inputs: Omit<CalendarEvent, 'id' | 'createdAt'>[]
   ) => number;
@@ -239,6 +261,24 @@ export function useCalendarActions({
     });
   };
 
+  const openReminderContextMenu = (e: React.MouseEvent, rem: ProjectedReminder) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    setContextMenu({
+      kind: 'reminder-item',
+      reminder: rem,
+      anchorRect: {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+      },
+      x: e.clientX,
+      y: e.clientY,
+    });
+  };
+
   return {
     shiftMain,
     handleJumpToday,
@@ -252,5 +292,7 @@ export function useCalendarActions({
     openHeaderContextMenu,
     openDateCellContextMenu,
     openEventContextMenu,
+    openReminderContextMenu,
+    showNotice,
   };
 }

@@ -1,7 +1,6 @@
 import React from 'react';
 import { CalendarDays, Inbox } from 'lucide-react';
 import type { CalendarEvent } from '../../../types';
-import { parseCalendarDateKey } from '../../../engine/calendar';
 import type { LocaleMessages } from '../../../i18n';
 import type { CalendarViewMode } from './calendarModalUtils';
 
@@ -20,14 +19,14 @@ interface CalendarInboxPopoverProps {
   inboxOpen: boolean;
   systemDark: boolean;
   flatControlPillClass: string;
-  viewMode: CalendarViewMode;
+  viewMode?: CalendarViewMode;
   inboxUpcomingItems: readonly CalendarInboxUpcomingItem[];
   t: LocaleMessages;
   onToggleSidebar: () => void;
   onToggleInbox: () => void;
-  onSelectDateAndSync: (date: Date, targetView?: CalendarViewMode) => void;
-  onSelectEventId: (eventId: string) => void;
-  onCloseInbox: () => void;
+  onSelectDateAndSync?: (date: Date, targetView?: CalendarViewMode) => void;
+  onSelectEventId?: (eventId: string) => void;
+  onCloseInbox?: () => void;
 }
 
 export const CalendarInboxPopover: React.FC<CalendarInboxPopoverProps> = ({
@@ -36,14 +35,10 @@ export const CalendarInboxPopover: React.FC<CalendarInboxPopoverProps> = ({
   inboxOpen,
   systemDark,
   flatControlPillClass,
-  viewMode,
   inboxUpcomingItems,
   t,
   onToggleSidebar,
   onToggleInbox,
-  onSelectDateAndSync,
-  onSelectEventId,
-  onCloseInbox,
 }) => (
   <div
     ref={inboxWrapRef}
@@ -67,7 +62,13 @@ export const CalendarInboxPopover: React.FC<CalendarInboxPopoverProps> = ({
         aria-expanded={sidebarOpen}
         title={t.calendarToggleSidebar}
         className={`flex h-6 w-7 items-center justify-center rounded-full transition cursor-pointer ${
-          systemDark ? 'hover:bg-white/[0.12]' : 'hover:bg-black/[0.07]'
+          sidebarOpen && !inboxOpen
+            ? systemDark
+              ? 'bg-white/[0.16]'
+              : 'bg-white shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+            : systemDark
+            ? 'hover:bg-white/[0.12]'
+            : 'hover:bg-black/[0.07]'
         }`}
       >
         <CalendarDays className="h-[14px] w-[14px] opacity-80" />
@@ -78,10 +79,10 @@ export const CalendarInboxPopover: React.FC<CalendarInboxPopoverProps> = ({
         aria-label={t.calendarInboxTitle}
         title={t.calendarInboxTitle}
         className={`relative flex h-6 w-7 items-center justify-center rounded-full transition cursor-pointer ${
-          inboxOpen
+          sidebarOpen && inboxOpen
             ? systemDark
-              ? 'bg-white/[0.18]'
-              : 'bg-black/[0.1]'
+              ? 'bg-white/[0.16]'
+              : 'bg-white shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
             : systemDark
             ? 'hover:bg-white/[0.12]'
             : 'hover:bg-black/[0.07]'
@@ -91,76 +92,10 @@ export const CalendarInboxPopover: React.FC<CalendarInboxPopoverProps> = ({
         {inboxUpcomingItems.length > 0 && (
           <span
             aria-hidden="true"
-            className="absolute right-[5px] top-[5px] h-1.5 w-1.5 rounded-full bg-[#007aff]"
+            className="absolute right-[5px] top-[5px] h-1.5 w-1.5 rounded-full bg-[#ff3b30]"
           />
         )}
       </button>
     </div>
-
-    {inboxOpen && (
-      <div
-        className={`absolute left-0 top-9 z-50 w-[256px] max-h-[290px] overflow-y-auto rounded-[14px] border p-2 backdrop-blur-2xl select-none ${
-          systemDark
-            ? 'bg-[#28282c]/96 border-white/[0.14] shadow-[0_18px_40px_rgba(0,0,0,0.52)]'
-            : 'bg-white/98 border-black/[0.08] shadow-[0_16px_38px_rgba(15,23,42,0.16)]'
-        }`}
-      >
-        <div
-          className={`px-2 pb-1.5 text-[11.5px] font-semibold ${
-            systemDark ? 'text-white/55' : 'text-[#6e6e73]'
-          }`}
-        >
-          {t.calendarInboxTitle}
-        </div>
-        {inboxUpcomingItems.length === 0 ? (
-          <div
-            className={`px-2 py-5 text-center text-[12px] ${
-              systemDark ? 'text-white/42' : 'text-[#8e8e93]'
-            }`}
-          >
-            {t.calendarInboxEmpty}
-          </div>
-        ) : (
-          <div className="space-y-0.5">
-            {inboxUpcomingItems.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => {
-                  const d = parseCalendarDateKey(item.dateKey);
-                  if (d) {
-                    onSelectDateAndSync(d, viewMode === 'year' ? 'month' : undefined);
-                  }
-                  if (item.event) {
-                    onSelectEventId(item.event.id);
-                  }
-                  onCloseInbox();
-                }}
-                className={`flex w-full items-center justify-between gap-2 rounded-[8px] px-2 py-1.5 text-left transition-colors cursor-pointer ${
-                  systemDark ? 'hover:bg-white/[0.08]' : 'hover:bg-black/[0.045]'
-                }`}
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: item.colorHex }}
-                  />
-                  <span className="truncate text-[12px] font-medium">
-                    {item.title}
-                  </span>
-                </div>
-                <span
-                  className={`shrink-0 text-[10.5px] tabular-nums ${
-                    systemDark ? 'text-white/45' : 'text-[#8e8e93]'
-                  }`}
-                >
-                  {item.dateKey.slice(5)}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    )}
   </div>
 );

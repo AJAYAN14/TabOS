@@ -18,6 +18,7 @@ export interface UseGenieWindowBindingOptions {
 }
 
 export interface UseGenieWindowBindingResult {
+  isDormantMinimized: boolean;
   hiddenForGenieRef: React.MutableRefObject<boolean>;
   minimizedRef: React.MutableRefObject<boolean>;
   skipEnterAnimationRef: React.MutableRefObject<boolean>;
@@ -50,12 +51,15 @@ export function useGenieWindowBinding({
   const onMinimizeWindowRef = useRef(onMinimizeWindow);
   onMinimizeWindowRef.current = onMinimizeWindow;
 
+  const isDormantMinimized = !open && minimized;
+  const keepRefsAlive = open || minimized;
+
   useLayoutEffect(() => {
     if (dialogElementRef) {
-      dialogElementRef.current = open ? dialogRef.current : null;
+      dialogElementRef.current = keepRefsAlive ? dialogRef.current : null;
     }
     if (backdropElementRef) {
-      backdropElementRef.current = open ? backdropRef.current : null;
+      backdropElementRef.current = keepRefsAlive ? backdropRef.current : null;
     }
     if (open && skipEnterAnimation && hiddenForGenie && backdropRef.current) {
       backdropRef.current.style.opacity = '0';
@@ -70,6 +74,7 @@ export function useGenieWindowBinding({
     };
   }, [
     open,
+    keepRefsAlive,
     dialogElementRef,
     backdropElementRef,
     dialogRef,
@@ -91,14 +96,20 @@ export function useGenieWindowBinding({
   );
 
   return {
+    isDormantMinimized,
     hiddenForGenieRef,
     minimizedRef,
     skipEnterAnimationRef,
     handleMinimizeClick,
     isRestoringOpen,
-    genieBackdropClassName: hiddenForGenie ? 'pointer-events-none' : '',
-    genieDialogClassName: hiddenForGenie
-      ? 'pointer-events-none opacity-0 invisible'
+    genieBackdropClassName: isDormantMinimized
+      ? 'pointer-events-none opacity-0 invisible ![backdrop-filter:none] ![-webkit-backdrop-filter:none]'
+      : hiddenForGenie
+      ? 'pointer-events-none'
       : '',
+    genieDialogClassName:
+      hiddenForGenie || isDormantMinimized
+        ? 'pointer-events-none opacity-0 invisible'
+        : '',
   };
 }

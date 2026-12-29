@@ -66,14 +66,21 @@ export const CalendarHeaderBar: React.FC<CalendarHeaderBarProps> = ({
       {viewMode === 'year' && lang === 'zh-CN' && showHolidays && (
         <div
           className={`hidden sm:flex items-center gap-3 text-[11.5px] ${
-            systemDark ? 'text-white/60' : 'text-[#3c3c43]'
+            systemDark ? 'text-white/75' : 'text-[#3c3c43]'
           }`}
         >
-          <span>{yearLegendText}</span>
           <span className="inline-flex items-center gap-1.5">
             <span
               aria-hidden="true"
-              className="inline-block h-[1.5px] w-2.5 rounded-full"
+              className="inline-block h-[2px] w-3 rounded-full"
+              style={{ backgroundColor: accentRed }}
+            />
+            <span>{yearLegendText.replace(/\s+/g, '')}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="inline-block h-[1.5px] w-3 rounded-full"
               style={{ backgroundColor: accentRed }}
             />
             <span>农历初一</span>
@@ -81,19 +88,25 @@ export const CalendarHeaderBar: React.FC<CalendarHeaderBarProps> = ({
         </div>
       )}
 
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div
+        className={`inline-flex h-[26px] items-center rounded-full p-[2px] shrink-0 ${flatControlPillClass}`}
+      >
         <button
           type="button"
           onClick={() => onShiftMain(-1)}
           aria-label={prevAriaLabel}
-          className={`flex h-[24px] w-[24px] items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
+          className={`flex h-[22px] w-[22px] items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
+            systemDark ? 'hover:bg-white/[0.12]' : 'hover:bg-black/[0.06]'
+          }`}
         >
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>
         <button
           type="button"
           onClick={onJumpToday}
-          className={`h-[24px] rounded-full px-3 text-[11.5px] font-semibold transition active:scale-[0.97] cursor-pointer ${flatControlPillClass}`}
+          className={`h-[22px] rounded-full px-2.5 text-[11.5px] font-medium transition active:scale-[0.97] cursor-pointer ${
+            systemDark ? 'hover:bg-white/[0.12]' : 'hover:bg-black/[0.06]'
+          }`}
         >
           {t.calendarToday}
         </button>
@@ -101,7 +114,9 @@ export const CalendarHeaderBar: React.FC<CalendarHeaderBarProps> = ({
           type="button"
           onClick={() => onShiftMain(1)}
           aria-label={nextAriaLabel}
-          className={`flex h-[24px] w-[24px] items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
+          className={`flex h-[22px] w-[22px] items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
+            systemDark ? 'hover:bg-white/[0.12]' : 'hover:bg-black/[0.06]'
+          }`}
         >
           <ChevronRight className="h-3.5 w-3.5" />
         </button>

@@ -179,6 +179,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
   });
 
   const {
+    isDormantMinimized,
     hiddenForGenieRef,
     minimizedRef,
     skipEnterAnimationRef,
@@ -586,7 +587,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
     [snapshot?.sunrise, snapshot?.sunset, snapshot?.daily]
   );
 
-  if (!open || !data) return null;
+  if ((!open && !minimized) || !data) return null;
 
   const activeKey = getTargetKey(activeTarget);
   const isRefreshingActive = refreshingKey === activeKey;
@@ -830,6 +831,8 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
   return (
     <div
       ref={backdropRef}
+      aria-hidden={isDormantMinimized || undefined}
+      inert={isDormantMinimized ? true : undefined}
       className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#10141d]/38 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
@@ -839,6 +842,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
     >
       <div
         ref={dialogRef}
+        data-theme="dark"
         className={`flex will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen'

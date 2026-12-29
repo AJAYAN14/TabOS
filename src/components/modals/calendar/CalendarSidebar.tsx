@@ -9,8 +9,13 @@ import {
   Upload,
 } from 'lucide-react';
 import type { CalendarGroup, CalendarPrefs } from '../../../types';
-import { getCalendarColorHex, type CalendarCell } from '../../../engine/calendar';
+import {
+  parseCalendarDateKey,
+  resolveCalendarColorHex,
+  type CalendarCell,
+} from '../../../engine/calendar';
 import type { LocaleMessages } from '../../../i18n';
+import type { CalendarInboxUpcomingItem } from './CalendarInboxPopover';
 import {
   SubscriptionWavesIcon,
   type CalendarContextMenuState,
@@ -19,6 +24,8 @@ import {
 
 interface CalendarSidebarProps {
   sidebarOpen: boolean;
+  inboxMode?: boolean;
+  inboxUpcomingItems?: readonly CalendarInboxUpcomingItem[];
   sidebarMotionClass: string;
   floatingSidebarClass: string;
   systemDark: boolean;
@@ -46,16 +53,20 @@ interface CalendarSidebarProps {
   onCommitCalendarRename: () => void;
   onCancelRenameCalendar: () => void;
   onCreateNewCalendar: () => void;
+  onOpenSubscribeModal?: () => void;
   onToggleRemindersLayer: () => void;
   onToggleHolidaysLayer: () => void;
   onImportICSFile: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onExportICS: () => void;
   onShiftMini: (delta: number) => void;
   onSelectMiniDate: (date: Date) => void;
+  onSelectInboxEvent?: (date: Date, eventId?: string) => void;
 }
 
 export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
   sidebarOpen,
+  inboxMode = false,
+  inboxUpcomingItems = [],
   sidebarMotionClass,
   floatingSidebarClass,
   systemDark,
@@ -82,13 +93,34 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
   onCommitCalendarRename,
   onCancelRenameCalendar,
   onCreateNewCalendar,
+  onOpenSubscribeModal,
   onToggleRemindersLayer,
   onToggleHolidaysLayer,
   onImportICSFile,
   onExportICS,
   onShiftMini,
   onSelectMiniDate,
-}) => (
+  onSelectInboxEvent,
+}) => {
+  const [inboxTab, setInboxTab] = React.useState<'new' | 'replied'>('new');
+
+  const groupedCalendars = React.useMemo(() => {
+    const groups = new Map<string, CalendarGroup[]>();
+    for (const cal of calendars) {
+      const key = cal.groupName?.trim() || t.calendarCalendarsSection;
+      const list = groups.get(key) ?? [];
+      list.push(cal);
+      groups.set(key, list);
+    }
+    for (const customGroup of calendarPrefs.calendarGroups ?? []) {
+      if (!groups.has(customGroup)) {
+        groups.set(customGroup, []);
+      }
+    }
+    return Array.from(groups.entries());
+  }, [calendars, calendarPrefs.calendarGroups, t.calendarCalendarsSection]);
+
+  return (
   <aside
     aria-hidden={!sidebarOpen}
     inert={!sidebarOpen}
@@ -105,125 +137,262 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
           : '-translate-y-2 sm:translate-y-0 sm:-translate-x-5 opacity-0'
       }`}
     >
-      <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-1.5 space-y-3.5 select-none">
-        <section>
-          <div
-            className={`mb-1 px-2 text-[11px] font-semibold ${
-              systemDark ? 'text-white/45' : 'text-[#8e8e93]'
-            }`}
-          >
-            {t.calendarCalendarsSection}
-          </div>
-          <div className="space-y-0.5">
-            {calendars.map((cal) => {
-              const colorHex = getCalendarColorHex(cal.color, systemDark);
-              const isRenaming = renamingCalId === cal.id;
-              return (
-                <div
-                  key={cal.id}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onSetContextMenu({
-                      kind: 'calendar-group',
-                      calendarId: cal.id,
-                      x: e.clientX,
-                      y: e.clientY,
-                    });
-                  }}
-                  className={`group flex items-center justify-between gap-2 rounded-[8px] px-2 py-[5px] transition-colors ${
-                    systemDark ? 'hover:bg-white/[0.06]' : 'hover:bg-black/[0.045]'
-                  }`}
-                >
-                  <div className="flex flex-1 min-w-0 items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onToggleCalendarVisible(cal.id, !cal.visible)}
-                      style={
-                        cal.visible
-                          ? { backgroundColor: colorHex, borderColor: colorHex }
-                          : { borderColor: colorHex }
+      <div
+        onContextMenu={(e) => {
+          if (inboxMode) return;
+          e.preventDefault();
+          onSetContextMenu({
+            kind: 'sidebar-blank',
+            x: e.clientX,
+            y: e.clientY,
+          });
+        }}
+        className="flex-1 min-h-0 overflow-y-auto px-2.5 py-1.5 space-y-3.5 select-none"
+      >
+        {inboxMode ? (
+          <section className="space-y-2.5">
+            <div
+              className={`relative grid grid-cols-2 rounded-full p-[2px] ${
+                systemDark ? 'bg-white/[0.08]' : 'bg-black/[0.055]'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 'calc((100% - 4px) / 2)',
+                  transform: `translateX(${inboxTab === 'replied' ? '100%' : '0%'})`,
+                  backgroundColor: accentRed,
+                }}
+                className="pointer-events-none absolute left-[2px] top-[2px] bottom-[2px] rounded-full transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+              />
+              <button
+                type="button"
+                onClick={() => setInboxTab('new')}
+                className={`relative z-10 rounded-full py-[3px] text-[11.5px] font-semibold transition-colors cursor-pointer ${
+                  inboxTab === 'new'
+                    ? 'text-white'
+                    : systemDark
+                    ? 'text-white/60 hover:text-white'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                }`}
+              >
+                {t.calendarInboxNewTab}
+              </button>
+              <button
+                type="button"
+                onClick={() => setInboxTab('replied')}
+                className={`relative z-10 rounded-full py-[3px] text-[11.5px] font-semibold transition-colors cursor-pointer ${
+                  inboxTab === 'replied'
+                    ? 'text-white'
+                    : systemDark
+                    ? 'text-white/60 hover:text-white'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                }`}
+              >
+                {t.calendarInboxRepliedTab}
+              </button>
+            </div>
+
+            {inboxTab === 'replied' ? (
+              <div
+                className={`px-2 py-8 text-center text-[12px] ${
+                  systemDark ? 'text-white/40' : 'text-[#8e8e93]'
+                }`}
+              >
+                {t.calendarInboxRepliedEmpty}
+              </div>
+            ) : inboxUpcomingItems.length === 0 ? (
+              <div
+                className={`px-2 py-8 text-center text-[12px] ${
+                  systemDark ? 'text-white/40' : 'text-[#8e8e93]'
+                }`}
+              >
+                {t.calendarInboxEmpty}
+              </div>
+            ) : (
+              <div className="space-y-0.5">
+                {inboxUpcomingItems.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      const d = parseCalendarDateKey(item.dateKey);
+                      if (d && onSelectInboxEvent) {
+                        onSelectInboxEvent(d, item.event?.id);
                       }
-                      className="flex h-[14px] w-[14px] shrink-0 items-center justify-center rounded-[4px] border-[1.5px] transition-colors cursor-pointer"
-                    >
-                      {cal.visible && <Check className="h-2.5 w-2.5 text-white stroke-[3]" />}
-                    </button>
-
-                    {isRenaming ? (
-                      <input
-                        type="text"
-                        autoFocus
-                        value={renamingCalValue}
-                        onChange={(e) => onChangeRenameValue(e.target.value)}
-                        onBlur={onCommitCalendarRename}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            onCommitCalendarRename();
-                          } else if (e.key === 'Escape') {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            onCancelRenameCalendar();
-                          }
-                        }}
-                        className={`w-full min-w-0 rounded px-1 py-0 text-[12.5px] outline-none ring-1 ${
-                          systemDark
-                            ? 'bg-black/40 text-white ring-[#0a84ff]'
-                            : 'bg-white text-[#1d1d1f] ring-[#007aff]'
-                        }`}
-                      />
-                    ) : (
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 rounded-[8px] px-2 py-1.5 text-left transition-colors cursor-pointer ${
+                      systemDark ? 'hover:bg-white/[0.08]' : 'hover:bg-black/[0.05]'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
                       <span
-                        onDoubleClick={() => onStartRenameCalendar(cal.id, cal.name)}
-                        onClick={() => onToggleCalendarVisible(cal.id, !cal.visible)}
-                        className={`flex-1 truncate text-[12.5px] cursor-pointer ${
-                          systemDark ? 'text-white/90' : 'text-[#1d1d1f]'
-                        }`}
-                      >
-                        {cal.name}
-                      </span>
-                    )}
-                  </div>
-
-                  {!isRenaming && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        const r = e.currentTarget.getBoundingClientRect();
-                        onSetContextMenu({
-                          kind: 'calendar-group',
-                          calendarId: cal.id,
-                          x: r.left,
-                          y: r.bottom + 4,
-                        });
-                      }}
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer ${
-                        systemDark
-                          ? 'text-white/55 hover:bg-white/10 hover:text-white'
-                          : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: item.colorHex }}
+                      />
+                      <span className="truncate text-[12px] font-medium">{item.title}</span>
+                    </div>
+                    <span
+                      className={`shrink-0 text-[10.5px] tabular-nums ${
+                        systemDark ? 'text-white/45' : 'text-[#8e8e93]'
                       }`}
                     >
-                      <MoreHorizontal className="h-3.5 w-3.5" />
-                    </button>
-                  )}
+                      {item.dateKey.slice(5)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : (
+          <>
+            {groupedCalendars.map(([groupName, groupCals]) => (
+              <section key={groupName}>
+                <div
+                  className={`mb-1 px-2 text-[11px] font-semibold ${
+                    systemDark ? 'text-white/45' : 'text-[#8e8e93]'
+                  }`}
+                >
+                  {groupName}
                 </div>
-              );
-            })}
-          </div>
+                <div className="space-y-0.5">
+                  {groupCals.map((cal) => {
+                    const colorHex = resolveCalendarColorHex(cal, systemDark);
+                    const isRenaming = renamingCalId === cal.id;
+                    return (
+                      <div
+                        key={cal.id}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          onSetContextMenu({
+                            kind: 'calendar-group',
+                            calendarId: cal.id,
+                            x: e.clientX,
+                            y: e.clientY,
+                          });
+                        }}
+                        className={`group flex items-center justify-between gap-2 rounded-[8px] px-2 py-[5px] transition-colors ${
+                          systemDark ? 'hover:bg-white/[0.06]' : 'hover:bg-black/[0.045]'
+                        }`}
+                      >
+                        <div className="flex flex-1 min-w-0 items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onToggleCalendarVisible(cal.id, !cal.visible)}
+                            style={
+                              cal.visible
+                                ? { backgroundColor: colorHex, borderColor: colorHex }
+                                : { borderColor: colorHex }
+                            }
+                            className="flex h-[14px] w-[14px] shrink-0 items-center justify-center rounded-[4px] border-[1.5px] transition-colors cursor-pointer"
+                          >
+                            {cal.visible && (
+                              <Check className="h-2.5 w-2.5 text-white stroke-[3]" />
+                            )}
+                          </button>
 
-          <button
-            type="button"
-            onClick={onCreateNewCalendar}
-            className={`mt-0.5 flex w-full items-center gap-1.5 rounded-[8px] px-2 py-1 text-left text-[11.5px] transition-colors cursor-pointer ${
-              systemDark
-                ? 'text-white/44 hover:bg-white/[0.05] hover:text-white/85'
-                : 'text-[#8e8e93] hover:bg-black/[0.04] hover:text-[#1d1d1f]'
-            }`}
-          >
-            <Plus className="h-3 w-3 shrink-0" />
-            <span>{t.calendarNewCalendar}</span>
-          </button>
-        </section>
+                          {isRenaming ? (
+                            <input
+                              type="text"
+                              autoFocus
+                              value={renamingCalValue}
+                              onChange={(e) => onChangeRenameValue(e.target.value)}
+                              onBlur={onCommitCalendarRename}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  onCommitCalendarRename();
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  onCancelRenameCalendar();
+                                }
+                              }}
+                              className={`w-full min-w-0 rounded px-1 py-0 text-[12.5px] outline-none ring-1 ${
+                                systemDark
+                                  ? 'bg-black/40 text-white ring-[#0a84ff]'
+                                  : 'bg-white text-[#1d1d1f] ring-[#007aff]'
+                              }`}
+                            />
+                          ) : (
+                            <span
+                              onDoubleClick={() => onStartRenameCalendar(cal.id, cal.name)}
+                              onClick={() => onToggleCalendarVisible(cal.id, !cal.visible)}
+                              className={`flex-1 truncate text-[12.5px] cursor-pointer ${
+                                systemDark ? 'text-white/90' : 'text-[#1d1d1f]'
+                              }`}
+                            >
+                              {cal.name}
+                            </span>
+                          )}
+                        </div>
+
+                        {!isRenaming && (
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {cal.isSubscription && (
+                              <SubscriptionWavesIcon
+                                className={`h-3.5 w-3.5 shrink-0 ${
+                                  systemDark ? 'text-white/40' : 'text-[#8e8e93]'
+                                }`}
+                              />
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                const r = e.currentTarget.getBoundingClientRect();
+                                onSetContextMenu({
+                                  kind: 'calendar-group',
+                                  calendarId: cal.id,
+                                  x: r.left,
+                                  y: r.bottom + 4,
+                                });
+                              }}
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer ${
+                                systemDark
+                                  ? 'text-white/55 hover:bg-white/10 hover:text-white'
+                                  : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                              }`}
+                            >
+                              <MoreHorizontal className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+
+            <div className="space-y-0.5">
+              <button
+                type="button"
+                onClick={onCreateNewCalendar}
+                className={`flex w-full items-center gap-1.5 rounded-[8px] px-2 py-1 text-left text-[11.5px] transition-colors cursor-pointer ${
+                  systemDark
+                    ? 'text-white/44 hover:bg-white/[0.05] hover:text-white/85'
+                    : 'text-[#8e8e93] hover:bg-black/[0.04] hover:text-[#1d1d1f]'
+                }`}
+              >
+                <Plus className="h-3 w-3 shrink-0" />
+                <span>{t.calendarNewCalendar}</span>
+              </button>
+              {onOpenSubscribeModal && (
+                <button
+                  type="button"
+                  onClick={onOpenSubscribeModal}
+                  className={`flex w-full items-center gap-1.5 rounded-[8px] px-2 py-1 text-left text-[11.5px] transition-colors cursor-pointer ${
+                    systemDark
+                      ? 'text-white/44 hover:bg-white/[0.05] hover:text-white/85'
+                      : 'text-[#8e8e93] hover:bg-black/[0.04] hover:text-[#1d1d1f]'
+                  }`}
+                >
+                  <SubscriptionWavesIcon className="h-3 w-3 shrink-0" />
+                  <span>{t.calendarNewSubscription}</span>
+                </button>
+              )}
+            </div>
 
         <section>
           <div
@@ -342,6 +511,8 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
             </div>
           )}
         </section>
+          </>
+        )}
       </div>
 
       <div
@@ -436,4 +607,5 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
       </div>
     </div>
   </aside>
-);
+  );
+};

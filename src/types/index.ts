@@ -304,8 +304,23 @@ export interface CalendarGroup {
   name: string;
   color: CalendarColorId;
   visible: boolean;
+  groupName?: string;
+  customColorHex?: string;
+  description?: string;
+  ignoreAlerts?: boolean;
+  isSubscription?: boolean;
+  subscriptionUrl?: string;
+  lastSyncedAt?: number;
   createdAt: number;
   updatedAt?: number;
+}
+
+export interface CalendarAttachment {
+  id: string;
+  name: string;
+  size: number;
+  type: string;
+  dataUrl?: string;
 }
 
 export interface CalendarEvent {
@@ -318,6 +333,12 @@ export interface CalendarEvent {
   startTime?: string;
   endTime?: string;
   repeat?: CalendarRepeat;
+  location?: string;
+  url?: string;
+  attachments?: CalendarAttachment[];
+  travelTimeMinutes?: number;
+  alertMinutes?: number | null;
+  status?: 'busy' | 'free';
   notes?: string;
   createdAt: number;
   updatedAt?: number;
@@ -326,6 +347,13 @@ export interface CalendarEvent {
 export interface CalendarPrefs {
   showHolidays: boolean;
   showReminders: boolean;
+  showAllDayEvents?: boolean;
+  showCompletedReminders?: boolean;
+  showTravelTime?: boolean;
+  defaultDurationMinutes?: number;
+  dayStartHour?: number;
+  dayEndHour?: number;
+  calendarGroups?: string[];
 }
 
 export interface CalendarWidgetData {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Check } from 'lucide-react';
 import type { CalendarEvent } from '../../../types';
 import {
@@ -56,6 +56,9 @@ interface CalendarMonthViewProps {
     anchorRect: { left: number; top: number; right: number; bottom: number }
   ) => void;
   onEventContextMenu: (e: React.MouseEvent, ev: CalendarEvent) => void;
+  onReminderContextMenu: (e: React.MouseEvent, rem: ProjectedReminder) => void;
+  onEditReminder: (rem: ProjectedReminder, anchorEl: HTMLElement | null) => void;
+  onMoveEventToDate: (eventId: string, targetDateKey: string) => void;
   onCompleteTodo: (id: string) => void;
   onUncompleteTodo: (id: string) => void;
 }
@@ -65,7 +68,6 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
   weekStartsOn,
   monthWeeks,
   monthWeekAllDayLayouts,
-  selectedKey,
   selectedEventId,
   remindersByDate,
   gridLineClass,
@@ -83,9 +85,16 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
   onEditDraft,
   onDateCellContextMenu,
   onEventContextMenu,
+  onReminderContextMenu,
+  onEditReminder,
+  onMoveEventToDate,
   onCompleteTodo,
   onUncompleteTodo,
-}) => (
+}) => {
+  const [draggingEventId, setDraggingEventId] = useState<string | null>(null);
+  const [dragOverDateKey, setDragOverDateKey] = useState<string | null>(null);
+
+  return (
   <div
     onWheel={onWheel}
     className="flex flex-1 min-h-0 flex-col select-none"
@@ -139,7 +148,7 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
           >
             <div className="grid h-full grid-cols-7">
               {weekRow.map((cell, colIdx) => {
-                const isSelected = cell.dateKey === selectedKey;
+                const isDragOver = dragOverDateKey === cell.dateKey;
                 const isLastCol = colIdx === 6;
                 const isLunarFirst = cell.lunar.lunarDay === 1;
                 const pureLunarLabel = isLunarFirst
@@ -218,13 +227,38 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
                         bottom: r.bottom,
                       });
                     }}
+                    onDragOver={(e) => {
+                      if (!draggingEventId && !e.dataTransfer.types.includes('text/plain')) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverDateKey !== cell.dateKey) {
+                        setDragOverDateKey(cell.dateKey);
+                      }
+                    }}
+                    onDragLeave={(e) => {
+                      if (
+                        dragOverDateKey === cell.dateKey &&
+                        !e.currentTarget.contains(e.relatedTarget as Node | null)
+                      ) {
+                        setDragOverDateKey(null);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const eventId = draggingEventId || e.dataTransfer.getData('text/plain');
+                      setDraggingEventId(null);
+                      setDragOverDateKey(null);
+                      if (eventId) {
+                        onMoveEventToDate(eventId, cell.dateKey);
+                      }
+                    }}
                     className={`flex min-h-0 flex-col px-1.5 pt-1 pb-1 overflow-hidden cursor-pointer transition-colors ${
                       isLastCol ? '' : `border-r ${gridLineClass}`
                     } ${
-                      isSelected
+                      isDragOver
                         ? systemDark
-                          ? 'bg-[#0a84ff]/[0.12]'
-                          : 'bg-[#007aff]/[0.055]'
+                          ? 'bg-[#0a84ff]/[0.16] ring-1 ring-inset ring-[#0a84ff]/50'
+                          : 'bg-[#007aff]/[0.08] ring-1 ring-inset ring-[#007aff]/40'
                         : systemDark
                         ? 'hover:bg-white/[0.025]'
                         : 'hover:bg-black/[0.014]'
@@ -311,6 +345,19 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
                         return (
                           <div
                             key={occ.occurrenceKey}
+                            draggable
+                            onDragStart={(e) => {
+                              e.stopPropagation();
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', occ.event.id);
+                              setDraggingEventId(occ.event.id);
+                              onSelectDate(cell.date);
+                              onSelectEventId(occ.event.id);
+                            }}
+                            onDragEnd={() => {
+                              setDraggingEventId(null);
+                              setDragOverDateKey(null);
+                            }}
                             onClick={(e) => {
                               e.stopPropagation();
                               onSelectDate(cell.date);
@@ -358,18 +405,33 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
                       {visibleRems.map((rem) => (
                         <div
                           key={`m-rem-${rem.item.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className={`flex items-center gap-1 truncate rounded-[4px] px-1 py-[1px] text-[10.5px] leading-[1.3] ${
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectDate(cell.date);
+                            onEditReminder(rem, e.currentTarget);
+                          }}
+                          onContextMenu={(e) => {
+                            onSelectDate(cell.date);
+                            onReminderContextMenu(e, rem);
+                          }}
+                          className={`flex items-center gap-1 truncate rounded-[4px] px-1 py-[1px] text-[10.5px] leading-[1.3] cursor-pointer transition-colors ${
                             rem.completed ? 'opacity-45 line-through' : ''
-                          } ${systemDark ? 'text-white/75' : 'text-[#3c3c43]'}`}
+                          } ${
+                            systemDark
+                              ? 'text-white/75 hover:bg-white/[0.06]'
+                              : 'text-[#3c3c43] hover:bg-black/[0.04]'
+                          }`}
                         >
                           <button
                             type="button"
-                            onClick={() =>
-                              rem.completed
-                                ? onUncompleteTodo(rem.item.id)
-                                : onCompleteTodo(rem.item.id)
-                            }
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (rem.completed) {
+                                onUncompleteTodo(rem.item.id);
+                              } else {
+                                onCompleteTodo(rem.item.id);
+                              }
+                            }}
                             className={`flex h-[11px] w-[11px] shrink-0 items-center justify-center rounded-full border cursor-pointer ${
                               rem.completed
                                 ? 'bg-[#0a84ff] border-[#0a84ff] text-white'
@@ -421,6 +483,14 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
                     onSelectEvent={(id) => onSelectEventId(id)}
                     onEditEvent={onEditDraft}
                     onEventContextMenu={onEventContextMenu}
+                    onDragStartEvent={(ev) => {
+                      setDraggingEventId(ev.id);
+                      onSelectEventId(ev.id);
+                    }}
+                    onDragEndEvent={() => {
+                      setDraggingEventId(null);
+                      setDragOverDateKey(null);
+                    }}
                   />
                 ))}
               </div>
@@ -430,4 +500,5 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
       })}
     </div>
   </div>
-);
+  );
+};

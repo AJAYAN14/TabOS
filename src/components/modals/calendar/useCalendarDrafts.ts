@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import type { CalendarEvent, CalendarGroup, CalendarPrefs, TodoList } from '../../../types';
+import type { CalendarEvent, CalendarGroup, CalendarPrefs, TodoItem, TodoList } from '../../../types';
 import type { TodoCreateOptions } from '../../../store/slices/types';
 import {
   addDaysToDate,
@@ -26,6 +26,7 @@ interface UseCalendarDraftsParams {
   ) => void;
   removeCalendarEvent: (id: string) => void;
   addTodo: (title: string, text?: string, options?: TodoCreateOptions) => string;
+  updateTodo?: (id: string, patch: Partial<Omit<TodoItem, 'id' | 'dateAdded'>>) => void;
   updateCalendarPrefs: (patch: Partial<CalendarPrefs>) => void;
   setSelectedDate: React.Dispatch<React.SetStateAction<Date>>;
   setSelectedEventId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -40,6 +41,7 @@ export function useCalendarDrafts({
   updateCalendarEvent,
   removeCalendarEvent,
   addTodo,
+  updateTodo,
   updateCalendarPrefs,
   setSelectedDate,
   setSelectedEventId,
@@ -64,6 +66,13 @@ export function useCalendarDrafts({
           startTime: draft.allDay ? undefined : draft.startTime,
           endTime: draft.allDay ? undefined : draft.endTime,
           repeat: draft.repeat,
+          location: draft.location?.trim() || undefined,
+          url: draft.url?.trim() || undefined,
+          attachments:
+            draft.attachments && draft.attachments.length > 0 ? draft.attachments : undefined,
+          travelTimeMinutes:
+            !draft.allDay && draft.travelTimeMinutes ? draft.travelTimeMinutes : undefined,
+          alertMinutes: draft.alertMinutes ?? null,
           notes: draft.notes,
         });
         if (newId) setSelectedEventId(newId);
@@ -81,6 +90,13 @@ export function useCalendarDrafts({
             startTime: draft.allDay ? undefined : draft.startTime,
             endTime: draft.allDay ? undefined : draft.endTime,
             repeat: draft.repeat,
+            location: draft.location?.trim() || undefined,
+            url: draft.url?.trim() || undefined,
+            attachments:
+              draft.attachments && draft.attachments.length > 0 ? draft.attachments : undefined,
+            travelTimeMinutes:
+              !draft.allDay && draft.travelTimeMinutes ? draft.travelTimeMinutes : undefined,
+            alertMinutes: draft.alertMinutes ?? null,
             notes: draft.notes,
           });
         }
@@ -100,16 +116,30 @@ export function useCalendarDrafts({
       if (!draft) return;
       const trimmed = draft.title.trim();
       if (!trimmed) return;
+      if (draft.mode === 'edit' && draft.todoId && updateTodo) {
+        updateTodo(draft.todoId, {
+          title: trimmed,
+          text: draft.notes.trim() || undefined,
+          listId: draft.listId || todoLists[0]?.id,
+          dueDate: draft.hasDate === false ? undefined : draft.dueDate,
+          dueTime: draft.hasDate === false || !draft.hasTime ? undefined : draft.dueTime,
+          repeat: draft.repeat && draft.repeat !== 'none' ? draft.repeat : undefined,
+          priority: draft.priority ?? 'none',
+        });
+        return;
+      }
       addTodo(trimmed, draft.notes.trim(), {
         listId: draft.listId || todoLists[0]?.id,
-        dueDate: draft.dueDate,
-        dueTime: draft.hasTime ? draft.dueTime : undefined,
+        dueDate: draft.hasDate === false ? undefined : draft.dueDate,
+        dueTime: draft.hasDate === false || !draft.hasTime ? undefined : draft.dueTime,
+        repeat: draft.repeat && draft.repeat !== 'none' ? draft.repeat : undefined,
+        priority: draft.priority ?? 'none',
       });
       if (!calendarPrefs.showReminders) {
         updateCalendarPrefs({ showReminders: true });
       }
     },
-    [addTodo, calendarPrefs.showReminders, todoLists, updateCalendarPrefs]
+    [addTodo, calendarPrefs.showReminders, todoLists, updateCalendarPrefs, updateTodo]
   );
 
   const closeAndCommitReminderDraft = useCallback(() => {
@@ -269,6 +299,10 @@ export function useCalendarDrafts({
         startTime: formatMinutesToHHMM(clampedStart),
         endTime: formatMinutesToHHMM(clampedEnd),
         repeat: 'none',
+        location: '',
+        url: '',
+        alertMinutes: null,
+        timeExpanded: false,
         notes: '',
         anchorRect: rect
           ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
@@ -294,6 +328,13 @@ export function useCalendarDrafts({
         startTime: ev.startTime ?? '09:00',
         endTime: ev.endTime ?? '10:00',
         repeat: ev.repeat ?? 'none',
+        location: ev.location ?? '',
+        url: ev.url ?? '',
+        attachments: ev.attachments ?? [],
+        travelTimeMinutes: ev.travelTimeMinutes,
+        alertMinutes: ev.alertMinutes ?? null,
+        timeExpanded: false,
+        notesExpanded: Boolean(ev.url || (ev.attachments && ev.attachments.length > 0)),
         notes: ev.notes ?? '',
         anchorRect: rect
           ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }

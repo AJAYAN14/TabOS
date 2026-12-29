@@ -102,6 +102,35 @@ export function getCalendarColorHex(color: CalendarColorId, isDark: boolean): st
   return isDark ? found.darkHex : found.lightHex;
 }
 
+export function resolveCalendarColorHex(
+  group: Pick<CalendarGroup, 'color' | 'customColorHex'> | undefined,
+  isDark: boolean
+): string {
+  if (!group) return getCalendarColorHex('blue', isDark);
+  if (
+    typeof group.customColorHex === 'string' &&
+    /^#[0-9a-fA-F]{6}$/.test(group.customColorHex)
+  ) {
+    return group.customColorHex;
+  }
+  return getCalendarColorHex(group.color, isDark);
+}
+
+export function normalizeSubscriptionUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  const normalized = trimmed.replace(/^webcal:\/\//i, 'https://');
+  try {
+    const parsed = new URL(normalized);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 export function createDefaultCalendars(lang: 'zh-CN' | 'en' = 'zh-CN'): CalendarGroup[] {
   const isEn = lang === 'en';
   return [
@@ -146,11 +175,31 @@ export function normalizeCalendars(
     seen.add(obj.id);
     const color: CalendarColorId =
       obj.color && VALID_COLOR_IDS.has(obj.color) ? obj.color : 'blue';
+    const customColorHex =
+      typeof obj.customColorHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(obj.customColorHex)
+        ? obj.customColorHex
+        : undefined;
+    const subscriptionUrl =
+      typeof obj.subscriptionUrl === 'string'
+        ? normalizeSubscriptionUrl(obj.subscriptionUrl) ?? undefined
+        : undefined;
+
     valid.push({
       id: obj.id,
       name: obj.name.trim() || (lang === 'en' ? 'Calendar' : '日历'),
       color,
       visible: typeof obj.visible === 'boolean' ? obj.visible : true,
+      ...(typeof obj.groupName === 'string' && obj.groupName.trim()
+        ? { groupName: obj.groupName.trim() }
+        : {}),
+      ...(customColorHex ? { customColorHex } : {}),
+      ...(typeof obj.description === 'string' && obj.description.trim()
+        ? { description: obj.description.trim() }
+        : {}),
+      ...(typeof obj.ignoreAlerts === 'boolean' ? { ignoreAlerts: obj.ignoreAlerts } : {}),
+      ...(obj.isSubscription === true ? { isSubscription: true } : {}),
+      ...(subscriptionUrl ? { subscriptionUrl } : {}),
+      ...(typeof obj.lastSyncedAt === 'number' ? { lastSyncedAt: obj.lastSyncedAt } : {}),
       createdAt: typeof obj.createdAt === 'number' ? obj.createdAt : 0,
     });
   }
@@ -159,12 +208,55 @@ export function normalizeCalendars(
 
 export function normalizeCalendarPrefs(raw: unknown): CalendarPrefs {
   if (!raw || typeof raw !== 'object') {
-    return { showHolidays: true, showReminders: true };
+    return {
+      showHolidays: true,
+      showReminders: true,
+      showAllDayEvents: true,
+      showCompletedReminders: true,
+      showTravelTime: true,
+      defaultDurationMinutes: 60,
+      dayStartHour: 8,
+      dayEndHour: 18,
+    };
   }
   const obj = raw as Partial<CalendarPrefs>;
+  const duration =
+    typeof obj.defaultDurationMinutes === 'number' &&
+    obj.defaultDurationMinutes >= 15 &&
+    obj.defaultDurationMinutes <= 480
+      ? Math.round(obj.defaultDurationMinutes)
+      : 60;
+  const dayStartHour =
+    typeof obj.dayStartHour === 'number' && obj.dayStartHour >= 0 && obj.dayStartHour <= 22
+      ? Math.floor(obj.dayStartHour)
+      : 8;
+  const dayEndHour =
+    typeof obj.dayEndHour === 'number' &&
+    obj.dayEndHour > dayStartHour &&
+    obj.dayEndHour <= 24
+      ? Math.floor(obj.dayEndHour)
+      : Math.min(24, Math.max(dayStartHour + 1, 18));
+  const calendarGroups = Array.isArray(obj.calendarGroups)
+    ? Array.from(
+        new Set(
+          obj.calendarGroups
+            .filter((g): g is string => typeof g === 'string' && g.trim().length > 0)
+            .map((g) => g.trim())
+        )
+      )
+    : undefined;
   return {
     showHolidays: typeof obj.showHolidays === 'boolean' ? obj.showHolidays : true,
     showReminders: typeof obj.showReminders === 'boolean' ? obj.showReminders : true,
+    showAllDayEvents:
+      typeof obj.showAllDayEvents === 'boolean' ? obj.showAllDayEvents : true,
+    showCompletedReminders:
+      typeof obj.showCompletedReminders === 'boolean' ? obj.showCompletedReminders : true,
+    showTravelTime: typeof obj.showTravelTime === 'boolean' ? obj.showTravelTime : true,
+    defaultDurationMinutes: duration,
+    dayStartHour,
+    dayEndHour,
+    ...(calendarGroups && calendarGroups.length > 0 ? { calendarGroups } : {}),
   };
 }
 
@@ -703,6 +795,38 @@ export function normalizeCalendarEvents(
       startTime: allDay ? undefined : formatMinutesToHHMM(resolvedStartMin),
       endTime: allDay ? undefined : formatMinutesToHHMM(resolvedEndMin),
       repeat,
+      ...(typeof obj.location === 'string' && obj.location.trim()
+        ? { location: obj.location.trim() }
+        : {}),
+      ...(typeof obj.url === 'string' && obj.url.trim() ? { url: obj.url.trim() } : {}),
+      ...(Array.isArray(obj.attachments) && obj.attachments.length > 0
+        ? {
+            attachments: obj.attachments
+              .filter(
+                (att): att is NonNullable<CalendarEvent['attachments']>[number] =>
+                  Boolean(att) &&
+                  typeof att === 'object' &&
+                  typeof att.id === 'string' &&
+                  typeof att.name === 'string' &&
+                  typeof att.size === 'number' &&
+                  typeof att.type === 'string'
+              )
+              .map((att) => ({
+                id: att.id,
+                name: att.name,
+                size: att.size,
+                type: att.type,
+                ...(typeof att.dataUrl === 'string' ? { dataUrl: att.dataUrl } : {}),
+              })),
+          }
+        : {}),
+      ...(typeof obj.travelTimeMinutes === 'number' && obj.travelTimeMinutes > 0
+        ? { travelTimeMinutes: Math.round(obj.travelTimeMinutes) }
+        : {}),
+      ...(typeof obj.alertMinutes === 'number' || obj.alertMinutes === null
+        ? { alertMinutes: obj.alertMinutes }
+        : {}),
+      ...(obj.status === 'busy' || obj.status === 'free' ? { status: obj.status } : {}),
       notes: typeof obj.notes === 'string' ? obj.notes : '',
       createdAt: typeof obj.createdAt === 'number' ? obj.createdAt : 0,
     });
@@ -1368,4 +1492,173 @@ export function serializeEventsToICS(
 
   lines.push('END:VCALENDAR');
   return lines.join('\r\n');
+}
+
+export interface ParsedQuickEvent {
+  title: string;
+  startDate: string;
+  endDate: string;
+  allDay: boolean;
+  startTime?: string;
+  endTime?: string;
+}
+
+const ZH_NUM_MAP: Record<string, number> = {
+  零: 0,
+  一: 1,
+  二: 2,
+  两: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+  十: 10,
+  十一: 11,
+  十二: 12,
+};
+
+function parseZhHour(raw: string): number | null {
+  if (/^\d{1,2}$/.test(raw)) return Number(raw);
+  if (raw in ZH_NUM_MAP) return ZH_NUM_MAP[raw];
+  return null;
+}
+
+export function parseQuickEventInput(
+  rawInput: string,
+  baseDate: Date = new Date(),
+  defaultDurationMinutes = 60
+): ParsedQuickEvent | null {
+  const input = rawInput.trim();
+  if (!input) return null;
+
+  let text = input;
+  let targetDate = new Date(
+    baseDate.getFullYear(),
+    baseDate.getMonth(),
+    baseDate.getDate()
+  );
+  let matchedDate = false;
+
+  const dateMatch = text.match(/(\d{1,2})月(\d{1,2})[日号]?/);
+  if (dateMatch) {
+    const month = Number(dateMatch[1]);
+    const day = Number(dateMatch[2]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      let y = baseDate.getFullYear();
+      const candidate = new Date(y, month - 1, day);
+      if (candidate.getTime() < targetDate.getTime() - 86_400_000 * 30) {
+        y += 1;
+      }
+      targetDate = new Date(y, month - 1, day);
+      text = text.replace(dateMatch[0], ' ');
+      matchedDate = true;
+    }
+  }
+
+  if (!matchedDate) {
+    if (/大后天/.test(text)) {
+      targetDate = addDaysToDate(targetDate, 3);
+      text = text.replace(/大后天/, ' ');
+      matchedDate = true;
+    } else if (/后天/.test(text)) {
+      targetDate = addDaysToDate(targetDate, 2);
+      text = text.replace(/后天/, ' ');
+      matchedDate = true;
+    } else if (/明天|明日|\btomorrow\b/i.test(text)) {
+      targetDate = addDaysToDate(targetDate, 1);
+      text = text.replace(/明天|明日|\btomorrow\b/i, ' ');
+      matchedDate = true;
+    } else if (/今天|今日|\btoday\b/i.test(text)) {
+      text = text.replace(/今天|今日|\btoday\b/i, ' ');
+      matchedDate = true;
+    } else {
+        const wdMatch = text.match(/(下周|这周|本周|周|星期)([一二三四五六日天])/);
+        if (wdMatch) {
+          const prefix = wdMatch[1];
+          const ch = wdMatch[2];
+          const targetWd = ch === '日' || ch === '天' ? 0 : ZH_NUM_MAP[ch];
+          const currWd = targetDate.getDay();
+          if (prefix === '下周') {
+            const nextWeekStart = addDaysToDate(getStartOfWeek(targetDate, 1), 7);
+            targetDate = addDaysToDate(nextWeekStart, (targetWd + 6) % 7);
+          } else if (prefix === '这周' || prefix === '本周') {
+            const thisWeekStart = getStartOfWeek(targetDate, 1);
+            targetDate = addDaysToDate(thisWeekStart, (targetWd + 6) % 7);
+          } else {
+            const diff = (targetWd - currWd + 7) % 7;
+            targetDate = addDaysToDate(targetDate, diff);
+          }
+          text = text.replace(wdMatch[0], ' ');
+          matchedDate = true;
+        }
+    }
+  }
+
+  let period: 'am' | 'pm' | null = null;
+  if (/凌晨|早上|上午|清晨/.test(text)) {
+    period = 'am';
+    text = text.replace(/凌晨|早上|上午|清晨/g, ' ');
+  } else if (/中午|下午|傍晚|晚上|今晚|明晚|晚/.test(text)) {
+    period = 'pm';
+    text = text.replace(/中午|下午|傍晚|晚上|今晚|明晚|晚/g, ' ');
+  }
+
+  let startMinutes: number | null = null;
+  const colonTime = text.match(/\b(\d{1,2}):(\d{2})(?:\s*(am|pm))?\b/i);
+  if (colonTime) {
+    let h = Number(colonTime[1]);
+    const m = Number(colonTime[2]);
+    const suffix = colonTime[3]?.toLowerCase();
+    if (suffix === 'pm' && h < 12) h += 12;
+    else if (suffix === 'am' && h === 12) h = 0;
+    else if (!suffix && period === 'pm' && h < 12) h += 12;
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+      startMinutes = h * 60 + m;
+      text = text.replace(colonTime[0], ' ');
+    }
+  }
+
+  if (startMinutes === null) {
+    const zhTime = text.match(/(\d{1,2}|十[一二]?|[一二两三四五六七八九])[点时](半|(\d{1,2})分?)?/);
+    if (zhTime) {
+      const hRaw = parseZhHour(zhTime[1]);
+      if (hRaw !== null) {
+        let h = hRaw;
+        if (period === 'pm' && h < 12) h += 12;
+        if (period === 'am' && h === 12) h = 0;
+        let m = 0;
+        if (zhTime[2] === '半') m = 30;
+        else if (zhTime[3]) m = Number(zhTime[3]);
+        if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+          startMinutes = h * 60 + m;
+          text = text.replace(zhTime[0], ' ');
+        }
+      }
+    }
+  }
+
+  const title = text.replace(/\s+/g, ' ').trim() || input;
+  const dateKey = toDateKey(targetDate);
+
+  if (startMinutes === null) {
+    return {
+      title,
+      startDate: dateKey,
+      endDate: dateKey,
+      allDay: true,
+    };
+  }
+
+  const endMinutes = Math.min(23 * 60 + 59, startMinutes + Math.max(15, defaultDurationMinutes));
+  return {
+    title,
+    startDate: dateKey,
+    endDate: dateKey,
+    allDay: false,
+    startTime: formatMinutesToHHMM(startMinutes),
+    endTime: formatMinutesToHHMM(endMinutes),
+  };
 }

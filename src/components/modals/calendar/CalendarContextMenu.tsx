@@ -1,11 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CalendarPlus,
   Check,
+  ChevronRight,
   ClipboardPaste,
   Copy,
+  CopyPlus,
+  FolderPlus,
+  Info,
   ListTodo,
-  Pencil,
+  RefreshCw,
   Scissors,
   Trash2,
 } from 'lucide-react';
@@ -15,7 +20,11 @@ import type {
   CalendarGroup,
   CalendarPrefs,
 } from '../../../types';
-import { CALENDAR_COLORS } from '../../../engine/calendar';
+import {
+  CALENDAR_COLORS,
+  parseCalendarDateKey,
+  resolveCalendarColorHex,
+} from '../../../engine/calendar';
 import type { LocaleMessages } from '../../../i18n';
 import { MAC_SYSTEM_FONT } from '../../widgets/widgetTheme';
 import type {
@@ -53,13 +62,24 @@ interface CalendarContextMenuProps {
   ) => void;
   onCopyEvent: (event: CalendarEvent) => void;
   onCutEvent: (event: CalendarEvent) => void;
+  onDuplicateEvent?: (event: CalendarEvent) => void;
+  onMoveEventToCalendar?: (eventId: string, calendarId: string) => void;
   onDeleteEvent: (eventId: string) => void;
+  onToggleCompleteReminder?: (todoId: string, nextCompleted: boolean) => void;
+  onDeleteReminder?: (todoId: string) => void;
+  onOpenCalendarInfo?: (calendarId: string) => void;
+  onCreateNewCalendar?: () => void;
+  onCreateNewGroup?: () => void;
+  onRefreshSubscriptions?: () => void;
   onStartRenameCalendar: (calendarId: string, name: string) => void;
   onUpdateCalendarColor: (calendarId: string, color: CalendarColorId) => void;
   onRemoveCalendar: (calendarId: string) => void;
   onChangeWeekStartsOn: (weekStartsOn: 0 | 1) => void;
   onToggleRemindersLayer: () => void;
   onToggleHolidaysLayer: () => void;
+  onToggleAllDayEvents?: () => void;
+  onToggleCompletedReminders?: () => void;
+  onToggleTravelTime?: () => void;
 }
 
 export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
@@ -79,317 +99,548 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
   onEditEvent,
   onCopyEvent,
   onCutEvent,
+  onDuplicateEvent,
+  onMoveEventToCalendar,
   onDeleteEvent,
+  onToggleCompleteReminder,
+  onDeleteReminder,
+  onOpenCalendarInfo,
+  onCreateNewCalendar,
+  onCreateNewGroup,
+  onRefreshSubscriptions,
   onStartRenameCalendar,
   onUpdateCalendarColor,
   onRemoveCalendar,
   onChangeWeekStartsOn,
   onToggleRemindersLayer,
   onToggleHolidaysLayer,
-}) => (
-  <div
-    ref={contextMenuRef}
-    role="menu"
-    onMouseDown={(e) => e.stopPropagation()}
-    onContextMenu={(e) => e.preventDefault()}
-    style={{
-      left: `${Math.max(12, Math.min(contextMenu.x, window.innerWidth - 208))}px`,
-      top: `${Math.max(12, Math.min(contextMenu.y, window.innerHeight - 220))}px`,
-      fontFamily: MAC_SYSTEM_FONT,
-    }}
-    className={`fixed z-[10140] min-w-[184px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
-      systemDark
-        ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
-        : 'bg-[#f5f5f7]/95 border-black/[0.09] text-[#1d1d1f] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
-    }`}
-  >
-    {contextMenu.kind === 'date-cell' ? (
-      <div className="space-y-0.5">
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            const { date, allDay, startMinutes, anchorRect } = contextMenu;
-            onCloseMenu();
-            onCreateEvent(date, allDay, startMinutes, anchorRect);
-          }}
-          className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
-            systemDark
-              ? 'hover:bg-[#0a84ff] hover:text-white'
-              : 'hover:bg-[#007aff] hover:text-white'
-          }`}
-        >
-          <CalendarPlus className="h-[15px] w-[15px] shrink-0 opacity-85" />
-          <span>{t.calendarNewEvent}</span>
-        </button>
+  onToggleAllDayEvents,
+  onToggleCompletedReminders,
+  onToggleTravelTime,
+}) => {
+  const [moveSubmenuOpen, setMoveSubmenuOpen] = useState(false);
 
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            const { date, allDay, startMinutes, anchorRect } = contextMenu;
-            onCloseMenu();
-            onCreateReminder(date, !allDay, startMinutes, anchorRect);
-          }}
-          className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
-            systemDark
-              ? 'hover:bg-[#0a84ff] hover:text-white'
-              : 'hover:bg-[#007aff] hover:text-white'
-          }`}
-        >
-          <ListTodo className="h-[15px] w-[15px] shrink-0 opacity-85" />
-          <span>{t.calendarNewReminder}</span>
-        </button>
+  const itemClass = `flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
+    systemDark
+      ? 'hover:bg-[#0a84ff] hover:text-white'
+      : 'hover:bg-[#007aff] hover:text-white'
+  }`;
+  const dividerClass = `my-1 h-px ${systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'}`;
 
-        <button
-          type="button"
-          role="menuitem"
-          disabled={!copiedEvent}
-          onClick={() => {
-            if (!copiedEvent) return;
-            const { date, allDay, startMinutes } = contextMenu;
-            onCloseMenu();
-            onPasteEvent(date, !allDay, startMinutes);
-          }}
-          className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
-            !copiedEvent
-              ? systemDark
-                ? 'text-white/30 cursor-default'
-                : 'text-[#1d1d1f]/30 cursor-default'
-              : systemDark
-              ? 'hover:bg-[#0a84ff] hover:text-white cursor-pointer'
-              : 'hover:bg-[#007aff] hover:text-white cursor-pointer'
-          }`}
-        >
-          <ClipboardPaste className="h-[15px] w-[15px] shrink-0 opacity-85" />
-          <span>{t.calendarPasteEvent}</span>
-        </button>
-      </div>
-    ) : contextMenu.kind === 'event-item' ? (
-      <div className="space-y-0.5">
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            const { event, anchorRect } = contextMenu;
-            onCloseMenu();
-            onEditEvent(event, anchorRect);
-          }}
-          className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
-            systemDark
-              ? 'hover:bg-[#0a84ff] hover:text-white'
-              : 'hover:bg-[#007aff] hover:text-white'
-          }`}
-        >
-          <Pencil className="h-[14px] w-[14px] shrink-0 opacity-85" />
-          <span>{t.calendarEditEvent}</span>
-        </button>
+  const menuLeft = Math.max(12, Math.min(contextMenu.x, window.innerWidth - 216));
+  const menuTop = Math.max(12, Math.min(contextMenu.y, window.innerHeight - 280));
+  const openSubmenuLeft = menuLeft + 340 > window.innerWidth;
 
-        <div
-          className={`my-1 h-px ${systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'}`}
-        />
+  return createPortal(
+    <div
+      ref={contextMenuRef}
+      role="menu"
+      onMouseDown={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.preventDefault()}
+      style={{
+        left: `${menuLeft}px`,
+        top: `${menuTop}px`,
+        fontFamily: MAC_SYSTEM_FONT,
+      }}
+      className={`fixed z-[10140] min-w-[192px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
+        systemDark
+          ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
+          : 'bg-[#f5f5f7]/95 border-black/[0.09] text-[#1d1d1f] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
+      }`}
+    >
+      {contextMenu.kind === 'date-cell' ? (
+        <div className="space-y-0.5">
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const { date, allDay, startMinutes, anchorRect } = contextMenu;
+              onCloseMenu();
+              onCreateEvent(date, allDay, startMinutes, anchorRect);
+            }}
+            className={itemClass}
+          >
+            <CalendarPlus className="h-[15px] w-[15px] shrink-0 opacity-85" />
+            <span>{t.calendarNewEvent}</span>
+          </button>
 
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            onCopyEvent(contextMenu.event);
-            onCloseMenu();
-          }}
-          className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
-            systemDark
-              ? 'hover:bg-[#0a84ff] hover:text-white'
-              : 'hover:bg-[#007aff] hover:text-white'
-          }`}
-        >
-          <Copy className="h-[14px] w-[14px] shrink-0 opacity-85" />
-          <span>{t.calendarCopyEvent}</span>
-        </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const { date, allDay, startMinutes, anchorRect } = contextMenu;
+              onCloseMenu();
+              onCreateReminder(date, !allDay, startMinutes, anchorRect);
+            }}
+            className={itemClass}
+          >
+            <ListTodo className="h-[15px] w-[15px] shrink-0 opacity-85" />
+            <span>{t.calendarNewReminder}</span>
+          </button>
 
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            onCutEvent(contextMenu.event);
-            onCloseMenu();
-          }}
-          className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
-            systemDark
-              ? 'hover:bg-[#0a84ff] hover:text-white'
-              : 'hover:bg-[#007aff] hover:text-white'
-          }`}
-        >
-          <Scissors className="h-[14px] w-[14px] shrink-0 opacity-85" />
-          <span>{t.calendarCutEvent}</span>
-        </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!copiedEvent}
+            onClick={() => {
+              if (!copiedEvent) return;
+              const { date, allDay, startMinutes } = contextMenu;
+              onCloseMenu();
+              onPasteEvent(date, !allDay, startMinutes);
+            }}
+            className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
+              !copiedEvent
+                ? systemDark
+                  ? 'text-white/30 cursor-default'
+                  : 'text-[#1d1d1f]/30 cursor-default'
+                : systemDark
+                ? 'hover:bg-[#0a84ff] hover:text-white cursor-pointer'
+                : 'hover:bg-[#007aff] hover:text-white cursor-pointer'
+            }`}
+          >
+            <ClipboardPaste className="h-[15px] w-[15px] shrink-0 opacity-85" />
+            <span>{t.calendarPasteEvent}</span>
+          </button>
+        </div>
+      ) : contextMenu.kind === 'event-item' ? (
+        <div className="space-y-0.5">
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const { event, anchorRect } = contextMenu;
+              onCloseMenu();
+              onEditEvent(event, anchorRect);
+            }}
+            className={itemClass}
+          >
+            <Info className="h-[14px] w-[14px] shrink-0 opacity-85" />
+            <span>{t.calendarGetInfo}</span>
+          </button>
 
-        <div
-          className={`my-1 h-px ${systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'}`}
-        />
+          {onMoveEventToCalendar && calendars.some((c) => !c.isSubscription) && (
+            <div
+              className="relative"
+              onMouseEnter={() => setMoveSubmenuOpen(true)}
+              onMouseLeave={() => setMoveSubmenuOpen(false)}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => setMoveSubmenuOpen((v) => !v)}
+                className={`${itemClass} justify-between`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <CalendarPlus className="h-[14px] w-[14px] shrink-0 opacity-85" />
+                  <span>{t.calendarMoveToCalendar}</span>
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 opacity-70" />
+              </button>
+              {moveSubmenuOpen && (
+                <div
+                  className={`absolute top-0 z-[10150] min-w-[152px] rounded-[12px] border p-1 backdrop-blur-2xl ${
+                    openSubmenuLeft ? 'right-full mr-1' : 'left-full ml-1'
+                  } ${
+                    systemDark
+                      ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white shadow-[0_14px_30px_rgba(0,0,0,0.52)]'
+                      : 'bg-[#f5f5f7]/98 border-black/[0.09] text-[#1d1d1f] shadow-[0_12px_26px_rgba(15,23,42,0.18)]'
+                  }`}
+                >
+                  {calendars
+                    .filter((c) => !c.isSubscription)
+                    .map((cal) => {
+                      const active = cal.id === contextMenu.event.calendarId;
+                      return (
+                        <button
+                          key={cal.id}
+                          type="button"
+                          onClick={() => {
+                            onMoveEventToCalendar(contextMenu.event.id, cal.id);
+                            onCloseMenu();
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2 py-1 text-left text-[12px] font-medium cursor-pointer ${
+                            systemDark
+                              ? 'hover:bg-[#0a84ff] hover:text-white'
+                              : 'hover:bg-[#007aff] hover:text-white'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 truncate">
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: resolveCalendarColorHex(cal, systemDark) }}
+                            />
+                            <span className="truncate">{cal.name}</span>
+                          </span>
+                          {active && <Check className="h-3 w-3 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          )}
 
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            onDeleteEvent(contextMenu.event.id);
-            onCloseMenu();
-          }}
-          className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
-            systemDark
-              ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white'
-              : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white'
-          }`}
-        >
-          <Trash2 className="h-[14px] w-[14px] shrink-0" />
-          <span>{t.calendarDeleteEvent}</span>
-        </button>
-      </div>
-    ) : contextMenu.kind === 'calendar-group' ? (
-      (() => {
-        const targetCal = calendars.find((c) => c.id === contextMenu.calendarId);
-        if (!targetCal) return null;
-        return (
-          <div className="space-y-1">
+          <div className={dividerClass} />
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onDeleteEvent(contextMenu.event.id);
+              onCloseMenu();
+            }}
+            className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
+              systemDark
+                ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white'
+                : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white'
+            }`}
+          >
+            <Trash2 className="h-[14px] w-[14px] shrink-0" />
+            <span>{t.calendarDeleteEvent}</span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onCutEvent(contextMenu.event);
+              onCloseMenu();
+            }}
+            className={itemClass}
+          >
+            <Scissors className="h-[14px] w-[14px] shrink-0 opacity-85" />
+            <span>{t.calendarCutEvent}</span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onCopyEvent(contextMenu.event);
+              onCloseMenu();
+            }}
+            className={itemClass}
+          >
+            <Copy className="h-[14px] w-[14px] shrink-0 opacity-85" />
+            <span>{t.calendarCopyEvent}</span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!copiedEvent}
+            onClick={() => {
+              if (!copiedEvent) return;
+              const targetDate = parseCalendarDateKey(contextMenu.event.startDate);
+              if (!targetDate) return;
+              onCloseMenu();
+              onPasteEvent(targetDate, !contextMenu.event.allDay, 9 * 60);
+            }}
+            className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
+              !copiedEvent
+                ? systemDark
+                  ? 'text-white/30 cursor-default'
+                  : 'text-[#1d1d1f]/30 cursor-default'
+                : systemDark
+                ? 'hover:bg-[#0a84ff] hover:text-white cursor-pointer'
+                : 'hover:bg-[#007aff] hover:text-white cursor-pointer'
+            }`}
+          >
+            <ClipboardPaste className="h-[14px] w-[14px] shrink-0 opacity-85" />
+            <span>{t.calendarPasteEvent}</span>
+          </button>
+
+          {onDuplicateEvent && (
             <button
               type="button"
+              role="menuitem"
               onClick={() => {
-                onStartRenameCalendar(targetCal.id, targetCal.name);
+                onDuplicateEvent(contextMenu.event);
                 onCloseMenu();
               }}
-              className={`flex w-full items-center rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium cursor-pointer ${
-                systemDark
-                  ? 'hover:bg-[#0a84ff] hover:text-white'
-                  : 'hover:bg-[#007aff] hover:text-white'
-              }`}
+              className={itemClass}
             >
-              {t.calendarRenameCalendar}
+              <CopyPlus className="h-[14px] w-[14px] shrink-0 opacity-85" />
+              <span>{t.calendarDuplicateEvent}</span>
             </button>
-
-            <div className="px-2.5 py-1">
-              <div
-                className={`mb-1.5 text-[11px] ${
-                  systemDark ? 'text-white/48' : 'text-[#8e8e93]'
+          )}
+        </div>
+      ) : contextMenu.kind === 'reminder-item' ? (
+        <div className="space-y-0.5">
+          {onToggleCompleteReminder && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onToggleCompleteReminder(
+                  contextMenu.reminder.item.id,
+                  !contextMenu.reminder.completed
+                );
+                onCloseMenu();
+              }}
+              className={itemClass}
+            >
+              <Check className="h-[14px] w-[14px] shrink-0 opacity-85" />
+              <span>
+                {contextMenu.reminder.completed
+                  ? t.calendarMarkIncomplete
+                  : t.calendarMarkComplete}
+              </span>
+            </button>
+          )}
+          {onDeleteReminder && (
+            <>
+              <div className={dividerClass} />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onDeleteReminder(contextMenu.reminder.item.id);
+                  onCloseMenu();
+                }}
+                className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
+                  systemDark
+                    ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white'
+                    : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white'
                 }`}
               >
-                {t.calendarColorLabel}
-              </div>
-              <div className="flex items-center gap-1.5">
-                {CALENDAR_COLORS.map((col) => {
-                  const hex = systemDark ? col.darkHex : col.lightHex;
-                  const active = targetCal.color === col.id;
-                  return (
-                    <button
-                      key={col.id}
-                      type="button"
-                      onClick={() => {
-                        onUpdateCalendarColor(targetCal.id, col.id as CalendarColorId);
-                        onCloseMenu();
-                      }}
-                      style={{ backgroundColor: hex }}
-                      className={`flex h-4 w-4 items-center justify-center rounded-full transition-transform cursor-pointer ${
-                        active ? 'scale-110 ring-2 ring-offset-1 ring-white/80' : ''
-                      }`}
-                    >
-                      {active && <Check className="h-2.5 w-2.5 text-white stroke-[3]" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div
-              className={`my-1 h-px ${systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'}`}
-            />
-
+                <Trash2 className="h-[14px] w-[14px] shrink-0" />
+                <span>{t.calendarDeleteEvent}</span>
+              </button>
+            </>
+          )}
+        </div>
+      ) : contextMenu.kind === 'sidebar-blank' ? (
+        <div className="space-y-0.5">
+          {onCreateNewCalendar && (
             <button
               type="button"
-              disabled={calendars.length <= 1}
+              role="menuitem"
               onClick={() => {
-                onRemoveCalendar(targetCal.id);
+                onCreateNewCalendar();
                 onCloseMenu();
               }}
-              className={`flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium ${
-                calendars.length <= 1
-                  ? 'opacity-35 cursor-default'
-                  : systemDark
-                  ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white cursor-pointer'
-                  : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white cursor-pointer'
-              }`}
+              className={itemClass}
             >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>{t.calendarDeleteCalendar}</span>
+              <CalendarPlus className="h-[14px] w-[14px] shrink-0 opacity-85" />
+              <span>{t.calendarNewCalendar}</span>
             </button>
-          </div>
-        );
-      })()
-    ) : (
-      <div className="space-y-0.5">
-        <button
-          type="button"
-          onClick={() => {
-            onChangeWeekStartsOn(0);
-            onCloseMenu();
-          }}
-          className={`flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium cursor-pointer ${
-            systemDark
-              ? 'hover:bg-[#0a84ff] hover:text-white'
-              : 'hover:bg-[#007aff] hover:text-white'
-          }`}
-        >
-          <span>{t.calendarStartWeekSun}</span>
-          {weekStartsOn === 0 && <Check className="h-3.5 w-3.5" />}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onChangeWeekStartsOn(1);
-            onCloseMenu();
-          }}
-          className={`flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium cursor-pointer ${
-            systemDark
-              ? 'hover:bg-[#0a84ff] hover:text-white'
-              : 'hover:bg-[#007aff] hover:text-white'
-          }`}
-        >
-          <span>{t.calendarStartWeekMon}</span>
-          {weekStartsOn === 1 && <Check className="h-3.5 w-3.5" />}
-        </button>
-        <div
-          className={`my-1 h-px ${systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'}`}
-        />
-        <button
-          type="button"
-          onClick={() => {
-            onToggleRemindersLayer();
-            onCloseMenu();
-          }}
-          className={`flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium cursor-pointer ${
-            systemDark
-              ? 'hover:bg-[#0a84ff] hover:text-white'
-              : 'hover:bg-[#007aff] hover:text-white'
-          }`}
-        >
-          <span>{t.calendarLayerReminders}</span>
-          {calendarPrefs.showReminders && <Check className="h-3.5 w-3.5" />}
-        </button>
-        {lang === 'zh-CN' && (
+          )}
+          {onCreateNewGroup && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onCreateNewGroup();
+                onCloseMenu();
+              }}
+              className={itemClass}
+            >
+              <FolderPlus className="h-[14px] w-[14px] shrink-0 opacity-85" />
+              <span>{t.calendarNewGroup}</span>
+            </button>
+          )}
+          {onRefreshSubscriptions && (
+            <>
+              <div className={dividerClass} />
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!calendars.some((c) => c.isSubscription)}
+                onClick={() => {
+                  onRefreshSubscriptions();
+                  onCloseMenu();
+                }}
+                className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
+                  !calendars.some((c) => c.isSubscription)
+                    ? systemDark
+                      ? 'text-white/30 cursor-default'
+                      : 'text-[#1d1d1f]/30 cursor-default'
+                    : systemDark
+                    ? 'hover:bg-[#0a84ff] hover:text-white cursor-pointer'
+                    : 'hover:bg-[#007aff] hover:text-white cursor-pointer'
+                }`}
+              >
+                <RefreshCw className="h-[14px] w-[14px] shrink-0 opacity-85" />
+                <span>{t.calendarSubscriptionRefreshAll}</span>
+              </button>
+            </>
+          )}
+        </div>
+      ) : contextMenu.kind === 'calendar-group' ? (
+        (() => {
+          const targetCal = calendars.find((c) => c.id === contextMenu.calendarId);
+          if (!targetCal) return null;
+          return (
+            <div className="space-y-0.5">
+              {onOpenCalendarInfo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenCalendarInfo(targetCal.id);
+                    onCloseMenu();
+                  }}
+                  className={itemClass}
+                >
+                  <Info className="h-3.5 w-3.5 shrink-0 opacity-85" />
+                  <span>{t.calendarGetInfo}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  onStartRenameCalendar(targetCal.id, targetCal.name);
+                  onCloseMenu();
+                }}
+                className={itemClass}
+              >
+                <span>{t.calendarRenameCalendar}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={calendars.length <= 1}
+                onClick={() => {
+                  onRemoveCalendar(targetCal.id);
+                  onCloseMenu();
+                }}
+                className={`flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12.5px] font-medium ${
+                  calendars.length <= 1
+                    ? 'opacity-35 cursor-default'
+                    : systemDark
+                    ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white cursor-pointer'
+                    : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white cursor-pointer'
+                }`}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>
+                  {targetCal.isSubscription
+                    ? t.calendarSubscriptionUnsubscribe
+                    : t.calendarDeleteCalendar}
+                </span>
+              </button>
+
+              <div className={dividerClass} />
+
+              <div className="px-2.5 py-1">
+                <div className="flex items-center gap-1.5">
+                  {CALENDAR_COLORS.map((col) => {
+                    const hex = systemDark ? col.darkHex : col.lightHex;
+                    const active = !targetCal.customColorHex && targetCal.color === col.id;
+                    return (
+                      <button
+                        key={col.id}
+                        type="button"
+                        onClick={() => {
+                          onUpdateCalendarColor(targetCal.id, col.id as CalendarColorId);
+                          onCloseMenu();
+                        }}
+                        style={{ backgroundColor: hex }}
+                        className={`flex h-4 w-4 items-center justify-center rounded-full transition-transform cursor-pointer ${
+                          active ? 'scale-110 ring-2 ring-offset-1 ring-white/80' : ''
+                        }`}
+                      >
+                        {active && <Check className="h-2.5 w-2.5 text-white stroke-[3]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        })()
+      ) : (
+        <div className="space-y-0.5">
           <button
             type="button"
             onClick={() => {
-              onToggleHolidaysLayer();
+              onChangeWeekStartsOn(0);
               onCloseMenu();
             }}
-            className={`flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium cursor-pointer ${
-              systemDark
-                ? 'hover:bg-[#0a84ff] hover:text-white'
-                : 'hover:bg-[#007aff] hover:text-white'
-            }`}
+            className={`${itemClass} justify-between`}
           >
-            <span>{t.calendarLayerHolidays}</span>
-            {calendarPrefs.showHolidays && <Check className="h-3.5 w-3.5" />}
+            <span>{t.calendarStartWeekSun}</span>
+            {weekStartsOn === 0 && <Check className="h-3.5 w-3.5" />}
           </button>
-        )}
-      </div>
-    )}
-  </div>
-);
+          <button
+            type="button"
+            onClick={() => {
+              onChangeWeekStartsOn(1);
+              onCloseMenu();
+            }}
+            className={`${itemClass} justify-between`}
+          >
+            <span>{t.calendarStartWeekMon}</span>
+            {weekStartsOn === 1 && <Check className="h-3.5 w-3.5" />}
+          </button>
+          <div className={dividerClass} />
+          {onToggleAllDayEvents && (
+            <button
+              type="button"
+              onClick={() => {
+                onToggleAllDayEvents();
+                onCloseMenu();
+              }}
+              className={`${itemClass} justify-between`}
+            >
+              <span>{t.calendarShowAllDayEvents}</span>
+              {calendarPrefs.showAllDayEvents !== false && <Check className="h-3.5 w-3.5" />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              onToggleRemindersLayer();
+              onCloseMenu();
+            }}
+            className={`${itemClass} justify-between`}
+          >
+            <span>{t.calendarLayerReminders}</span>
+            {calendarPrefs.showReminders && <Check className="h-3.5 w-3.5" />}
+          </button>
+          {onToggleCompletedReminders && (
+            <button
+              type="button"
+              onClick={() => {
+                onToggleCompletedReminders();
+                onCloseMenu();
+              }}
+              className={`${itemClass} justify-between`}
+            >
+              <span>{t.calendarShowCompletedReminders}</span>
+              {calendarPrefs.showCompletedReminders !== false && <Check className="h-3.5 w-3.5" />}
+            </button>
+          )}
+          {onToggleTravelTime && (
+            <button
+              type="button"
+              onClick={() => {
+                onToggleTravelTime();
+                onCloseMenu();
+              }}
+              className={`${itemClass} justify-between`}
+            >
+              <span>{t.calendarShowTravelTime}</span>
+              {calendarPrefs.showTravelTime !== false && <Check className="h-3.5 w-3.5" />}
+            </button>
+          )}
+          {lang === 'zh-CN' && (
+            <button
+              type="button"
+              onClick={() => {
+                onToggleHolidaysLayer();
+                onCloseMenu();
+              }}
+              className={`${itemClass} justify-between`}
+            >
+              <span>{t.calendarLayerHolidays}</span>
+              {calendarPrefs.showHolidays && <Check className="h-3.5 w-3.5" />}
+            </button>
+          )}
+        </div>
+      )}
+    </div>,
+    document.body
+  );
+};

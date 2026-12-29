@@ -216,7 +216,22 @@ export interface WidgetsSlice {
   addCalendar: (name: string, color?: CalendarColorId) => string;
   updateCalendar: (
     id: string,
-    patch: Partial<Pick<CalendarGroup, 'name' | 'color' | 'visible'>>
+    patch: Partial<
+      Pick<
+        CalendarGroup,
+        | 'name'
+        | 'color'
+        | 'visible'
+        | 'groupName'
+        | 'customColorHex'
+        | 'description'
+        | 'ignoreAlerts'
+        | 'isSubscription'
+        | 'subscriptionUrl'
+        | 'lastSyncedAt'
+        | 'updatedAt'
+      >
+    >
   ) => void;
   removeCalendar: (id: string) => void;
   addCalendarEvent: (input: Omit<CalendarEvent, 'id' | 'createdAt'>) => string;

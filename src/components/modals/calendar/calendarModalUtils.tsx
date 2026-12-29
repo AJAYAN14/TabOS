@@ -1,8 +1,10 @@
 import React from 'react';
 import type {
+  CalendarAttachment,
   CalendarEvent,
   CalendarRepeat,
   TodoItem,
+  TodoPriority,
 } from '../../../types';
 import {
   parseCalendarDateKey,
@@ -45,17 +47,29 @@ export interface EventDraftState {
   startTime: string;
   endTime: string;
   repeat: CalendarRepeat;
+  location?: string;
+  url?: string;
+  attachments?: CalendarAttachment[];
+  travelTimeMinutes?: number;
+  alertMinutes?: number | null;
+  timeExpanded?: boolean;
+  notesExpanded?: boolean;
   notes: string;
   anchorRect: { left: number; top: number; right: number; bottom: number } | null;
 }
 
 export interface ReminderDraftState {
+  mode?: 'create' | 'edit';
+  todoId?: string;
   title: string;
   notes: string;
   listId: string;
+  hasDate?: boolean;
   dueDate: string;
   hasTime: boolean;
   dueTime: string;
+  repeat?: CalendarRepeat;
+  priority?: TodoPriority;
   anchorRect: { left: number; top: number; right: number; bottom: number } | null;
 }
 
@@ -79,6 +93,11 @@ export type CalendarContextMenuState =
       y: number;
     }
   | {
+      kind: 'sidebar-blank';
+      x: number;
+      y: number;
+    }
+  | {
       kind: 'week-header';
       x: number;
       y: number;
@@ -95,6 +114,13 @@ export type CalendarContextMenuState =
   | {
       kind: 'event-item';
       event: CalendarEvent;
+      anchorRect: { left: number; top: number; right: number; bottom: number };
+      x: number;
+      y: number;
+    }
+  | {
+      kind: 'reminder-item';
+      reminder: ProjectedReminder;
       anchorRect: { left: number; top: number; right: number; bottom: number };
       x: number;
       y: number;

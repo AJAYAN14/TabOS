@@ -301,12 +301,15 @@ export const Modal: React.FC<ModalProps> = ({
     animateBackdropOpacity: false,
   });
 
+  const isDormantMinimized = !open && minimized;
+  const keepRefsAlive = open || minimized;
+
   useLayoutEffect(() => {
     if (dialogElementRef) {
-      dialogElementRef.current = open ? dialogRef.current : null;
+      dialogElementRef.current = keepRefsAlive ? dialogRef.current : null;
     }
     if (backdropElementRef) {
-      backdropElementRef.current = open ? backdropRef.current : null;
+      backdropElementRef.current = keepRefsAlive ? backdropRef.current : null;
     }
     if (open && skipEnterAnimation && hiddenForGenie && backdropRef.current) {
       backdropRef.current.style.opacity = '0';
@@ -319,10 +322,22 @@ export const Modal: React.FC<ModalProps> = ({
         backdropElementRef.current = null;
       }
     };
-  }, [open, dialogElementRef, backdropElementRef, dialogRef, backdropRef, skipEnterAnimation, hiddenForGenie]);
+  }, [
+    open,
+    keepRefsAlive,
+    dialogElementRef,
+    backdropElementRef,
+    dialogRef,
+    backdropRef,
+    skipEnterAnimation,
+    hiddenForGenie,
+  ]);
 
   const handleMinimizeClick = onMinimizeWindow
-    ? () => onMinimizeWindow(dialogRef.current)
+    ? () => {
+        if (hiddenForGenieRef.current) return;
+        onMinimizeWindow(dialogRef.current);
+      }
     : onMinimize;
 
   useEffect(() => {
@@ -347,7 +362,7 @@ export const Modal: React.FC<ModalProps> = ({
     };
   }, [open, requestClose, registerModal, unregisterModal]);
 
-  if (!open) return null;
+  if (!open && !minimized) return null;
 
   const resolvedHeaderClass =
     headerClassName ??
@@ -429,9 +444,15 @@ export const Modal: React.FC<ModalProps> = ({
     <div
       ref={backdropRef}
       data-theme={isDark ? 'dark' : 'light'}
+      aria-hidden={isDormantMinimized || undefined}
+      inert={isDormantMinimized ? true : undefined}
       className={`mac-modal-glass fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing || hiddenForGenie ? 'pointer-events-none' : ''}`}
+      } ${isClosing || hiddenForGenie ? 'pointer-events-none' : ''} ${
+        isDormantMinimized
+          ? 'pointer-events-none opacity-0 invisible ![backdrop-filter:none] ![-webkit-backdrop-filter:none]'
+          : ''
+      }`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) requestClose();
       }}
@@ -439,7 +460,9 @@ export const Modal: React.FC<ModalProps> = ({
       <div
         ref={dialogRef}
         className={`flex flex-col will-change-transform ${
-          hiddenForGenie ? 'opacity-0 invisible pointer-events-none' : ''
+          hiddenForGenie || isDormantMinimized
+            ? 'opacity-0 invisible pointer-events-none'
+            : ''
         } ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none'

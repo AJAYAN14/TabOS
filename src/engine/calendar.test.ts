@@ -16,6 +16,9 @@ import {
   layoutTimedOccurrences,
   layoutWeekAllDaySpans,
   parseICSContent,
+  parseQuickEventInput,
+  normalizeSubscriptionUrl,
+  resolveCalendarColorHex,
   serializeEventsToICS,
 } from './calendar';
 
@@ -300,5 +303,46 @@ describe('calendar engine', () => {
     expect(spring2027.ganZhiYear).toBe('丁未');
     expect(spring2027.zodiac).toBe('羊');
     expect(spring2027.lunarFestival).toBe('春节');
+  });
+
+  it('parses natural language quick event inputs in Chinese and English', () => {
+    const base = new Date(2026, 11, 29);
+    const ev1 = parseQuickEventInput('明天下午3点开会', base, 60);
+    expect(ev1).toEqual({
+      title: '开会',
+      startDate: '2026-12-30',
+      endDate: '2026-12-30',
+      allDay: false,
+      startTime: '15:00',
+      endTime: '16:00',
+    });
+
+    const ev2 = parseQuickEventInput('周五晚7点看电影', base, 90);
+    expect(ev2).toEqual({
+      title: '看电影',
+      startDate: '2027-01-01',
+      endDate: '2027-01-01',
+      allDay: false,
+      startTime: '19:00',
+      endTime: '20:30',
+    });
+
+    const ev3 = parseQuickEventInput('1月15日 提交报告', base, 60);
+    expect(ev3).toEqual({
+      title: '提交报告',
+      startDate: '2027-01-15',
+      endDate: '2027-01-15',
+      allDay: true,
+    });
+  });
+
+  it('normalizes webcal subscription URLs and resolves custom colors', () => {
+    expect(normalizeSubscriptionUrl('webcal://example.com/cal.ics')).toBe(
+      'https://example.com/cal.ics'
+    );
+    expect(normalizeSubscriptionUrl('javascript:alert(1)')).toBeNull();
+    expect(
+      resolveCalendarColorHex({ color: 'blue', customColorHex: '#ff5500' }, false)
+    ).toBe('#ff5500');
   });
 });

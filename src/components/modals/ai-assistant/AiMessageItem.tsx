@@ -1,5 +1,5 @@
-import React from 'react';
-import { Check, CheckCheck, Copy, FileText, Loader2, RotateCcw } from 'lucide-react';
+import React, { useId } from 'react';
+import { Check, CheckCheck, Copy, Loader2, RotateCcw } from 'lucide-react';
 import {
   buildAttachmentPlaceholderLine,
   type AiPendingAttachment,
@@ -13,11 +13,150 @@ import type { MailAttachmentInput } from '../../../platform/mail/types';
 import { AiActionCard } from '../AiActionCard';
 import { AiMarkdownContent } from '../AiMarkdownContent';
 import {
+  formatAttachmentSize,
+  getFileBadgeGradient,
+  getFileBadgeLabel,
+  middleTruncateFileName,
   stripUserAttachmentPlaceholders,
   type MsgContextMenuState,
 } from './aiAssistantUtils';
 import { GrokBotAvatar } from './GrokBotAvatar';
 import { UserChatAvatar } from './UserChatAvatar';
+
+interface AiFilePaperIconProps {
+  name: string;
+  isDark: boolean;
+  width?: number;
+  height?: number;
+}
+
+export const AiFilePaperIcon: React.FC<AiFilePaperIconProps> = ({
+  name,
+  isDark,
+  width = 36,
+  height = 42,
+}) => {
+  const reactId = useId();
+  const gradId = `ai-file-grad-${reactId.replace(/:/g, '')}`;
+  const extLabel = getFileBadgeLabel(name);
+  const gradient = getFileBadgeGradient(name);
+
+  const paperFill = isDark ? '#2c2c30' : '#ffffff';
+  const foldFill = isDark ? '#3f3f46' : '#ebebef';
+  const paperStroke = isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.11)';
+  const lineStroke = isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.12)';
+
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox="0 0 36 42"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+      style={{
+        filter: isDark ? undefined : 'drop-shadow(0 1px 2px rgba(0,0,0,0.06))',
+      }}
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor={gradient.start} />
+          <stop offset="100%" stopColor={gradient.end} />
+        </linearGradient>
+      </defs>
+      <path
+        d="M6 1.5H23L33 11.5V37C33 38.657 31.657 40 30 40H6C4.343 40 3 38.657 3 37V4.5C3 2.843 4.343 1.5 6 1.5Z"
+        fill={paperFill}
+        stroke={paperStroke}
+        strokeWidth={1}
+      />
+      <path
+        d="M23 1.5V9.5C23 10.605 23.895 11.5 25 11.5H33L23 1.5Z"
+        fill={foldFill}
+        stroke={paperStroke}
+        strokeWidth={0.9}
+        strokeLinejoin="round"
+      />
+      <line
+        x1="8"
+        y1="13.5"
+        x2="19"
+        y2="13.5"
+        stroke={lineStroke}
+        strokeWidth={1.35}
+        strokeLinecap="round"
+      />
+      <line
+        x1="8"
+        y1="18"
+        x2="27"
+        y2="18"
+        stroke={lineStroke}
+        strokeWidth={1.35}
+        strokeLinecap="round"
+      />
+      <rect x="6" y="23.5" width="24" height="12.5" rx="3.5" fill={`url(#${gradId})`} />
+      <text
+        x="18"
+        y="32.4"
+        textAnchor="middle"
+        fill="#FFFFFF"
+        fontSize={extLabel.length >= 4 ? '6.8' : '7.6'}
+        fontWeight="700"
+        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+        letterSpacing="0.03em"
+      >
+        {extLabel}
+      </text>
+    </svg>
+  );
+};
+
+interface AiFileAttachmentCardProps {
+  attachment: AiPendingAttachment;
+  isDark: boolean;
+}
+
+const AiFileAttachmentCard: React.FC<AiFileAttachmentCardProps> = ({
+  attachment,
+  isDark,
+}) => {
+  const extLabel = getFileBadgeLabel(attachment.name);
+  const displayName = middleTruncateFileName(attachment.name);
+  const sizeLabel = formatAttachmentSize(attachment.size);
+
+  return (
+    <div
+      title={attachment.name}
+      className={`flex w-[262px] max-w-full items-center gap-2.5 rounded-2xl rounded-br-md border px-3 py-2 ${
+        isDark
+          ? 'border-white/[0.11] bg-[#222225]'
+          : 'border-black/[0.08] bg-[#f7f7f8]'
+      }`}
+    >
+      <AiFilePaperIcon name={attachment.name} isDark={isDark} />
+
+      <div className="min-w-0 flex-1 text-left">
+        <div
+          className={`truncate text-[13px] font-medium leading-[18px] ${
+            isDark ? 'text-[#f5f5f7]' : 'text-[#1d1d1f]'
+          }`}
+        >
+          {displayName}
+        </div>
+        <div
+          className={`mt-0.5 flex items-center gap-1.5 text-[11.5px] leading-[15px] tabular-nums ${
+            isDark ? 'text-white/48' : 'text-[#6e6e73]'
+          }`}
+        >
+          <span>{extLabel}</span>
+          <span className="opacity-50">·</span>
+          <span>{sizeLabel}</span>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 interface AiMessageItemProps {
   msg: AiUiMessage;
@@ -131,17 +270,11 @@ export const AiMessageItem: React.FC<AiMessageItemProps> = ({
                     }`}
                   />
                 ) : (
-                  <div
+                  <AiFileAttachmentCard
                     key={att.id}
-                    className={`inline-flex max-w-[220px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[12.5px] font-medium ${
-                      isDark
-                        ? 'border-white/[0.14] bg-white/[0.08] text-white/88'
-                        : 'border-black/[0.08] bg-black/[0.04] text-[#1d1d1f]'
-                    }`}
-                  >
-                    <FileText className="h-3.5 w-3.5 shrink-0 opacity-75" />
-                    <span className="truncate">{att.name}</span>
-                  </div>
+                    attachment={att}
+                    isDark={isDark}
+                  />
                 )
               )}
             </div>

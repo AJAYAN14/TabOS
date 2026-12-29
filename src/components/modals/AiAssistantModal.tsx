@@ -532,30 +532,32 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         </div>
       </div>
 
-      <AiAssistantMenus
-        isDark={isDark}
-        t={t}
-        textSubtle={textSubtle}
-        msgContextMenu={menus.msgContextMenu}
-        setMsgContextMenu={menus.setMsgContextMenu}
-        messagesRef={messagesRef}
-        handleCopyMessage={menus.handleCopyMessage}
-        handleRegenerate={session.handleRegenerate}
-        composerContextMenu={menus.composerContextMenu}
-        setComposerContextMenu={menus.setComposerContextMenu}
-        inputValueRef={session.inputValueRef}
-        inputRef={session.inputRef}
-        draftDirtyRef={session.draftDirtyRef}
-        setInput={session.setInput}
-        canSwitchModel={canSwitchModel}
-        modelMenuAnchor={menus.modelMenuAnchor}
-        setModelMenuAnchor={menus.setModelMenuAnchor}
-        usableModelConfigs={usableModelConfigs}
-        activeModelConfig={activeModelConfig}
-        activeConfigId={activeConfigId}
-        handleSelectModelConfig={menus.handleSelectModelConfig}
-        onOpenAiSettings={onOpenAiSettings}
-      />
+      {open && (
+        <AiAssistantMenus
+          isDark={isDark}
+          t={t}
+          textSubtle={textSubtle}
+          msgContextMenu={menus.msgContextMenu}
+          setMsgContextMenu={menus.setMsgContextMenu}
+          messagesRef={messagesRef}
+          handleCopyMessage={menus.handleCopyMessage}
+          handleRegenerate={session.handleRegenerate}
+          composerContextMenu={menus.composerContextMenu}
+          setComposerContextMenu={menus.setComposerContextMenu}
+          inputValueRef={session.inputValueRef}
+          inputRef={session.inputRef}
+          draftDirtyRef={session.draftDirtyRef}
+          setInput={session.setInput}
+          canSwitchModel={canSwitchModel}
+          modelMenuAnchor={menus.modelMenuAnchor}
+          setModelMenuAnchor={menus.setModelMenuAnchor}
+          usableModelConfigs={usableModelConfigs}
+          activeModelConfig={activeModelConfig}
+          activeConfigId={activeConfigId}
+          handleSelectModelConfig={menus.handleSelectModelConfig}
+          onOpenAiSettings={onOpenAiSettings}
+        />
+      )}
     </Modal>
   );
 };

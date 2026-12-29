@@ -1,0 +1,163 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { CalendarPlus, ListPlus } from 'lucide-react';
+import type { LocaleMessages } from '../../../i18n';
+import { MAC_SYSTEM_FONT } from '../../widgets/widgetTheme';
+
+interface CalendarQuickAddPopoverProps {
+  open: boolean;
+  anchorRect: { left: number; top: number; right: number; bottom: number } | null;
+  systemDark: boolean;
+  t: LocaleMessages;
+  onClose: () => void;
+  onPickNewEvent: () => void;
+  onPickNewReminder: () => void;
+  onSubmitQuickEvent: (rawText: string) => void;
+}
+
+export const CalendarQuickAddPopover: React.FC<CalendarQuickAddPopoverProps> = ({
+  open,
+  anchorRect,
+  systemDark,
+  t,
+  onClose,
+  onPickNewEvent,
+  onPickNewReminder,
+  onSubmitQuickEvent,
+}) => {
+  const [quickText, setQuickText] = useState('');
+  const popRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setQuickText('');
+      return;
+    }
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
+    const onPointerDown = (e: MouseEvent) => {
+      if (popRef.current && !popRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('mousedown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [open, onClose]);
+
+  if (!open || !anchorRect) return null;
+
+  const panelW = 248;
+  const left = Math.max(12, Math.min(anchorRect.left - 84, window.innerWidth - panelW - 12));
+  const top = Math.max(12, Math.min(anchorRect.bottom + 8, window.innerHeight - 196));
+
+  return createPortal(
+    <div
+      ref={popRef}
+      role="dialog"
+      aria-label={t.calendarQuickAddTitle}
+      onMouseDown={(e) => e.stopPropagation()}
+      style={{
+        left: `${Math.round(left)}px`,
+        top: `${Math.round(top)}px`,
+        width: `${panelW}px`,
+        fontFamily: MAC_SYSTEM_FONT,
+      }}
+      className={`fixed z-[10130] rounded-[16px] border p-3 backdrop-blur-2xl select-none ${
+        systemDark
+          ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white shadow-[0_20px_48px_rgba(0,0,0,0.58)]'
+          : 'bg-white/98 border-black/[0.1] text-[#1d1d1f] shadow-[0_18px_44px_rgba(15,23,42,0.2)]'
+      }`}
+    >
+      <div className="grid grid-cols-2 gap-2 pb-3">
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onPickNewEvent();
+          }}
+          className={`flex flex-col items-center justify-center gap-1.5 rounded-[12px] py-2.5 transition-colors cursor-pointer ${
+            systemDark ? 'hover:bg-white/[0.08]' : 'hover:bg-black/[0.05]'
+          }`}
+        >
+          <span
+            className={`flex h-9 w-9 items-center justify-center rounded-full ${
+              systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.055]'
+            }`}
+          >
+            <CalendarPlus className="h-[18px] w-[18px] opacity-85" />
+          </span>
+          <span className="text-[11.5px] font-medium">{t.calendarNewEvent}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onPickNewReminder();
+          }}
+          className={`flex flex-col items-center justify-center gap-1.5 rounded-[12px] py-2.5 transition-colors cursor-pointer ${
+            systemDark ? 'hover:bg-white/[0.08]' : 'hover:bg-black/[0.05]'
+          }`}
+        >
+          <span
+            className={`flex h-9 w-9 items-center justify-center rounded-full ${
+              systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.055]'
+            }`}
+          >
+            <ListPlus className="h-[18px] w-[18px] opacity-85" />
+          </span>
+          <span className="text-[11.5px] font-medium">{t.calendarNewReminder}</span>
+        </button>
+      </div>
+
+      <div
+        className={`border-t pt-2.5 ${
+          systemDark ? 'border-white/[0.09]' : 'border-black/[0.07]'
+        }`}
+      >
+        <div
+          className={`mb-1.5 text-[11px] font-semibold ${
+            systemDark ? 'text-white/55' : 'text-[#6e6e73]'
+          }`}
+        >
+          {t.calendarQuickAddTitle}
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const trimmed = quickText.trim();
+            if (!trimmed) return;
+            onSubmitQuickEvent(trimmed);
+            setQuickText('');
+            onClose();
+          }}
+        >
+          <input
+            ref={inputRef}
+            type="text"
+            value={quickText}
+            onChange={(e) => setQuickText(e.target.value)}
+            placeholder={t.calendarQuickAddPlaceholder}
+            className={`w-full rounded-[9px] px-2.5 py-1.5 text-[12.5px] outline-none ring-1 transition ${
+              systemDark
+                ? 'bg-white/[0.07] text-white ring-white/[0.08] placeholder:text-white/35 focus:ring-[#0a84ff]'
+                : 'bg-black/[0.045] text-[#1d1d1f] ring-black/[0.05] placeholder:text-[#8e8e93] focus:ring-[#007aff]'
+            }`}
+          />
+        </form>
+      </div>
+    </div>,
+    document.body
+  );
+};

@@ -24,6 +24,8 @@ interface CalendarAllDaySpanBarProps {
   onSelectEvent: (eventId: string) => void;
   onEditEvent: (ev: CalendarEvent, anchorEl: HTMLElement | null) => void;
   onEventContextMenu: (e: React.MouseEvent, ev: CalendarEvent) => void;
+  onDragStartEvent?: (ev: CalendarEvent) => void;
+  onDragEndEvent?: () => void;
 }
 
 export const CalendarAllDaySpanBar: React.FC<CalendarAllDaySpanBarProps> = ({
@@ -34,6 +36,8 @@ export const CalendarAllDaySpanBar: React.FC<CalendarAllDaySpanBarProps> = ({
   onSelectEvent,
   onEditEvent,
   onEventContextMenu,
+  onDragStartEvent,
+  onDragEndEvent,
 }) => {
   const isHoliday = seg.source.kind === 'holiday';
   const ev = seg.source.event;
@@ -73,6 +77,16 @@ export const CalendarAllDaySpanBar: React.FC<CalendarAllDaySpanBarProps> = ({
     : ALL_DAY_TEXT_COLORS[colorId].light;
   return (
     <div
+      draggable={Boolean(ev && onDragStartEvent)}
+      onDragStart={(e) => {
+        if (!ev || !onDragStartEvent) return;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', ev.id);
+        onDragStartEvent(ev);
+      }}
+      onDragEnd={() => {
+        onDragEndEvent?.();
+      }}
       onClick={(e) => {
         e.stopPropagation();
         if (ev) onSelectEvent(ev.id);

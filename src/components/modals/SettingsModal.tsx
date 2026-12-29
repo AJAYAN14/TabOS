@@ -166,6 +166,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   });
 
   const {
+    isDormantMinimized,
     hiddenForGenieRef,
     minimizedRef,
     skipEnterAnimationRef,
@@ -474,7 +475,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     );
   }, [searchIndex, trimmedQuery]);
 
-  if (!open) return null;
+  if (!open && !minimized) return null;
 
   const live24h = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
   const raw12 = now.getHours() % 12 || 12;
@@ -492,6 +493,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   return (
     <div
       ref={backdropRef}
+      aria-hidden={isDormantMinimized || undefined}
+      inert={isDormantMinimized ? true : undefined}
       className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#121216]/28 backdrop-blur-[8px] ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}

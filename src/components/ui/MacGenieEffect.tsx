@@ -12,6 +12,7 @@ export interface GenieWindowSnapshot {
   canvas: HTMLCanvasElement;
   width: number;
   height: number;
+  borderRadius?: number;
 }
 
 export interface GenieAnimationPayload {
@@ -203,94 +204,436 @@ function resolveFunnelEdgeX(
   return lerp(farX, mouthX, quadEaseInOut((y - bounds.winTop) / bounds.curveH));
 }
 
+interface FunnelGeometry {
+  bounds: FunnelRowBounds;
+  minX: number;
+  maxX: number;
+  topY: number;
+  bottomY: number;
+  leftXs: number[];
+  rightXs: number[];
+  ys: number[];
+}
+
+function sampleFunnelGeometry(
+  progress: number,
+  win: GenieRect,
+  dock: GenieRect,
+  edgeSteps = 96
+): FunnelGeometry {
+  const bounds = computeFunnelBounds(progress, win, dock);
+  const ys: number[] = new Array(edgeSteps + 1);
+  const leftXs: number[] = new Array(edgeSteps + 1);
+  const rightXs: number[] = new Array(edgeSteps + 1);
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+
+  for (let i = 0; i <= edgeSteps; i += 1) {
+    const y = lerp(bounds.topY, bounds.bottomY, i / edgeSteps);
+    const lx = resolveFunnelEdgeX(y, bounds.winLeft, bounds.leftMouth, bounds);
+    const rx = resolveFunnelEdgeX(y, bounds.winRight, bounds.rightMouth, bounds);
+    ys[i] = y;
+    leftXs[i] = lx;
+    rightXs[i] = rx;
+    if (lx < minX) minX = lx;
+    if (rx > maxX) maxX = rx;
+  }
+
+  return {
+    bounds,
+    minX: Number.isFinite(minX) ? minX : Math.min(win.left, dock.left),
+    maxX: Number.isFinite(maxX)
+      ? maxX
+      : Math.max(win.left + win.width, dock.left + dock.width),
+    topY: bounds.topY,
+    bottomY: bounds.bottomY,
+    leftXs,
+    rightXs,
+    ys,
+  };
+}
+
+export interface GenieOffscreenBuffers {
+  layerCanvas: HTMLCanvasElement;
+  layerCtx: CanvasRenderingContext2D;
+  shadowCanvas: HTMLCanvasElement;
+  shadowCtx: CanvasRenderingContext2D;
+}
+
+export interface GenieShadowParams {
+  blurCss: number;
+  offsetYCss: number;
+  rawAlpha: number;
+}
+
+export interface GenieLayerBounds {
+  originX: number;
+  originY: number;
+  layerW: number;
+  layerH: number;
+  padLeftPx: number;
+  padTopPx: number;
+  padRightPx: number;
+  padBottomPx: number;
+  shadowW: number;
+  shadowH: number;
+}
+
+export function computeGenieShadowParams(progress: number): GenieShadowParams {
+  const p = clamp(progress, 0, 1);
+  return {
+    blurCss: lerp(48, 10, p),
+    offsetYCss: lerp(24, 3, p),
+    rawAlpha: lerp(0.32, 0.36, p),
+  };
+}
+
+export function computeGenieLayerBounds(
+  progress: number,
+  win: GenieRect,
+  dock: GenieRect,
+  dpr: number,
+  envelope?: { minX: number; maxX: number; topY: number; bottomY: number }
+): GenieLayerBounds {
+  const p = clamp(progress, 0, 1);
+  const safeDpr = Math.max(0.001, dpr);
+  let minX: number;
+  let maxX: number;
+  let topY: number;
+  let bottomY: number;
+
+  if (envelope) {
+    minX = envelope.minX;
+    maxX = envelope.maxX;
+    topY = envelope.topY;
+    bottomY = envelope.bottomY;
+  } else if (p <= 0.002) {
+    minX = win.left;
+    maxX = win.left + win.width;
+    topY = win.top;
+    bottomY = win.top + win.height;
+  } else {
+    const geom = sampleFunnelGeometry(p, win, dock);
+    minX = geom.minX;
+    maxX = geom.maxX;
+    topY = geom.topY;
+    bottomY = geom.bottomY;
+  }
+
+  const edgeMarginCss = 2;
+  const originX = Math.floor((minX - edgeMarginCss) * safeDpr);
+  const originY = Math.floor((topY - edgeMarginCss) * safeDpr);
+  const endX = Math.ceil((maxX + edgeMarginCss) * safeDpr);
+  const endY = Math.ceil((bottomY + edgeMarginCss) * safeDpr);
+  const layerW = Math.max(1, endX - originX);
+  const layerH = Math.max(1, endY - originY);
+
+  const shadow = computeGenieShadowParams(p);
+  // Canvas 2D 高斯模糊标准差为 blur / 2，按 2 * blur 预留 4σ 扩散空间避免边缘裁切
+  const spreadPx = Math.ceil(shadow.blurCss * safeDpr * 2);
+  const offsetYPx = shadow.offsetYCss * safeDpr;
+  const padLeftPx = spreadPx;
+  const padRightPx = spreadPx;
+  const padTopPx = Math.max(0, Math.ceil(spreadPx - offsetYPx));
+  const padBottomPx = Math.ceil(spreadPx + Math.max(0, offsetYPx));
+
+  return {
+    originX,
+    originY,
+    layerW,
+    layerH,
+    padLeftPx,
+    padTopPx,
+    padRightPx,
+    padBottomPx,
+    shadowW: layerW + padLeftPx + padRightPx,
+    shadowH: layerH + padTopPx + padBottomPx,
+  };
+}
+
+function ensureOffscreenCanvasSize(
+  canvas: HTMLCanvasElement,
+  minWidth: number,
+  minHeight: number
+): void {
+  const w = Math.max(1, Math.ceil(minWidth));
+  const h = Math.max(1, Math.ceil(minHeight));
+  if (canvas.width < w) canvas.width = w;
+  if (canvas.height < h) canvas.height = h;
+}
+
+/**
+ * 创建可复用的双离屏画布；初始宽高置零，仅在当前渲染路径实际需要时按局部包围盒扩容。
+ */
+export function createGenieOffscreenBuffers(): GenieOffscreenBuffers | null {
+  if (typeof document === 'undefined') return null;
+  const layerCanvas = document.createElement('canvas');
+  const shadowCanvas = document.createElement('canvas');
+  layerCanvas.width = 0;
+  layerCanvas.height = 0;
+  shadowCanvas.width = 0;
+  shadowCanvas.height = 0;
+  const layerCtx = layerCanvas.getContext('2d');
+  const shadowCtx = shadowCanvas.getContext('2d');
+  if (!layerCtx || !shadowCtx) return null;
+  return { layerCanvas, layerCtx, shadowCanvas, shadowCtx };
+}
+
+export function releaseGenieOffscreenBuffers(
+  buffers: GenieOffscreenBuffers | null
+): void {
+  if (!buffers) return;
+  buffers.layerCanvas.width = 0;
+  buffers.layerCanvas.height = 0;
+  buffers.shadowCanvas.width = 0;
+  buffers.shadowCanvas.height = 0;
+}
+
 /**
  * Chromium 安全模型会将任何绘制过 `<svg><foreignObject>` 的画布标记为 tainted canvas，
  * 上传至 WebGL `texImage2D` 会抛出 `SecurityError`，且已获取过 WebGL 上下文的 `<canvas>` 无法再回退到 2D 上下文。
- * 因此此处固定使用纯 Canvas 2D 配合连续漏斗剪影与仿射斜切切片绘制。
+ * 因此此处固定使用纯 Canvas 2D，并通过局部整数对齐双离屏画布分离本体与纯外阴影。
  */
-function drawGenieCanvas2D(
+export function drawGenieCanvas2D(
   ctx: CanvasRenderingContext2D,
   source: HTMLCanvasElement,
   progress: number,
   win: GenieRect,
   dock: GenieRect,
   dpr: number,
-  alpha: number
+  alpha: number,
+  _borderRadius = 0,
+  buffers?: GenieOffscreenBuffers
 ): void {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   if (alpha <= 0.002) return;
 
-  ctx.save();
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.globalAlpha = alpha;
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'medium';
+  const ownsBuffers = !buffers;
+  const activeBuffers = buffers ?? createGenieOffscreenBuffers();
+  if (!activeBuffers) return;
 
-  const bounds = computeFunnelBounds(progress, win, dock);
-  const edgeSteps = 96;
-
-  ctx.beginPath();
-  for (let i = 0; i <= edgeSteps; i += 1) {
-    const y = lerp(bounds.topY, bounds.bottomY, i / edgeSteps);
-    const lx = resolveFunnelEdgeX(y, bounds.winLeft, bounds.leftMouth, bounds);
-    if (i === 0) ctx.moveTo(lx, y);
-    else ctx.lineTo(lx, y);
-  }
-  for (let i = edgeSteps; i >= 0; i -= 1) {
-    const y = lerp(bounds.topY, bounds.bottomY, i / edgeSteps);
-    const rx = resolveFunnelEdgeX(y, bounds.winRight, bounds.rightMouth, bounds);
-    ctx.lineTo(rx, y);
-  }
-  ctx.closePath();
-  ctx.clip();
-
-  const spanH = Math.max(1, bounds.bottomY - bounds.topY);
-  const strips = Math.max(72, Math.min(180, Math.ceil(spanH * 0.3)));
-  const srcH = source.height;
-  const srcW = source.width;
-
-  for (let i = 0; i < strips; i += 1) {
-    const v0 = i / strips;
-    const v1 = (i + 1) / strips;
-    const y0 = lerp(bounds.topY, bounds.bottomY, v0);
-    const y1 = lerp(bounds.topY, bounds.bottomY, v1);
-    const lx0 = resolveFunnelEdgeX(y0, bounds.winLeft, bounds.leftMouth, bounds);
-    const rx0 = resolveFunnelEdgeX(y0, bounds.winRight, bounds.rightMouth, bounds);
-    const lx1 = resolveFunnelEdgeX(y1, bounds.winLeft, bounds.leftMouth, bounds);
-    const rx1 = resolveFunnelEdgeX(y1, bounds.winRight, bounds.rightMouth, bounds);
-
-    const w0 = Math.max(1, rx0 - lx0);
-    const w1 = Math.max(1, rx1 - lx1);
-    const cx0 = (lx0 + rx0) * 0.5;
-    const cx1 = (lx1 + rx1) * 0.5;
-    const rawH = Math.max(0.25, y1 - y0);
-    const shearX = clamp((cx1 - cx0) / rawH, -6, 6);
-    const stripW = Math.max(1, Math.max(w0, w1) + 1.2);
-    const startX = cx0 - stripW * 0.5;
-
-    ctx.setTransform(
+  try {
+    const p = clamp(progress, 0, 1);
+    const shadowParams = computeGenieShadowParams(p);
+    const funnel = p > 0.002 ? sampleFunnelGeometry(p, win, dock) : null;
+    const layerBounds = computeGenieLayerBounds(
+      p,
+      win,
+      dock,
       dpr,
-      0,
-      dpr * shearX,
-      dpr,
-      dpr * startX,
-      dpr * y0
+      funnel
+        ? {
+            minX: funnel.minX,
+            maxX: funnel.maxX,
+            topY: funnel.topY,
+            bottomY: funnel.bottomY,
+          }
+        : undefined
     );
 
-    ctx.drawImage(
-      source,
-      0,
-      v0 * srcH,
-      srcW,
-      Math.max(1, (v1 - v0) * srcH),
-      0,
-      0,
-      stripW,
-      rawH + 0.65
+    ensureOffscreenCanvasSize(
+      activeBuffers.layerCanvas,
+      layerBounds.layerW,
+      layerBounds.layerH
     );
+
+    const { layerCtx, shadowCtx } = activeBuffers;
+    layerCtx.save();
+    layerCtx.setTransform(1, 0, 0, 1, 0, 0);
+    layerCtx.globalCompositeOperation = 'source-over';
+    layerCtx.globalAlpha = 1;
+    layerCtx.shadowColor = 'transparent';
+    layerCtx.shadowBlur = 0;
+    layerCtx.shadowOffsetX = 0;
+    layerCtx.shadowOffsetY = 0;
+    layerCtx.clearRect(0, 0, layerBounds.layerW, layerBounds.layerH);
+
+    if (!funnel) {
+      layerCtx.setTransform(
+        dpr,
+        0,
+        0,
+        dpr,
+        -layerBounds.originX,
+        -layerBounds.originY
+      );
+      layerCtx.imageSmoothingEnabled = true;
+      layerCtx.imageSmoothingQuality = 'high';
+      layerCtx.drawImage(
+        source,
+        0,
+        0,
+        source.width,
+        source.height,
+        win.left,
+        win.top,
+        win.width,
+        win.height
+      );
+    } else {
+      const { bounds, leftXs, rightXs, ys } = funnel;
+      const funnelPath = new Path2D();
+      for (let i = 0; i < ys.length; i += 1) {
+        if (i === 0) funnelPath.moveTo(leftXs[i], ys[i]);
+        else funnelPath.lineTo(leftXs[i], ys[i]);
+      }
+      for (let i = ys.length - 1; i >= 0; i -= 1) {
+        funnelPath.lineTo(rightXs[i], ys[i]);
+      }
+      funnelPath.closePath();
+
+      layerCtx.setTransform(
+        dpr,
+        0,
+        0,
+        dpr,
+        -layerBounds.originX,
+        -layerBounds.originY
+      );
+      layerCtx.imageSmoothingEnabled = true;
+      layerCtx.imageSmoothingQuality = 'medium';
+      layerCtx.clip(funnelPath);
+
+      const spanH = Math.max(1, bounds.bottomY - bounds.topY);
+      const strips = Math.max(72, Math.min(180, Math.ceil(spanH * 0.3)));
+      const srcH = source.height;
+      const srcW = source.width;
+
+      for (let i = 0; i < strips; i += 1) {
+        const v0 = i / strips;
+        const v1 = (i + 1) / strips;
+        const y0 = lerp(bounds.topY, bounds.bottomY, v0);
+        const y1 = lerp(bounds.topY, bounds.bottomY, v1);
+        const lx0 = resolveFunnelEdgeX(y0, bounds.winLeft, bounds.leftMouth, bounds);
+        const rx0 = resolveFunnelEdgeX(y0, bounds.winRight, bounds.rightMouth, bounds);
+        const lx1 = resolveFunnelEdgeX(y1, bounds.winLeft, bounds.leftMouth, bounds);
+        const rx1 = resolveFunnelEdgeX(y1, bounds.winRight, bounds.rightMouth, bounds);
+
+        const w0 = Math.max(1, rx0 - lx0);
+        const w1 = Math.max(1, rx1 - lx1);
+        const cx0 = (lx0 + rx0) * 0.5;
+        const cx1 = (lx1 + rx1) * 0.5;
+        const rawH = Math.max(0.25, y1 - y0);
+        const shearX = clamp((cx1 - cx0) / rawH, -6, 6);
+        const stripW = Math.max(1, Math.max(w0, w1) + 1.2);
+        const startX = cx0 - stripW * 0.5;
+
+        layerCtx.setTransform(
+          dpr,
+          0,
+          dpr * shearX,
+          dpr,
+          dpr * startX - layerBounds.originX,
+          dpr * y0 - layerBounds.originY
+        );
+
+        layerCtx.drawImage(
+          source,
+          0,
+          v0 * srcH,
+          srcW,
+          Math.max(1, (v1 - v0) * srcH),
+          0,
+          0,
+          stripW,
+          rawH + 0.65
+        );
+      }
+    }
+    layerCtx.restore();
+
+    const shouldDrawShadow = shadowParams.rawAlpha > 0.004;
+    const useOffscreenComposite = shouldDrawShadow && alpha < 0.999;
+
+    // 避免使用 destination-out 挖空本体（抗锯齿半透明边缘会残留本体色并二次削弱阴影）：
+    // 不透明帧直接在主画布带阴影绘制本体；淡出帧先在离屏画布以 alpha=1 合成为阴影+本体，再整体以 alpha 贴回。
+    if (useOffscreenComposite) {
+      ensureOffscreenCanvasSize(
+        activeBuffers.shadowCanvas,
+        layerBounds.shadowW,
+        layerBounds.shadowH
+      );
+      shadowCtx.save();
+      shadowCtx.setTransform(1, 0, 0, 1, 0, 0);
+      shadowCtx.globalCompositeOperation = 'source-over';
+      shadowCtx.globalAlpha = 1;
+      shadowCtx.shadowColor = 'transparent';
+      shadowCtx.shadowBlur = 0;
+      shadowCtx.shadowOffsetX = 0;
+      shadowCtx.shadowOffsetY = 0;
+      shadowCtx.clearRect(0, 0, layerBounds.shadowW, layerBounds.shadowH);
+
+      shadowCtx.shadowColor = `rgba(0, 0, 0, ${shadowParams.rawAlpha.toFixed(4)})`;
+      shadowCtx.shadowBlur = shadowParams.blurCss * dpr;
+      shadowCtx.shadowOffsetX = 0;
+      shadowCtx.shadowOffsetY = shadowParams.offsetYCss * dpr;
+      shadowCtx.drawImage(
+        activeBuffers.layerCanvas,
+        0,
+        0,
+        layerBounds.layerW,
+        layerBounds.layerH,
+        layerBounds.padLeftPx,
+        layerBounds.padTopPx,
+        layerBounds.layerW,
+        layerBounds.layerH
+      );
+
+      shadowCtx.shadowColor = 'transparent';
+      shadowCtx.shadowBlur = 0;
+      shadowCtx.shadowOffsetX = 0;
+      shadowCtx.shadowOffsetY = 0;
+      shadowCtx.restore();
+    }
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = alpha;
+    if (useOffscreenComposite) {
+      ctx.drawImage(
+        activeBuffers.shadowCanvas,
+        0,
+        0,
+        layerBounds.shadowW,
+        layerBounds.shadowH,
+        layerBounds.originX - layerBounds.padLeftPx,
+        layerBounds.originY - layerBounds.padTopPx,
+        layerBounds.shadowW,
+        layerBounds.shadowH
+      );
+    } else {
+      if (shouldDrawShadow) {
+        ctx.shadowColor = `rgba(0, 0, 0, ${shadowParams.rawAlpha.toFixed(4)})`;
+        ctx.shadowBlur = shadowParams.blurCss * dpr;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = shadowParams.offsetYCss * dpr;
+      }
+      ctx.drawImage(
+        activeBuffers.layerCanvas,
+        0,
+        0,
+        layerBounds.layerW,
+        layerBounds.layerH,
+        layerBounds.originX,
+        layerBounds.originY,
+        layerBounds.layerW,
+        layerBounds.layerH
+      );
+      if (shouldDrawShadow) {
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+      }
+    }
+    ctx.restore();
+  } finally {
+    if (ownsBuffers) {
+      releaseGenieOffscreenBuffers(activeBuffers);
+    }
   }
-  ctx.restore();
 }
 
 const HTML_STYLE_PROPS = [
@@ -358,6 +701,10 @@ const HTML_STYLE_PROPS = [
   'border-bottom',
   'border-left',
   'border-radius',
+  'border-top-left-radius',
+  'border-top-right-radius',
+  'border-bottom-right-radius',
+  'border-bottom-left-radius',
   'box-shadow',
   'object-fit',
   'object-position',
@@ -406,6 +753,21 @@ function copyComputedStyles(from: Element, to: Element): void {
       const key = HTML_STYLE_PROPS[i];
       const val = cs.getPropertyValue(key);
       if (!val) continue;
+      if (
+        val === 'none' &&
+        (key === 'transform' ||
+          key === 'filter' ||
+          key === 'clip-path' ||
+          key === 'mask-image' ||
+          key === '-webkit-mask-image' ||
+          key === 'box-shadow' ||
+          key === 'background-image')
+      ) {
+        continue;
+      }
+      if (key === 'mix-blend-mode' && val === 'normal') {
+        continue;
+      }
       if (
         (key === 'background' ||
           key === 'background-image' ||
@@ -541,17 +903,59 @@ function inlineCloneMediaElements(
   }
 }
 
+export function resolveFallbackSnapshotRadius(
+  width: number,
+  height: number,
+  dpr: number,
+  cssBorderRadius?: number
+): { radiusPx: number; cssBorderRadius: number } {
+  const safeDpr = Math.max(0.001, dpr);
+  const maxR = Math.min(width, height) * 0.5;
+  const hasExplicitRadius =
+    typeof cssBorderRadius === 'number' &&
+    Number.isFinite(cssBorderRadius) &&
+    cssBorderRadius >= 0;
+  const rawPx = hasExplicitRadius
+    ? cssBorderRadius * safeDpr
+    : Math.min(24, width * 0.04, height * 0.04);
+  const radiusPx = clamp(rawPx, 0, maxR);
+  return {
+    radiusPx,
+    cssBorderRadius: radiusPx / safeDpr,
+  };
+}
+
+/**
+ * foreignObject 宽高处于 transform="scale(dpr)" 的局部坐标系内，
+ * 必须使用逻辑像素尺寸，避免超宽屏 dpr < 1 时百分比尺寸被二次缩小导致右侧与底部裁切。
+ */
+export function buildSnapshotSvgMarkup(
+  serialized: string,
+  width: number,
+  height: number,
+  logicalWidth: number,
+  logicalHeight: number,
+  dpr: number
+): string {
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+    `<foreignObject width="${logicalWidth}" height="${logicalHeight}" transform="scale(${dpr})">${serialized}</foreignObject>` +
+    `</svg>`
+  );
+}
+
 function createFallbackSnapshotCanvas(
   width: number,
   height: number,
-  isDark: boolean
+  isDark: boolean,
+  borderRadiusPx: number
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width));
   canvas.height = Math.max(1, Math.round(height));
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const r = Math.min(24, canvas.width * 0.04, canvas.height * 0.04);
+    const r = clamp(borderRadiusPx, 0, Math.min(canvas.width, canvas.height) * 0.5);
     ctx.beginPath();
     ctx.roundRect(0, 0, canvas.width, canvas.height, r);
     ctx.fillStyle = isDark ? '#1e1e22' : '#f5f5f7';
@@ -596,16 +1000,102 @@ export function withElementVisibleForSnapshot<T>(
   }
 }
 
+function resolveWindowSurfaceBorderRadius(
+  el: HTMLElement,
+  width: number,
+  height: number
+): number {
+  const maxR = Math.min(width, height) * 0.5;
+  const readRadius = (node: HTMLElement): number => {
+    const raw = parseFloat(getComputedStyle(node).borderTopLeftRadius);
+    return Number.isFinite(raw) && raw > 0 ? raw : 0;
+  };
+  const selfR = readRadius(el);
+  if (selfR > 0) {
+    return clamp(selfR, 0, maxR);
+  }
+  const firstChild = el.firstElementChild;
+  if (firstChild instanceof HTMLElement) {
+    const childR = readRadius(firstChild);
+    if (childR > 0) {
+      return clamp(childR, 0, maxR);
+    }
+  }
+  return 0;
+}
+
+/**
+ * SVG `<foreignObject>` 不支持渲染 `backdrop-filter`，主毛玻璃壳层若保留透明通道会导致快照透底并在条带拼接处产生叠加色差。
+ * 将主壳层半透明底色与明暗主题基底合成为等效不透明磨砂实色，同时保持窗口内部子层的相对透明度层次不变。
+ */
+function solidifyPrimaryGlassBackdrop(cloneRoot: HTMLElement, isDark: boolean): void {
+  const baseR = isDark ? 24 : 245;
+  const baseG = isDark ? 24 : 245;
+  const baseB = isDark ? 28 : 247;
+
+  const blendToOpaque = (bgColor: string): string | null => {
+    const match = bgColor.match(
+      /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*[,/]\s*(\d+(?:\.\d+)?))?\s*\)$/i
+    );
+    if (!match) return null;
+    const r = Number(match[1]);
+    const g = Number(match[2]);
+    const b = Number(match[3]);
+    const a = match[4] !== undefined ? Number(match[4]) : 1;
+    if (!Number.isFinite(a) || a <= 0.02 || a >= 0.999) return null;
+    const outR = Math.round(r * a + baseR * (1 - a));
+    const outG = Math.round(g * a + baseG * (1 - a));
+    const outB = Math.round(b * a + baseB * (1 - a));
+    return `rgb(${outR}, ${outG}, ${outB})`;
+  };
+
+  const candidates: HTMLElement[] = [cloneRoot];
+  const firstSurface = cloneRoot.firstElementChild;
+  if (firstSurface instanceof HTMLElement) {
+    candidates.push(firstSurface);
+    for (let i = 0; i < firstSurface.children.length; i += 1) {
+      const child = firstSurface.children[i];
+      if (child instanceof HTMLElement && child.classList.contains('mac-modal-glass')) {
+        candidates.unshift(child);
+      }
+    }
+  }
+
+  for (let i = 0; i < candidates.length; i += 1) {
+    const node = candidates[i];
+    const opaqueColor = blendToOpaque(node.style.backgroundColor);
+    if (opaqueColor) {
+      node.style.backgroundColor = opaqueColor;
+      return;
+    }
+    const bgImg = node.style.backgroundImage;
+    if (bgImg && bgImg !== 'none') {
+      if (!node.style.backgroundColor || node.style.backgroundColor === 'rgba(0, 0, 0, 0)') {
+        node.style.backgroundColor = `rgb(${baseR}, ${baseG}, ${baseB})`;
+      }
+      return;
+    }
+    if (
+      node.style.backgroundColor &&
+      node.style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+      node.style.backgroundColor !== 'transparent'
+    ) {
+      return;
+    }
+  }
+}
+
 export async function captureWindowSnapshot(
   el: HTMLElement
 ): Promise<GenieWindowSnapshot> {
   const rect = el.getBoundingClientRect();
   const baseDpr = Math.min(window.devicePixelRatio || 1, 2);
-  const maxSnapshotEdge = 1280;
+  const maxSnapshotEdge = 2048;
   const maxLogicalEdge = Math.max(1, rect.width, rect.height);
   const dpr = Math.min(baseDpr, maxSnapshotEdge / maxLogicalEdge);
   const width = Math.max(1, Math.round(rect.width * dpr));
   const height = Math.max(1, Math.round(rect.height * dpr));
+  const borderRadius = resolveWindowSurfaceBorderRadius(el, rect.width, rect.height);
   const isDark =
     el.getAttribute('data-theme') === 'dark' ||
     Boolean(el.querySelector('[data-theme="dark"]'));
@@ -618,11 +1108,13 @@ export async function captureWindowSnapshot(
       () => copyComputedStyles(el, clone)
     );
     inlineCloneMediaElements(el, clone);
+    solidifyPrimaryGlassBackdrop(clone, isDark);
 
     clone.style.margin = '0';
     clone.style.width = `${rect.width}px`;
     clone.style.height = `${rect.height}px`;
     clone.style.transform = 'none';
+    clone.style.filter = 'none';
     clone.style.boxShadow = 'none';
     clone.style.setProperty('visibility', 'visible', 'important');
     clone.style.setProperty('opacity', '1', 'important');
@@ -633,13 +1125,30 @@ export async function captureWindowSnapshot(
     const firstSurface = clone.firstElementChild;
     if (firstSurface instanceof HTMLElement) {
       firstSurface.style.boxShadow = 'none';
+      firstSurface.style.filter = 'none';
+      for (let i = 0; i < firstSurface.children.length; i += 1) {
+        const layer = firstSurface.children[i];
+        if (
+          layer instanceof HTMLElement &&
+          layer.getAttribute('aria-hidden') === 'true' &&
+          !layer.classList.contains('mac-modal-glass') &&
+          layer.style.boxShadow &&
+          !layer.style.boxShadow.includes('inset')
+        ) {
+          layer.style.boxShadow = 'none';
+        }
+      }
     }
 
     const serialized = new XMLSerializer().serializeToString(clone);
-    const svg =
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
-      `<foreignObject width="100%" height="100%" transform="scale(${dpr})">${serialized}</foreignObject>` +
-      `</svg>`;
+    const svg = buildSnapshotSvgMarkup(
+      serialized,
+      width,
+      height,
+      rect.width,
+      rect.height,
+      dpr
+    );
 
     const url = URL.createObjectURL(
       new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
@@ -668,15 +1177,37 @@ export async function captureWindowSnapshot(
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('2d context unavailable');
       ctx.drawImage(img, 0, 0);
-      return { canvas, width: rect.width, height: rect.height };
+      if (borderRadius > 0) {
+        const snapR = clamp(borderRadius * dpr, 0, Math.min(width, height) * 0.5);
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-in';
+        ctx.beginPath();
+        ctx.roundRect(0, 0, width, height, snapR);
+        ctx.fillStyle = '#000';
+        ctx.fill();
+        ctx.restore();
+      }
+      return { canvas, width: rect.width, height: rect.height, borderRadius };
     } finally {
       URL.revokeObjectURL(url);
     }
   } catch {
+    const fallbackRadius = resolveFallbackSnapshotRadius(
+      width,
+      height,
+      dpr,
+      borderRadius
+    );
     return {
-      canvas: createFallbackSnapshotCanvas(width, height, isDark),
+      canvas: createFallbackSnapshotCanvas(
+        width,
+        height,
+        isDark,
+        fallbackRadius.radiusPx
+      ),
       width: rect.width,
       height: rect.height,
+      borderRadius: fallbackRadius.cssBorderRadius,
     };
   }
 }
@@ -790,9 +1321,16 @@ const ActiveGenieCanvas: React.FC<{
 
     const reducedMotion = isReducedMotionPreferred();
     const durationMs = reducedMotion ? REDUCED_DURATION_MS : DURATION_MS;
+    const offscreenBuffers = createGenieOffscreenBuffers();
+    if (!offscreenBuffers) {
+      finalizeBackdrop();
+      onFirstFrameRef.current?.(payload);
+      onCompleteRef.current(payload);
+      return;
+    }
 
     const syncCanvasSize = (): number => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.max(1, Math.round(window.innerWidth * dpr));
       const h = Math.max(1, Math.round(window.innerHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -820,7 +1358,9 @@ const ActiveGenieCanvas: React.FC<{
         sourceRect,
         targetRect,
         dpr,
-        alpha
+        alpha,
+        snapshot.borderRadius ?? 0,
+        offscreenBuffers
       );
     };
 
@@ -853,6 +1393,7 @@ const ActiveGenieCanvas: React.FC<{
     return () => {
       cancelled = true;
       cancelAnimationFrame(rafId);
+      releaseGenieOffscreenBuffers(offscreenBuffers);
       if (backdropEl && mode === 'restore') {
         backdropEl.style.opacity = '';
       }

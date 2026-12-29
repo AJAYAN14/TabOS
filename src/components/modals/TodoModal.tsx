@@ -1061,6 +1061,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   });
 
   const {
+    isDormantMinimized,
     hiddenForGenieRef,
     minimizedRef,
     skipEnterAnimationRef,
@@ -1408,7 +1409,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     return groups;
   }, [nav.kind, todosHistory, dateFilter, searchQuery, lang]);
 
-  if (!open) return null;
+  if (!open && !minimized) return null;
 
   const currentHeading = (() => {
     if (nav.kind === 'completed') return t.todoCompleted;
@@ -1637,6 +1638,8 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   return (
     <div
       ref={backdropRef}
+      aria-hidden={isDormantMinimized || undefined}
+      inert={isDormantMinimized ? true : undefined}
       className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
@@ -1646,6 +1649,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     >
       <div
         ref={dialogRef}
+        data-theme={isDark ? 'dark' : 'light'}
         className={`relative flex overflow-hidden shadow-[0_24px_68px_rgba(0,0,0,0.34)] will-change-transform ${shellClass} ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen rounded-none'

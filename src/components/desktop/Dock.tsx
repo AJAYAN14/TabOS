@@ -484,7 +484,7 @@ const DockMinimizedTile: React.FC<DockMinimizedTileProps> = ({
           type="button"
           onClick={(e) => onRestoreMinimizedWindow?.(win.id, e.currentTarget)}
           aria-label={win.label}
-          className="mac-pressable relative flex h-full w-full items-center justify-center overflow-visible cursor-pointer"
+          className="relative flex h-full w-full items-center justify-center overflow-visible cursor-pointer"
         >
           {win.icon}
         </button>

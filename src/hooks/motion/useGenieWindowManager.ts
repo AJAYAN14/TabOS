@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   captureWindowSnapshot,
   computeThumbnailRectInSlot,
@@ -25,7 +25,7 @@ export type GenieWindowPhase =
   | 'restoring';
 
 export const GENIE_DISMISS_TRANSIENTS_EVENT = 'tabos:genie-dismiss-transients';
-export const GENIE_RESTORE_COLLAPSE_DELAY_MS = 140;
+export const GENIE_RESTORE_COLLAPSE_DELAY_MS = 40;
 
 export const GENIE_WINDOW_IDS: readonly GenieWindowId[] = [
   'ai-assistant',
@@ -282,6 +282,13 @@ interface ActiveFlight {
   windowId: GenieWindowId;
 }
 
+interface PendingMinimizeFlight {
+  captureSeq: number;
+  windowId: GenieWindowId;
+  sourceRect: GenieRect;
+  snapshot: GenieWindowSnapshot;
+}
+
 export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOptions) {
   const [windows, setWindows] = useState<Record<GenieWindowId, GenieWindowEntry>>(
     createInitialGenieWindows
@@ -293,6 +300,7 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
 
   const captureSeqRef = useRef(0);
   const activeCaptureRef = useRef<ActiveCapture | null>(null);
+  const pendingMinimizeFlightRef = useRef<PendingMinimizeFlight | null>(null);
   const genieSeqRef = useRef(0);
   const minimizedSeqRef = useRef(0);
   const activeFlightRef = useRef<ActiveFlight | null>(null);
@@ -332,7 +340,12 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
   }, []);
 
   const isBusy = useCallback(
-    () => Boolean(activeFlightRef.current || activeCaptureRef.current),
+    () =>
+      Boolean(
+        activeFlightRef.current ||
+          activeCaptureRef.current ||
+          pendingMinimizeFlightRef.current
+      ),
     []
   );
 
@@ -422,6 +435,34 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
     []
   );
 
+  // 子组件 Dock 的 useLayoutEffect 先注册好新插槽与静止坐标测量器后，在同一绘制帧内同步注入神灯动画，杜绝 Dock 抢跑
+  useLayoutEffect(() => {
+    const pending = pendingMinimizeFlightRef.current;
+    if (!pending) return;
+    if (windows[pending.windowId].phase !== 'minimizing') {
+      pendingMinimizeFlightRef.current = null;
+      return;
+    }
+    pendingMinimizeFlightRef.current = null;
+    const targetRect = resolveDockGenieTargetRect(
+      pending.windowId,
+      pending.snapshot,
+      null,
+      true
+    );
+    genieSeqRef.current += 1;
+    const flightId = genieSeqRef.current;
+    activeFlightRef.current = { id: flightId, windowId: pending.windowId };
+    setGeniePayload({
+      id: flightId,
+      mode: 'minimize',
+      sourceRect: pending.sourceRect,
+      targetRect,
+      snapshot: pending.snapshot,
+      backdropEl: backdropRefsRef.current[pending.windowId].current,
+    });
+  }, [resolveDockGenieTargetRect, windows]);
+
   const minimizeWindow = useCallback(
     async (
       id: GenieWindowId,
@@ -434,6 +475,15 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
       const captureSeq = captureSeqRef.current;
       activeCaptureRef.current = { seq: captureSeq, windowId: id };
       try {
+        const initialSourceEl = dialogEl ?? dialogRefsRef.current[id].current;
+        if (
+          initialSourceEl &&
+          typeof document !== 'undefined' &&
+          document.activeElement instanceof HTMLElement &&
+          initialSourceEl.contains(document.activeElement)
+        ) {
+          document.activeElement.blur();
+        }
         window.dispatchEvent(new CustomEvent(GENIE_DISMISS_TRANSIENTS_EVENT));
         onBeforeMinimize?.();
         await waitNextFrame();
@@ -472,39 +522,21 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
           height: sr.height,
         };
         minimizedSeqRef.current += 1;
+        pendingMinimizeFlightRef.current = {
+          captureSeq,
+          windowId: id,
+          sourceRect,
+          snapshot,
+        };
         dispatchWindow(id, {
           type: 'start-minimize',
           snapshot,
           order: minimizedSeqRef.current,
         });
-
-        for (let attempt = 0; attempt < 4; attempt += 1) {
-          await waitNextFrame();
-          if (
-            activeCaptureRef.current?.seq !== captureSeq ||
-            getPhase(id) !== 'minimizing'
-          ) {
-            return;
-          }
-          const mountedSlot = minimizedSlotRefs.current[id];
-          if (mountedSlot && mountedSlot.isConnected) {
-            break;
-          }
-        }
-
-        const targetRect = resolveDockGenieTargetRect(id, snapshot, null, true);
-        genieSeqRef.current += 1;
-        const flightId = genieSeqRef.current;
-        activeFlightRef.current = { id: flightId, windowId: id };
-        setGeniePayload({
-          id: flightId,
-          mode: 'minimize',
-          sourceRect,
-          targetRect,
-          snapshot,
-          backdropEl: backdropRefsRef.current[id].current,
-        });
       } catch {
+        if (pendingMinimizeFlightRef.current?.captureSeq === captureSeq) {
+          pendingMinimizeFlightRef.current = null;
+        }
         if (activeCaptureRef.current?.seq === captureSeq) {
           const phase = getPhase(id);
           if (phase === 'open' || phase === 'minimizing') {
@@ -521,7 +553,7 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
         }
       }
     },
-    [dispatchWindow, getPhase, isBusy, resolveDockGenieTargetRect]
+    [dispatchWindow, getPhase, isBusy]
   );
 
   const restoreWindow = useCallback(
@@ -534,9 +566,6 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
       const entry = windowsRef.current[id];
       if (entry.phase !== 'minimized') return;
       clearRestoreCollapseTimer();
-      captureSeqRef.current += 1;
-      const captureSeq = captureSeqRef.current;
-      activeCaptureRef.current = { seq: captureSeq, windowId: id };
 
       const cachedSnapshot = entry.snapshot;
       const targetRect = resolveDockGenieTargetRect(
@@ -544,6 +573,47 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
         cachedSnapshot,
         slotEl ?? null
       );
+
+      const dormantDialogEl = dialogRefsRef.current[id].current;
+      const dormantBackdropEl = backdropRefsRef.current[id].current;
+      if (!options?.forceRecapture && cachedSnapshot && dormantDialogEl) {
+        const sr = dormantDialogEl.getBoundingClientRect();
+        const canInstantLaunch =
+          sr.width >= 4 &&
+          sr.height >= 4 &&
+          Math.abs(cachedSnapshot.width - sr.width) <= 8 &&
+          Math.abs(cachedSnapshot.height - sr.height) <= 8;
+        if (canInstantLaunch) {
+          if (dormantBackdropEl) {
+            dormantBackdropEl.style.opacity = '0';
+          }
+          genieSeqRef.current += 1;
+          const flightId = genieSeqRef.current;
+          activeFlightRef.current = { id: flightId, windowId: id };
+          dispatchWindow(id, { type: 'start-restore' });
+          setGeniePayload({
+            id: flightId,
+            mode: 'restore',
+            sourceRect: {
+              left: sr.left,
+              top: sr.top,
+              width: sr.width,
+              height: sr.height,
+            },
+            targetRect,
+            snapshot: cachedSnapshot,
+            backdropEl: dormantBackdropEl,
+          });
+          return;
+        }
+      }
+
+      captureSeqRef.current += 1;
+      const captureSeq = captureSeqRef.current;
+      activeCaptureRef.current = { seq: captureSeq, windowId: id };
+      if (dormantBackdropEl) {
+        dormantBackdropEl.style.opacity = '0';
+      }
 
       dispatchWindow(id, { type: 'start-restore' });
 
@@ -641,6 +711,9 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
       }
       if (activeCaptureRef.current?.windowId === id) {
         activeCaptureRef.current = null;
+      }
+      if (pendingMinimizeFlightRef.current?.windowId === id) {
+        pendingMinimizeFlightRef.current = null;
       }
       dispatchWindow(id, { type: 'close' });
     },

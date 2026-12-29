@@ -250,6 +250,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
   });
 
   const {
+    isDormantMinimized,
     hiddenForGenieRef,
     minimizedRef,
     skipEnterAnimationRef,
@@ -348,7 +349,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
   const stats = useMemo(() => getHabitsSummaryStats(habits), [habits]);
   const streakPct = Math.min(100, Math.round((stats.bestStreak / 14) * 100));
 
-  if (!open) return null;
+  if (!open && !minimized) return null;
 
   const activeHabit = habits.find((h) => h.id === selectedId) ?? habits[0] ?? null;
   const activeColor = activeHabit ? normalizeHexColor(activeHabit.color, '#007aff') : '#007aff';
@@ -468,6 +469,8 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
   return (
     <div
       ref={backdropRef}
+      aria-hidden={isDormantMinimized || undefined}
+      inert={isDormantMinimized ? true : undefined}
       className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}

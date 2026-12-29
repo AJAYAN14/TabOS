@@ -9,6 +9,14 @@ import { MacTrafficLights } from '../ui/Modal';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { MAC_RED, MAC_RED_DARK, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import {
+  addDaysToDate,
+  normalizeSubscriptionUrl,
+  parseCalendarDateKey,
+  parseICSContent,
+  parseQuickEventInput,
+  toDateKey,
+} from '../../engine/calendar';
+import {
   computeAnchoredPosition,
   getWindowSquircleRadius,
   type CalendarContextMenuState,
@@ -31,6 +39,10 @@ import { CalendarReminderPopover } from './calendar/CalendarReminderPopover';
 import { CalendarContextMenu } from './calendar/CalendarContextMenu';
 import { CalendarSidebar } from './calendar/CalendarSidebar';
 import { CalendarYearView } from './calendar/CalendarYearView';
+import { CalendarQuickAddPopover } from './calendar/CalendarQuickAddPopover';
+import { CalendarInspectorPanel } from './calendar/CalendarInspectorPanel';
+import { CalendarInfoPopover } from './calendar/CalendarInfoPopover';
+import { CalendarSubscribePopover } from './calendar/CalendarSubscribePopover';
 import { useCalendarDerivedData } from './calendar/useCalendarDerivedData';
 import { useCalendarDrafts } from './calendar/useCalendarDrafts';
 import { useCalendarActions } from './calendar/useCalendarActions';
@@ -85,8 +97,10 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
   const todosHistory = useAppStore((s) => s.todosHistory);
   const todoLists = useAppStore((s) => s.todoLists);
   const addTodo = useAppStore((s) => s.addTodo);
+  const updateTodo = useAppStore((s) => s.updateTodo);
   const completeTodo = useAppStore((s) => s.completeTodo);
   const uncompleteTodo = useAppStore((s) => s.uncompleteTodo);
+  const removeTodo = useAppStore((s) => s.removeTodo);
 
   const systemDark = useSystemDark();
 
@@ -110,6 +124,14 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
 
   const [contextMenu, setContextMenu] = useState<CalendarContextMenuState | null>(null);
   const [icsNotice, setIcsNotice] = useState('');
+  const [quickAddAnchor, setQuickAddAnchor] = useState<{
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  } | null>(null);
+  const [calendarInfoId, setCalendarInfoId] = useState<string | null>(null);
+  const [subscribeOpen, setSubscribeOpen] = useState(false);
 
   const plusBtnRef = useRef<HTMLButtonElement | null>(null);
   const inboxWrapRef = useRef<HTMLDivElement | null>(null);
@@ -172,6 +194,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     updateCalendarEvent,
     removeCalendarEvent,
     addTodo,
+    updateTodo,
     updateCalendarPrefs,
     setSelectedDate,
     setSelectedEventId,
@@ -207,6 +230,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
   });
 
   const {
+    isDormantMinimized,
     hiddenForGenieRef,
     handleMinimizeClick,
     genieBackdropClassName,
@@ -297,7 +321,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     requestClose,
   });
 
-  if (!open || !data) return null;
+  if ((!open && !minimized) || !data) return null;
 
   const accentRed = systemDark ? MAC_RED_DARK : MAC_RED;
 
@@ -330,12 +354,12 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     : 'bg-[#ebebed] ring-1 ring-inset ring-black/[0.06] shadow-[0_2px_10px_rgba(0,0,0,0.055)]';
 
   const flatControlPillClass = systemDark
-    ? 'bg-white/[0.09] hover:bg-white/[0.15] text-white/90'
-    : 'bg-[#f0f0f2] hover:bg-[#e5e5ea] text-[#1d1d1f]';
+    ? 'bg-white/[0.08] hover:bg-white/[0.14] text-white/92 ring-1 ring-inset ring-white/[0.12] shadow-[0_1px_3px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-md'
+    : 'bg-white/90 hover:bg-black/[0.04] text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07] shadow-[0_1px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md';
 
   const flatGroupTrackClass = systemDark
-    ? 'bg-white/[0.08] text-white/90'
-    : 'bg-[#f0f0f2] text-[#1d1d1f]';
+    ? 'bg-white/[0.07] text-white/92 ring-1 ring-inset ring-white/[0.12] shadow-[0_1px_4px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md'
+    : 'bg-white/90 text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07] shadow-[0_1px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md';
 
   const gridLineClass = systemDark ? 'border-white/[0.08]' : 'border-[#e6e6ea]';
   const sidebarMotionClass =
@@ -343,25 +367,161 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
 
   const nowMinutesOfDay = nowTick.getHours() * 60 + nowTick.getMinutes();
 
+  const handleSubscribeCalendar = async (
+    rawUrl: string,
+    customName: string
+  ): Promise<string | null> => {
+    const normalizedUrl = normalizeSubscriptionUrl(rawUrl);
+    if (!normalizedUrl) {
+      return t.calendarSubscriptionInvalidUrl;
+    }
+    try {
+      const resp = await fetch(normalizedUrl);
+      if (!resp.ok) {
+        return t.calendarSubscriptionCorsError;
+      }
+      const text = await resp.text();
+      const calName =
+        customName.trim() ||
+        (() => {
+          try {
+            return new URL(normalizedUrl).hostname;
+          } catch {
+            return t.calendarNewSubscription;
+          }
+        })();
+      const newCalId = addCalendar(calName);
+      if (!newCalId) return t.calendarImportEmpty;
+      updateCalendar(newCalId, {
+        isSubscription: true,
+        subscriptionUrl: normalizedUrl,
+        lastSyncedAt: Date.now(),
+      });
+      const parsed = parseICSContent(text, newCalId);
+      if (parsed.length > 0) {
+        importCalendarEvents(parsed);
+        actions.showNotice(`${parsed.length}${t.calendarImportedCountSuffix}`);
+      } else {
+        actions.showNotice(t.calendarSubscriptionAdded);
+      }
+      return null;
+    } catch {
+      return t.calendarSubscriptionCorsError;
+    }
+  };
+
+  const handleRefreshSubscriptions = async () => {
+    const subs = calendars.filter((c) => c.isSubscription && c.subscriptionUrl);
+    if (subs.length === 0) return;
+    let totalImported = 0;
+    let failed = false;
+    for (const sub of subs) {
+      try {
+        const resp = await fetch(sub.subscriptionUrl!);
+        if (!resp.ok) {
+          failed = true;
+          continue;
+        }
+        const text = await resp.text();
+        const existing = calendarEvents.filter((ev) => ev.calendarId === sub.id);
+        for (const ev of existing) {
+          removeCalendarEvent(ev.id);
+        }
+        const parsed = parseICSContent(text, sub.id);
+        if (parsed.length > 0) {
+          totalImported += importCalendarEvents(parsed);
+        }
+        updateCalendar(sub.id, { lastSyncedAt: Date.now() });
+      } catch {
+        failed = true;
+      }
+    }
+    actions.showNotice(
+      failed
+        ? t.calendarSubscriptionCorsError
+        : `${t.calendarSubscriptionRefreshed} (${totalImported})`
+    );
+  };
+
+  const handleQuickEventSubmit = (rawText: string) => {
+    const parsed = parseQuickEventInput(
+      rawText,
+      selectedDate,
+      calendarPrefs.defaultDurationMinutes ?? 60
+    );
+    if (!parsed) return;
+    const newId = addCalendarEvent({
+      calendarId: derived.defaultWritableCalendarId,
+      title: parsed.title,
+      startDate: parsed.startDate,
+      endDate: parsed.endDate,
+      allDay: parsed.allDay,
+      startTime: parsed.startTime,
+      endTime: parsed.endTime,
+      repeat: 'none',
+      notes: '',
+    });
+    const d = parseCalendarDateKey(parsed.startDate);
+    if (d) {
+      actions.selectDateAndSync(d);
+    }
+    if (newId) setSelectedEventId(newId);
+  };
+
+  const handleDuplicateEvent = (ev: (typeof calendarEvents)[number]) => {
+    const newId = addCalendarEvent({
+      calendarId: ev.calendarId,
+      title: ev.title,
+      startDate: ev.startDate,
+      endDate: ev.endDate,
+      allDay: ev.allDay,
+      startTime: ev.startTime,
+      endTime: ev.endTime,
+      repeat: ev.repeat ?? 'none',
+      location: ev.location,
+      url: ev.url,
+      attachments: ev.attachments ? [...ev.attachments] : undefined,
+      travelTimeMinutes: ev.travelTimeMinutes,
+      alertMinutes: ev.alertMinutes,
+      notes: ev.notes ?? '',
+    });
+    if (newId) setSelectedEventId(newId);
+  };
+
+  const handleCreateNewGroup = () => {
+    const existing = calendarPrefs.calendarGroups ?? [];
+    const name = `${t.calendarNewGroup} ${existing.length + 1}`;
+    updateCalendarPrefs({ calendarGroups: [...existing, name] });
+  };
+
+  const selectedEventObj = selectedEventId
+    ? calendarEvents.find((ev) => ev.id === selectedEventId) ?? null
+    : null;
+  const calendarInfoObj = calendarInfoId
+    ? calendars.find((c) => c.id === calendarInfoId) ?? null
+    : null;
+
   const popoverPos = drafts.eventDraft
     ? computeAnchoredPosition(
         drafts.eventDraft.anchorRect,
-        304,
-        drafts.eventDraft.allDay ? 336 : 382
+        308,
+        drafts.eventDraft.timeExpanded ? 430 : 286
       )
     : null;
 
   const reminderPopoverPos = drafts.reminderDraft
     ? computeAnchoredPosition(
         drafts.reminderDraft.anchorRect,
-        296,
-        drafts.reminderDraft.hasTime ? 316 : 278
+        304,
+        drafts.reminderDraft.hasTime ? 360 : 332
       )
     : null;
 
   return (
     <div
       ref={backdropRef}
+      aria-hidden={isDormantMinimized || undefined}
+      inert={isDormantMinimized ? true : undefined}
       className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
@@ -410,15 +570,28 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             viewMode={viewMode}
             inboxUpcomingItems={derived.inboxUpcomingItems}
             t={t}
-            onToggleSidebar={() => setSidebarOpen((v) => !v)}
-            onToggleInbox={() => setInboxOpen((v) => !v)}
-            onSelectDateAndSync={actions.selectDateAndSync}
-            onSelectEventId={(eventId) => setSelectedEventId(eventId)}
-            onCloseInbox={() => setInboxOpen(false)}
+            onToggleSidebar={() => {
+              if (inboxOpen) {
+                setInboxOpen(false);
+                setSidebarOpen(true);
+              } else {
+                setSidebarOpen((v) => !v);
+              }
+            }}
+            onToggleInbox={() => {
+              if (!sidebarOpen) {
+                setSidebarOpen(true);
+                setInboxOpen(true);
+              } else {
+                setInboxOpen((v) => !v);
+              }
+            }}
           />
 
           <CalendarSidebar
             sidebarOpen={sidebarOpen}
+            inboxMode={inboxOpen}
+            inboxUpcomingItems={derived.inboxUpcomingItems}
             sidebarMotionClass={sidebarMotionClass}
             floatingSidebarClass={floatingSidebarClass}
             systemDark={systemDark}
@@ -449,6 +622,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             onCommitCalendarRename={actions.commitCalendarRename}
             onCancelRenameCalendar={() => setRenamingCalId(null)}
             onCreateNewCalendar={actions.handleCreateNewCalendar}
+            onOpenSubscribeModal={() => setSubscribeOpen(true)}
             onToggleRemindersLayer={() =>
               updateCalendarPrefs({ showReminders: !calendarPrefs.showReminders })
             }
@@ -461,6 +635,10 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             onSelectMiniDate={(date) =>
               actions.selectDateAndSync(date, viewMode === 'year' ? 'month' : undefined)
             }
+            onSelectInboxEvent={(date, eventId) => {
+              actions.selectDateAndSync(date, viewMode === 'year' ? 'month' : undefined);
+              if (eventId) setSelectedEventId(eventId);
+            }}
           />
 
           <main className="flex flex-1 min-w-0 min-h-0 flex-col">
@@ -479,6 +657,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
               flatGroupTrackClass={flatGroupTrackClass}
               t={t}
               onCreateDraft={drafts.openCreateDraft}
+              onOpenQuickAdd={(rect) => setQuickAddAnchor(rect)}
               onChangeViewMode={setViewMode}
               onOpenSearch={() => setSearchOpen(true)}
               onCloseSearch={() => setSearchOpen(false)}
@@ -509,32 +688,59 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             />
 
             {viewMode === 'day' || viewMode === 'week' ? (
-              <CalendarTimeAxisView
-                activeTimeColumns={derived.activeTimeColumns}
-                timeViewAllDayLayout={derived.timeViewAllDayLayout}
-                timeGridScrollRef={timeGridScrollRef}
-                viewMode={viewMode}
-                selectedKey={derived.selectedKey}
-                selectedEventId={selectedEventId}
-                remindersByDate={derived.remindersByDate}
-                gridLineClass={gridLineClass}
-                systemDark={systemDark}
-                lang={lang}
-                accentRed={accentRed}
-                nowMinutesOfDay={nowMinutesOfDay}
-                t={t}
-                getCellOccurrences={derived.getCellOccurrences}
-                onHeaderContextMenu={actions.openHeaderContextMenu}
-                onSelectDateAndSync={actions.selectDateAndSync}
-                onSelectDate={setSelectedDate}
-                onSelectEventId={setSelectedEventId}
-                onCreateDraft={drafts.openCreateDraft}
-                onEditDraft={drafts.openEditDraft}
-                onDateCellContextMenu={actions.openDateCellContextMenu}
-                onEventContextMenu={actions.openEventContextMenu}
-                onCompleteTodo={completeTodo}
-                onUncompleteTodo={uncompleteTodo}
-              />
+              <div className="flex flex-1 min-h-0 min-w-0">
+                <CalendarTimeAxisView
+                  activeTimeColumns={derived.activeTimeColumns}
+                  timeViewAllDayLayout={derived.timeViewAllDayLayout}
+                  timeGridScrollRef={timeGridScrollRef}
+                  viewMode={viewMode}
+                  selectedKey={derived.selectedKey}
+                  selectedEventId={selectedEventId}
+                  remindersByDate={derived.remindersByDate}
+                  gridLineClass={gridLineClass}
+                  systemDark={systemDark}
+                  lang={lang}
+                  accentRed={accentRed}
+                  nowMinutesOfDay={nowMinutesOfDay}
+                  showAllDayEvents={calendarPrefs.showAllDayEvents !== false}
+                  showTravelTime={calendarPrefs.showTravelTime !== false}
+                  t={t}
+                  getCellOccurrences={derived.getCellOccurrences}
+                  onHeaderContextMenu={actions.openHeaderContextMenu}
+                  onSelectDateAndSync={actions.selectDateAndSync}
+                  onSelectDate={setSelectedDate}
+                  onSelectEventId={setSelectedEventId}
+                  onCreateDraft={drafts.openCreateDraft}
+                  onEditDraft={drafts.openEditDraft}
+                  onDateCellContextMenu={actions.openDateCellContextMenu}
+                  onEventContextMenu={actions.openEventContextMenu}
+                  onReminderContextMenu={actions.openReminderContextMenu}
+                  onCompleteTodo={completeTodo}
+                  onUncompleteTodo={uncompleteTodo}
+                />
+                {viewMode === 'day' && (
+                  <CalendarInspectorPanel
+                    miniCells={derived.miniCells}
+                    weekHeadersFull={derived.weekHeadersFull}
+                    weekHeadersCompact={derived.weekHeadersCompact}
+                    selectedKey={derived.selectedKey}
+                    selectedEvent={selectedEventObj}
+                    selectedDateReminders={derived.remindersByDate.get(derived.selectedKey) ?? []}
+                    calendars={calendars}
+                    weekStartsOn={derived.weekStartsOn}
+                    systemDark={systemDark}
+                    lang={lang}
+                    accentRed={accentRed}
+                    t={t}
+                    onSelectDate={(date) => actions.selectDateAndSync(date)}
+                    onUpdateEvent={(id, patch) => updateCalendarEvent(id, patch)}
+                    onDeleteEvent={(id) => {
+                      removeCalendarEvent(id);
+                      setSelectedEventId((curr) => (curr === id ? null : curr));
+                    }}
+                  />
+                )}
+              </div>
             ) : viewMode === 'month' ? (
               <CalendarMonthView
                 weekHeadersFull={derived.weekHeadersFull}
@@ -559,6 +765,47 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                 onEditDraft={drafts.openEditDraft}
                 onDateCellContextMenu={actions.openDateCellContextMenu}
                 onEventContextMenu={actions.openEventContextMenu}
+                onReminderContextMenu={actions.openReminderContextMenu}
+                onEditReminder={(rem, anchorEl) => {
+                  drafts.closeAndCommitDraft();
+                  drafts.closeAndCommitReminderDraft();
+                  const r = anchorEl?.getBoundingClientRect();
+                  drafts.setReminderDraft({
+                    mode: 'edit',
+                    todoId: rem.item.id,
+                    title: rem.item.title,
+                    notes: rem.item.text ?? '',
+                    listId: rem.item.listId ?? todoLists[0]?.id ?? '',
+                    hasDate: Boolean(rem.item.dueDate),
+                    dueDate: rem.item.dueDate ?? toDateKey(selectedDate),
+                    hasTime: Boolean(rem.item.dueTime),
+                    dueTime: rem.item.dueTime ?? '09:00',
+                    repeat: rem.item.repeat ?? 'none',
+                    priority: rem.item.priority ?? 'none',
+                    anchorRect: r
+                      ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+                      : null,
+                  });
+                }}
+                onMoveEventToDate={(eventId, targetDateKey) => {
+                  const ev = calendarEvents.find((item) => item.id === eventId);
+                  if (!ev || ev.startDate === targetDateKey) return;
+                  const s = parseCalendarDateKey(ev.startDate);
+                  const e = parseCalendarDateKey(ev.endDate);
+                  const targetDate = parseCalendarDateKey(targetDateKey);
+                  if (!s || !e || !targetDate) return;
+                  const spanDays = Math.max(
+                    0,
+                    Math.round((e.getTime() - s.getTime()) / 86_400_000)
+                  );
+                  const nextEndKey = toDateKey(addDaysToDate(targetDate, spanDays));
+                  updateCalendarEvent(eventId, {
+                    startDate: targetDateKey,
+                    endDate: nextEndKey,
+                  });
+                  setSelectedDate(targetDate);
+                  setSelectedEventId(eventId);
+                }}
                 onCompleteTodo={completeTodo}
                 onUncompleteTodo={uncompleteTodo}
               />
@@ -566,12 +813,14 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
               <CalendarYearView
                 yearMonths={derived.yearMonths}
                 weekHeadersCompact={derived.weekHeadersCompact}
-                selectedKey={derived.selectedKey}
+                calendars={calendars}
+                remindersByDate={derived.remindersByDate}
                 lang={lang}
                 showHolidays={calendarPrefs.showHolidays}
                 systemDark={systemDark}
                 accentRed={accentRed}
-                dateHasActivity={derived.dateHasActivity}
+                allDayLabel={t.calendarAllDay}
+                getCellOccurrences={derived.getCellOccurrences}
                 onSelectMonth={(monthIndex) => {
                   const target = new Date(derived.viewYear, monthIndex, 1);
                   setAnchorDate(target);
@@ -581,11 +830,76 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                 }}
                 onSelectDate={(date) => actions.selectDateAndSync(date)}
                 onOpenDay={(date) => actions.selectDateAndSync(date, 'day')}
+                onEditEvent={(event, anchorRect) => {
+                  drafts.closeAndCommitDraft();
+                  setSelectedEventId(event.id);
+                  drafts.setEventDraft({
+                    mode: 'edit',
+                    eventId: event.id,
+                    title: event.title,
+                    calendarId: event.calendarId,
+                    allDay: event.allDay,
+                    startDate: event.startDate,
+                    endDate: event.endDate,
+                    startTime: event.startTime ?? '09:00',
+                    endTime: event.endTime ?? '10:00',
+                    repeat: event.repeat ?? 'none',
+                    location: event.location ?? '',
+                    url: event.url ?? '',
+                    attachments: event.attachments ?? [],
+                    travelTimeMinutes: event.travelTimeMinutes,
+                    alertMinutes: event.alertMinutes ?? null,
+                    timeExpanded: false,
+                    notesExpanded: Boolean(
+                      event.url || (event.attachments && event.attachments.length > 0)
+                    ),
+                    notes: event.notes ?? '',
+                    anchorRect,
+                  });
+                }}
               />
             )}
           </main>
         </div>
       </div>
+
+      <CalendarQuickAddPopover
+        open={Boolean(quickAddAnchor)}
+        anchorRect={quickAddAnchor}
+        systemDark={systemDark}
+        t={t}
+        onClose={() => setQuickAddAnchor(null)}
+        onPickNewEvent={() =>
+          drafts.openCreateDraft(
+            selectedDate,
+            viewMode === 'month' || viewMode === 'year',
+            9 * 60,
+            quickAddAnchor
+          )
+        }
+        onPickNewReminder={() =>
+          drafts.openCreateReminderDraft(selectedDate, false, 9 * 60, quickAddAnchor)
+        }
+        onSubmitQuickEvent={handleQuickEventSubmit}
+      />
+
+      <CalendarInfoPopover
+        calendar={calendarInfoObj}
+        canDelete={calendars.length > 1}
+        systemDark={systemDark}
+        t={t}
+        onClose={() => setCalendarInfoId(null)}
+        onUpdate={(id, patch) => updateCalendar(id, patch)}
+        onDelete={(id) => removeCalendar(id)}
+      />
+
+      <CalendarSubscribePopover
+        open={subscribeOpen}
+        systemDark={systemDark}
+        t={t}
+        onClose={() => setSubscribeOpen(false)}
+        onSubscribe={handleSubscribeCalendar}
+      />
 
       {drafts.eventDraft && popoverPos && (
         <CalendarEventPopover
@@ -596,8 +910,27 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
           systemDark={systemDark}
           weekStartsOn={derived.weekStartsOn}
           calendars={calendars}
+          lang={lang}
           t={t}
           onChangeDraft={drafts.setEventDraft}
+          onSwitchToReminder={() => {
+            const curr = drafts.eventDraft;
+            if (!curr) return;
+            const d = parseCalendarDateKey(curr.startDate) ?? selectedDate;
+            drafts.setEventDraft(null);
+            drafts.setReminderDraft({
+              title: curr.title,
+              notes: curr.notes,
+              listId: todoLists[0]?.id ?? '',
+              hasDate: true,
+              dueDate: toDateKey(d),
+              hasTime: !curr.allDay,
+              dueTime: curr.startTime,
+              repeat: curr.repeat,
+              priority: 'none',
+              anchorRect: curr.anchorRect,
+            });
+          }}
           onSubmit={drafts.closeAndCommitDraft}
           onDiscard={drafts.discardDraft}
           onDeleteEvent={(eventId) => {
@@ -619,6 +952,28 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
           todoLists={todoLists}
           t={t}
           onChangeDraft={drafts.setReminderDraft}
+          onSwitchToEvent={() => {
+            const curr = drafts.reminderDraft;
+            if (!curr) return;
+            drafts.setReminderDraft(null);
+            drafts.setEventDraft({
+              mode: 'create',
+              title: curr.title,
+              calendarId: derived.defaultWritableCalendarId,
+              allDay: !curr.hasTime,
+              startDate: curr.dueDate,
+              endDate: curr.dueDate,
+              startTime: curr.dueTime,
+              endTime: curr.dueTime,
+              repeat: curr.repeat ?? 'none',
+              location: '',
+              url: '',
+              alertMinutes: null,
+              timeExpanded: false,
+              notes: curr.notes,
+              anchorRect: curr.anchorRect,
+            });
+          }}
           onSubmit={drafts.closeAndCommitReminderDraft}
           onDiscard={drafts.discardReminderDraft}
         />
@@ -653,22 +1008,42 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
               startTime: event.startTime ?? '09:00',
               endTime: event.endTime ?? '10:00',
               repeat: event.repeat ?? 'none',
+              location: event.location ?? '',
+              url: event.url ?? '',
+              attachments: event.attachments ?? [],
+              travelTimeMinutes: event.travelTimeMinutes,
+              alertMinutes: event.alertMinutes ?? null,
+              timeExpanded: false,
+              notesExpanded: Boolean(event.url || (event.attachments && event.attachments.length > 0)),
               notes: event.notes ?? '',
               anchorRect,
             });
           }}
           onCopyEvent={drafts.copyEventToClipboard}
           onCutEvent={drafts.cutEventToClipboard}
+          onDuplicateEvent={handleDuplicateEvent}
+          onMoveEventToCalendar={(eventId, calendarId) => {
+            updateCalendarEvent(eventId, { calendarId });
+          }}
           onDeleteEvent={(eventId) => {
             removeCalendarEvent(eventId);
             setSelectedEventId((curr) => (curr === eventId ? null : curr));
           }}
+          onToggleCompleteReminder={(todoId, nextCompleted) => {
+            if (nextCompleted) completeTodo(todoId);
+            else uncompleteTodo(todoId);
+          }}
+          onDeleteReminder={(todoId) => removeTodo(todoId)}
+          onOpenCalendarInfo={(calId) => setCalendarInfoId(calId)}
+          onCreateNewCalendar={actions.handleCreateNewCalendar}
+          onCreateNewGroup={handleCreateNewGroup}
+          onRefreshSubscriptions={handleRefreshSubscriptions}
           onStartRenameCalendar={(calendarId, name) => {
             setRenamingCalId(calendarId);
             setRenamingCalValue(name);
           }}
           onUpdateCalendarColor={(calendarId, color) => {
-            updateCalendar(calendarId, { color });
+            updateCalendar(calendarId, { color, customColorHex: undefined });
           }}
           onRemoveCalendar={removeCalendar}
           onChangeWeekStartsOn={(nextStart) => onUpdate({ weekStartsOn: nextStart })}
@@ -677,6 +1052,21 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
           }
           onToggleHolidaysLayer={() =>
             updateCalendarPrefs({ showHolidays: !calendarPrefs.showHolidays })
+          }
+          onToggleAllDayEvents={() =>
+            updateCalendarPrefs({
+              showAllDayEvents: calendarPrefs.showAllDayEvents === false,
+            })
+          }
+          onToggleCompletedReminders={() =>
+            updateCalendarPrefs({
+              showCompletedReminders: calendarPrefs.showCompletedReminders === false,
+            })
+          }
+          onToggleTravelTime={() =>
+            updateCalendarPrefs({
+              showTravelTime: calendarPrefs.showTravelTime === false,
+            })
           }
         />
       )}

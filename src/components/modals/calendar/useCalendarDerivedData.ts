@@ -13,6 +13,7 @@ import {
   buildWeekCells,
   collectHolidaySpansForCells,
   getCalendarColorHex,
+  resolveCalendarColorHex,
   getLunarDateInfo,
   getOccurrencesForDate,
   getWeekdayHeaders,
@@ -70,8 +71,9 @@ export function useCalendarDerivedData({
   t,
 }: UseCalendarDerivedDataParams) {
   const defaultWritableCalendarId = useMemo(() => {
-    const visibleCal = calendars.find((c) => c.visible);
-    return visibleCal?.id ?? calendars[0]?.id ?? DEFAULT_CALENDAR_ID;
+    const visibleWritable = calendars.find((c) => c.visible && !c.isSubscription);
+    const anyWritable = calendars.find((c) => !c.isSubscription);
+    return visibleWritable?.id ?? anyWritable?.id ?? calendars[0]?.id ?? DEFAULT_CALENDAR_ID;
   }, [calendars]);
 
   const weekStartsOn: 0 | 1 = data?.weekStartsOn ?? 1;
@@ -170,8 +172,10 @@ export function useCalendarDerivedData({
     for (const item of todos) {
       pushItem(item, false);
     }
-    for (const item of todosHistory.slice(0, 60)) {
-      pushItem(item, true);
+    if (calendarPrefs.showCompletedReminders !== false) {
+      for (const item of todosHistory.slice(0, 60)) {
+        pushItem(item, true);
+      }
     }
 
     for (const arr of map.values()) {
@@ -181,7 +185,7 @@ export function useCalendarDerivedData({
       });
     }
     return map;
-  }, [calendarPrefs.showReminders, todos, todosHistory]);
+  }, [calendarPrefs.showCompletedReminders, calendarPrefs.showReminders, todos, todosHistory]);
 
   const getCellOccurrences = useCallback(
     (dateKey: string): CalendarEventOccurrence[] =>
@@ -271,7 +275,7 @@ export function useCalendarDerivedData({
           title: ev.title,
           dateKey: ev.startDate,
           timeText: ev.allDay ? t.calendarAllDay : ev.startTime ?? '',
-          colorHex: getCalendarColorHex(cal?.color ?? 'blue', systemDark),
+          colorHex: resolveCalendarColorHex(cal, systemDark),
           event: ev,
         });
       }

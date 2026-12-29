@@ -35,6 +35,8 @@ interface CalendarTimeAxisViewProps {
   accentRed: string;
   nowMinutesOfDay: number;
   t: LocaleMessages;
+  showAllDayEvents?: boolean;
+  showTravelTime?: boolean;
   getCellOccurrences: (dateKey: string) => CalendarEventOccurrence[];
   onHeaderContextMenu: (e: React.MouseEvent) => void;
   onSelectDateAndSync: (date: Date, targetView?: CalendarViewMode) => void;
@@ -58,6 +60,7 @@ interface CalendarTimeAxisViewProps {
     anchorRect: { left: number; top: number; right: number; bottom: number }
   ) => void;
   onEventContextMenu: (e: React.MouseEvent, ev: CalendarEvent) => void;
+  onReminderContextMenu?: (e: React.MouseEvent, rem: ProjectedReminder) => void;
   onCompleteTodo: (id: string) => void;
   onUncompleteTodo: (id: string) => void;
 }
@@ -76,6 +79,8 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
   accentRed,
   nowMinutesOfDay,
   t,
+  showAllDayEvents = true,
+  showTravelTime = true,
   getCellOccurrences,
   onHeaderContextMenu,
   onSelectDateAndSync,
@@ -85,12 +90,15 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
   onEditDraft,
   onDateCellContextMenu,
   onEventContextMenu,
+  onReminderContextMenu,
   onCompleteTodo,
   onUncompleteTodo,
 }) => {
   const colCount = activeTimeColumns.length;
-  const visibleTimeLanes = timeViewAllDayLayout.segments.filter((s) => s.lane < 4);
-  const timeLaneCount = Math.min(4, timeViewAllDayLayout.laneCount);
+  const visibleTimeLanes = showAllDayEvents
+    ? timeViewAllDayLayout.segments.filter((s) => s.lane < 4)
+    : [];
+  const timeLaneCount = showAllDayEvents ? Math.min(4, timeViewAllDayLayout.laneCount) : 0;
 
   return (
     <div className="flex flex-1 min-h-0 flex-col select-none">
@@ -99,7 +107,13 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
         className={`grid shrink-0 border-t border-b ${gridLineClass}`}
         style={{ gridTemplateColumns: `56px repeat(${colCount}, minmax(0, 1fr))` }}
       >
-        <div className={`border-r ${gridLineClass}`} />
+        <div
+          className={`flex items-end justify-end pr-1.5 pb-1 text-[10px] border-r ${gridLineClass} ${
+            systemDark ? 'text-white/42' : 'text-[#8e8e93]'
+          }`}
+        >
+          {lang === 'zh-CN' && colCount > 1 ? activeTimeColumns[0]?.lunar.monthLabel : ''}
+        </div>
         {activeTimeColumns.map((cell, idx) => {
           const isSelected = cell.dateKey === selectedKey;
           return (
@@ -109,42 +123,50 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
               onDoubleClick={() =>
                 onSelectDateAndSync(cell.date, viewMode === 'week' ? 'day' : 'week')
               }
-              className={`flex items-center justify-center gap-1.5 py-2 px-1 cursor-pointer transition-colors ${
+              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 cursor-pointer transition-colors ${
                 idx < colCount - 1 ? `border-r ${gridLineClass}` : ''
-              } ${systemDark ? 'hover:bg-white/[0.03]' : 'hover:bg-black/[0.02]'}`}
+              } ${
+                cell.isWeekend && colCount > 1
+                  ? systemDark
+                    ? 'bg-white/[0.025]'
+                    : 'bg-[#f6f6f8]'
+                  : ''
+              } ${systemDark ? 'hover:bg-white/[0.04]' : 'hover:bg-black/[0.03]'}`}
             >
-              <span
-                className={`text-[11.5px] font-medium ${
-                  cell.isToday
-                    ? 'font-semibold'
-                    : systemDark
-                    ? 'text-white/60'
-                    : 'text-[#6e6e73]'
-                }`}
-                style={cell.isToday ? { color: accentRed } : undefined}
-              >
-                {getAppleShortWeekday(cell.date, lang)}
-              </span>
-              <span
-                className={`inline-flex h-[24px] min-w-[24px] items-center justify-center rounded-full px-1 text-[13px] tabular-nums ${
-                  cell.isToday
-                    ? 'text-white font-semibold'
-                    : isSelected
-                    ? systemDark
-                      ? 'bg-[#0a84ff]/28 text-[#64b5ff] font-semibold'
-                      : 'bg-[#007aff]/14 text-[#007aff] font-semibold'
-                    : systemDark
-                    ? 'text-white/90 font-medium'
-                    : 'text-[#1d1d1f] font-medium'
-                }`}
-                style={cell.isToday ? { backgroundColor: accentRed } : undefined}
-              >
-                {cell.day}
-              </span>
-              {lang === 'zh-CN' && colCount <= 7 && (
+              <div className="flex items-center justify-center gap-1">
                 <span
-                  className={`hidden md:inline truncate max-w-[54px] text-[10.5px] ${
-                    systemDark ? 'text-white/42' : 'text-[#8e8e93]'
+                  className={`inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1 text-[12.5px] tabular-nums ${
+                    cell.isToday
+                      ? 'text-white font-semibold'
+                      : isSelected
+                      ? systemDark
+                        ? 'bg-[#0a84ff]/28 text-[#64b5ff] font-semibold'
+                        : 'bg-[#007aff]/14 text-[#007aff] font-semibold'
+                      : systemDark
+                      ? 'text-white/90 font-medium'
+                      : 'text-[#1d1d1f] font-medium'
+                  }`}
+                  style={cell.isToday ? { backgroundColor: accentRed } : undefined}
+                >
+                  {cell.day}
+                </span>
+                <span
+                  className={`text-[11.5px] font-medium ${
+                    cell.isToday
+                      ? 'font-semibold'
+                      : systemDark
+                      ? 'text-white/60'
+                      : 'text-[#6e6e73]'
+                  }`}
+                  style={cell.isToday ? { color: accentRed } : undefined}
+                >
+                  {getAppleShortWeekday(cell.date, lang)}
+                </span>
+              </div>
+              {lang === 'zh-CN' && colCount > 1 && (
+                <span
+                  className={`truncate max-w-[56px] text-[10px] leading-none ${
+                    systemDark ? 'text-white/38' : 'text-[#8e8e93]'
                   }`}
                 >
                   {cell.lunar.lunarDay === 1 ? cell.lunar.monthLabel : cell.lunar.dayLabel}
@@ -325,6 +347,12 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                 }}
                 className={`relative ${
                   colIdx < colCount - 1 ? `border-r ${gridLineClass}` : ''
+                } ${
+                  cell.isWeekend && colCount > 1
+                    ? systemDark
+                      ? 'bg-white/[0.02]'
+                      : 'bg-[#f8f8fa]'
+                    : ''
                 }`}
               >
                 {HOURS_24.map((hr) => (
@@ -345,58 +373,80 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                   );
                   const colWidthPct = 100 / occ.totalColumns;
                   const leftPct = occ.column * colWidthPct;
+                  const travelMin =
+                    showTravelTime && occ.event.travelTimeMinutes
+                      ? Math.max(0, occ.event.travelTimeMinutes)
+                      : 0;
+                  const travelHeightPx = (travelMin / 60) * HOUR_ROW_PX;
 
                   return (
-                    <div
-                      key={occ.occurrenceKey}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectEventId(occ.event.id);
-                        onSelectDate(cell.date);
-                      }}
-                      onDoubleClick={(e) => {
-                        e.stopPropagation();
-                        onEditDraft(occ.event, e.currentTarget);
-                      }}
-                      onContextMenu={(e) => {
-                        onSelectDate(cell.date);
-                        onEventContextMenu(e, occ.event);
-                      }}
-                      style={{
-                        top: `${topPx}px`,
-                        height: `${heightPx}px`,
-                        left: `calc(${leftPct}% + 2px)`,
-                        width: `calc(${colWidthPct}% - 4px)`,
-                        backgroundColor: isSel
-                          ? hex
-                          : hexWithAlpha(hex, systemDark ? 0.28 : 0.16),
-                        borderLeft: `3px solid ${hex}`,
-                      }}
-                      className={`absolute z-10 overflow-hidden rounded-[5px] px-1.5 py-0.5 cursor-pointer transition-shadow ${
-                        isSel
-                          ? 'text-white shadow-sm'
-                          : systemDark
-                          ? 'text-white/95'
-                          : 'text-[#1d1d1f]'
-                      }`}
-                    >
-                      <div className="truncate text-[11.5px] font-semibold leading-tight">
-                        {occ.event.title}
-                      </div>
-                      {heightPx >= 34 && (
+                    <React.Fragment key={occ.occurrenceKey}>
+                      {travelMin > 0 && (
                         <div
-                          className={`truncate text-[10px] tabular-nums leading-tight ${
-                            isSel
-                              ? 'text-white/85'
-                              : systemDark
-                              ? 'text-white/62'
-                              : 'text-[#5c5c60]'
-                          }`}
+                          aria-hidden="true"
+                          style={{
+                            top: `${Math.max(0, topPx - travelHeightPx)}px`,
+                            height: `${travelHeightPx}px`,
+                            left: `calc(${leftPct}% + 2px)`,
+                            width: `calc(${colWidthPct}% - 4px)`,
+                            backgroundColor: hexWithAlpha(hex, systemDark ? 0.12 : 0.08),
+                            borderLeft: `2px dashed ${hex}`,
+                          }}
+                          className="pointer-events-none absolute z-[9] rounded-t-[4px] px-1 text-[9.5px] truncate opacity-75"
                         >
-                          {`${occ.event.startTime ?? ''} – ${occ.event.endTime ?? ''}`}
+                          {`${travelMin}m`}
                         </div>
                       )}
-                    </div>
+                      <div
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectEventId(occ.event.id);
+                          onSelectDate(cell.date);
+                        }}
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          onEditDraft(occ.event, e.currentTarget);
+                        }}
+                        onContextMenu={(e) => {
+                          onSelectDate(cell.date);
+                          onEventContextMenu(e, occ.event);
+                        }}
+                        style={{
+                          top: `${topPx}px`,
+                          height: `${heightPx}px`,
+                          left: `calc(${leftPct}% + 2px)`,
+                          width: `calc(${colWidthPct}% - 4px)`,
+                          backgroundColor: isSel
+                            ? hex
+                            : hexWithAlpha(hex, systemDark ? 0.28 : 0.16),
+                          borderLeft: `3px solid ${hex}`,
+                        }}
+                        className={`absolute z-10 overflow-hidden rounded-[5px] px-1.5 py-0.5 cursor-pointer transition-shadow ${
+                          isSel
+                            ? 'text-white shadow-sm'
+                            : systemDark
+                            ? 'text-white/95'
+                            : 'text-[#1d1d1f]'
+                        }`}
+                      >
+                        <div className="truncate text-[11.5px] font-semibold leading-tight">
+                          {occ.event.title}
+                        </div>
+                        {heightPx >= 34 && (
+                          <div
+                            className={`truncate text-[10px] tabular-nums leading-tight ${
+                              isSel
+                                ? 'text-white/85'
+                                : systemDark
+                                ? 'text-white/62'
+                                : 'text-[#5c5c60]'
+                            }`}
+                          >
+                            {`${occ.event.startTime ?? ''} – ${occ.event.endTime ?? ''}`}
+                          </div>
+                        )}
+                      </div>
+                    </React.Fragment>
                   );
                 })}
 
@@ -406,6 +456,7 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                     <div
                       key={`rem-tm-${rem.item.id}`}
                       onClick={(e) => e.stopPropagation()}
+                      onContextMenu={(e) => onReminderContextMenu?.(e, rem)}
                       style={{ top: `${topPx}px` }}
                       className={`absolute inset-x-1.5 z-10 flex items-center gap-1.5 rounded-[5px] px-1.5 py-0.5 text-[11px] backdrop-blur-sm ${
                         rem.completed ? 'opacity-50 line-through' : ''

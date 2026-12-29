@@ -2,7 +2,6 @@ import React from 'react';
 import {
   ArrowUp,
   ChevronDown,
-  FileText,
   Plus,
   Sparkles,
   Square,
@@ -14,10 +13,14 @@ import {
 } from '../../../platform/aiAttachments';
 import type { AiPlatformId } from '../../../types';
 import type { useT } from '../../../i18n';
-import type {
-  ComposerContextMenuState,
-  ModelMenuAnchorState,
+import {
+  formatAttachmentSize,
+  getFileBadgeLabel,
+  middleTruncateFileName,
+  type ComposerContextMenuState,
+  type ModelMenuAnchorState,
 } from './aiAssistantUtils';
+import { AiFilePaperIcon } from './AiMessageItem';
 import { ModelPlatformIcon } from './ModelPlatformIcon';
 import { AiComposerWorkingBeam } from './AiComposerWorkingBeam';
 
@@ -109,28 +112,52 @@ export const AiComposer: React.FC<AiComposerProps> = ({
             {pendingAttachments.map((att) => (
               <div
                 key={att.id}
-                className={`group/att relative flex items-center gap-1.5 rounded-xl border p-1 pr-2 text-[12px] ${
+                title={att.name}
+                className={`group/att relative flex items-center gap-2 rounded-xl border ${
+                  att.kind === 'image' && att.previewUrl
+                    ? 'p-1 pr-2'
+                    : 'py-1.5 pl-2 pr-1.5'
+                } text-[12px] ${
                   isDark
-                    ? 'border-white/[0.12] bg-white/[0.06] text-white/85'
-                    : 'border-black/[0.08] bg-black/[0.03] text-[#1d1d1f]'
+                    ? 'border-white/[0.11] bg-[#222225] text-white/88'
+                    : 'border-black/[0.08] bg-[#f7f7f8] text-[#1d1d1f]'
                 }`}
               >
                 {att.kind === 'image' && att.previewUrl ? (
-                  <img
-                    src={att.previewUrl}
-                    alt={att.name}
-                    className="h-9 w-9 shrink-0 rounded-lg object-cover"
-                  />
+                  <>
+                    <img
+                      src={att.previewUrl}
+                      alt={att.name}
+                      className="h-9 w-9 shrink-0 rounded-lg object-cover"
+                    />
+                    <span className="max-w-[140px] truncate font-medium">
+                      {att.name}
+                    </span>
+                  </>
                 ) : (
-                  <span
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                      isDark ? 'bg-white/[0.08] text-white/75' : 'bg-black/[0.06] text-[#48484a]'
-                    }`}
-                  >
-                    <FileText className="h-4 w-4" />
-                  </span>
+                  <>
+                    <AiFilePaperIcon
+                      name={att.name}
+                      isDark={isDark}
+                      width={30}
+                      height={35}
+                    />
+                    <div className="min-w-0 max-w-[168px]">
+                      <div className="truncate text-[12.5px] font-medium leading-[16px]">
+                        {middleTruncateFileName(att.name, 12, 9)}
+                      </div>
+                      <div
+                        className={`mt-0.5 flex items-center gap-1 text-[11px] leading-[14px] tabular-nums ${
+                          isDark ? 'text-white/48' : 'text-[#6e6e73]'
+                        }`}
+                      >
+                        <span>{getFileBadgeLabel(att.name)}</span>
+                        <span className="opacity-50">·</span>
+                        <span>{formatAttachmentSize(att.size)}</span>
+                      </div>
+                    </div>
+                  </>
                 )}
-                <span className="max-w-[140px] truncate font-medium">{att.name}</span>
                 <button
                   type="button"
                   onClick={() => onRemoveAttachment(att.id)}

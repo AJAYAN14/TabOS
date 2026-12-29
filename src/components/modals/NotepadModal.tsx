@@ -133,6 +133,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
   });
 
   const {
+    isDormantMinimized,
     hiddenForGenieRef,
     minimizedRef,
     skipEnterAnimationRef,
@@ -529,11 +530,13 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
     };
   }, [confirmAction, t]);
 
-  if (!open) return null;
+  if (!open && !minimized) return null;
 
   return (
     <div
       ref={backdropRef}
+      aria-hidden={isDormantMinimized || undefined}
+      inert={isDormantMinimized ? true : undefined}
       className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[8px] ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
