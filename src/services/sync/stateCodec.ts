@@ -95,9 +95,6 @@ type EphemeralWidgetEntry =
       remainingSec?: number;
       endTime?: number | null;
       status?: CountdownWidgetData['status'];
-      stopwatchElapsedMs?: number;
-      stopwatchStartMs?: number | null;
-      stopwatchLaps?: number[];
     };
 
 function sanitizeStackChildForCloud(data: StackChildWidgetData): StackChildWidgetData {
@@ -131,9 +128,6 @@ function sanitizeStackChildForCloud(data: StackChildWidgetData): StackChildWidge
       remainingSec: undefined,
       endTime: undefined,
       status: undefined,
-      stopwatchElapsedMs: undefined,
-      stopwatchStartMs: undefined,
-      stopwatchLaps: undefined,
     };
     return cleaned;
   }
@@ -228,10 +222,7 @@ function extractEphemeralEntry(
     if (
       widget.remainingSec !== undefined ||
       widget.endTime !== undefined ||
-      widget.status !== undefined ||
-      widget.stopwatchElapsedMs !== undefined ||
-      widget.stopwatchStartMs !== undefined ||
-      widget.stopwatchLaps !== undefined
+      widget.status !== undefined
     ) {
       return {
         type: 'countdown',
@@ -240,9 +231,6 @@ function extractEphemeralEntry(
         remainingSec: widget.remainingSec,
         endTime: widget.endTime,
         status: widget.status,
-        stopwatchElapsedMs: widget.stopwatchElapsedMs,
-        stopwatchStartMs: widget.stopwatchStartMs,
-        stopwatchLaps: widget.stopwatchLaps,
       };
     }
   }
@@ -322,9 +310,6 @@ function restoreStackChildEphemeral(
       remainingSec: saved.remainingSec ?? child.remainingSec,
       endTime: saved.endTime ?? child.endTime,
       status: saved.status ?? child.status,
-      stopwatchElapsedMs: saved.stopwatchElapsedMs ?? child.stopwatchElapsedMs,
-      stopwatchStartMs: saved.stopwatchStartMs ?? child.stopwatchStartMs,
-      stopwatchLaps: saved.stopwatchLaps ?? child.stopwatchLaps,
     };
   }
   return child;

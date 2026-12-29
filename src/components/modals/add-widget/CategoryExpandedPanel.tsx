@@ -90,10 +90,18 @@ export const CategoryExpandedPanel: React.FC<CategoryExpandedPanelProps> = ({
         isCategoryClosing ? 'pointer-events-none' : ''
       }`}
     >
-      {/* 外层叠加背景毛玻璃：随同一根弹簧进度在 none 与 blur(14px) 之间平滑过渡 */}
+      {/* 外层叠加背景毛玻璃：保持恒定模糊半径，仅过渡透明度避免逐帧重建高斯模糊核 */}
       <div
         ref={categoryBackdropBlurRef}
         aria-hidden="true"
+        style={{
+          opacity: 0,
+          backdropFilter: 'blur(14px)',
+          WebkitBackdropFilter: 'blur(14px)',
+          backgroundColor: isDark
+            ? 'rgba(0, 0, 0, 0.28)'
+            : 'rgba(255, 255, 255, 0.16)',
+        }}
         className="pointer-events-none fixed inset-0 z-0"
       />
 
@@ -124,7 +132,7 @@ export const CategoryExpandedPanel: React.FC<CategoryExpandedPanelProps> = ({
           visibility: 'hidden',
           border: '1px solid transparent',
         }}
-        className="pointer-events-none fixed z-20 will-change-[transform,opacity]"
+        className="pointer-events-none fixed z-20 origin-center will-change-[transform,opacity]"
       >
         <div className="h-full w-full p-[13.5%]">
           <AppLibraryPodMiniGrid
@@ -256,6 +264,7 @@ export const CategoryExpandedPanel: React.FC<CategoryExpandedPanelProps> = ({
                     iconStyle={iconStyle}
                     isDark={isDark}
                     iconSize={desktopIconSize}
+                    eager
                     pushing={pushingKey === entry.entryId}
                     onLaunch={(it) => onLaunchEntry(it)}
                     onContextMenuEntry={(it, pos) =>

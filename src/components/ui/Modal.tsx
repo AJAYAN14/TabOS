@@ -214,6 +214,41 @@ export const MacTrafficLights: React.FC<MacTrafficLightsProps> = ({
   );
 };
 
+interface MacWindowCornerControlsProps {
+  onClose: () => void;
+  onMinimize?: () => void;
+  onToggleFullscreen?: () => void;
+  fullscreen?: boolean;
+  variant?: 'light' | 'dark';
+  positionClass?: string;
+  zIndexClass?: string;
+  children?: React.ReactNode;
+}
+
+export const MacWindowCornerControls: React.FC<MacWindowCornerControlsProps> = ({
+  onClose,
+  onMinimize,
+  onToggleFullscreen,
+  fullscreen = false,
+  variant = 'light',
+  positionClass = 'left-4 top-[19px]',
+  zIndexClass = 'z-30',
+  children,
+}) => (
+  <div
+    className={`pointer-events-auto absolute ${positionClass} ${zIndexClass} flex items-center gap-3 select-none`}
+  >
+    <MacTrafficLights
+      variant={variant}
+      onClose={onClose}
+      onMinimize={onMinimize}
+      onToggleFullscreen={onToggleFullscreen}
+      fullscreen={fullscreen}
+    />
+    {children}
+  </div>
+);
+
 interface ModalProps {
   open: boolean;
   minimized?: boolean;

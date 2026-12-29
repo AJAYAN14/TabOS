@@ -922,6 +922,14 @@ export function openLink(url: string, openCase: 'current' | 'newTab'): void {
     window.dispatchEvent(new CustomEvent('tabos:open-reminders'));
     return;
   }
+  if (raw === 'tabos://app/calendar') {
+    window.dispatchEvent(new CustomEvent('tabos:open-calendar'));
+    return;
+  }
+  if (raw === 'tabos://app/weather') {
+    window.dispatchEvent(new CustomEvent('tabos:open-weather'));
+    return;
+  }
   const target = normalizeUrl(url);
   if (!target) return;
   if (openCase === 'newTab') {

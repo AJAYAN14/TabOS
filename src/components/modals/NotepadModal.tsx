@@ -6,6 +6,7 @@ import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
+import { MacWindowCornerControls } from '../ui/Modal';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 
 const getNotepadModalRadius = () => getViewportVminPx(3);
@@ -562,6 +563,15 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
               : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08]'
           } ${fullscreen ? 'rounded-none' : 'rounded-[3vmin]'}`}
         >
+          <MacWindowCornerControls
+            positionClass="left-3 top-[20px]"
+            variant={systemDark ? 'dark' : 'light'}
+            onClose={requestClose}
+            onMinimize={handleMinimizeClick}
+            onToggleFullscreen={() => setFullscreen((v) => !v)}
+            fullscreen={fullscreen}
+          />
+
           <NotesSidebar
             open={sidebarOpen}
             systemDark={systemDark}

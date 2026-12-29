@@ -31,7 +31,7 @@ import type {
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
-import { MacTrafficLights } from '../ui/Modal';
+import { MacWindowCornerControls } from '../ui/Modal';
 import { MacDatePicker, MacSelect, MacTimePicker } from '../ui/MacPickers';
 import { ContextMenu, type ContextMenuEntry } from '../ui/ContextMenu';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
@@ -1656,6 +1656,15 @@ export const TodoModal: React.FC<TodoModalProps> = ({
             : 'w-[min(118vmin,94vw)] h-[min(80vmin,86vh)] min-w-[min(680px,94vw)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[20px]'
         }`}
       >
+        <MacWindowCornerControls
+          positionClass="left-4 top-[24px]"
+          variant={isDark ? 'dark' : 'light'}
+          onClose={handleRequestClose}
+          onMinimize={handleMinimizeClick}
+          onToggleFullscreen={() => setFullscreen((v) => !v)}
+          fullscreen={fullscreen}
+        />
+
         <aside
           aria-hidden={!sidebarOpen}
           inert={!sidebarOpen}
@@ -1670,14 +1679,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
               fullscreen ? 'w-[280px]' : 'w-[248px]'
             } ${sidebarOpen ? 'translate-x-0' : '-translate-x-4'}`}
           >
-            <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3 shrink-0">
-              <MacTrafficLights
-                variant={isDark ? 'dark' : 'light'}
-                onClose={handleRequestClose}
-                onMinimize={handleMinimizeClick}
-                onToggleFullscreen={() => setFullscreen((v) => !v)}
-                fullscreen={fullscreen}
-              />
+            <div className="flex items-center justify-end gap-2 px-4 pt-4 pb-3 shrink-0">
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
@@ -1951,19 +1953,12 @@ export const TodoModal: React.FC<TodoModalProps> = ({
             <div
               aria-hidden={sidebarOpen}
               inert={sidebarOpen}
-              className={`flex shrink-0 items-center gap-2 overflow-hidden transition-[width,opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+              className={`flex shrink-0 items-center justify-end gap-2 overflow-hidden transition-[width,opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                 sidebarOpen
-                  ? 'w-0 opacity-0 pointer-events-none'
-                  : 'w-[136px] opacity-100 pointer-events-auto'
+                  ? 'w-0 pl-0 opacity-0 pointer-events-none'
+                  : 'w-[120px] pl-[56px] opacity-100 pointer-events-auto'
               }`}
             >
-              <MacTrafficLights
-                variant={isDark ? 'dark' : 'light'}
-                onClose={handleRequestClose}
-                onMinimize={handleMinimizeClick}
-                onToggleFullscreen={() => setFullscreen((v) => !v)}
-                fullscreen={fullscreen}
-              />
               <button
                 type="button"
                 onClick={() =>

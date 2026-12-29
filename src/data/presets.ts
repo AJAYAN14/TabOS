@@ -90,6 +90,8 @@ export const PRESET_SITES: PresetSite[] = [
   // Productivity
   { title: '备忘录', url: 'tabos://app/notes', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/svg/widgets/notes.svg', category: 'productivity' },
   { title: '提醒事项', url: 'tabos://app/reminders', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/svg/widgets/reminders.svg', category: 'productivity' },
+  { title: '日历', url: 'tabos://app/calendar', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/svg/widgets/calendar.svg', category: 'productivity' },
+  { title: '天气', url: 'tabos://app/weather', background: '#1D6FF2', iconBg: '#1d6ff2', icon: './static/svg/widgets/weather.svg', category: 'lifestyle' },
   { title: 'Notion', url: 'https://www.notion.so', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/notion.svg', category: 'productivity' },
   { title: '语雀', url: 'https://www.yuque.com', background: '#25B864', iconBg: '#07b26a', icon: './static/images/bookmarks/yuque.svg', category: 'productivity' },
   { title: '腾讯文档', url: 'https://docs.qq.com', background: '#1E6FFF', iconBg: '#1e6fff', icon: './static/images/bookmarks/qq-docs.png', category: 'productivity' },

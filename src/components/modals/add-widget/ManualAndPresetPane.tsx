@@ -244,6 +244,7 @@ interface BookmarkArtworkProps {
   data: BookmarkData;
   appearance: IconTileAppearance;
   useSquircleMask?: boolean;
+  fixedSizePx?: number;
   eager?: boolean;
 }
 
@@ -268,6 +269,7 @@ const BookmarkIconArtwork: React.FC<BookmarkArtworkProps> = ({
   data,
   appearance,
   useSquircleMask = true,
+  fixedSizePx,
   eager = false,
 }) => {
   const resolvedIcon = resolveBookmarkIconSrc(data.icon);
@@ -288,6 +290,8 @@ const BookmarkIconArtwork: React.FC<BookmarkArtworkProps> = ({
   const tileRef = useSquircle<HTMLDivElement>(null, {
     radius: getAppleIconRadiusPx,
     enabled: useSquircleMask,
+    updateOnResize: !fixedSizePx,
+    syncKey: fixedSizePx,
   });
 
   const showFullImage =
@@ -471,6 +475,7 @@ export const AppLibrarySiteTile: React.FC<AppLibrarySiteTileProps> = ({
           data={entry.data}
           appearance={appearance}
           useSquircleMask={useSquircleMask}
+          fixedSizePx={iconSize}
           eager={eager}
         />
       </div>
@@ -511,6 +516,7 @@ export interface AppLibraryCategoryPodProps {
   ) => void;
   onExpandCategory: (categoryId: string, originRect: OriginRect | null) => void;
   registerPodEl?: (categoryId: string, el: HTMLDivElement | null) => void;
+  registerPodTitleEl?: (categoryId: string, el: HTMLElement | null) => void;
 }
 
 export interface AppLibraryPodMiniGridProps {
@@ -629,12 +635,17 @@ export const AppLibraryCategoryPod: React.FC<AppLibraryCategoryPodProps> = ({
   onContextMenuPod,
   onExpandCategory,
   registerPodEl,
+  registerPodTitleEl,
 }) => {
   const podBoxRef = useRef<HTMLDivElement | null>(null);
 
   const setPodRef = (el: HTMLDivElement | null) => {
     podBoxRef.current = el;
     registerPodEl?.(categoryId, el);
+  };
+
+  const setPodTitleRef = (el: HTMLButtonElement | null) => {
+    registerPodTitleEl?.(categoryId, el);
   };
 
   const triggerExpand = () => {
@@ -669,11 +680,7 @@ export const AppLibraryCategoryPod: React.FC<AppLibraryCategoryPodProps> = ({
   return (
     <div
       className={`flex w-full flex-col items-center gap-2.5 ${
-        hiddenAsMorphOrigin
-          ? 'opacity-0 pointer-events-none'
-          : dimmed
-          ? 'pointer-events-none'
-          : ''
+        hiddenAsMorphOrigin || dimmed ? 'pointer-events-none' : ''
       }`}
     >
       <div
@@ -681,7 +688,11 @@ export const AppLibraryCategoryPod: React.FC<AppLibraryCategoryPodProps> = ({
         onClick={triggerExpand}
         onContextMenu={handlePodContextMenu}
         style={podSurfaceStyle}
-        className="relative aspect-square w-full rounded-[22.5%] cursor-pointer transition-transform duration-200 ease-out hover:scale-[1.015]"
+        className={`relative aspect-square w-full rounded-[22.5%] cursor-pointer ${
+          hiddenAsMorphOrigin
+            ? 'opacity-0 pointer-events-none'
+            : 'transition-transform duration-200 ease-out hover:scale-[1.015]'
+        }`}
       >
         <div className="h-full w-full p-[13.5%]">
           <AppLibraryPodMiniGrid
@@ -700,6 +711,7 @@ export const AppLibraryCategoryPod: React.FC<AppLibraryCategoryPodProps> = ({
       </div>
 
       <button
+        ref={setPodTitleRef}
         type="button"
         onClick={triggerExpand}
         onContextMenu={handlePodContextMenu}

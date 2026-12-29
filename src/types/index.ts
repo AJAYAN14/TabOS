@@ -144,7 +144,7 @@ export interface HabitsWidgetData {
   name?: 'slider' | 'list';
 }
 
-export type CountdownMode = 'date' | 'timer' | 'stopwatch';
+export type CountdownMode = 'date' | 'timer';
 
 export type CountdownTimerStatus = 'idle' | 'running' | 'paused' | 'done';
 
@@ -172,9 +172,6 @@ export interface CountdownWidgetData {
   remainingSec?: number;
   endTime?: number | null;
   status?: CountdownTimerStatus;
-  stopwatchElapsedMs?: number;
-  stopwatchStartMs?: number | null;
-  stopwatchLaps?: number[];
 }
 
 export interface WeatherHourlyItem {

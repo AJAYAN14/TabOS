@@ -1096,7 +1096,6 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                 options={[
                   { id: 'date', label: t.countdownModeDate },
                   { id: 'timer', label: t.countdownModeTimer },
-                  { id: 'stopwatch', label: t.countdownModeStopwatch },
                 ]}
               />
             </div>

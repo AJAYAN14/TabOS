@@ -15,7 +15,7 @@ import type { MeasuredFinalMinimizedRect } from '../../hooks/motion/useGenieWind
 import { BookmarkWidget } from '../widgets/BookmarkWidget';
 import { FolderWidget } from '../widgets/FolderWidget';
 import { getIconTileAppearance, MAC_ROUNDED_FONT } from '../widgets/widgetTheme';
-import type { OriginRect } from '../../utils/originRect';
+import { getElementOriginRect, type OriginRect } from '../../utils/originRect';
 import { prefersReducedMotion, solveAnalyticSpring } from '../../utils/spring';
 import { removeDockItemWithUndo } from '../../utils/undoableDesktop';
 
@@ -257,6 +257,7 @@ interface DockProps {
   insertIndex?: number | null;
   hiddenFolderId?: string | null;
   folderClosing?: boolean;
+  hiddenAppLibraryIcon?: boolean;
   minimizedWindows?: MinimizedDockWindow[];
   onRestoreMinimizedWindow?: (id: string, slotEl: HTMLElement | null) => void;
   minimizedSlotRefs?: React.MutableRefObject<Record<string, HTMLElement | null>>;
@@ -266,7 +267,7 @@ interface DockProps {
   onSetEditMode: (active: boolean) => void;
   onOpenFolder: (folderId: string, originRect?: OriginRect | null) => void;
   onEditBookmark?: (dockId: string) => void;
-  onOpenAddModal: () => void;
+  onOpenAddModal: (originRect?: OriginRect | null, source?: 'dock') => void;
   onOpenSettings: () => void;
 }
 
@@ -499,6 +500,7 @@ export const Dock: React.FC<DockProps> = ({
   insertIndex = null,
   hiddenFolderId = null,
   folderClosing = false,
+  hiddenAppLibraryIcon = false,
   minimizedWindows = [],
   onRestoreMinimizedWindow,
   minimizedSlotRefs,
@@ -995,6 +997,15 @@ export const Dock: React.FC<DockProps> = ({
       startAnimation();
     }
   }, [canMagnify, startAnimation]);
+
+  useEffect(() => {
+    if (!hiddenAppLibraryIcon) return;
+    if (dockSurfaceRef.current) {
+      dockSurfaceRef.current.style.setProperty('--dock-glow-opacity', '0');
+    }
+    mouseXRef.current = null;
+    startAnimation();
+  }, [hiddenAppLibraryIcon, startAnimation]);
 
   useEffect(() => {
     return () => {
@@ -1545,7 +1556,9 @@ export const Dock: React.FC<DockProps> = ({
                 ref={addSlotRef}
                 className="group/dock-item relative shrink-0 w-[var(--dock-item-size)] h-[var(--dock-item-size)]"
               >
-                {canMagnify && <DockTooltip label={t.appLibraryTitle} />}
+                {canMagnify && !hiddenAppLibraryIcon && (
+                  <DockTooltip label={t.appLibraryTitle} />
+                )}
                 <div
                   ref={addContentRef}
                   className="absolute bottom-0 left-0 h-full w-full"
@@ -1553,13 +1566,18 @@ export const Dock: React.FC<DockProps> = ({
                   <button
                     ref={addButtonSquircleRef}
                     type="button"
-                    onClick={onOpenAddModal}
+                    data-app-library-origin="dock"
+                    onClick={(e) =>
+                      onOpenAddModal(getElementOriginRect(e.currentTarget), 'dock')
+                    }
                     aria-label={t.appLibraryTitle}
                     style={{
                       ...systemButtonAppearance.style,
                       color: systemButtonAppearance.iconColor,
                     }}
-                    className="mac-pressable relative flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] cursor-pointer"
+                    className={`mac-pressable relative flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] cursor-pointer ${
+                      hiddenAppLibraryIcon ? 'opacity-0 pointer-events-none' : ''
+                    }`}
                   >
                     <svg viewBox="0 0 24 24" fill="currentColor" className="w-[44%] h-[44%]">
                       <rect x="3" y="3" width="7.6" height="7.6" rx="2.2" />

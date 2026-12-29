@@ -296,7 +296,6 @@ export function resolveWidgetVariantStyleLabel(
       return data.viewType === 'closed' ? t.notepadDisplaySingle : t.notepadDisplayList;
     case 'countdown':
       if (data.mode === 'timer') return t.countdownModeTimer;
-      if (data.mode === 'stopwatch') return t.countdownModeStopwatch;
       return t.countdownModeDate;
     case 'calculator':
       if (data.mode === 'currency') return t.variantCalcCurrency;

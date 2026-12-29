@@ -142,6 +142,11 @@ function isSameWidgetTarget(
   );
 }
 
+const STANDALONE_WEATHER_DATA: WeatherWidgetData = {
+  type: 'weather',
+  locationMode: 'auto',
+};
+
 export const App: React.FC = () => {
   const t = useT();
   const hydrated = useAppStore((s) => s.hydrated);
@@ -185,10 +190,23 @@ export const App: React.FC = () => {
   } | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addModalClosing, setAddModalClosing] = useState(false);
-  const openAddLibraryModal = useCallback(() => {
-    setAddModalClosing(false);
-    setAddModalOpen(true);
-  }, []);
+  const [addModalHideDockIcon, setAddModalHideDockIcon] = useState(false);
+  const [addModalOrigin, setAddModalOrigin] = useState<{
+    rect: OriginRect | null;
+    source: 'dock' | 'external';
+  }>({ rect: null, source: 'external' });
+  const openAddLibraryModal = useCallback(
+    (originRect?: OriginRect | null, source: 'dock' | 'external' = 'external') => {
+      setAddModalClosing(false);
+      setAddModalOrigin({
+        rect: originRect ?? null,
+        source,
+      });
+      setAddModalHideDockIcon(source === 'dock');
+      setAddModalOpen(true);
+    },
+    []
+  );
   const [widgetGalleryOpen, setWidgetGalleryOpen] = useState(false);
   const [replaceWidgetTarget, setReplaceWidgetTarget] = useState<WidgetReplaceTarget | null>(null);
   const prevEditModeRef = useRef(editMode);
@@ -296,7 +314,7 @@ export const App: React.FC = () => {
   );
 
   const openCalendar = useCallback(
-    (targetRef: WidgetTargetRef) => {
+    (targetRef: WidgetTargetRef | null) => {
       if (isGenieBusy()) return;
       const sameTarget = isSameWidgetTarget(activeCalendarModalRef.current, targetRef);
       setActiveCalendarModal(targetRef);
@@ -358,7 +376,7 @@ export const App: React.FC = () => {
   );
 
   const openWeather = useCallback(
-    (targetRef: WidgetTargetRef) => {
+    (targetRef: WidgetTargetRef | null) => {
       if (isGenieBusy()) return;
       const sameTarget = isSameWidgetTarget(activeWeatherModalRef.current, targetRef);
       setActiveWeatherModal(targetRef);
@@ -388,13 +406,19 @@ export const App: React.FC = () => {
   useEffect(() => {
     const handleOpenNotesApp = () => openNotepad(null);
     const handleOpenRemindersApp = () => openTodo(null);
+    const handleOpenCalendarApp = () => openCalendar(null);
+    const handleOpenWeatherApp = () => openWeather(null);
     window.addEventListener('tabos:open-notes', handleOpenNotesApp);
     window.addEventListener('tabos:open-reminders', handleOpenRemindersApp);
+    window.addEventListener('tabos:open-calendar', handleOpenCalendarApp);
+    window.addEventListener('tabos:open-weather', handleOpenWeatherApp);
     return () => {
       window.removeEventListener('tabos:open-notes', handleOpenNotesApp);
       window.removeEventListener('tabos:open-reminders', handleOpenRemindersApp);
+      window.removeEventListener('tabos:open-calendar', handleOpenCalendarApp);
+      window.removeEventListener('tabos:open-weather', handleOpenWeatherApp);
     };
-  }, [openNotepad, openTodo]);
+  }, [openCalendar, openNotepad, openTodo, openWeather]);
 
   const petColor = normalizeAiPetColor(settings.aiPetColor);
 
@@ -1438,10 +1462,11 @@ export const App: React.FC = () => {
 
         <Dock
           editMode={editMode}
-          forceHidden={widgetGalleryOpen || (addModalOpen && !addModalClosing)}
+          forceHidden={widgetGalleryOpen}
           insertIndex={dockInsertIndex}
           hiddenFolderId={openFolderState?.location === 'dock' ? openFolderState.id : null}
           folderClosing={folderClosing}
+          hiddenAppLibraryIcon={addModalOpen && addModalHideDockIcon}
           minimizedWindows={minimizedDockWindows}
           onRestoreMinimizedWindow={handleRestoreMinimizedById}
           minimizedSlotRefs={minimizedSlotRefs}
@@ -1536,9 +1561,13 @@ export const App: React.FC = () => {
       {addModalOpen && (
         <AddWidgetModal
           open={addModalOpen}
+          originRect={addModalOrigin.rect}
+          originSource={addModalOrigin.source}
+          onCoverDockOrigin={() => setAddModalHideDockIcon(true)}
           onExitStart={() => setAddModalClosing(true)}
           onClose={() => {
             setAddModalClosing(false);
+            setAddModalHideDockIcon(false);
             setAddModalOpen(false);
           }}
         />
@@ -1550,7 +1579,7 @@ export const App: React.FC = () => {
           setWidgetGalleryOpen(false);
           setReplaceWidgetTarget(null);
         }}
-        onOpenBookmarksModal={openAddLibraryModal}
+        onOpenBookmarksModal={() => openAddLibraryModal()}
         onPreviewDropLayout={setPreviewLayout}
       />
       {settingsGenie.mounted && (
@@ -1672,7 +1701,7 @@ export const App: React.FC = () => {
           onClose={() => setActiveCountdownModal(null)}
         />
       )}
-      {weatherGenie.mounted && liveWeatherData && (
+      {weatherGenie.mounted && (
         <WeatherModal
           open={weatherGenie.open}
           minimized={weatherGenie.minimized}
@@ -1683,7 +1712,7 @@ export const App: React.FC = () => {
           skipEnterAnimation={weatherGenie.skipEnterAnimation}
           pendingTargetNonce={weatherPendingTargetNonce}
           onConsumePendingTarget={consumeWeatherPendingTarget}
-          data={liveWeatherData}
+          data={liveWeatherData ?? STANDALONE_WEATHER_DATA}
           onUpdate={(patch) => {
             if (activeWeatherModal) {
               updateWidgetTarget(activeWeatherModal, patch);
@@ -1696,7 +1725,7 @@ export const App: React.FC = () => {
           }}
         />
       )}
-      {calendarGenie.mounted && liveCalendarData && (
+      {calendarGenie.mounted && (
         <CalendarModal
           open={calendarGenie.open}
           minimized={calendarGenie.minimized}

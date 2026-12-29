@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import type { NoteFolder } from '../../../types';
 import { useT } from '../../../i18n';
-import { MacTrafficLights } from '../../ui/Modal';
 import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../../hooks/motion/useGenieWindowManager';
 import {
   ALL_NOTES_FOLDER_ID,
@@ -270,14 +269,7 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = ({
             : 'border-black/[0.055] bg-[#f5f5f7]'
         }`}
       >
-      <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 px-3">
-        <MacTrafficLights
-          variant={systemDark ? 'dark' : 'light'}
-          onClose={onCloseWindow}
-          onMinimize={onMinimizeWindow}
-          onToggleFullscreen={onToggleFullscreen}
-          fullscreen={fullscreen}
-        />
+      <header className="flex h-[52px] shrink-0 items-center justify-end gap-2 px-3">
         <div className="flex items-center gap-0.5">
           <button
             type="button"

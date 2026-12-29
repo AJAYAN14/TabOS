@@ -3,6 +3,7 @@ export interface OriginRect {
   top: number;
   width: number;
   height: number;
+  radiusPx?: number;
 }
 
 interface CapturedOrigin {
@@ -12,6 +13,7 @@ interface CapturedOrigin {
 
 const DEFAULT_MAX_AGE_MS = 600;
 const INTERACTIVE_SELECTOR = [
+  '[data-app-library-origin]',
   '[data-folder-origin-key]',
   '[data-search-origin-key]',
   '[data-icon-hitbox="true"]',
@@ -111,6 +113,12 @@ function captureFromEventTarget(target: EventTarget | null): void {
   const anchor = target.closest(INTERACTIVE_SELECTOR) ?? target;
   const rect = getElementOriginRect(anchor);
   if (!rect) return;
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    const parsedRadius = parseFloat(window.getComputedStyle(anchor).borderTopLeftRadius);
+    if (Number.isFinite(parsedRadius) && parsedRadius >= 0) {
+      rect.radiusPx = parsedRadius;
+    }
+  }
   lastCaptured = { rect, timestamp: performance.now() };
 }
 
@@ -192,6 +200,11 @@ export function getSearchOriginElement(originKey: string | null | undefined): HT
       ? CSS.escape(originKey)
       : originKey.replace(/["\\]/g, '\\$&');
   return document.querySelector<HTMLElement>(`[data-search-origin-key="${escaped}"]`);
+}
+
+export function getAppLibraryDockOriginElement(): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  return document.querySelector<HTMLElement>('[data-app-library-origin="dock"]');
 }
 
 installOriginRectTracker();

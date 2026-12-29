@@ -1,10 +1,30 @@
-import React, { useEffect, useState } from 'react';
-import { CalendarDays, Pause, Pin, Play, Plus, Repeat, RotateCcw, Timer, Trash2 } from 'lucide-react';
-import type { CountdownDateItem, CountdownMode, CountdownRepeat, CountdownWidgetData } from '../../types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  PanelLeft,
+  Pause,
+  Pin,
+  Play,
+  Plus,
+  Repeat,
+  RotateCcw,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type {
+  CountdownDateItem,
+  CountdownMode,
+  CountdownRepeat,
+  CountdownWidgetData,
+} from '../../types';
 import { useT } from '../../i18n';
+import { useAppStore } from '../../store/useAppStore';
 import { useSystemDark } from '../../hooks/useSystemDark';
-import { MacSegmentedControl, Modal, macFieldClass } from '../ui/Modal';
-import { MacDatePicker } from '../ui/MacPickers';
+import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
+import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
+import { MacWindowCornerControls, macFieldClass } from '../ui/Modal';
+import { MacDatePicker, MacSelect } from '../ui/MacPickers';
+import { MAC_ROUNDED_FONT, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import {
   COUNTDOWN_CAROUSEL_INTERVALS,
   COUNTDOWN_COLORS,
@@ -20,7 +40,61 @@ import {
   syncCountdownDatesPatch,
 } from '../widgets/CountdownWidget';
 
-const TIMER_PRESETS_MIN = [5, 15, 25, 45];
+const TIMER_PRESETS: Array<{ min: number; color: string }> = [
+  { min: 5, color: '#34c759' },
+  { min: 15, color: '#007aff' },
+  { min: 25, color: '#ff9500' },
+  { min: 45, color: '#af52de' },
+];
+
+const HERO_GRADIENTS: Record<string, string> = {
+  '#007aff': 'linear-gradient(180deg, #1a88ff 0%, #007aff 100%)',
+  '#34c759': 'linear-gradient(180deg, #3dd163 0%, #2fb851 100%)',
+  '#ff9500': 'linear-gradient(180deg, #ffa01a 0%, #f08900 100%)',
+  '#ff3b30': 'linear-gradient(180deg, #ff5147 0%, #f03227 100%)',
+  '#af52de': 'linear-gradient(180deg, #bb64e6 0%, #a242d1 100%)',
+  '#ff2d55': 'linear-gradient(180deg, #ff4568 0%, #eb244b 100%)',
+};
+
+type CountdownDateSortMode =
+  | 'default'
+  | 'soonest'
+  | 'latest'
+  | 'newest'
+  | 'oldest'
+  | 'title';
+
+function getCountdownCreatedOrder(item: CountdownDateItem, fallbackIndex: number): number {
+  const match = /^cd_([0-9a-z]+)_/i.exec(item.id);
+  if (match) {
+    const ts = parseInt(match[1], 36);
+    if (Number.isFinite(ts) && ts > 0) return ts;
+  }
+  return fallbackIndex;
+}
+
+const getCountdownModalRadius = () => getViewportVminPx(3);
+
+function computeYearProgress(dateStr: string): { year: number; dayOfYear: number; pct: number } {
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), 0, 1);
+    const day = Math.max(1, Math.floor((now.getTime() - start.getTime()) / 86_400_000) + 1);
+    return { year: now.getFullYear(), dayOfYear: day, pct: Math.min(100, Math.round((day / 365) * 100)) };
+  }
+  const [y, m, d] = parts;
+  const target = new Date(y, m - 1, d);
+  const start = new Date(y, 0, 1);
+  const isLeap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const totalDays = isLeap ? 366 : 365;
+  const dayOfYear = Math.max(1, Math.min(totalDays, Math.round((target.getTime() - start.getTime()) / 86_400_000) + 1));
+  return {
+    year: y,
+    dayOfYear,
+    pct: Math.max(0, Math.min(100, Math.round((dayOfYear / totalDays) * 100))),
+  };
+}
 
 interface CountdownModalProps {
   open: boolean;
@@ -36,17 +110,70 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
   onClose,
 }) => {
   const t = useT();
+  const lang = useAppStore((s) => s.settings.lang);
+  const registerModal = useAppStore((s) => s.registerModal);
+  const unregisterModal = useAppStore((s) => s.unregisterModal);
   const systemDark = useSystemDark();
+
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [customMinutes, setCustomMinutes] = useState('');
   const [selectedDateId, setSelectedDateId] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortMode, setSortMode] = useState<CountdownDateSortMode>('default');
+  const [activeTab, setActiveTab] = useState<CountdownMode>(() =>
+    data?.mode === 'date' ? 'date' : 'timer'
+  );
+  const [createOpen, setCreateOpen] = useState(false);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftDate, setDraftDate] = useState(() => getOffsetDateString(30));
+  const [draftRepeat, setDraftRepeat] = useState<CountdownRepeat>('none');
+  const [draftColor, setDraftColor] = useState(COUNTDOWN_COLORS[0]);
 
-  const effectiveMode: 'date' | 'timer' = data?.mode === 'date' ? 'date' : 'timer';
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const draftTitleInputRef = useRef<HTMLInputElement | null>(null);
+
+  const desktopMode: CountdownMode = data?.mode === 'date' ? 'date' : 'timer';
+  const effectiveMode: CountdownMode = activeTab;
   const isRunning =
     open &&
-    effectiveMode === 'timer' &&
     data?.status === 'running' &&
     typeof data?.endTime === 'number';
+
+  const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
+    open,
+    onClose,
+    fullscreen,
+    offsetDamp: 0.24,
+    initialScale: 0.92,
+    response: 0.28,
+    dampingRatio: 1.0,
+    exitDurationMs: 185,
+    animateBackdropOpacity: false,
+  });
+
+  const surfaceRef = useSquircle<HTMLDivElement>(null, {
+    radius: getCountdownModalRadius,
+    enabled: open && !fullscreen,
+  });
+
+  useEffect(() => {
+    if (!open) {
+      setSelectedDateId(null);
+      setFullscreen(false);
+      setSearchOpen(false);
+      setSearchQuery('');
+      setCreateOpen(false);
+      return;
+    }
+    setActiveTab(data?.mode === 'date' ? 'date' : 'timer');
+    registerModal();
+    return () => {
+      unregisterModal();
+    };
+  }, [open, registerModal, unregisterModal]);
 
   useEffect(() => {
     if (!open) return;
@@ -57,14 +184,75 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
   }, [open, isRunning]);
 
   useEffect(() => {
-    if (!open) {
-      setSelectedDateId(null);
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (createOpen) {
+        setCreateOpen(false);
+      } else if (searchOpen || searchQuery) {
+        setSearchQuery('');
+        setSearchOpen(false);
+      } else {
+        requestClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, createOpen, searchOpen, searchQuery, requestClose]);
+
+  const dateItems = useMemo(() => {
+    if (!data) return [];
+    return getCountdownDateItems(data, t.countdownDefaultDateTitle);
+  }, [data, t.countdownDefaultDateTitle]);
+
+  const filteredDateItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const indexed = dateItems.map((item, originalIndex) => ({ item, originalIndex }));
+    const filtered = q
+      ? indexed.filter(
+          ({ item }) =>
+            (item.title || t.countdownDefaultDateTitle).toLowerCase().includes(q) ||
+            item.targetDate.includes(q)
+        )
+      : indexed;
+
+    if (sortMode === 'default') {
+      return filtered.map(({ item }) => item);
     }
-  }, [open]);
+
+    const now = new Date(nowMs);
+    const sorted = [...filtered].sort((a, b) => {
+      if (sortMode === 'newest' || sortMode === 'oldest') {
+        const ta = getCountdownCreatedOrder(a.item, a.originalIndex);
+        const tb = getCountdownCreatedOrder(b.item, b.originalIndex);
+        return sortMode === 'newest' ? tb - ta : ta - tb;
+      }
+      if (sortMode === 'title') {
+        return (a.item.title || t.countdownDefaultDateTitle).localeCompare(
+          b.item.title || t.countdownDefaultDateTitle,
+          lang
+        );
+      }
+      const effA =
+        resolveEffectiveCountdownDate(a.item.targetDate, a.item.repeat, now) || a.item.targetDate;
+      const effB =
+        resolveEffectiveCountdownDate(b.item.targetDate, b.item.repeat, now) || b.item.targetDate;
+      const diffA = computeDaysDiff(effA, now);
+      const diffB = computeDaysDiff(effB, now);
+      if (sortMode === 'soonest') {
+        const futureA = diffA >= 0 ? 0 : 1;
+        const futureB = diffB >= 0 ? 0 : 1;
+        if (futureA !== futureB) return futureA - futureB;
+        return futureA === 0 ? diffA - diffB : diffB - diffA;
+      }
+      return diffB - diffA;
+    });
+
+    return sorted.map(({ item }) => item);
+  }, [dateItems, searchQuery, sortMode, nowMs, lang, t.countdownDefaultDateTitle]);
 
   if (!open || !data) return null;
 
-  const dateItems = getCountdownDateItems(data, t.countdownDefaultDateTitle);
   const selectedIndex = Math.max(
     0,
     dateItems.findIndex((item) => item.id === selectedDateId)
@@ -74,6 +262,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
     effectiveMode === 'date'
       ? activeDateItem.accentColor || data.accentColor || COUNTDOWN_COLORS[0]
       : data.accentColor || COUNTDOWN_COLORS[0];
+
   const totalSec = Math.max(60, data.durationSec ?? 1500);
   const remainingSec = getEffectiveRemainingSec(data, nowMs);
   const nowDate = new Date(nowMs);
@@ -82,11 +271,27 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
     resolveEffectiveCountdownDate(rawTargetStr, activeDateItem.repeat, nowDate) || rawTargetStr;
   const isLeapDayAnchor = rawTargetStr.endsWith('-02-29');
   const diffDays = computeDaysDiff(targetStr, nowDate);
+  const yearInfo = computeYearProgress(targetStr);
   const progress = totalSec > 0 ? Math.max(0, Math.min(1, remainingSec / totalSec)) : 0;
-  const ringR = 54;
+  const ringR = 92;
   const ringC = 2 * Math.PI * ringR;
 
-  const labelClass = systemDark ? 'text-white/58' : 'text-[#6e6e73]';
+  const flatControlPillClass = systemDark
+    ? 'bg-white/[0.08] hover:bg-white/[0.14] text-white/92 ring-1 ring-inset ring-white/[0.12] shadow-[0_1px_3px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-md'
+    : 'bg-white/90 hover:bg-black/[0.04] text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07] shadow-[0_1px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md';
+
+  const flatGroupTrackClass = systemDark
+    ? 'bg-white/[0.07] text-white/92 ring-1 ring-inset ring-white/[0.12] shadow-[0_1px_4px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md'
+    : 'bg-white/90 text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07] shadow-[0_1px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md';
+
+  const borderClass = systemDark ? 'border-white/[0.09]' : 'border-black/[0.075]';
+  const sidebarBgClass = systemDark ? 'bg-[#262629]' : 'bg-[#f5f5f7]';
+  const cardBgClass = systemDark ? 'bg-white/[0.055]' : 'bg-[#f5f5f7]';
+  const mutedTextClass = systemDark ? 'text-white/46' : 'text-[#8e8e93]';
+  const secondaryTextClass = systemDark ? 'text-white/72' : 'text-[#3c3c43]';
+  const selectedRowClass = systemDark ? 'bg-[#0a84ff]/22' : 'bg-[#007aff]/11';
+  const accentBlueClass = systemDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]';
+  const heroBg = HERO_GRADIENTS[accent] || accent;
 
   const commitDateItems = (nextItems: CountdownDateItem[]) => {
     onUpdate(syncCountdownDatesPatch(nextItems));
@@ -99,17 +304,36 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
     commitDateItems(nextItems);
   };
 
-  const handleAddDateItem = () => {
+  const handleOpenCreateModal = () => {
     const nextColor = COUNTDOWN_COLORS[dateItems.length % COUNTDOWN_COLORS.length];
+    setDraftTitle('');
+    setDraftDate(getOffsetDateString(30));
+    setDraftRepeat('none');
+    setDraftColor(nextColor);
+    setCreateOpen(true);
+    window.setTimeout(() => draftTitleInputRef.current?.focus(), 30);
+  };
+
+  const handleConfirmCreate = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const trimmed = draftTitle.trim();
+    if (!trimmed) {
+      draftTitleInputRef.current?.focus();
+      return;
+    }
     const newItem: CountdownDateItem = {
       id: createCountdownDateId(),
-      title: t.countdownDefaultDateTitle,
-      targetDate: getOffsetDateString(30),
-      accentColor: nextColor,
+      title: trimmed,
+      targetDate: draftDate || getOffsetDateString(30),
+      accentColor: draftColor,
+      repeat: draftRepeat,
     };
     const nextItems = [...dateItems, newItem];
     commitDateItems(nextItems);
     setSelectedDateId(newItem.id);
+    setSearchQuery('');
+    setSearchOpen(false);
+    setCreateOpen(false);
   };
 
   const handleDeleteDateItem = (id: string) => {
@@ -132,38 +356,33 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
 
   const switchMode = (nextMode: CountdownMode) => {
     if (nextMode === effectiveMode) return;
-    if (nextMode === 'date') {
+    setActiveTab(nextMode);
+  };
+
+  const handleSetDesktopMode = (targetMode: CountdownMode) => {
+    if (targetMode === desktopMode) return;
+    if (targetMode === 'date') {
       onUpdate({
         mode: 'date',
-        title:
-          data.title === t.countdownDefaultTimerTitle ||
-          data.title === t.countdownDefaultStopwatchTitle
-            ? t.countdownDefaultDateTitle
-            : data.title,
+        title: data.title === t.countdownDefaultTimerTitle ? t.countdownDefaultDateTitle : data.title,
         targetDate: data.targetDate || getOffsetDateString(30),
         status: 'idle',
         endTime: null,
-        stopwatchStartMs: null,
       });
     } else {
       const dur = data.durationSec ?? 1500;
       onUpdate({
         mode: 'timer',
-        title:
-          data.title === t.countdownDefaultDateTitle ||
-          data.title === t.countdownDefaultStopwatchTitle
-            ? t.countdownDefaultTimerTitle
-            : data.title,
+        title: data.title === t.countdownDefaultDateTitle ? t.countdownDefaultTimerTitle : data.title,
         durationSec: dur,
         remainingSec: dur,
         status: 'idle',
         endTime: null,
-        stopwatchStartMs: null,
       });
     }
   };
 
-  const applyTimerMinutes = (minutes: number) => {
+  const applyTimerMinutes = (minutes: number, color?: string) => {
     const safeMin = Math.max(1, Math.min(180, Math.round(minutes)));
     const sec = safeMin * 60;
     onUpdate({
@@ -171,6 +390,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
       remainingSec: sec,
       status: 'idle',
       endTime: null,
+      ...(color ? { accentColor: color } : {}),
     });
   };
 
@@ -191,480 +411,1030 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
     onUpdate({ status: 'idle', remainingSec: totalSec, endTime: null });
   };
 
+  const dateMetaParts = [targetStr];
+  if (activeDateItem.repeat === 'yearly') dateMetaParts.push(t.countdownRepeatYearly);
+  if (selectedIndex === 0) {
+    dateMetaParts.push(lang === 'zh-CN' ? '置顶' : 'Pinned');
+  }
+
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      allowFullscreen={false}
-      showDoneFooter
-      maxWidthClass="max-w-[480px]"
-      bodyClassName="p-0"
-      headerCenter={
-        <MacSegmentedControl<CountdownMode>
-          dark={systemDark}
-          value={effectiveMode}
-          onChange={switchMode}
-          className="min-w-[200px]"
-          options={[
-            { id: 'date', label: t.countdownDateMode, icon: <CalendarDays className="h-3.5 w-3.5" /> },
-            { id: 'timer', label: t.countdownTimerMode, icon: <Timer className="h-3.5 w-3.5" /> },
-          ]}
-        />
-      }
+    <div
+      ref={backdropRef}
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[8px] ${
+        fullscreen ? 'p-0' : 'p-4'
+      } ${isClosing ? 'pointer-events-none' : ''}`}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) requestClose();
+      }}
     >
-      <div className="mx-auto flex w-full flex-col pt-4">
-        <div className="px-5 pb-4">
-          <div
-            className="relative flex flex-col items-center justify-center rounded-[18px] px-6 py-6 text-white shadow-md"
-            style={{
-              background: `linear-gradient(135deg, ${accent} 0%, color-mix(in srgb, ${accent} 76%, #111827) 100%)`,
-            }}
+      <div
+        ref={dialogRef}
+        className={`flex will-change-transform ${
+          fullscreen
+            ? 'h-screen w-screen'
+            : 'w-[min(104vmin,94vw)] h-[min(74vmin,86vh)] min-w-[min(700px,94vw)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]'
+        }`}
+      >
+        <div
+          ref={surfaceRef}
+          data-theme={systemDark ? 'dark' : 'light'}
+          style={{ fontFamily: MAC_SYSTEM_FONT }}
+          className={`relative flex min-h-0 flex-1 overflow-hidden ${
+            systemDark
+              ? 'bg-[#1e1e20] text-white/94 ring-1 ring-inset ring-white/[0.14]'
+              : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08]'
+          } ${fullscreen ? 'rounded-none' : 'rounded-[3vmin]'}`}
+        >
+          <MacWindowCornerControls
+            positionClass="left-4 top-[22px]"
+            variant={systemDark ? 'dark' : 'light'}
+            onClose={requestClose}
+            onToggleFullscreen={() => setFullscreen((v) => !v)}
+            fullscreen={fullscreen}
+          />
+
+          <aside
+            className={`shrink-0 overflow-hidden transition-[width,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${sidebarBgClass} ${
+              sidebarOpen ? `w-[248px] opacity-100 border-r ${borderClass}` : 'w-0 opacity-0 border-r-0 pointer-events-none'
+            }`}
           >
-            {effectiveMode === 'date' ? (
-              <>
-                <span className="text-xs font-medium opacity-85">
-                  {activeDateItem.title || t.countdownDefaultDateTitle}
-                </span>
-                <div className="mt-2 flex items-baseline gap-2">
-                  {diffDays === 0 ? (
-                    <span className="text-4xl font-semibold">{t.countdownToday}</span>
-                  ) : (
-                    <>
-                      <span className="text-6xl font-semibold leading-none tabular-nums">
-                        {Math.abs(diffDays)}
-                      </span>
-                      <span className="text-sm font-medium opacity-90">
-                        {diffDays > 0 ? t.countdownDaysLeft : t.countdownDaysPassed}
-                      </span>
-                    </>
-                  )}
-                </div>
-                <span className="mt-2 text-xs opacity-75">{targetStr}</span>
-              </>
-            ) : (
-              <>
-                <div className="relative flex h-36 w-36 items-center justify-center">
-                  <svg viewBox="0 0 128 128" className="h-full w-full -rotate-90">
-                    <circle
-                      cx="64"
-                      cy="64"
-                      r={ringR}
-                      fill="none"
-                      stroke="rgba(255,255,255,0.22)"
-                      strokeWidth="7"
-                    />
-                    <circle
-                      cx="64"
-                      cy="64"
-                      r={ringR}
-                      fill="none"
-                      stroke="#ffffff"
-                      strokeWidth="7"
-                      strokeLinecap="round"
-                      strokeDasharray={ringC}
-                      strokeDashoffset={ringC * (1 - progress)}
-                      className="transition-[stroke-dashoffset] duration-300"
-                    />
-                  </svg>
-                  <span className="absolute text-3xl font-semibold tabular-nums tracking-tight">
-                    {formatMMSS(remainingSec)}
-                  </span>
-                </div>
-
-                <div className="mt-4 flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleToggleTimer}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#1f2937] shadow hover:bg-white/95 active:scale-[0.97] transition cursor-pointer"
-                  >
-                    {isRunning ? (
-                      <>
-                        <Pause className="h-3.5 w-3.5" />
-                        <span>{t.countdownPause}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="h-3.5 w-3.5" />
-                        <span>{data.status === 'paused' ? t.countdownResume : t.countdownStart}</span>
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleResetTimer}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white/18 px-4 py-2 text-xs font-medium text-white hover:bg-white/28 active:scale-[0.97] transition cursor-pointer"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    <span>{t.countdownReset}</span>
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-4 px-5 pb-5">
-          {effectiveMode === 'date' && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className={`text-[11.5px] font-medium ${labelClass}`}>
-                  {t.countdownDatesList} · {t.countdownDatesCount.replace('{count}', String(dateItems.length))}
-                </span>
+            <div className="flex h-full w-[248px] shrink-0 flex-col">
+              <div className="flex h-[56px] shrink-0 items-center justify-end px-3 pt-1 select-none">
                 <button
                   type="button"
-                  onClick={handleAddDateItem}
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition active:scale-[0.97] cursor-pointer ${
-                    systemDark
-                      ? 'bg-[#0a84ff]/20 text-[#64d2ff] hover:bg-[#0a84ff]/30'
-                      : 'bg-[#007aff]/10 text-[#007aff] hover:bg-[#007aff]/16'
-                  }`}
+                  onClick={() => setSidebarOpen(false)}
+                  aria-label={lang === 'zh-CN' ? '收起侧边栏' : 'Hide Sidebar'}
+                  title={lang === 'zh-CN' ? '收起侧边栏' : 'Hide Sidebar'}
+                  className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
                 >
-                  <Plus className="h-3 w-3" />
-                  <span>{t.countdownAddDate}</span>
+                  <PanelLeft className="h-[14px] w-[14px]" />
                 </button>
               </div>
-              <div className="max-h-[156px] space-y-1.5 overflow-y-auto pr-0.5">
-                {dateItems.map((item, idx) => {
-                  const selected = idx === selectedIndex;
-                  const itemEffectiveDate =
-                    resolveEffectiveCountdownDate(item.targetDate, item.repeat, nowDate) ||
-                    item.targetDate;
-                  const itemDiff = computeDaysDiff(itemEffectiveDate, nowDate);
-                  const itemColor = item.accentColor || COUNTDOWN_COLORS[0];
-                  const itemStatus =
-                    itemDiff === 0
-                      ? t.countdownToday
-                      : `${Math.abs(itemDiff)} ${itemDiff > 0 ? t.countdownDaysLeft : t.countdownDaysPassed}`;
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => setSelectedDateId(item.id)}
-                      className={`group flex items-center justify-between gap-2 rounded-[10px] border px-2.5 py-1.5 transition cursor-pointer ${
-                        selected
-                          ? systemDark
-                            ? 'border-[#0a84ff]/60 bg-[#0a84ff]/15 text-white'
-                            : 'border-[#007aff]/45 bg-[#007aff]/8 text-[#1d1d1f]'
-                          : systemDark
-                          ? 'border-white/[0.08] bg-white/[0.04] text-white/82 hover:bg-white/[0.08]'
-                          : 'border-black/[0.06] bg-black/[0.025] text-[#1d1d1f] hover:bg-black/[0.05]'
-                      }`}
-                    >
-                      <div className="flex min-w-0 flex-1 items-center gap-2">
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: itemColor }}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1 truncate text-[12.5px] font-medium leading-tight">
-                            <span className="truncate">{item.title || t.countdownDefaultDateTitle}</span>
-                            {item.repeat === 'yearly' && (
-                              <Repeat className={`h-3 w-3 shrink-0 ${labelClass}`} />
+              <div className="flex-1 overflow-y-auto px-2.5 pt-1 pb-2.5 space-y-1">
+                {effectiveMode === 'date' ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2 px-1.5 pb-1.5">
+                      <span className={`text-[11px] font-semibold ${mutedTextClass}`}>
+                        {lang === 'zh-CN' ? '排序' : 'Sort'}
+                      </span>
+                      <MacSelect<CountdownDateSortMode>
+                        value={sortMode}
+                        onChange={setSortMode}
+                        dark={systemDark}
+                        size="xs"
+                        ariaLabel={lang === 'zh-CN' ? '倒数日排序' : 'Sort countdowns'}
+                        options={[
+                          { value: 'default', label: lang === 'zh-CN' ? '默认顺序' : 'Default' },
+                          { value: 'soonest', label: lang === 'zh-CN' ? '到期最快' : 'Soonest' },
+                          { value: 'latest', label: lang === 'zh-CN' ? '到期最晚' : 'Latest' },
+                          { value: 'newest', label: lang === 'zh-CN' ? '最新添加' : 'Newest Added' },
+                          { value: 'oldest', label: lang === 'zh-CN' ? '最早添加' : 'Oldest Added' },
+                          { value: 'title', label: lang === 'zh-CN' ? '按名称' : 'Title' },
+                        ]}
+                      />
+                    </div>
+                    {filteredDateItems.length === 0 ? (
+                      <div className={`py-10 text-center text-[12px] ${mutedTextClass}`}>
+                        {lang === 'zh-CN' ? '无匹配倒数日' : 'No matching dates'}
+                      </div>
+                    ) : (
+                      filteredDateItems.map((item) => {
+                      const realIdx = dateItems.findIndex((d) => d.id === item.id);
+                      const selected = realIdx === selectedIndex;
+                      const itemEffectiveDate =
+                        resolveEffectiveCountdownDate(item.targetDate, item.repeat, nowDate) ||
+                        item.targetDate;
+                      const itemDiff = computeDaysDiff(itemEffectiveDate, nowDate);
+                      const itemColor = item.accentColor || COUNTDOWN_COLORS[0];
+                      const badge =
+                        itemDiff === 0
+                          ? t.countdownToday
+                          : `${Math.abs(itemDiff)} ${itemDiff > 0 ? (lang === 'zh-CN' ? '天后' : 'd left') : (lang === 'zh-CN' ? '天前' : 'd ago')}`;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setSelectedDateId(item.id)}
+                          className={`w-full rounded-[11px] px-3 py-2.5 text-left transition cursor-pointer ${
+                            selected
+                              ? selectedRowClass
+                              : systemDark
+                              ? 'hover:bg-white/[0.055]'
+                              : 'hover:bg-black/[0.04]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: itemColor }}
+                              />
+                              <span className="truncate text-[13px] font-semibold">
+                                {item.title || t.countdownDefaultDateTitle}
+                              </span>
+                            </div>
+                            <span
+                              className={`shrink-0 text-[11.5px] font-semibold tabular-nums ${
+                                selected ? '' : secondaryTextClass
+                              }`}
+                              style={selected ? { color: itemColor } : undefined}
+                            >
+                              {badge}
+                            </span>
+                          </div>
+                          <div
+                            className={`mt-1 flex items-center justify-between pl-[18px] text-[11px] tabular-nums ${mutedTextClass}`}
+                          >
+                            <span>{itemEffectiveDate}</span>
+                            <span>
+                              {realIdx === 0
+                                ? lang === 'zh-CN'
+                                  ? '置顶'
+                                  : 'Pinned'
+                                : item.repeat === 'yearly'
+                                ? lang === 'zh-CN'
+                                  ? '每年'
+                                  : 'Yearly'
+                                : ''}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div className={`px-2.5 pb-1 text-[11px] font-semibold ${mutedTextClass}`}>
+                      {lang === 'zh-CN' ? '常用时长' : 'Presets'}
+                    </div>
+                    {TIMER_PRESETS.map((preset) => {
+                      const active = totalSec === preset.min * 60;
+                      return (
+                        <button
+                          key={preset.min}
+                          type="button"
+                          onClick={() => applyTimerMinutes(preset.min, preset.color)}
+                          className={`w-full rounded-[11px] px-3 py-2.5 text-left transition cursor-pointer ${
+                            active
+                              ? selectedRowClass
+                              : systemDark
+                              ? 'hover:bg-white/[0.055]'
+                              : 'hover:bg-black/[0.04]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: preset.color }}
+                              />
+                              <span className="truncate text-[13px] font-semibold">
+                                {preset.min} {t.countdownMinutes}
+                              </span>
+                            </div>
+                            {active && (
+                              <span
+                                className="shrink-0 text-[11px] font-semibold"
+                                style={{ color: preset.color }}
+                              >
+                                {lang === 'zh-CN' ? '当前' : 'Active'}
+                              </span>
                             )}
                           </div>
-                          <div className={`truncate text-[11px] tabular-nums ${labelClass}`}>
-                            {itemEffectiveDate} · {itemStatus}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        {idx > 0 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handlePinDateFirst(item.id);
-                            }}
-                            title={t.countdownPinFirst}
-                            aria-label={t.countdownPinFirst}
-                            className={`rounded-md p-1 transition cursor-pointer ${
-                              systemDark
-                                ? 'text-white/50 hover:bg-white/12 hover:text-white'
-                                : 'text-black/40 hover:bg-black/8 hover:text-black/80'
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+              </div>
+
+              <div className={`border-t px-3.5 py-2.5 shrink-0 ${borderClass}`}>
+                {effectiveMode === 'date' ? (
+                  dateItems.length > 1 ? (
+                    <div className="space-y-2 text-[11.5px]">
+                      <div className="flex items-center justify-between">
+                        <span className={`font-medium ${secondaryTextClass}`}>
+                          {t.countdownAutoCarousel}
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-label={t.countdownAutoCarousel}
+                          aria-checked={Boolean(data.autoCarousel)}
+                          onClick={() => onUpdate({ autoCarousel: !data.autoCarousel })}
+                          className={`relative inline-flex h-[18px] w-[32px] shrink-0 items-center rounded-full p-[2px] transition-colors cursor-pointer ${
+                            data.autoCarousel
+                              ? accentBlueClass
+                              : systemDark
+                              ? 'bg-white/20'
+                              : 'bg-black/15'
+                          }`}
+                        >
+                          <span
+                            className={`h-[14px] w-[14px] rounded-full bg-white shadow transition-transform duration-150 ${
+                              data.autoCarousel ? 'translate-x-[14px]' : 'translate-x-0'
                             }`}
-                          >
-                            <Pin className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                        {dateItems.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteDateItem(item.id);
-                            }}
-                            title={t.countdownDeleteDate}
-                            aria-label={t.countdownDeleteDate}
-                            className="rounded-md p-1 text-red-500/75 transition hover:bg-red-500/12 hover:text-red-500 cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
+                          />
+                        </button>
                       </div>
+                      {data.autoCarousel && (
+                        <div className="flex items-center gap-1">
+                          {COUNTDOWN_CAROUSEL_INTERVALS.map((sec) => {
+                            const currentSec = resolveCountdownCarouselIntervalSec(
+                              data.carouselIntervalSec
+                            );
+                            const active = currentSec === sec;
+                            return (
+                              <button
+                                key={sec}
+                                type="button"
+                                onClick={() => onUpdate({ carouselIntervalSec: sec })}
+                                className={`flex-1 rounded-full py-0.5 text-[11px] font-medium tabular-nums transition cursor-pointer ${
+                                  active
+                                    ? `${accentBlueClass} text-white`
+                                    : systemDark
+                                    ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
+                                    : 'bg-black/[0.05] text-[#3c3c43] hover:bg-black/[0.09]'
+                                }`}
+                              >
+                                {t.countdownCarouselSeconds.replace('{sec}', String(sec))}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
+                  ) : (
+                    <div className={`text-[11.5px] ${mutedTextClass}`}>
+                      {t.countdownDatesCount.replace('{count}', String(dateItems.length))}
+                    </div>
+                  )
+                ) : (
+                  <div className={`flex items-center justify-between text-[11.5px] ${mutedTextClass}`}>
+                    <span>{lang === 'zh-CN' ? '当前状态' : 'Status'}</span>
+                    <span className={`font-medium ${secondaryTextClass}`}>
+                      {isRunning
+                        ? lang === 'zh-CN'
+                          ? '运行中'
+                          : 'Running'
+                        : data.status === 'paused'
+                        ? lang === 'zh-CN'
+                          ? '已暂停'
+                          : 'Paused'
+                        : lang === 'zh-CN'
+                        ? '就绪'
+                        : 'Ready'}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </aside>
+
+          <div className="relative flex min-w-0 flex-1 flex-col">
+            <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-[14px] pb-1 shrink-0 select-none">
+              <div className="flex items-center gap-2">
+                <div
+                  aria-hidden={sidebarOpen}
+                  inert={sidebarOpen}
+                  className={`flex shrink-0 items-center justify-end overflow-hidden transition-[width,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                    sidebarOpen
+                      ? 'w-0 pl-0 opacity-0 pointer-events-none -mr-2'
+                      : 'w-[92px] pl-[64px] opacity-100 pointer-events-auto mr-0'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSidebarOpen(true)}
+                    aria-label={lang === 'zh-CN' ? '展开侧边栏' : 'Show Sidebar'}
+                    title={lang === 'zh-CN' ? '展开侧边栏' : 'Show Sidebar'}
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
+                  >
+                    <PanelLeft className="h-[14px] w-[14px]" />
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenCreateModal}
+                  aria-label={t.countdownAddDate}
+                  title={t.countdownAddDate}
+                  className={`flex h-7 w-7 items-center justify-center rounded-full transition-[opacity,background-color,transform] duration-200 active:scale-95 cursor-pointer ${flatControlPillClass} ${
+                    effectiveMode === 'date' ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                  }`}
+                >
+                  <Plus className="h-4 w-4 stroke-[1.9]" />
+                </button>
+              </div>
+
+              <div
+                role="tablist"
+                className={`relative grid grid-cols-2 items-center rounded-full p-[3px] ${flatGroupTrackClass}`}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 'calc((100% - 6px) / 2)',
+                    transform: `translateX(${effectiveMode === 'date' ? 0 : 100}%)`,
+                  }}
+                  className={`pointer-events-none absolute left-[3px] top-[3px] bottom-[3px] rounded-full transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                    systemDark
+                      ? 'bg-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                      : 'bg-black/[0.068] shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)]'
+                  }`}
+                />
+                {(
+                  [
+                    { id: 'date', label: t.countdownDateMode },
+                    { id: 'timer', label: t.countdownTimerMode },
+                  ] as const
+                ).map((tab) => {
+                  const active = effectiveMode === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => switchMode(tab.id)}
+                      className={`relative z-10 min-w-[78px] rounded-full px-4 py-[4px] text-[12px] transition-colors cursor-pointer ${
+                        active
+                          ? systemDark
+                            ? 'text-white font-semibold'
+                            : 'text-[#1d1d1f] font-semibold'
+                          : systemDark
+                          ? 'text-white/65 hover:text-white font-medium'
+                          : 'text-[#3c3c43] hover:text-[#1d1d1f] font-medium'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
                   );
                 })}
               </div>
 
-              {dateItems.length > 1 && (
+              <div className="flex justify-end">
                 <div
-                  className={`rounded-[11px] border px-3 py-2 ${
-                    systemDark
-                      ? 'border-white/[0.08] bg-white/[0.04]'
-                      : 'border-black/[0.06] bg-black/[0.025]'
-                  }`}
+                  className={`relative flex h-7 items-center overflow-hidden rounded-full transition-[width,padding,opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${flatControlPillClass} ${
+                    effectiveMode === 'date' ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                  } ${searchOpen && effectiveMode === 'date' ? 'w-[180px] pl-2.5 pr-1.5' : 'w-7 px-0'}`}
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <span
-                      className={`text-[12.5px] font-medium ${
-                        systemDark ? 'text-white/90' : 'text-[#1d1d1f]'
-                      }`}
-                    >
-                      {t.countdownAutoCarousel}
-                    </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-label={t.countdownAutoCarousel}
-                      aria-checked={Boolean(data.autoCarousel)}
-                      onClick={() => onUpdate({ autoCarousel: !data.autoCarousel })}
-                      className={`relative inline-flex h-[20px] w-[34px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-150 cursor-pointer ${
-                        data.autoCarousel
-                          ? systemDark
-                            ? 'bg-[#0a84ff]'
-                            : 'bg-[#007aff]'
-                          : systemDark
-                          ? 'bg-white/20'
-                          : 'bg-black/15'
-                      }`}
-                    >
-                      <span
-                        className={`h-[16px] w-[16px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.28)] transition-transform duration-150 ${
-                          data.autoCarousel ? 'translate-x-[14px]' : 'translate-x-0'
-                        }`}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!searchOpen) {
+                        setSearchOpen(true);
+                        window.setTimeout(() => searchInputRef.current?.focus(), 40);
+                      } else {
+                        searchInputRef.current?.focus();
+                      }
+                    }}
+                    aria-label={lang === 'zh-CN' ? '搜索倒数日' : 'Search'}
+                    title={lang === 'zh-CN' ? '搜索倒数日' : 'Search'}
+                    className={`flex h-7 shrink-0 items-center justify-center transition-[width,opacity] duration-200 cursor-pointer ${
+                      searchOpen ? 'w-4 opacity-60' : 'w-7 opacity-100'
+                    }`}
+                  >
+                    <Search className="h-3.5 w-3.5 stroke-[2]" />
+                  </button>
+                  {searchOpen && (
+                    <div className="flex min-w-0 flex-1 items-center gap-1 pl-1.5">
+                      <input
+                        ref={searchInputRef}
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={lang === 'zh-CN' ? '搜索倒数日' : 'Search'}
+                        className="w-full min-w-0 bg-transparent text-[12px] outline-none placeholder:opacity-50"
                       />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setSearchOpen(false);
+                        }}
+                        aria-label={t.close}
+                        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full opacity-60 hover:opacity-100 cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </header>
+
+            <div className="flex items-center justify-between gap-3 px-6 pt-2 pb-1 shrink-0 select-none">
+              <div className="flex items-baseline gap-2">
+                <h1 className="text-[26px] font-bold tracking-[-0.02em] leading-none">
+                  {effectiveMode === 'date' ? t.countdownDateMode : t.countdownTimerMode}
+                </h1>
+                <span className={`text-[22px] font-light tracking-[-0.015em] leading-none tabular-nums ${mutedTextClass}`}>
+                  {effectiveMode === 'date'
+                    ? t.countdownDatesCount.replace('{count}', String(filteredDateItems.length))
+                    : isRunning
+                    ? lang === 'zh-CN'
+                      ? '运行中'
+                      : 'Running'
+                    : `${Math.round(totalSec / 60)} ${t.countdownMinutes}`}
+                </span>
+              </div>
+              {effectiveMode !== desktopMode ? (
+                <button
+                  type="button"
+                  onClick={() => handleSetDesktopMode(effectiveMode)}
+                  className={`rounded-full px-3 py-1 text-[11.5px] font-medium transition active:scale-[0.97] cursor-pointer ${flatControlPillClass}`}
+                >
+                  {lang === 'zh-CN' ? '设为桌面显示' : 'Show on Desktop'}
+                </button>
+              ) : (
+                <span className={`text-[11.5px] font-medium ${mutedTextClass}`}>
+                  {lang === 'zh-CN' ? '桌面显示中' : 'Active on Desktop'}
+                </span>
+              )}
+            </div>
+
+            <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-4">
+              {effectiveMode === 'date' ? (
+                <div className="mx-auto my-auto w-full max-w-[490px] space-y-5">
+                  <div
+                    className="rounded-[18px] px-6 py-6 text-white"
+                    style={{
+                      background: heroBg,
+                      boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 1px 2px rgba(0,0,0,0.08)',
+                    }}
+                  >
+                    <div className="flex items-end justify-between gap-4">
+                      <div className="min-w-0 space-y-1.5 pb-1">
+                        <div className="truncate text-[18px] font-semibold tracking-[-0.015em] leading-snug">
+                          {activeDateItem.title || t.countdownDefaultDateTitle}
+                        </div>
+                        <div className="text-[12.5px] font-normal text-white/82 tabular-nums">
+                          {dateMetaParts.join(' · ')}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-baseline gap-1.5">
+                        {diffDays === 0 ? (
+                          <span
+                            className="text-[40px] font-semibold leading-none tracking-[-0.02em]"
+                            style={{ fontFamily: MAC_ROUNDED_FONT }}
+                          >
+                            {t.countdownToday}
+                          </span>
+                        ) : (
+                          <>
+                            <span
+                              className="text-[60px] font-semibold leading-[0.9] tabular-nums tracking-[-0.04em]"
+                              style={{ fontFamily: MAC_ROUNDED_FONT }}
+                            >
+                              {Math.abs(diffDays)}
+                            </span>
+                            <span className="text-[14px] font-medium text-white/88">
+                              {diffDays > 0 ? t.countdownDaysLeft : t.countdownDaysPassed}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-5 flex items-center gap-3 border-t border-white/18 pt-3.5 text-[11px] font-medium text-white/78 tabular-nums">
+                      <span className="shrink-0">
+                        {lang === 'zh-CN' ? `${yearInfo.year} 年进度` : `${yearInfo.year}`}
+                      </span>
+                      <div className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/24">
+                        <div
+                          className="h-full rounded-full bg-white/92"
+                          style={{ width: `${yearInfo.pct}%` }}
+                        />
+                      </div>
+                      <span className="shrink-0">
+                        {lang === 'zh-CN' ? `第 ${yearInfo.dayOfYear} 天` : `Day ${yearInfo.dayOfYear}`}
+                      </span>
+                    </div>
                   </div>
 
-                  {data.autoCarousel && (
-                    <div
-                      className={`mt-2 flex items-center justify-between gap-2 border-t pt-2 ${
-                        systemDark ? 'border-white/[0.08]' : 'border-black/[0.06]'
-                      }`}
-                    >
-                      <span className={`text-[11.5px] font-medium shrink-0 ${labelClass}`}>
-                        {t.countdownCarouselInterval}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {COUNTDOWN_CAROUSEL_INTERVALS.map((sec) => {
-                          const currentSec = resolveCountdownCarouselIntervalSec(
-                            data.carouselIntervalSec
-                          );
-                          const active = currentSec === sec;
+                  <div className={`rounded-[15px] border divide-y ${cardBgClass} ${borderClass}`}>
+                    <div className={`flex items-center justify-between gap-4 px-4 py-3 ${borderClass}`}>
+                      <label className={`shrink-0 text-[13px] font-medium ${secondaryTextClass}`}>
+                        {t.title}
+                      </label>
+                      <input
+                        type="text"
+                        value={activeDateItem.title}
+                        onChange={(e) => updateActiveDateItem({ title: e.target.value })}
+                        placeholder={t.countdownDefaultDateTitle}
+                        className={`w-full max-w-[260px] px-2.5 py-1 text-right text-[13px] ${macFieldClass(systemDark)}`}
+                      />
+                    </div>
+
+                    <div className={`space-y-2 px-4 py-3 ${borderClass}`}>
+                      <div className="flex items-center justify-between gap-4">
+                        <label className={`shrink-0 text-[13px] font-medium ${secondaryTextClass}`}>
+                          {t.countdownTargetDate}
+                        </label>
+                        <MacDatePicker
+                          value={rawTargetStr}
+                          onChange={(next) => {
+                            if (next) updateActiveDateItem({ targetDate: next });
+                          }}
+                          dark={systemDark}
+                          size="sm"
+                          variant="bordered"
+                          ariaLabel={t.countdownTargetDate}
+                        />
+                      </div>
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        {[
+                          { label: t.countdownIn7Days, value: getOffsetDateString(7) },
+                          { label: t.countdownIn30Days, value: getOffsetDateString(30) },
+                          { label: t.countdownYearEnd, value: getYearEndDateString() },
+                        ].map((preset) => {
+                          const active = rawTargetStr === preset.value;
                           return (
                             <button
-                              key={sec}
+                              key={preset.label}
                               type="button"
-                              onClick={() => onUpdate({ carouselIntervalSec: sec })}
-                              className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-medium tabular-nums transition active:scale-[0.97] cursor-pointer ${
+                              onClick={() => updateActiveDateItem({ targetDate: preset.value })}
+                              className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-medium transition active:scale-[0.97] cursor-pointer ${
                                 active
-                                  ? systemDark
-                                    ? 'bg-[#0a84ff] text-white'
-                                    : 'bg-[#007aff] text-white'
+                                  ? `${accentBlueClass} text-white`
                                   : systemDark
                                   ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
-                                  : 'bg-black/[0.06] text-[#3a3a3c] hover:bg-black/[0.1]'
+                                  : 'bg-black/[0.05] text-[#3c3c43] hover:bg-black/[0.09]'
                               }`}
                             >
-                              {t.countdownCarouselSeconds.replace('{sec}', String(sec))}
+                              {preset.label}
                             </button>
                           );
                         })}
                       </div>
                     </div>
-                  )}
+
+                    <div className={`px-4 py-3 ${borderClass}`}>
+                      <div className="flex items-center justify-between gap-4">
+                        <span className={`text-[13px] font-medium ${secondaryTextClass}`}>
+                          {t.countdownRepeat}
+                        </span>
+                        <div className={`relative grid grid-cols-2 rounded-full p-[2.5px] text-[12px] ${flatGroupTrackClass}`}>
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              width: 'calc((100% - 5px) / 2)',
+                              transform: `translateX(${activeDateItem.repeat === 'yearly' ? 100 : 0}%)`,
+                            }}
+                            className={`pointer-events-none absolute top-[2.5px] bottom-[2.5px] left-[2.5px] rounded-full transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                              systemDark ? 'bg-white/[0.16]' : 'bg-black/[0.068]'
+                            }`}
+                          />
+                          {(
+                            [
+                              { id: 'none', label: t.countdownRepeatNone },
+                              { id: 'yearly', label: t.countdownRepeatYearly },
+                            ] as Array<{ id: CountdownRepeat; label: string }>
+                          ).map((opt) => {
+                            const active = (activeDateItem.repeat ?? 'none') === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => updateActiveDateItem({ repeat: opt.id })}
+                                className={`relative z-10 inline-flex items-center justify-center gap-1 rounded-full px-3 py-0.5 font-medium transition-colors cursor-pointer ${
+                                  active
+                                    ? systemDark
+                                      ? 'text-white'
+                                      : 'text-[#1d1d1f]'
+                                    : mutedTextClass
+                                }`}
+                              >
+                                {opt.id === 'yearly' && <Repeat className="h-3 w-3" />}
+                                <span>{opt.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      {activeDateItem.repeat === 'yearly' && isLeapDayAnchor && (
+                        <p className={`mt-1.5 text-right text-[11px] ${mutedTextClass}`}>
+                          {t.countdownLeapDayHint}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className={`flex items-center justify-between gap-4 px-4 py-3 ${borderClass}`}>
+                      <span className={`text-[13px] font-medium ${secondaryTextClass}`}>
+                        {t.countdownAccentColor}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {COUNTDOWN_COLORS.map((color) => (
+                          <button
+                            key={color}
+                            type="button"
+                            onClick={() => updateActiveDateItem({ accentColor: color })}
+                            aria-label={color}
+                            className={`h-5 w-5 rounded-full transition active:scale-95 cursor-pointer ${
+                              accent === color
+                                ? systemDark
+                                  ? 'scale-110 ring-2 ring-offset-2 ring-offset-[#262629]'
+                                  : 'scale-110 ring-2 ring-offset-2 ring-offset-[#f5f5f7]'
+                                : 'hover:scale-105'
+                            }`}
+                            style={{
+                              backgroundColor: color,
+                              ...(accent === color ? { boxShadow: `0 0 0 2px ${color}` } : {}),
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      disabled={selectedIndex === 0}
+                      onClick={() => handlePinDateFirst(activeDateItem.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-semibold transition ${
+                        selectedIndex === 0
+                          ? `opacity-45 cursor-default ${selectedRowClass}`
+                          : `${selectedRowClass} cursor-pointer active:scale-[0.97]`
+                      } ${systemDark ? 'text-[#64d2ff]' : 'text-[#007aff]'}`}
+                    >
+                      <Pin className="h-3.5 w-3.5" />
+                      <span>
+                        {selectedIndex === 0
+                          ? lang === 'zh-CN'
+                            ? '已置顶在首位'
+                            : 'Pinned First'
+                          : t.countdownPinFirst}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={dateItems.length <= 1}
+                      onClick={() => handleDeleteDateItem(activeDateItem.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium text-[#ff3b30] transition ${
+                        dateItems.length <= 1
+                          ? 'opacity-35 cursor-default'
+                          : 'hover:bg-[#ff3b30]/10 cursor-pointer active:scale-[0.97]'
+                      }`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>{t.countdownDeleteDate}</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mx-auto my-auto flex w-full max-w-[440px] flex-col items-center space-y-6">
+                  <div className="relative flex h-[228px] w-[228px] items-center justify-center">
+                    <svg viewBox="0 0 216 216" className="h-full w-full -rotate-90">
+                      <circle
+                        cx="108"
+                        cy="108"
+                        r={ringR}
+                        fill="none"
+                        stroke={systemDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)'}
+                        strokeWidth="8"
+                      />
+                      <circle
+                        cx="108"
+                        cy="108"
+                        r={ringR}
+                        fill="none"
+                        stroke={accent}
+                        strokeWidth="8"
+                        strokeLinecap="round"
+                        strokeDasharray={ringC}
+                        strokeDashoffset={ringC * (1 - progress)}
+                        className="transition-[stroke-dashoffset] duration-300"
+                      />
+                    </svg>
+                    <div className="absolute flex flex-col items-center text-center">
+                      <span className={`mb-1.5 text-[12.5px] font-medium ${mutedTextClass}`}>
+                        {data.title || t.countdownDefaultTimerTitle}
+                      </span>
+                      <span
+                        className="text-[46px] font-bold leading-none tabular-nums tracking-[-0.03em]"
+                        style={{ fontFamily: MAC_ROUNDED_FONT }}
+                      >
+                        {formatMMSS(remainingSec)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleToggleTimer}
+                      style={{ backgroundColor: accent }}
+                      className="inline-flex items-center gap-1.5 rounded-full px-8 py-2.5 text-[13.5px] font-semibold text-white transition active:scale-[0.97] hover:opacity-92 cursor-pointer"
+                    >
+                      {isRunning ? (
+                        <>
+                          <Pause className="h-4 w-4" />
+                          <span>{t.countdownPause}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-4 w-4" />
+                          <span>{data.status === 'paused' ? t.countdownResume : t.countdownStart}</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetTimer}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-6 py-2.5 text-[13.5px] font-medium transition active:scale-[0.97] cursor-pointer ${flatControlPillClass}`}
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      <span>{t.countdownReset}</span>
+                    </button>
+                  </div>
+
+                  <div className={`w-full rounded-[15px] border divide-y ${cardBgClass} ${borderClass}`}>
+                    <div className={`flex items-center justify-between gap-2 px-4 py-3 ${borderClass}`}>
+                      <span className={`shrink-0 text-[12.5px] font-medium ${secondaryTextClass}`}>
+                        {t.countdownDuration}
+                      </span>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {TIMER_PRESETS.map((preset) => {
+                          const active = totalSec === preset.min * 60;
+                          return (
+                            <button
+                              key={preset.min}
+                              type="button"
+                              onClick={() => applyTimerMinutes(preset.min)}
+                              className={`rounded-full px-3 py-1 text-[12px] font-medium tabular-nums transition active:scale-[0.97] cursor-pointer ${
+                                active
+                                  ? `${accentBlueClass} text-white`
+                                  : systemDark
+                                  ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
+                                  : 'bg-black/[0.05] text-[#3c3c43] hover:bg-black/[0.09]'
+                              }`}
+                            >
+                              {preset.min} {t.countdownMinutes}
+                            </button>
+                          );
+                        })}
+                        <form
+                          className="inline-flex"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const parsed = Number(customMinutes);
+                            if (!Number.isNaN(parsed) && parsed > 0) {
+                              applyTimerMinutes(parsed);
+                              setCustomMinutes('');
+                            }
+                          }}
+                        >
+                          <input
+                            type="number"
+                            min={1}
+                            max={180}
+                            value={customMinutes}
+                            onChange={(e) => setCustomMinutes(e.target.value)}
+                            placeholder={t.countdownCustomMinutes}
+                            className={`w-[72px] rounded-full px-2 py-1 text-center text-[12px] ${macFieldClass(systemDark)}`}
+                          />
+                        </form>
+                      </div>
+                    </div>
+
+                    <div className={`flex items-center justify-between gap-4 px-4 py-3 ${borderClass}`}>
+                      <label className={`shrink-0 text-[12.5px] font-medium ${secondaryTextClass}`}>
+                        {t.title}
+                      </label>
+                      <input
+                        type="text"
+                        value={data.title}
+                        onChange={(e) => onUpdate({ title: e.target.value })}
+                        placeholder={t.countdownDefaultTimerTitle}
+                        className={`w-full max-w-[230px] px-2.5 py-1 text-right text-[12.5px] ${macFieldClass(systemDark)}`}
+                      />
+                    </div>
+
+                    <div className={`flex items-center justify-between gap-4 px-4 py-3 ${borderClass}`}>
+                      <span className={`text-[12.5px] font-medium ${secondaryTextClass}`}>
+                        {t.countdownAccentColor}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {COUNTDOWN_COLORS.map((color) => (
+                          <button
+                            key={color}
+                            type="button"
+                            onClick={() => onUpdate({ accentColor: color })}
+                            aria-label={color}
+                            className={`h-5 w-5 rounded-full transition active:scale-95 cursor-pointer ${
+                              accent === color
+                                ? systemDark
+                                  ? 'scale-110 ring-2 ring-offset-2 ring-offset-[#262629]'
+                                  : 'scale-110 ring-2 ring-offset-2 ring-offset-[#f5f5f7]'
+                                : 'hover:scale-105'
+                            }`}
+                            style={{
+                              backgroundColor: color,
+                              ...(accent === color ? { boxShadow: `0 0 0 2px ${color}` } : {}),
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
-            </div>
-          )}
-
-          <div>
-            <label className={`mb-1.5 block text-[11.5px] font-medium ${labelClass}`}>{t.title}</label>
-            <input
-              type="text"
-              value={effectiveMode === 'date' ? activeDateItem.title : data.title}
-              onChange={(e) =>
-                effectiveMode === 'date'
-                  ? updateActiveDateItem({ title: e.target.value })
-                  : onUpdate({ title: e.target.value })
-              }
-              placeholder={
-                effectiveMode === 'date' ? t.countdownDefaultDateTitle : t.countdownDefaultTimerTitle
-              }
-              className={`w-full px-3 py-2 text-[13px] ${macFieldClass(systemDark)}`}
-            />
+            </main>
           </div>
 
-          {effectiveMode === 'date' ? (
-            <div className="space-y-2.5">
-              <label className={`block text-[11.5px] font-medium ${labelClass}`}>
-                {t.countdownTargetDate}
-              </label>
-              <MacDatePicker
-                value={rawTargetStr}
-                onChange={(next) => {
-                  if (next) updateActiveDateItem({ targetDate: next });
-                }}
-                dark={systemDark}
-                size="md"
-                variant="bordered"
-                className="w-full !justify-start"
-                ariaLabel={t.countdownTargetDate}
-              />
-              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                <span className={`text-[11.5px] ${labelClass}`}>{t.countdownQuickDates}:</span>
-                {[
-                  { label: t.countdownIn7Days, value: getOffsetDateString(7) },
-                  { label: t.countdownIn30Days, value: getOffsetDateString(30) },
-                  { label: t.countdownYearEnd, value: getYearEndDateString() },
-                ].map((preset) => {
-                  const active = rawTargetStr === preset.value;
-                  return (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      onClick={() => updateActiveDateItem({ targetDate: preset.value })}
-                      className={`rounded-full px-3 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${
-                        active
-                          ? systemDark
-                            ? 'bg-[#0a84ff] text-white'
-                            : 'bg-[#007aff] text-white'
-                          : systemDark
-                          ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
-                          : 'bg-black/[0.06] text-[#3a3a3c] hover:bg-black/[0.1]'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center gap-2">
-                  <span className={`text-[11.5px] font-medium ${labelClass}`}>{t.countdownRepeat}:</span>
-                  {(
-                    [
-                      { id: 'none', label: t.countdownRepeatNone },
-                      { id: 'yearly', label: t.countdownRepeatYearly },
-                    ] as Array<{ id: CountdownRepeat; label: string }>
-                  ).map((opt) => {
-                    const active = (activeDateItem.repeat ?? 'none') === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updateActiveDateItem({ repeat: opt.id })}
-                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${
-                          active
-                            ? systemDark
-                              ? 'bg-[#0a84ff] text-white'
-                              : 'bg-[#007aff] text-white'
-                            : systemDark
-                            ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
-                            : 'bg-black/[0.06] text-[#3a3a3c] hover:bg-black/[0.1]'
-                        }`}
-                      >
-                        {opt.id === 'yearly' && <Repeat className="h-3 w-3" />}
-                        <span>{opt.label}</span>
-                      </button>
-                    );
-                  })}
+          {createOpen && (
+            <div
+              className={`absolute inset-0 z-50 flex items-center justify-center p-4 ${
+                systemDark ? 'bg-black/42' : 'bg-black/18'
+              }`}
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget) setCreateOpen(false);
+              }}
+            >
+              <form
+                onSubmit={handleConfirmCreate}
+                className={`w-full max-w-[360px] rounded-[18px] border p-5 shadow-[0_20px_54px_rgba(0,0,0,0.28)] space-y-4 ${
+                  systemDark
+                    ? 'border-white/[0.12] bg-[#2a2a2d] text-white/94'
+                    : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
+                    {t.countdownAddDate}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setCreateOpen(false)}
+                    aria-label={t.close}
+                    className={`flex h-6 w-6 items-center justify-center rounded-full transition cursor-pointer ${
+                      systemDark
+                        ? 'text-white/55 hover:bg-white/10 hover:text-white'
+                        : 'text-black/45 hover:bg-black/6 hover:text-black'
+                    }`}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
                 </div>
-                {activeDateItem.repeat === 'yearly' && isLeapDayAnchor && (
-                  <p className={`text-[11px] ${labelClass}`}>{t.countdownLeapDayHint}</p>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              <label className={`block text-[11.5px] font-medium ${labelClass}`}>
-                {t.countdownDuration}
-              </label>
-              <div className="flex flex-wrap items-center gap-2">
-                {TIMER_PRESETS_MIN.map((min) => {
-                  const active = totalSec === min * 60;
-                  return (
-                    <button
-                      key={min}
-                      type="button"
-                      onClick={() => applyTimerMinutes(min)}
-                      className={`rounded-full px-3.5 py-1.5 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${
-                        active
-                          ? systemDark
-                            ? 'bg-[#0a84ff] text-white'
-                            : 'bg-[#007aff] text-white'
-                          : systemDark
-                          ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
-                          : 'bg-black/[0.06] text-[#3a3a3c] hover:bg-black/[0.1]'
-                      }`}
-                    >
-                      {min} {t.countdownMinutes}
-                    </button>
-                  );
-                })}
-                <form
-                  className="flex items-center gap-1.5"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const parsed = Number(customMinutes);
-                    if (!Number.isNaN(parsed) && parsed > 0) {
-                      applyTimerMinutes(parsed);
-                      setCustomMinutes('');
-                    }
-                  }}
-                >
-                  <input
-                    type="number"
-                    min={1}
-                    max={180}
-                    value={customMinutes}
-                    onChange={(e) => setCustomMinutes(e.target.value)}
-                    placeholder={t.countdownCustomMinutes}
-                    className={`w-24 rounded-full px-3 py-1 text-[12px] ${macFieldClass(systemDark)}`}
-                  />
-                </form>
-              </div>
+
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <label className={`block text-[12px] font-medium ${secondaryTextClass}`}>
+                      {t.title}
+                    </label>
+                    <input
+                      ref={draftTitleInputRef}
+                      type="text"
+                      value={draftTitle}
+                      onChange={(e) => setDraftTitle(e.target.value)}
+                      placeholder={lang === 'zh-CN' ? '例如：生日、项目上线、考试' : 'e.g. Birthday, Launch'}
+                      className={`w-full px-3 py-2 text-[13px] ${macFieldClass(systemDark)}`}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className={`block text-[12px] font-medium ${secondaryTextClass}`}>
+                      {t.countdownTargetDate}
+                    </label>
+                    <MacDatePicker
+                      value={draftDate}
+                      onChange={(next) => {
+                        if (next) setDraftDate(next);
+                      }}
+                      dark={systemDark}
+                      size="sm"
+                      variant="bordered"
+                      className="w-full !justify-start"
+                      ariaLabel={t.countdownTargetDate}
+                    />
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {[
+                        { label: t.countdownIn7Days, value: getOffsetDateString(7) },
+                        { label: t.countdownIn30Days, value: getOffsetDateString(30) },
+                        { label: t.countdownYearEnd, value: getYearEndDateString() },
+                      ].map((preset) => {
+                        const active = draftDate === preset.value;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => setDraftDate(preset.value)}
+                            className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-medium transition cursor-pointer ${
+                              active
+                                ? `${accentBlueClass} text-white`
+                                : systemDark
+                                ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
+                                : 'bg-black/[0.05] text-[#3c3c43] hover:bg-black/[0.09]'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-0.5">
+                    <span className={`text-[12px] font-medium ${secondaryTextClass}`}>
+                      {t.countdownRepeat}
+                    </span>
+                    <div className={`relative grid grid-cols-2 rounded-full p-[2.5px] text-[12px] ${flatGroupTrackClass}`}>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 'calc((100% - 5px) / 2)',
+                          transform: `translateX(${draftRepeat === 'yearly' ? 100 : 0}%)`,
+                        }}
+                        className={`pointer-events-none absolute top-[2.5px] bottom-[2.5px] left-[2.5px] rounded-full transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          systemDark ? 'bg-white/[0.16]' : 'bg-black/[0.068]'
+                        }`}
+                      />
+                      {(
+                        [
+                          { id: 'none', label: t.countdownRepeatNone },
+                          { id: 'yearly', label: t.countdownRepeatYearly },
+                        ] as Array<{ id: CountdownRepeat; label: string }>
+                      ).map((opt) => {
+                        const active = draftRepeat === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setDraftRepeat(opt.id)}
+                            className={`relative z-10 rounded-full px-3 py-0.5 font-medium transition-colors cursor-pointer ${
+                              active
+                                ? systemDark
+                                  ? 'text-white'
+                                  : 'text-[#1d1d1f]'
+                                : mutedTextClass
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-0.5">
+                    <span className={`text-[12px] font-medium ${secondaryTextClass}`}>
+                      {t.countdownAccentColor}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {COUNTDOWN_COLORS.map((color) => (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => setDraftColor(color)}
+                          aria-label={color}
+                          className={`h-5 w-5 rounded-full transition active:scale-95 cursor-pointer ${
+                            draftColor === color
+                              ? systemDark
+                                ? 'scale-110 ring-2 ring-offset-2 ring-offset-[#2a2a2d]'
+                                : 'scale-110 ring-2 ring-offset-2 ring-offset-white'
+                              : 'hover:scale-105'
+                          }`}
+                          style={{
+                            backgroundColor: color,
+                            ...(draftColor === color ? { boxShadow: `0 0 0 2px ${color}` } : {}),
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setCreateOpen(false)}
+                    className={`h-8 rounded-full text-[12.5px] font-medium transition cursor-pointer ${
+                      systemDark
+                        ? 'bg-white/[0.12] text-white/88 hover:bg-white/[0.18]'
+                        : 'bg-black/[0.06] text-[#1d1d1f] hover:bg-black/[0.1]'
+                    }`}
+                  >
+                    {t.cancel}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!draftTitle.trim()}
+                    className={`h-8 rounded-full text-[12.5px] font-semibold text-white transition ${accentBlueClass} ${
+                      draftTitle.trim()
+                        ? 'hover:opacity-92 active:scale-[0.98] cursor-pointer'
+                        : 'opacity-40 cursor-default'
+                    }`}
+                  >
+                    {lang === 'zh-CN' ? '创建' : 'Create'}
+                  </button>
+                </div>
+              </form>
             </div>
           )}
-
-          <div>
-            <label className={`mb-2 block text-[11.5px] font-medium ${labelClass}`}>
-              {t.countdownAccentColor}
-            </label>
-            <div className="flex items-center gap-2.5">
-              {COUNTDOWN_COLORS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() =>
-                    effectiveMode === 'date'
-                      ? updateActiveDateItem({ accentColor: color })
-                      : onUpdate({ accentColor: color })
-                  }
-                  aria-label={color}
-                  className={`h-6 w-6 rounded-full transition active:scale-95 cursor-pointer ${
-                    accent === color
-                      ? systemDark
-                        ? 'ring-2 ring-offset-2 ring-offset-[#1e1e22] ring-[#0a84ff] scale-110'
-                        : 'ring-2 ring-offset-2 ring-offset-[#f5f5f7] ring-[#007aff] scale-110'
-                      : 'hover:scale-105'
-                  }`}
-                  style={{ backgroundColor: color }}
-                />
-              ))}
-            </div>
-          </div>
         </div>
       </div>
-    </Modal>
+    </div>
   );
 };

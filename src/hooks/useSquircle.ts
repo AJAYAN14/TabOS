@@ -132,8 +132,11 @@ export function useSquircle<T extends HTMLElement = HTMLDivElement>(
 
     let observedTarget: HTMLElement | null = null;
     let resizeObserver: ResizeObserver | null = null;
+    let lastSyncedEl: HTMLElement | null = null;
+    let lastSyncedW = -1;
+    let lastSyncedH = -1;
 
-    const sync = () => {
+    const sync = (force = false) => {
       const targetEl = resolveTargetEl();
       if (attachedElRef.current && attachedElRef.current !== targetEl) {
         if (ck.inspect(attachedElRef.current)) {
@@ -150,7 +153,18 @@ export function useSquircle<T extends HTMLElement = HTMLDivElement>(
         resizeObserver.observe(targetEl);
         observedTarget = targetEl;
       }
-      if (targetEl.offsetWidth < 1 || targetEl.offsetHeight < 1) return;
+      const w = targetEl.offsetWidth;
+      const h = targetEl.offsetHeight;
+      if (w < 1 || h < 1) return;
+      if (
+        !force &&
+        lastSyncedEl === targetEl &&
+        w === lastSyncedW &&
+        h === lastSyncedH &&
+        ck.inspect(targetEl)
+      ) {
+        return;
+      }
       const nextRadius = resolveRadius(radiusRef.current, targetEl);
       const nextBorder = hasBorder ? borderRef.current : null;
       const config = {
@@ -164,6 +178,9 @@ export function useSquircle<T extends HTMLElement = HTMLDivElement>(
         ck.apply(targetEl, config);
       }
       attachedElRef.current = targetEl;
+      lastSyncedEl = targetEl;
+      lastSyncedW = w;
+      lastSyncedH = h;
     };
 
     let rafId: number | null = null;
@@ -171,23 +188,40 @@ export function useSquircle<T extends HTMLElement = HTMLDivElement>(
       if (rafId !== null) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
         rafId = null;
-        sync();
+        sync(false);
       });
     };
 
-    if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(scheduleSync);
+    if (updateOnResize && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver((entries) => {
+        if (
+          lastSyncedEl &&
+          entries.length === 1 &&
+          entries[0].target === lastSyncedEl &&
+          entries[0].borderBoxSize &&
+          entries[0].borderBoxSize.length > 0
+        ) {
+          const box = entries[0].borderBoxSize[0];
+          if (
+            Math.round(box.inlineSize) === lastSyncedW &&
+            Math.round(box.blockSize) === lastSyncedH
+          ) {
+            return;
+          }
+        }
+        scheduleSync();
+      });
       if (targetMode === 'first-child') {
         resizeObserver.observe(hostEl);
       }
     }
 
-    sync();
+    sync(true);
 
     let mutationObserver: MutationObserver | null = null;
     if (targetMode === 'first-child' && typeof MutationObserver !== 'undefined') {
       mutationObserver = new MutationObserver(() => {
-        sync();
+        sync(true);
       });
       mutationObserver.observe(hostEl, { childList: true });
     }

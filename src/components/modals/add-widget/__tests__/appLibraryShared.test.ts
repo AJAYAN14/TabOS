@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  APP_LIBRARY_ICON_RADIUS_RATIO,
   computeCategoryMorphGeometry,
+  computeOverlayEnterGeometry,
+  interpolateOverlayShellPose,
+  POD_COLLAPSE_RESPONSE,
   POD_RADIUS_RATIO,
+  unscaleStageOriginRect,
 } from '../appLibraryShared';
 
 describe('computeCategoryMorphGeometry', () => {
@@ -141,5 +146,134 @@ describe('computeCategoryMorphGeometry', () => {
       Number.NaN
     );
     expect(Number.isNaN(geomWithNaNRadius.targetRadius)).toBe(true);
+  });
+});
+
+describe('computeOverlayEnterGeometry & interpolateOverlayShellPose', () => {
+  it('Dock 正方形图标源矩形生成精确起点圆角与全屏直角终点', () => {
+    const origin = { left: 680, top: 820, width: 56, height: 56 };
+    const geom = computeOverlayEnterGeometry(origin, 1440, 900);
+
+    expect(geom.hasOrigin).toBe(true);
+    expect(geom.from.left).toBe(680);
+    expect(geom.from.top).toBe(820);
+    expect(geom.from.width).toBe(56);
+    expect(geom.from.height).toBe(56);
+    expect(geom.from.radius).toBeCloseTo(56 * APP_LIBRARY_ICON_RADIUS_RATIO, 6);
+    expect(geom.to).toEqual({
+      left: 0,
+      top: 0,
+      width: 1440,
+      height: 900,
+      radius: 0,
+    });
+  });
+
+  it('外部扁矩形菜单项优先使用捕获的真实圆角并钳制在短边一半以内', () => {
+    const menuOrigin = {
+      left: 220,
+      top: 180,
+      width: 184,
+      height: 32,
+      radiusPx: 9,
+    };
+    const geom = computeOverlayEnterGeometry(menuOrigin, 1280, 800);
+    expect(geom.hasOrigin).toBe(true);
+    expect(geom.from.radius).toBe(9);
+
+    const oversizedRadiusOrigin = {
+      left: 100,
+      top: 100,
+      width: 160,
+      height: 28,
+      radiusPx: 99,
+    };
+    const clampedGeom = computeOverlayEnterGeometry(oversizedRadiusOrigin, 1280, 800);
+    expect(clampedGeom.from.radius).toBe(14);
+  });
+
+  it('缺失或非法源矩形时安全回退至居中微缩起点', () => {
+    const fallback = computeOverlayEnterGeometry(null, 1000, 600);
+    expect(fallback.hasOrigin).toBe(false);
+    expect(fallback.from.width).toBeCloseTo(940, 6);
+    expect(fallback.from.height).toBeCloseTo(564, 6);
+    expect(fallback.to.width).toBe(1000);
+    expect(fallback.to.height).toBe(600);
+    expect(fallback.to.radius).toBe(0);
+
+    const invalid = computeOverlayEnterGeometry(
+      { left: 10, top: 10, width: 0, height: -20 },
+      0,
+      Number.NaN
+    );
+    expect(invalid.hasOrigin).toBe(false);
+    expect(invalid.viewportWidth).toBe(1);
+    expect(invalid.viewportHeight).toBe(1);
+  });
+
+  it('interpolateOverlayShellPose 在首尾与中间进度保持严格连续且圆角合法', () => {
+    const from = { left: 600, top: 800, width: 60, height: 60, radius: 15.36 };
+    const to = { left: 0, top: 0, width: 1440, height: 900, radius: 0 };
+
+    expect(interpolateOverlayShellPose(from, to, 0)).toEqual(from);
+    expect(interpolateOverlayShellPose(from, to, 1)).toEqual(to);
+
+    const mid = interpolateOverlayShellPose(from, to, 0.5);
+    expect(mid.left).toBeCloseTo(300, 6);
+    expect(mid.top).toBeCloseTo(400, 6);
+    expect(mid.width).toBeCloseTo(750, 6);
+    expect(mid.height).toBeCloseTo(480, 6);
+    expect(mid.radius).toBeCloseTo(7.68, 6);
+  });
+});
+
+describe('unscaleStageOriginRect & POD_COLLAPSE_RESPONSE', () => {
+  it('收起弹簧响应时间更新为 0.26s', () => {
+    expect(POD_COLLAPSE_RESPONSE).toBe(0.26);
+  });
+
+  it('当网格舞台处于微缩态时精确逆还原卡片在 scale(1) 下的静止视口矩形', () => {
+    const unscaledStage = { left: 100, top: 80, width: 1000, height: 600 };
+    const unscaledPod = { left: 160, top: 140, width: 180, height: 180 };
+    const scale = 0.974;
+
+    const stageCx = unscaledStage.left + unscaledStage.width / 2;
+    const stageCy = unscaledStage.top + unscaledStage.height / 2;
+    const scaledStage = {
+      left: stageCx - (unscaledStage.width * scale) / 2,
+      top: stageCy - (unscaledStage.height * scale) / 2,
+      width: unscaledStage.width * scale,
+      height: unscaledStage.height * scale,
+    };
+
+    const podCx = unscaledPod.left + unscaledPod.width / 2;
+    const podCy = unscaledPod.top + unscaledPod.height / 2;
+    const scaledPodCx = stageCx + (podCx - stageCx) * scale;
+    const scaledPodCy = stageCy + (podCy - stageCy) * scale;
+    const scaledPod = {
+      left: scaledPodCx - (unscaledPod.width * scale) / 2,
+      top: scaledPodCy - (unscaledPod.height * scale) / 2,
+      width: unscaledPod.width * scale,
+      height: unscaledPod.height * scale,
+    };
+
+    const restored = unscaleStageOriginRect(scaledPod, scaledStage, scale);
+    expect(restored).not.toBeNull();
+    expect(restored!.left).toBeCloseTo(unscaledPod.left, 6);
+    expect(restored!.top).toBeCloseTo(unscaledPod.top, 6);
+    expect(restored!.width).toBeCloseTo(unscaledPod.width, 6);
+    expect(restored!.height).toBeCloseTo(unscaledPod.height, 6);
+  });
+
+  it('scale=1 或舞台矩形缺失时原样返回源矩形，源矩形非法时返回 null', () => {
+    const pod = { left: 50, top: 60, width: 140, height: 140 };
+    const stage = { left: 0, top: 0, width: 800, height: 600 };
+
+    expect(unscaleStageOriginRect(pod, stage, 1)).toEqual(pod);
+    expect(unscaleStageOriginRect(pod, null, 0.97)).toEqual(pod);
+    expect(unscaleStageOriginRect(null, stage, 0.97)).toBeNull();
+    expect(
+      unscaleStageOriginRect({ left: 0, top: 0, width: 0, height: 100 }, stage, 0.97)
+    ).toBeNull();
   });
 });

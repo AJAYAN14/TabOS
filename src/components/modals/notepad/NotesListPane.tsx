@@ -17,7 +17,6 @@ import {
 import type { NoteFolder, NoteItem } from '../../../types';
 import { useT } from '../../../i18n';
 import { loadImageFromDB } from '../../../platform/storage';
-import { MacTrafficLights } from '../../ui/Modal';
 import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../../hooks/motion/useGenieWindowManager';
 import {
   DEFAULT_NOTE_FOLDER_ID,
@@ -337,19 +336,12 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
       <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 px-3 select-none">
         <div className="flex min-w-0 items-center gap-2.5">
           <div
-            style={{ width: !sidebarOpen ? '100px' : '0px' }}
-            className={`flex shrink-0 items-center gap-2 overflow-hidden transition-[width,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              !sidebarOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none -mr-2.5'
+            style={{ width: !sidebarOpen ? '92px' : '0px' }}
+            className={`flex shrink-0 items-center justify-end gap-2 overflow-hidden transition-[width,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              !sidebarOpen ? 'pl-[64px] opacity-100 pointer-events-auto' : 'pl-0 opacity-0 pointer-events-none -mr-2.5'
             }`}
             aria-hidden={sidebarOpen}
           >
-            <MacTrafficLights
-              variant={systemDark ? 'dark' : 'light'}
-              onClose={onCloseWindow}
-              onMinimize={onMinimizeWindow}
-              onToggleFullscreen={onToggleFullscreen}
-              fullscreen={fullscreen}
-            />
             <button
               type="button"
               onClick={onToggleSidebar}

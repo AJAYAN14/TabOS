@@ -105,7 +105,7 @@ export function buildSmartRotateStoreFingerprint(
         const datesPart = Array.isArray(child.dates)
           ? child.dates.map((d) => `${d.targetDate}:${d.repeat ?? ''}`).join(',')
           : '';
-        return `cd:${child.mode}:${child.status ?? ''}:${child.endTime ?? 0}:${child.stopwatchStartMs ?? 0}:${child.targetDate ?? ''}:${child.repeat ?? ''}:${datesPart}`;
+        return `cd:${child.mode}:${child.status ?? ''}:${child.endTime ?? 0}:${child.targetDate ?? ''}:${child.repeat ?? ''}:${datesPart}`;
       }
       if (child.type === 'weather') {
         const c = child.cached;

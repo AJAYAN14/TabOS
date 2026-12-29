@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   consumeRecentOriginRect,
+  getAppLibraryDockOriginElement,
   getElementOriginRect,
   type OriginRect,
 } from '../../../utils/originRect';
@@ -12,10 +13,14 @@ import {
   type SpringState,
 } from '../../../utils/spring';
 import {
+  APP_LIBRARY_ICON_RADIUS_RATIO,
   CATEGORY_PANEL_RADIUS_PX,
   computeCategoryMorphGeometry,
+  computeOverlayEnterGeometry,
+  interpolateOverlayShellPose,
   OVERLAY_ENTER_DAMPING,
   OVERLAY_ENTER_RESPONSE,
+  OVERLAY_ENTER_VELOCITY,
   OVERLAY_EXIT_DAMPING,
   OVERLAY_EXIT_RESPONSE,
   POD_COLLAPSE_DAMPING,
@@ -23,53 +28,113 @@ import {
   POD_EXPAND_DAMPING,
   POD_EXPAND_RESPONSE,
   POD_RADIUS_RATIO,
+  unscaleStageOriginRect,
+  type AppLibraryOriginSource,
   type CategoryMorphGeometry,
+  type OverlayMorphGeometry,
+  type OverlayShellPose,
 } from './appLibraryShared';
 
 export interface UseAppLibraryMotionOptions {
   open: boolean;
   isDark: boolean;
+  originRect?: OriginRect | null;
+  originSource?: AppLibraryOriginSource;
   activeCategoryId: string | null;
   setActiveCategoryId: (id: string | null) => void;
   setIsCategoryClosing: (closing: boolean) => void;
   onClearContextMenu: () => void;
+  onCoverDockOrigin?: () => void;
   onClose: () => void;
   onExitStart?: () => void;
+}
+
+interface LiveOverlayVisualState {
+  pose: OverlayShellPose;
+  shellOpacity: number;
+  skinOpacity: number;
+  stageOpacity: number;
+  stageScale: number;
+  stageTx: number;
+  stageTy: number;
+}
+
+const STAGE_MIN_SCALE = 0.84;
+const STAGE_FOLLOW_RATIO = 0.52;
+const PODS_STAGE_MIN_SCALE = 0.974;
+const PODS_STAGE_DIM_OPACITY = 0.58;
+
+function getViewportDimensions(): { vw: number; vh: number } {
+  if (typeof window === 'undefined') {
+    return { vw: 1440, vh: 900 };
+  }
+  return {
+    vw: Math.max(1, window.innerWidth || 1440),
+    vh: Math.max(1, window.innerHeight || 900),
+  };
 }
 
 export function useAppLibraryMotion({
   open,
   isDark,
+  originRect = null,
+  originSource = 'external',
   activeCategoryId,
   setActiveCategoryId,
   setIsCategoryClosing,
   onClearContextMenu,
+  onCoverDockOrigin,
   onClose,
   onExitStart,
 }: UseAppLibraryMotionOptions) {
-  const backdropBlurRef = useRef<HTMLDivElement | null>(null);
+  const overlayGlassShellRef = useRef<HTMLDivElement | null>(null);
+  const overlayOriginSkinRef = useRef<HTMLDivElement | null>(null);
+  const overlayClipRef = useRef<HTMLDivElement | null>(null);
   const stageContentRef = useRef<HTMLDivElement | null>(null);
+
   const overlaySpringRef = useRef<SpringState>({ value: 0, velocity: 0 });
   const overlayModeRef = useRef<'enter' | 'exit'>('enter');
+  const overlayIsSettledRef = useRef(false);
   const overlayRafRef = useRef<number | null>(null);
   const overlayLastTimeRef = useRef(0);
-  const overlayOriginOffsetRef = useRef<{ dx: number; dy: number }>({
-    dx: 0,
-    dy: 42,
+  const overlayEnterGeomRef = useRef<OverlayMorphGeometry | null>(null);
+  const overlayEnterSourceRef = useRef<AppLibraryOriginSource>('external');
+  const capturedEnterOriginRef = useRef<OriginRect | null>(null);
+  const hasCapturedEnterOriginRef = useRef(false);
+  const dockCoveredNotifiedRef = useRef(false);
+  const liveVisualRef = useRef<LiveOverlayVisualState>({
+    pose: { left: 0, top: 0, width: 1440, height: 900, radius: 0 },
+    shellOpacity: 1,
+    skinOpacity: 0,
+    stageOpacity: 1,
+    stageScale: 1,
+    stageTx: 0,
+    stageTy: 0,
   });
-  const podStaggerElementsRef = useRef<(HTMLDivElement | null)[]>([]);
-  const podStaggerByIdRef = useRef<Record<string, HTMLDivElement | null>>({});
+  const exitSnapshotRef = useRef<LiveOverlayVisualState | null>(null);
+  const exitFallbackTargetRef = useRef<OverlayShellPose | null>(null);
+
+  const podsGridStageRef = useRef<HTMLDivElement | null>(null);
+  const podsStageScaleRef = useRef(1);
   const [isOverlayClosing, setIsOverlayClosing] = useState(false);
   const isOverlayClosingRef = useRef(false);
 
   const onCloseRef = useRef(onClose);
   const onExitStartRef = useRef(onExitStart);
   const onClearContextMenuRef = useRef(onClearContextMenu);
+  const onCoverDockOriginRef = useRef(onCoverDockOrigin);
+  const originRectPropRef = useRef(originRect);
+  const originSourcePropRef = useRef(originSource);
   onCloseRef.current = onClose;
   onExitStartRef.current = onExitStart;
   onClearContextMenuRef.current = onClearContextMenu;
+  onCoverDockOriginRef.current = onCoverDockOrigin;
+  originRectPropRef.current = originRect;
+  originSourcePropRef.current = originSource;
 
   const podElementsRef = useRef<Record<string, HTMLDivElement | null>>({});
+  const podTitleElementsRef = useRef<Record<string, HTMLElement | null>>({});
+  const syncedTitleElRef = useRef<HTMLElement | null>(null);
   const categoryOriginRef = useRef<OriginRect | null>(null);
   const categoryBaseRectRef = useRef<OriginRect | null>(null);
   const categoryPanelRef = useRef<HTMLDivElement | null>(null);
@@ -98,115 +163,346 @@ export function useAppLibraryMotion({
     []
   );
 
+  const registerPodTitleEl = useCallback(
+    (catId: string, el: HTMLElement | null) => {
+      podTitleElementsRef.current[catId] = el;
+    },
+    []
+  );
+
+  const notifyDockCoveredOnce = useCallback(() => {
+    if (dockCoveredNotifiedRef.current) return;
+    dockCoveredNotifiedRef.current = true;
+    onCoverDockOriginRef.current?.();
+  }, []);
+
   const applyCategoryBackdropBlur = useCallback((cp: number) => {
     const el = categoryBackdropBlurRef.current;
     if (!el) return;
-    const blurP = smoothstep(0, 0.85, Math.max(0, Math.min(1, cp)));
-    const blurPx = 14 * blurP;
-    const filter = blurPx < 0.2 ? 'none' : `blur(${blurPx.toFixed(1)}px)`;
-    el.style.backdropFilter = filter;
-    (
-      el.style as CSSStyleDeclaration & { WebkitBackdropFilter?: string }
-    ).WebkitBackdropFilter = filter;
-    el.style.backgroundColor = isDarkRef.current
-      ? `rgba(0, 0, 0, ${(0.28 * blurP).toFixed(3)})`
-      : `rgba(255, 255, 255, ${(0.16 * blurP).toFixed(3)})`;
+    const blurOpacity = smoothstep(0, 0.85, Math.max(0, Math.min(1, cp)));
+    el.style.opacity = blurOpacity.toFixed(4);
   }, []);
 
-  const syncSiblingPodsDim = useCallback((cp: number, activeId: string | null) => {
-    const wraps = podStaggerByIdRef.current;
-    const dimOpacity = 1 - 0.55 * cp;
-    const dimScale = 1 - 0.04 * cp;
-    Object.keys(wraps).forEach((id) => {
-      const el = wraps[id];
-      if (!el) return;
-      if (!activeId || id === activeId || cp <= 0.001) {
-        el.style.opacity = '';
-        el.style.transform = '';
-      } else {
-        el.style.opacity = dimOpacity.toFixed(4);
-        el.style.transform = `scale(${dimScale.toFixed(4)})`;
-      }
-    });
-  }, []);
-
-  const clearOverlayStaggerStyles = useCallback(() => {
-    if (categoryHeaderRef.current) {
-      categoryHeaderRef.current.style.transform = '';
-      categoryHeaderRef.current.style.opacity = '';
+  const syncPodsStageDepth = useCallback((cp: number) => {
+    const stageEl = podsGridStageRef.current;
+    const clamped = Math.max(0, Math.min(1, cp));
+    if (!stageEl) {
+      podsStageScaleRef.current = 1;
+      return;
     }
-    podStaggerElementsRef.current.forEach((el) => {
-      if (!el) return;
-      el.style.transform = '';
-      el.style.opacity = '';
-    });
+    if (clamped <= 0.001) {
+      podsStageScaleRef.current = 1;
+      stageEl.style.opacity = '';
+      stageEl.style.transform = '';
+      return;
+    }
+    const scale = 1 - (1 - PODS_STAGE_MIN_SCALE) * clamped;
+    const opacity = 1 - (1 - PODS_STAGE_DIM_OPACITY) * clamped;
+    podsStageScaleRef.current = scale;
+    stageEl.style.opacity = opacity.toFixed(4);
+    stageEl.style.transform = `scale(${scale.toFixed(4)})`;
   }, []);
 
-  const applyOverlayFrame = useCallback((rawP: number) => {
-    const p = Math.max(0, Math.min(1.08, rawP));
-    const clampedOpacity = Math.max(0, Math.min(1, p));
-    const isExit = overlayModeRef.current === 'exit';
-    const { dx, dy } = overlayOriginOffsetRef.current;
+  const syncOriginPodTitleOpacity = useCallback(
+    (cp: number, mode: 'enter' | 'exit', activeId: string | null) => {
+      const nextEl = activeId ? podTitleElementsRef.current[activeId] ?? null : null;
+      if (syncedTitleElRef.current && syncedTitleElRef.current !== nextEl) {
+        syncedTitleElRef.current.style.opacity = '';
+        syncedTitleElRef.current = null;
+      }
+      if (!nextEl || cp <= 0.001) {
+        if (nextEl) nextEl.style.opacity = '';
+        syncedTitleElRef.current = null;
+        return;
+      }
+      const clamped = Math.max(0, Math.min(1, cp));
+      const titleOpacity =
+        mode === 'enter'
+          ? 1 - smoothstep(0, 0.28, clamped)
+          : 1 - smoothstep(0.04, 0.32, clamped);
+      nextEl.style.opacity = titleOpacity.toFixed(4);
+      syncedTitleElRef.current = nextEl;
+    },
+    []
+  );
 
-    if (backdropBlurRef.current) {
-      // 打开阶段保持毛玻璃底板首帧不透明就绪，退场阶段跟随平滑淡出
-      backdropBlurRef.current.style.opacity = isExit
-        ? `${clampedOpacity.toFixed(4)}`
-        : '1';
+  const writeOverlayDomVisuals = useCallback(
+    (
+      visual: LiveOverlayVisualState,
+      vw: number,
+      vh: number,
+      blurProgress: number
+    ) => {
+      liveVisualRef.current = visual;
+      const { pose, shellOpacity, skinOpacity, stageOpacity, stageScale, stageTx, stageTy } =
+        visual;
+      const dark = isDarkRef.current;
+
+      const shellEl = overlayGlassShellRef.current;
+      if (shellEl) {
+        shellEl.style.transform = `translate3d(${pose.left.toFixed(2)}px, ${pose.top.toFixed(2)}px, 0)`;
+        shellEl.style.width = `${pose.width.toFixed(2)}px`;
+        shellEl.style.height = `${pose.height.toFixed(2)}px`;
+        shellEl.style.borderRadius = `${pose.radius.toFixed(2)}px`;
+        shellEl.style.opacity = shellOpacity.toFixed(4);
+
+        const bp = Math.max(0, Math.min(1, blurProgress));
+        const blurPx = 12 + 12 * bp;
+        const satPct = 135 + 30 * bp;
+        const filterStr = `blur(${blurPx.toFixed(1)}px) saturate(${satPct.toFixed(0)}%)`;
+        shellEl.style.backdropFilter = filterStr;
+        (
+          shellEl.style as CSSStyleDeclaration & { WebkitBackdropFilter?: string }
+        ).WebkitBackdropFilter = filterStr;
+
+        // 飞行中段呈现悬浮景深投影与微弱玻璃内高光，贴合全屏视口边缘时平滑消散归零
+        const edgeDetach = Math.max(0, Math.min(1, pose.radius / 14));
+        if (edgeDetach <= 0.005) {
+          shellEl.style.boxShadow = 'none';
+        } else {
+          const shadowY = (6 + 18 * bp) * edgeDetach;
+          const shadowBlur = (16 + 44 * bp) * edgeDetach;
+          const shadowAlpha = (dark ? 0.36 : 0.18) * edgeDetach;
+          const ringAlpha = (dark ? 0.18 : 0.68) * edgeDetach;
+          shellEl.style.boxShadow = `0 ${shadowY.toFixed(1)}px ${shadowBlur.toFixed(
+            1
+          )}px rgba(${
+            dark ? '0, 0, 0' : '15, 23, 42'
+          }, ${shadowAlpha.toFixed(3)}), inset 0 0 0 1px rgba(255, 255, 255, ${ringAlpha.toFixed(
+            3
+          )})`;
+        }
+      }
+
+      const skinEl = overlayOriginSkinRef.current;
+      if (skinEl) {
+        if (skinOpacity <= 0.002) {
+          skinEl.style.opacity = '0';
+          skinEl.style.visibility = 'hidden';
+        } else {
+          skinEl.style.visibility = 'visible';
+          skinEl.style.opacity = skinOpacity.toFixed(4);
+          skinEl.style.transform = `translate3d(${pose.left.toFixed(2)}px, ${pose.top.toFixed(2)}px, 0)`;
+          skinEl.style.width = `${pose.width.toFixed(2)}px`;
+          skinEl.style.height = `${pose.height.toFixed(2)}px`;
+          skinEl.style.borderRadius = `${pose.radius.toFixed(2)}px`;
+        }
+      }
+
+      const clipEl = overlayClipRef.current;
+      if (clipEl) {
+        const insetTop = Math.max(0, pose.top);
+        const insetLeft = Math.max(0, pose.left);
+        const insetRight = Math.max(0, vw - (pose.left + pose.width));
+        const insetBottom = Math.max(0, vh - (pose.top + pose.height));
+        clipEl.style.clipPath = `inset(${insetTop.toFixed(2)}px ${insetRight.toFixed(
+          2
+        )}px ${insetBottom.toFixed(2)}px ${insetLeft.toFixed(2)}px round ${pose.radius.toFixed(
+          2
+        )}px)`;
+      }
+
+      const stageEl = stageContentRef.current;
+      if (stageEl) {
+        stageEl.style.opacity = stageOpacity.toFixed(4);
+        stageEl.style.transform = `translate3d(${stageTx.toFixed(2)}px, ${stageTy.toFixed(
+          2
+        )}px, 0) scale(${stageScale.toFixed(4)})`;
+      }
+    },
+    []
+  );
+
+  const applySettledOverlayStyles = useCallback(() => {
+    const { vw, vh } = getViewportDimensions();
+    liveVisualRef.current = {
+      pose: { left: 0, top: 0, width: vw, height: vh, radius: 0 },
+      shellOpacity: 1,
+      skinOpacity: 0,
+      stageOpacity: 1,
+      stageScale: 1,
+      stageTx: 0,
+      stageTy: 0,
+    };
+
+    const shellEl = overlayGlassShellRef.current;
+    if (shellEl) {
+      shellEl.style.transform = 'translate3d(0px, 0px, 0)';
+      shellEl.style.width = '100%';
+      shellEl.style.height = '100%';
+      shellEl.style.borderRadius = '0px';
+      shellEl.style.opacity = '1';
+      shellEl.style.boxShadow = 'none';
+      shellEl.style.backdropFilter = 'blur(24px) saturate(165%)';
+      (
+        shellEl.style as CSSStyleDeclaration & { WebkitBackdropFilter?: string }
+      ).WebkitBackdropFilter = 'blur(24px) saturate(165%)';
+    }
+
+    const skinEl = overlayOriginSkinRef.current;
+    if (skinEl) {
+      skinEl.style.opacity = '0';
+      skinEl.style.visibility = 'hidden';
+    }
+
+    // 静止态移除 clip-path 与祖先 opacity/transform，确保顶部搜索栏与胶囊按钮的毛玻璃无 Backdrop Root 截断
+    if (overlayClipRef.current) {
+      overlayClipRef.current.style.clipPath = '';
     }
     if (stageContentRef.current) {
-      const scale = 0.91 + 0.09 * p;
-      const tx = dx * (1 - p);
-      const ty = dy * (1 - p);
-      stageContentRef.current.style.opacity = `${smoothstep(
-        0,
-        0.58,
-        clampedOpacity
-      ).toFixed(4)}`;
-      stageContentRef.current.style.transform = `translate3d(${tx.toFixed(
-        2
-      )}px, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
-    }
-
-    if (categoryHeaderRef.current && !prevActiveCategoryIdRef.current) {
-      const headerP = isExit ? clampedOpacity : smoothstep(0.0, 0.56, clampedOpacity);
-      const headerY = (isExit ? -8 : -14) * (1 - headerP);
-      categoryHeaderRef.current.style.opacity = headerP.toFixed(4);
-      categoryHeaderRef.current.style.transform = `translate3d(0, ${headerY.toFixed(
-        2
-      )}px, 0)`;
-    }
-
-    const staggerEls = podStaggerElementsRef.current;
-    for (let i = 0; i < staggerEls.length; i++) {
-      const el = staggerEls[i];
-      if (!el) continue;
-      if (isExit) {
-        const localScale = 0.93 + 0.07 * clampedOpacity;
-        el.style.opacity = clampedOpacity.toFixed(4);
-        el.style.transform = `translate3d(0, ${(14 * (1 - clampedOpacity)).toFixed(
-          2
-        )}px, 0) scale(${localScale.toFixed(4)})`;
-      } else {
-        const delay = Math.min(0.32, i * 0.026);
-        const span = 0.62;
-        const linear = Math.max(0, Math.min(1, (rawP - delay) / span));
-        const eased = smoothstep(0, 1, linear);
-        const overshoot = rawP > delay ? Math.max(0, rawP - 1) * 0.6 : 0;
-        const y = 24 * (1 - eased) - overshoot * 8;
-        const s = 0.88 + 0.12 * eased + overshoot * 0.02;
-        el.style.opacity = smoothstep(0, 0.68, linear).toFixed(4);
-        el.style.transform = `translate3d(0, ${y.toFixed(
-          2
-        )}px, 0) scale(${s.toFixed(4)})`;
-      }
+      stageContentRef.current.style.opacity = '1';
+      stageContentRef.current.style.transform = '';
     }
   }, []);
+
+  const applyEnterOverlayFrame = useCallback(
+    (rawP: number) => {
+      const geom = overlayEnterGeomRef.current;
+      if (!geom) return;
+      const p = Math.max(0, Math.min(1, rawP));
+      const { vw, vh } = getViewportDimensions();
+      const targetFull: OverlayShellPose = {
+        left: 0,
+        top: 0,
+        width: vw,
+        height: vh,
+        radius: 0,
+      };
+      const pose = interpolateOverlayShellPose(geom.from, targetFull, p);
+      const isDockOrigin = overlayEnterSourceRef.current === 'dock' && geom.hasOrigin;
+
+      if (p >= 0.86) {
+        notifyDockCoveredOnce();
+      }
+
+      const skinOpacity = isDockOrigin ? 1 - smoothstep(0.02, 0.34, p) : 0;
+      const shellOpacity = !geom.hasOrigin
+        ? smoothstep(0.0, 0.65, p)
+        : isDockOrigin
+        ? 1
+        : 0.32 + 0.68 * smoothstep(0.0, 0.32, p);
+
+      const stageOpacity = geom.hasOrigin
+        ? smoothstep(0.12, 0.76, p)
+        : smoothstep(0.0, 0.68, p);
+      const scaleEase = smoothstep(0.04, 0.98, p);
+      const stageScale = STAGE_MIN_SCALE + (1 - STAGE_MIN_SCALE) * scaleEase;
+      const poseCenterX = pose.left + pose.width / 2;
+      const poseCenterY = pose.top + pose.height / 2;
+      const stageTx = (poseCenterX - vw / 2) * STAGE_FOLLOW_RATIO;
+      const stageTy = (poseCenterY - vh / 2) * STAGE_FOLLOW_RATIO;
+
+      writeOverlayDomVisuals(
+        {
+          pose,
+          shellOpacity,
+          skinOpacity,
+          stageOpacity,
+          stageScale,
+          stageTx,
+          stageTy,
+        },
+        vw,
+        vh,
+        smoothstep(0.0, 0.82, p)
+      );
+    },
+    [notifyDockCoveredOnce, writeOverlayDomVisuals]
+  );
+
+  const resolveDockTargetPose = useCallback(
+    (vw: number, vh: number): { pose: OverlayShellPose; hasDockTarget: boolean } => {
+      const dockBtnEl = getAppLibraryDockOriginElement();
+      const dockRect = getElementOriginRect(dockBtnEl);
+      if (dockRect) {
+        const radius =
+          Math.min(dockRect.width, dockRect.height) * APP_LIBRARY_ICON_RADIUS_RATIO;
+        return {
+          pose: {
+            left: dockRect.left,
+            top: dockRect.top,
+            width: dockRect.width,
+            height: dockRect.height,
+            radius,
+          },
+          hasDockTarget: true,
+        };
+      }
+      const fallback =
+        exitFallbackTargetRef.current ?? {
+          left: vw * 0.04,
+          top: vh * 0.04 + 18,
+          width: Math.max(1, vw * 0.92),
+          height: Math.max(1, vh * 0.92),
+          radius: 24,
+        };
+      return { pose: fallback, hasDockTarget: false };
+    },
+    []
+  );
+
+  const applyExitOverlayFrame = useCallback(
+    (rawRemain: number) => {
+      const snap = exitSnapshotRef.current;
+      if (!snap) return;
+      const u = Math.max(0, Math.min(1, rawRemain));
+      const { vw, vh } = getViewportDimensions();
+      const { pose: targetPose, hasDockTarget } = resolveDockTargetPose(vw, vh);
+      const pose = interpolateOverlayShellPose(targetPose, snap.pose, u);
+
+      if (hasDockTarget && u <= 0.18) {
+        notifyDockCoveredOnce();
+      }
+
+      let skinOpacity = 0;
+      let shellOpacity = 1;
+      if (hasDockTarget) {
+        const reveal = 1 - smoothstep(0.04, 0.42, u);
+        skinOpacity = snap.skinOpacity + (1 - snap.skinOpacity) * reveal;
+        shellOpacity = snap.shellOpacity + (1 - snap.shellOpacity) * (1 - u);
+      } else {
+        skinOpacity = 0;
+        shellOpacity = snap.shellOpacity * smoothstep(0.0, 0.92, u);
+      }
+
+      const stageOpacity = snap.stageOpacity * smoothstep(0.24, 0.98, u);
+      const endCenterX = targetPose.left + targetPose.width / 2;
+      const endCenterY = targetPose.top + targetPose.height / 2;
+      const endTx = (endCenterX - vw / 2) * STAGE_FOLLOW_RATIO;
+      const endTy = (endCenterY - vh / 2) * STAGE_FOLLOW_RATIO;
+      const stageScale = STAGE_MIN_SCALE + (snap.stageScale - STAGE_MIN_SCALE) * u;
+      const stageTx = endTx + (snap.stageTx - endTx) * u;
+      const stageTy = endTy + (snap.stageTy - endTy) * u;
+
+      writeOverlayDomVisuals(
+        {
+          pose,
+          shellOpacity,
+          skinOpacity,
+          stageOpacity,
+          stageScale,
+          stageTx,
+          stageTy,
+        },
+        vw,
+        vh,
+        smoothstep(0.0, 0.88, u)
+      );
+    },
+    [notifyDockCoveredOnce, resolveDockTargetPose, writeOverlayDomVisuals]
+  );
 
   const stopOverlayRaf = useCallback(() => {
     if (overlayRafRef.current !== null) {
       cancelAnimationFrame(overlayRafRef.current);
       overlayRafRef.current = null;
+    }
+  }, []);
+
+  const stopCategoryRaf = useCallback(() => {
+    if (categoryRafRef.current !== null) {
+      cancelAnimationFrame(categoryRafRef.current);
+      categoryRafRef.current = null;
     }
   }, []);
 
@@ -233,23 +529,26 @@ export function useAppLibraryMotion({
         rem -= step;
       }
       overlaySpringRef.current = state;
-      applyOverlayFrame(state.value);
 
-      const done =
-        Math.abs(state.value - target) < (isEnter ? 0.002 : 0.008) &&
-        Math.abs(state.velocity) < 0.03;
+      if (isEnter) {
+        applyEnterOverlayFrame(state.value);
+      } else {
+        applyExitOverlayFrame(state.value);
+      }
+
+      const done = isEnter
+        ? Math.abs(1 - state.value) < 0.0018 && Math.abs(state.velocity) < 0.02
+        : state.value <= 0.003 && Math.abs(state.velocity) < 0.035;
 
       if (done) {
         overlaySpringRef.current = { value: target, velocity: 0 };
-        applyOverlayFrame(target);
         overlayRafRef.current = null;
         if (isEnter) {
-          if (stageContentRef.current) {
-            stageContentRef.current.style.transform = '';
-            stageContentRef.current.style.opacity = '1';
-          }
-          clearOverlayStaggerStyles();
+          overlayIsSettledRef.current = true;
+          notifyDockCoveredOnce();
+          applySettledOverlayStyles();
         } else {
+          applyExitOverlayFrame(0);
           onCloseRef.current();
         }
         return;
@@ -259,13 +558,34 @@ export function useAppLibraryMotion({
     };
 
     overlayRafRef.current = requestAnimationFrame(tick);
-  }, [applyOverlayFrame, clearOverlayStaggerStyles, stopOverlayRaf]);
+  }, [
+    applyEnterOverlayFrame,
+    applyExitOverlayFrame,
+    applySettledOverlayStyles,
+    notifyDockCoveredOnce,
+    stopOverlayRaf,
+  ]);
 
   const requestClose = useCallback(() => {
     if (isOverlayClosingRef.current) return;
     isOverlayClosingRef.current = true;
     setIsOverlayClosing(true);
     onClearContextMenuRef.current();
+
+    if (prevActiveCategoryIdRef.current) {
+      stopCategoryRaf();
+      if (categoryHeaderRef.current) {
+        categoryHeaderRef.current.style.opacity = '';
+      }
+      syncOriginPodTitleOpacity(0, 'exit', null);
+      syncPodsStageDepth(0);
+      categoryIsClosingRef.current = false;
+      categoryIsSettledRef.current = false;
+      prevActiveCategoryIdRef.current = null;
+      setActiveCategoryId(null);
+      setIsCategoryClosing(false);
+    }
+
     onExitStartRef.current?.();
 
     if (prefersReducedMotion()) {
@@ -274,16 +594,47 @@ export function useAppLibraryMotion({
       return;
     }
 
-    overlayModeRef.current = 'exit';
-    runOverlayLoop();
-  }, [runOverlayLoop, stopOverlayRaf]);
-
-  const stopCategoryRaf = useCallback(() => {
-    if (categoryRafRef.current !== null) {
-      cancelAnimationFrame(categoryRafRef.current);
-      categoryRafRef.current = null;
+    const { vw, vh } = getViewportDimensions();
+    if (overlayIsSettledRef.current) {
+      liveVisualRef.current = {
+        pose: { left: 0, top: 0, width: vw, height: vh, radius: 0 },
+        shellOpacity: 1,
+        skinOpacity: 0,
+        stageOpacity: 1,
+        stageScale: 1,
+        stageTx: 0,
+        stageTy: 0,
+      };
     }
-  }, []);
+    overlayIsSettledRef.current = false;
+
+    const current = liveVisualRef.current;
+    exitSnapshotRef.current = {
+      ...current,
+      pose: { ...current.pose },
+    };
+    exitFallbackTargetRef.current = {
+      left: vw * 0.04,
+      top: vh * 0.04 + 18,
+      width: Math.max(1, vw * 0.92),
+      height: Math.max(1, vh * 0.92),
+      radius: 24,
+    };
+
+    overlayModeRef.current = 'exit';
+    overlaySpringRef.current = { value: 1, velocity: 0 };
+    applyExitOverlayFrame(1);
+    runOverlayLoop();
+  }, [
+    applyExitOverlayFrame,
+    runOverlayLoop,
+    setActiveCategoryId,
+    setIsCategoryClosing,
+    stopCategoryRaf,
+    stopOverlayRaf,
+    syncOriginPodTitleOpacity,
+    syncPodsStageDepth,
+  ]);
 
   const syncCategoryGlassShellToRect = useCallback(
     (
@@ -291,38 +642,14 @@ export function useAppLibraryMotion({
       top: number,
       width: number,
       height: number,
-      radius: number,
-      cp: number
+      radius: number
     ) => {
       const shellEl = categoryGlassShellRef.current;
       if (!shellEl) return;
-      const dark = isDarkRef.current;
       shellEl.style.transform = `translate3d(${left.toFixed(2)}px, ${top.toFixed(2)}px, 0)`;
       shellEl.style.width = `${Math.max(1, width).toFixed(2)}px`;
       shellEl.style.height = `${Math.max(1, height).toFixed(2)}px`;
       shellEl.style.borderRadius = `${Math.max(0, radius).toFixed(2)}px`;
-
-      const blurProgress = smoothstep(0.06, 0.72, cp);
-      const blurPx = 24 * blurProgress;
-      const saturatePct = 100 + 80 * blurProgress;
-      const blurFilter =
-        blurPx < 0.2
-          ? 'none'
-          : `blur(${blurPx.toFixed(1)}px) saturate(${saturatePct.toFixed(0)}%)`;
-      shellEl.style.backdropFilter = blurFilter;
-      (
-        shellEl.style as CSSStyleDeclaration & { WebkitBackdropFilter?: string }
-      ).WebkitBackdropFilter = blurFilter;
-
-      const shadowY = (dark ? 14 : 12) + (dark ? 14 : 12) * cp;
-      const shadowBlur = (dark ? 32 : 28) + 40 * cp;
-      const shadowAlpha = (dark ? 0.24 : 0.1) + (dark ? 0.32 : 0.12) * cp;
-      const borderAlpha = dark ? 0.16 : 0.85;
-      shellEl.style.boxShadow = `0 ${shadowY.toFixed(1)}px ${shadowBlur.toFixed(1)}px rgba(${
-        dark ? '0, 0, 0' : '15, 23, 42'
-      }, ${shadowAlpha.toFixed(3)}), inset 0 0 0 1px rgba(255, 255, 255, ${borderAlpha.toFixed(
-        3
-      )})`;
     },
     []
   );
@@ -336,7 +663,6 @@ export function useAppLibraryMotion({
         miniEl.style.visibility = 'hidden';
         return;
       }
-      // 固定为原卡片 1:1 屏幕像素尺寸，避免内层 p-[13.5%] 缩放失真
       const screenOriginW = geom.localW0 * geom.s0;
       const screenOriginH = geom.localH0 * geom.s0;
       miniEl.style.width = `${screenOriginW.toFixed(2)}px`;
@@ -359,7 +685,6 @@ export function useAppLibraryMotion({
       const tx = geom.dx * (1 - rawP);
       const ty = geom.dy * (1 - rawP);
 
-      // 外层仅做平移；形状变化由 1:1 屏幕像素的底壳与 clip-path 完成，避免内部图标被压小突变
       anchorEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(
         2
       )}px, 0)`;
@@ -387,8 +712,7 @@ export function useAppLibraryMotion({
         screenTop,
         screenW,
         screenH,
-        screenRadius,
-        cp
+        screenRadius
       );
 
       if (!geom.hasOrigin) {
@@ -409,8 +733,8 @@ export function useAppLibraryMotion({
         if (contentEl) {
           const contentOpacity =
             mode === 'enter'
-              ? smoothstep(0.18, 0.78, cp)
-              : smoothstep(0.42, 0.94, cp);
+              ? smoothstep(0.1, 0.68, cp)
+              : smoothstep(0.18, 0.86, cp);
           const contentScale = 0.94 + 0.06 * cp;
           contentEl.style.opacity = contentOpacity.toFixed(4);
           contentEl.style.transform = `scale(${contentScale.toFixed(4)})`;
@@ -418,19 +742,20 @@ export function useAppLibraryMotion({
         if (miniEl) {
           const miniOpacity =
             mode === 'enter'
-              ? 1 - smoothstep(0.02, 0.36, cp)
-              : 1 - smoothstep(0.02, 0.56, cp);
+              ? 1 - smoothstep(0.04, 0.46, cp)
+              : 1 - smoothstep(0.04, 0.66, cp);
           if (miniOpacity <= 0.002) {
             miniEl.style.opacity = '0';
             miniEl.style.visibility = 'hidden';
           } else {
             const miniLeft = geom.targetCenterX + tx - screenOriginW / 2;
             const miniTop = geom.targetCenterY + ty - screenOriginH / 2;
+            const miniScale = 1 + 0.08 * cp;
             miniEl.style.visibility = 'visible';
             miniEl.style.opacity = miniOpacity.toFixed(4);
             miniEl.style.transform = `translate3d(${miniLeft.toFixed(
               2
-            )}px, ${miniTop.toFixed(2)}px, 0)`;
+            )}px, ${miniTop.toFixed(2)}px, 0) scale(${miniScale.toFixed(4)})`;
           }
         }
       }
@@ -439,9 +764,15 @@ export function useAppLibraryMotion({
         categoryHeaderRef.current.style.opacity = (1 - 0.65 * cp).toFixed(4);
       }
       applyCategoryBackdropBlur(cp);
-      syncSiblingPodsDim(cp, prevActiveCategoryIdRef.current);
+      syncPodsStageDepth(cp);
+      syncOriginPodTitleOpacity(cp, mode, prevActiveCategoryIdRef.current);
     },
-    [applyCategoryBackdropBlur, syncCategoryGlassShellToRect, syncSiblingPodsDim]
+    [
+      applyCategoryBackdropBlur,
+      syncCategoryGlassShellToRect,
+      syncOriginPodTitleOpacity,
+      syncPodsStageDepth,
+    ]
   );
 
   const syncSettledCategoryGlass = useCallback(() => {
@@ -455,8 +786,7 @@ export function useAppLibraryMotion({
       rect.top,
       rect.width,
       rect.height,
-      CATEGORY_PANEL_RADIUS_PX,
-      1
+      CATEGORY_PANEL_RADIUS_PX
     );
     if (categoryClipRef.current) {
       categoryClipRef.current.style.clipPath = `inset(0px 0px round ${CATEGORY_PANEL_RADIUS_PX}px)`;
@@ -464,6 +794,9 @@ export function useAppLibraryMotion({
   }, [syncCategoryGlassShellToRect]);
 
   const applySettledCategoryStyles = useCallback(() => {
+    if (categoryBackdropRef.current) {
+      categoryBackdropRef.current.style.pointerEvents = '';
+    }
     if (categoryPanelRef.current) {
       categoryPanelRef.current.style.transform = '';
     }
@@ -486,8 +819,27 @@ export function useAppLibraryMotion({
       categoryHeaderRef.current.style.opacity = '0.35';
     }
     applyCategoryBackdropBlur(1);
-    syncSiblingPodsDim(1, prevActiveCategoryIdRef.current);
-  }, [applyCategoryBackdropBlur, syncSettledCategoryGlass, syncSiblingPodsDim]);
+    syncPodsStageDepth(1);
+    syncOriginPodTitleOpacity(1, 'enter', prevActiveCategoryIdRef.current);
+  }, [
+    applyCategoryBackdropBlur,
+    syncOriginPodTitleOpacity,
+    syncPodsStageDepth,
+    syncSettledCategoryGlass,
+  ]);
+
+  const measureUnscaledPodRect = useCallback(
+    (catId: string): OriginRect | null => {
+      const livePodEl = podElementsRef.current[catId] ?? null;
+      const rawPodRect = getElementOriginRect(livePodEl);
+      if (!rawPodRect) return null;
+      const currentScale = podsStageScaleRef.current;
+      if (Math.abs(currentScale - 1) < 1e-4) return rawPodRect;
+      const stageRect = getElementOriginRect(podsGridStageRef.current);
+      return unscaleStageOriginRect(rawPodRect, stageRect, currentScale);
+    },
+    []
+  );
 
   const syncCategoryGeometry = useCallback(
     (catId: string, fallbackOrigin?: OriginRect | null) => {
@@ -501,9 +853,8 @@ export function useAppLibraryMotion({
         categoryBaseRectRef.current = targetRect;
       }
 
-      const livePodEl = podElementsRef.current[catId] ?? null;
       const origin =
-        getElementOriginRect(livePodEl) ??
+        measureUnscaledPodRect(catId) ??
         fallbackOrigin ??
         categoryOriginRef.current;
 
@@ -515,7 +866,7 @@ export function useAppLibraryMotion({
       categoryGeomRef.current = geom;
       prepareCategoryMiniPreview(geom);
     },
-    [prepareCategoryMiniPreview]
+    [measureUnscaledPodRect, prepareCategoryMiniPreview]
   );
 
   const runCategoryLoop = useCallback(() => {
@@ -554,11 +905,15 @@ export function useAppLibraryMotion({
           applySettledCategoryStyles();
         } else {
           applyCategoryFrame(0, 'exit');
+          if (categoryBackdropRef.current) {
+            categoryBackdropRef.current.style.pointerEvents = '';
+          }
           if (categoryHeaderRef.current) {
             categoryHeaderRef.current.style.opacity = '';
           }
           applyCategoryBackdropBlur(0);
-          syncSiblingPodsDim(0, null);
+          syncPodsStageDepth(0);
+          syncOriginPodTitleOpacity(0, 'exit', null);
           categoryIsClosingRef.current = false;
           categoryIsSettledRef.current = false;
           prevActiveCategoryIdRef.current = null;
@@ -582,18 +937,25 @@ export function useAppLibraryMotion({
     setActiveCategoryId,
     setIsCategoryClosing,
     stopCategoryRaf,
-    syncSiblingPodsDim,
+    syncOriginPodTitleOpacity,
+    syncPodsStageDepth,
   ]);
 
   const handleExpandCategory = useCallback(
-    (categoryId: string, originRect: OriginRect | null) => {
+    (categoryId: string, originRectArg: OriginRect | null) => {
       onClearContextMenuRef.current();
-      const nextOrigin =
-        originRect ??
-        getElementOriginRect(podElementsRef.current[categoryId] ?? null);
+      const currentScale = podsStageScaleRef.current;
+      let normalizedArg = originRectArg;
+      if (normalizedArg && Math.abs(currentScale - 1) >= 1e-4) {
+        normalizedArg = unscaleStageOriginRect(
+          normalizedArg,
+          getElementOriginRect(podsGridStageRef.current),
+          currentScale
+        );
+      }
+      const nextOrigin = normalizedArg ?? measureUnscaledPodRect(categoryId);
       categoryOriginRef.current = nextOrigin;
 
-      // 关闭途中再次点击同一分类时，直接从当前弹簧进度无缝反转回展开
       if (
         prevActiveCategoryIdRef.current === categoryId &&
         categoryIsClosingRef.current
@@ -601,7 +963,9 @@ export function useAppLibraryMotion({
         categoryIsClosingRef.current = false;
         categoryIsSettledRef.current = false;
         categoryModeRef.current = 'enter';
-        setIsCategoryClosing(false);
+        if (categoryBackdropRef.current) {
+          categoryBackdropRef.current.style.pointerEvents = '';
+        }
         syncCategoryGeometry(categoryId, nextOrigin);
         runCategoryLoop();
         return;
@@ -612,18 +976,28 @@ export function useAppLibraryMotion({
       setIsCategoryClosing(false);
       setActiveCategoryId(categoryId);
     },
-    [runCategoryLoop, setActiveCategoryId, setIsCategoryClosing, syncCategoryGeometry]
+    [
+      measureUnscaledPodRect,
+      runCategoryLoop,
+      setActiveCategoryId,
+      setIsCategoryClosing,
+      syncCategoryGeometry,
+    ]
   );
 
-  const closeExpandedCategory = useCallback(() => {
-    if (!activeCategoryId || categoryIsClosingRef.current) return;
+  const closeExpandedCategory = useCallback((): boolean => {
+    if (!activeCategoryId || categoryIsClosingRef.current) return false;
     onClearContextMenuRef.current();
     if (prefersReducedMotion()) {
       stopCategoryRaf();
+      if (categoryBackdropRef.current) {
+        categoryBackdropRef.current.style.pointerEvents = '';
+      }
       if (categoryHeaderRef.current) {
         categoryHeaderRef.current.style.opacity = '';
       }
-      syncSiblingPodsDim(0, null);
+      syncPodsStageDepth(0);
+      syncOriginPodTitleOpacity(0, 'exit', null);
       categoryIsClosingRef.current = false;
       categoryIsSettledRef.current = false;
       prevActiveCategoryIdRef.current = null;
@@ -631,7 +1005,7 @@ export function useAppLibraryMotion({
       categoryBaseRectRef.current = null;
       setActiveCategoryId(null);
       setIsCategoryClosing(false);
-      return;
+      return true;
     }
     const wasSettled = categoryIsSettledRef.current;
     if (wasSettled) {
@@ -641,9 +1015,12 @@ export function useAppLibraryMotion({
     categoryIsClosingRef.current = true;
     categoryIsSettledRef.current = false;
     categoryModeRef.current = 'exit';
-    setIsCategoryClosing(true);
+    if (categoryBackdropRef.current) {
+      categoryBackdropRef.current.style.pointerEvents = 'none';
+    }
     applyCategoryFrame(categorySpringRef.current.value, 'exit');
     runCategoryLoop();
+    return true;
   }, [
     activeCategoryId,
     applyCategoryFrame,
@@ -652,7 +1029,8 @@ export function useAppLibraryMotion({
     setIsCategoryClosing,
     stopCategoryRaf,
     syncCategoryGeometry,
-    syncSiblingPodsDim,
+    syncOriginPodTitleOpacity,
+    syncPodsStageDepth,
   ]);
 
   useLayoutEffect(() => {
@@ -663,13 +1041,17 @@ export function useAppLibraryMotion({
       if (categoryHeaderRef.current) {
         categoryHeaderRef.current.style.opacity = '';
       }
-      syncSiblingPodsDim(0, null);
+      syncPodsStageDepth(0);
+      syncOriginPodTitleOpacity(0, 'exit', null);
       return;
     }
     if (prevActiveCategoryIdRef.current === activeCategoryId) return;
     prevActiveCategoryIdRef.current = activeCategoryId;
     categoryIsClosingRef.current = false;
     categoryIsSettledRef.current = false;
+    if (categoryBackdropRef.current) {
+      categoryBackdropRef.current.style.pointerEvents = '';
+    }
 
     syncCategoryGeometry(activeCategoryId, categoryOriginRef.current);
     if (prefersReducedMotion()) {
@@ -688,7 +1070,8 @@ export function useAppLibraryMotion({
     applySettledCategoryStyles,
     runCategoryLoop,
     syncCategoryGeometry,
-    syncSiblingPodsDim,
+    syncOriginPodTitleOpacity,
+    syncPodsStageDepth,
   ]);
 
   useEffect(() => {
@@ -711,41 +1094,60 @@ export function useAppLibraryMotion({
     };
   }, [open, activeCategoryId, syncSettledCategoryGlass]);
 
+  useEffect(() => {
+    if (!open) {
+      capturedEnterOriginRef.current = null;
+      hasCapturedEnterOriginRef.current = false;
+    }
+  }, [open]);
+
   useLayoutEffect(() => {
     if (!open) return;
     isOverlayClosingRef.current = false;
+    overlayIsSettledRef.current = false;
+    exitSnapshotRef.current = null;
     setIsOverlayClosing(false);
 
-    const recentOrigin = consumeRecentOriginRect(800);
-    if (recentOrigin && typeof window !== 'undefined') {
-      const vw = window.innerWidth || 1;
-      const vh = window.innerHeight || 1;
-      const ox = recentOrigin.left + recentOrigin.width / 2 - vw / 2;
-      const oy = recentOrigin.top + recentOrigin.height / 2 - vh / 2;
-      overlayOriginOffsetRef.current = {
-        dx: Math.max(-96, Math.min(96, ox * 0.22)),
-        dy: Math.max(-64, Math.min(72, oy * 0.22)),
-      };
-    } else {
-      overlayOriginOffsetRef.current = { dx: 0, dy: 42 };
+    const source = originSourcePropRef.current;
+    overlayEnterSourceRef.current = source;
+    dockCoveredNotifiedRef.current = source === 'dock';
+
+    if (!hasCapturedEnterOriginRef.current) {
+      const recentCaptured = consumeRecentOriginRect(800);
+      capturedEnterOriginRef.current =
+        originRectPropRef.current ??
+        (source === 'dock'
+          ? getElementOriginRect(getAppLibraryDockOriginElement()) ?? recentCaptured
+          : recentCaptured ?? getElementOriginRect(getAppLibraryDockOriginElement()));
+      hasCapturedEnterOriginRef.current = true;
     }
+    const resolvedOrigin = capturedEnterOriginRef.current;
+
+    const { vw, vh } = getViewportDimensions();
+    const explicitRadius =
+      source === 'dock' && resolvedOrigin
+        ? Math.min(resolvedOrigin.width, resolvedOrigin.height) *
+          APP_LIBRARY_ICON_RADIUS_RATIO
+        : undefined;
+
+    overlayEnterGeomRef.current = computeOverlayEnterGeometry(
+      resolvedOrigin,
+      vw,
+      vh,
+      explicitRadius
+    );
 
     if (prefersReducedMotion()) {
       overlaySpringRef.current = { value: 1, velocity: 0 };
-      if (stageContentRef.current) {
-        stageContentRef.current.style.transform = '';
-        stageContentRef.current.style.opacity = '1';
-      }
-      if (backdropBlurRef.current) {
-        backdropBlurRef.current.style.opacity = '1';
-      }
-      clearOverlayStaggerStyles();
+      overlayIsSettledRef.current = true;
+      notifyDockCoveredOnce();
+      applySettledOverlayStyles();
       return;
     }
 
     overlayModeRef.current = 'enter';
-    overlaySpringRef.current = { value: 0, velocity: 0.9 };
-    applyOverlayFrame(0);
+    overlaySpringRef.current = { value: 0, velocity: OVERLAY_ENTER_VELOCITY };
+    applyEnterOverlayFrame(0);
     runOverlayLoop();
 
     return () => {
@@ -754,18 +1156,20 @@ export function useAppLibraryMotion({
     };
   }, [
     open,
-    applyOverlayFrame,
-    clearOverlayStaggerStyles,
+    applyEnterOverlayFrame,
+    applySettledOverlayStyles,
+    notifyDockCoveredOnce,
     runOverlayLoop,
     stopOverlayRaf,
     stopCategoryRaf,
   ]);
 
   return {
-    backdropBlurRef,
+    overlayGlassShellRef,
+    overlayOriginSkinRef,
+    overlayClipRef,
     stageContentRef,
-    podStaggerElementsRef,
-    podStaggerByIdRef,
+    podsGridStageRef,
     categoryPanelRef,
     categoryGlassShellRef,
     categoryClipRef,
@@ -776,6 +1180,7 @@ export function useAppLibraryMotion({
     categoryHeaderRef,
     isOverlayClosing,
     registerPodEl,
+    registerPodTitleEl,
     stopCategoryRaf,
     requestClose,
     handleExpandCategory,

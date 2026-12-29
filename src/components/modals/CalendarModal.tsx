@@ -5,7 +5,7 @@ import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useSquircle } from '../../hooks/useSquircle';
-import { MacTrafficLights } from '../ui/Modal';
+import { MacWindowCornerControls } from '../ui/Modal';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { MAC_RED, MAC_RED_DARK, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import {
@@ -338,7 +338,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     requestClose,
   });
 
-  if ((!open && !minimized) || !data) return null;
+  if (!open && !minimized) return null;
 
   const accentRed = systemDark ? MAC_RED_DARK : MAC_RED;
 
@@ -610,18 +610,17 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             fullscreen ? 'rounded-none' : 'rounded-[2.4vmin]'
           }`}
         >
-          <div className="absolute left-[22px] top-[24px] z-30 flex items-center">
-            <MacTrafficLights
-              variant={systemDark ? 'dark' : 'light'}
-              onClose={() => {
-                drafts.closeAndCommitDraft();
-                requestClose();
-              }}
-              onMinimize={handleMinimizeClick}
-              onToggleFullscreen={() => setFullscreen((v) => !v)}
-              fullscreen={fullscreen}
-            />
-          </div>
+          <MacWindowCornerControls
+            positionClass="left-[22px] top-[24px]"
+            variant={systemDark ? 'dark' : 'light'}
+            onClose={() => {
+              drafts.closeAndCommitDraft();
+              requestClose();
+            }}
+            onMinimize={handleMinimizeClick}
+            onToggleFullscreen={() => setFullscreen((v) => !v)}
+            fullscreen={fullscreen}
+          />
 
           <CalendarInboxPopover
             inboxWrapRef={inboxWrapRef}

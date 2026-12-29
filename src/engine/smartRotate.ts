@@ -401,13 +401,6 @@ function evaluateCountdownEvent(data: CountdownWidgetData, now: Date): EventSign
     return NO_EVENT;
   }
 
-  if (data.mode === 'stopwatch') {
-    if (data.status === 'running' && typeof data.stopwatchStartMs === 'number') {
-      return { bonus: 92, urgent: true, reasonCode: 'timer_running' };
-    }
-    return NO_EVENT;
-  }
-
   const targetEntries =
     data.dates && data.dates.length > 0
       ? data.dates.map((item) => ({

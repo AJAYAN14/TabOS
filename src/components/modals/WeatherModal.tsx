@@ -36,7 +36,7 @@ import {
   searchWeatherCities,
   type WeatherCityOption,
 } from '../../platform/weather';
-import { MacTrafficLights } from '../ui/Modal';
+import { MacWindowCornerControls } from '../ui/Modal';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
@@ -862,16 +862,15 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
             kind={theme.kind}
           />
 
-          {/* 固定左上角红黄绿窗口灯，避免随侧边栏收起/展开闪烁跳动 */}
-          <div className="pointer-events-auto absolute left-4 top-[19px] z-40">
-            <MacTrafficLights
-              variant="dark"
-              onClose={requestClose}
-              onMinimize={handleMinimizeClick}
-              onToggleFullscreen={() => setFullscreen((v) => !v)}
-              fullscreen={fullscreen}
-            />
-          </div>
+          <MacWindowCornerControls
+            positionClass="left-4 top-[19px]"
+            zIndexClass="z-40"
+            variant="dark"
+            onClose={requestClose}
+            onMinimize={handleMinimizeClick}
+            onToggleFullscreen={() => setFullscreen((v) => !v)}
+            fullscreen={fullscreen}
+          />
 
           {/* 左侧常驻滑轨式毛玻璃城市侧边栏 */}
           <aside

@@ -157,7 +157,7 @@ export function expandCountdownEntries(
   for (const c of countdowns) {
     const inStack = typeof c.stackIndex === 'number';
     if (c.data.mode !== 'date') {
-      const fallbackTitle = c.data.mode === 'stopwatch' ? '秒表计时' : '专注倒计时';
+      const fallbackTitle = '专注倒计时';
       entries.push({
         entryKey: c.refId,
         refId: c.refId,

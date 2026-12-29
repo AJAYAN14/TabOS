@@ -26,12 +26,14 @@ import { useSystemDark } from '../../hooks/useSystemDark';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useT } from '../../i18n';
 import type { BookmarkData, BookmarkPreviewType } from '../../types';
-import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+import type { OriginRect } from '../../utils/originRect';
+import { getIconTileAppearance, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import {
   AppLibraryCategoryPod,
   AppLibrarySiteTile,
 } from './add-widget/ManualAndPresetPane';
 import type {
+  AppLibraryOriginSource,
   ContextMenuTarget,
   SubModalKind,
 } from './add-widget/appLibraryShared';
@@ -49,12 +51,18 @@ import { useAppLibraryMotion } from './add-widget/useAppLibraryMotion';
 
 interface AddWidgetModalProps {
   open: boolean;
+  originRect?: OriginRect | null;
+  originSource?: AppLibraryOriginSource;
+  onCoverDockOrigin?: () => void;
   onClose: () => void;
   onExitStart?: () => void;
 }
 
 export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
   open,
+  originRect = null,
+  originSource = 'external',
+  onCoverDockOrigin,
   onClose,
   onExitStart,
 }) => {
@@ -149,10 +157,13 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
   const motion = useAppLibraryMotion({
     open,
     isDark,
+    originRect,
+    originSource,
     activeCategoryId,
     setActiveCategoryId,
     setIsCategoryClosing,
     onClearContextMenu: clearContextMenu,
+    onCoverDockOrigin,
     onClose,
     onExitStart,
   });
@@ -275,9 +286,8 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
         return;
       }
 
-      if (activeCategoryId && !isCategoryClosing) {
+      if (activeCategoryId && motion.closeExpandedCategory()) {
         e.preventDefault();
-        motion.closeExpandedCategory();
         return;
       }
 
@@ -443,6 +453,8 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
 
   const isCategoryDimmingPods =
     activeCategoryId !== null && !isCategoryClosing;
+  const dockOriginAppearance =
+    getIconTileAppearance(iconStyle).getSystemButtonAppearance(isDark);
 
   return (
     <div
@@ -454,12 +466,14 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
         motion.isOverlayClosing ? 'pointer-events-none' : ''
       }`}
     >
-      {/* 固定模糊半径的全屏毛玻璃底板（首帧就绪，不声明 will-change-[opacity] 以免创建 Backdrop Root） */}
+      {/* 独立 1:1 屏幕像素毛玻璃形变底壳，避免祖先 opacity 或 clip-path 创建 Backdrop Root */}
       <div
-        ref={motion.backdropBlurRef}
+        ref={motion.overlayGlassShellRef}
         aria-hidden="true"
         data-theme={isDark ? 'dark' : 'light'}
         style={{
+          left: 0,
+          top: 0,
           opacity: 1,
           backdropFilter: 'blur(24px) saturate(165%)',
           WebkitBackdropFilter: 'blur(24px) saturate(165%)',
@@ -467,25 +481,61 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
             ? 'rgba(14, 15, 20, 0.66)'
             : 'rgba(232, 236, 244, 0.58)',
         }}
-        className="mac-modal-glass pointer-events-none fixed inset-0"
+        className="mac-modal-glass pointer-events-none fixed z-0 will-change-[transform,width,height,border-radius]"
       />
 
+      {/* 同框 Dock 源按钮外观与四宫格图标交叉溶解层，消除起飞首帧与收束末帧交接色差 */}
       <div
-        ref={motion.stageContentRef}
-        style={{ opacity: 0 }}
-        onMouseDown={(e) => {
-          if (
-            e.button === 0 &&
-            e.target === e.currentTarget &&
-            !subModal &&
-            !activeCategoryId &&
-            !contextMenuState
-          ) {
-            motion.requestClose();
-          }
+        ref={motion.overlayOriginSkinRef}
+        aria-hidden="true"
+        style={{
+          left: 0,
+          top: 0,
+          opacity: 0,
+          visibility: 'hidden',
+          ...dockOriginAppearance.style,
+          color: dockOriginAppearance.iconColor,
         }}
-        className="relative z-10 flex h-full w-full flex-col will-change-[transform,opacity]"
+        className="pointer-events-none fixed z-20 flex items-center justify-center overflow-hidden will-change-[transform,width,height,border-radius,opacity]"
       >
+        <svg viewBox="0 0 24 24" fill="currentColor" className="h-[44%] w-[44%]">
+          <rect x="3" y="3" width="7.6" height="7.6" rx="2.2" />
+          <rect x="13.4" y="3" width="7.6" height="7.6" rx="2.2" />
+          <rect x="3" y="13.4" width="7.6" height="7.6" rx="2.2" />
+          <rect x="13.4" y="13.4" width="3.2" height="3.2" rx="1" fillOpacity="0.78" />
+          <rect x="17.8" y="13.4" width="3.2" height="3.2" rx="1" fillOpacity="0.78" />
+          <rect x="13.4" y="17.8" width="3.2" height="3.2" rx="1" fillOpacity="0.78" />
+          <rect x="17.8" y="17.8" width="3.2" height="3.2" rx="1" fillOpacity="0.78" />
+        </svg>
+        {dockOriginAppearance.overlayRingShadow && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-[inherit]"
+            style={{ boxShadow: dockOriginAppearance.overlayRingShadow }}
+          />
+        )}
+      </div>
+
+      <div
+        ref={motion.overlayClipRef}
+        className="relative z-10 h-full w-full overflow-hidden"
+      >
+        <div
+          ref={motion.stageContentRef}
+          style={{ opacity: 0 }}
+          onMouseDown={(e) => {
+            if (
+              e.button === 0 &&
+              e.target === e.currentTarget &&
+              !subModal &&
+              !activeCategoryId &&
+              !contextMenuState
+            ) {
+              motion.requestClose();
+            }
+          }}
+          className="relative flex h-full w-full flex-col origin-center will-change-[transform,opacity]"
+        >
         {/* 顶部渐进毛玻璃遮罩，避免滚动内容硬穿过搜索栏 */}
         <div
           aria-hidden="true"
@@ -820,6 +870,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
             </div>
           ) : (
             <div
+              ref={motion.podsGridStageRef}
               onMouseDown={(e) => {
                 if (
                   e.button === 0 &&
@@ -830,16 +881,12 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
                   motion.requestClose();
                 }
               }}
-              className="mx-auto grid w-full max-w-[1260px] grid-cols-2 justify-items-center gap-x-5 gap-y-7 pt-2 sm:grid-cols-3 sm:gap-x-7 sm:gap-y-8 lg:grid-cols-4 lg:gap-x-8 lg:gap-y-9"
+              className="mx-auto grid w-full max-w-[1260px] origin-center grid-cols-2 justify-items-center gap-x-5 gap-y-7 pt-2 sm:grid-cols-3 sm:gap-x-7 sm:gap-y-8 lg:grid-cols-4 lg:gap-x-8 lg:gap-y-9"
             >
-              {data.allLibraryPods.map((pod, podIndex) => (
+              {data.allLibraryPods.map((pod) => (
                 <div
                   key={pod.id}
-                  ref={(el) => {
-                    motion.podStaggerElementsRef.current[podIndex] = el;
-                    motion.podStaggerByIdRef.current[pod.id] = el;
-                  }}
-                  className="flex w-full justify-center will-change-[transform,opacity]"
+                  className="flex w-full justify-center"
                 >
                   <AppLibraryCategoryPod
                     categoryId={pod.id}
@@ -871,11 +918,13 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
                     }
                     onExpandCategory={motion.handleExpandCategory}
                     registerPodEl={motion.registerPodEl}
+                    registerPodTitleEl={motion.registerPodTitleEl}
                   />
                 </div>
               ))}
             </div>
           )}
+        </div>
         </div>
       </div>
 

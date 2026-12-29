@@ -34,7 +34,7 @@ const GALLERY_WIDGET_LIST: GalleryWidgetMeta[] = [
   { key: 'weather', keywords: 'weather sky temperature 天气 气温 降水' },
   { key: 'todo', keywords: 'todo reminder task list 待办 提醒 事项 清单' },
   { key: 'notepad', keywords: 'note notepad memo 备忘录 便签 笔记 备忘' },
-  { key: 'countdown', keywords: 'countdown timer stopwatch pomodoro 倒计时 番茄钟 秒表' },
+  { key: 'countdown', keywords: 'countdown timer pomodoro 倒计时 番茄钟' },
   { key: 'habits', keywords: 'habit checkin streak 习惯 打卡' },
   { key: 'search', keywords: 'search spotlight web 搜索 聚光灯' },
   { key: 'shortcuts', keywords: 'shortcut quick action 快捷 指令' },
