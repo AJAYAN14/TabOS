@@ -13,6 +13,7 @@ import {
   toDateKey,
 } from '../../engine/calendar';
 import { prefersReducedMotion, sampleAnalyticSpring } from '../../utils/spring';
+import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../hooks/motion/useGenieWindowManager';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 
 const VIEWPORT_PAD = 8;
@@ -252,17 +253,20 @@ function usePickerPopover(align: 'start' | 'center' = 'start') {
       close(false);
     };
     const onResize = () => close(false);
+    const onDismissTransients = () => finishClose();
     window.addEventListener('mousedown', onDown, true);
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onResize);
+    window.addEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
     return () => {
       window.removeEventListener('mousedown', onDown, true);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
     };
-  }, [open, close]);
+  }, [open, close, finishClose]);
 
   useEffect(
     () => () => {

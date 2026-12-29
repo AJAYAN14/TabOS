@@ -6,6 +6,7 @@ import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useSquircle } from '../../hooks/useSquircle';
 import { MacTrafficLights } from '../ui/Modal';
+import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { MAC_RED, MAC_RED_DARK, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import {
   computeAnchoredPosition,
@@ -37,6 +38,15 @@ import { useCalendarEffects } from './calendar/useCalendarEffects';
 
 interface CalendarModalProps {
   open: boolean;
+  minimized?: boolean;
+  onMinimizeWindow?: (
+    dialogEl: HTMLDivElement | null,
+    onBeforeMinimize?: () => void
+  ) => void;
+  dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  backdropElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  hiddenForGenie?: boolean;
+  skipEnterAnimation?: boolean;
   data: CalendarWidgetData | null;
   onUpdate: (patch: Partial<CalendarWidgetData>) => void;
   onClose: () => void;
@@ -44,6 +54,12 @@ interface CalendarModalProps {
 
 export const CalendarModal: React.FC<CalendarModalProps> = ({
   open,
+  minimized = false,
+  onMinimizeWindow,
+  dialogElementRef,
+  backdropElementRef,
+  hiddenForGenie = false,
+  skipEnterAnimation = false,
   data,
   onUpdate,
   onClose,
@@ -105,6 +121,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
   const reminderTitleRef = useRef<HTMLInputElement | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const timeGridScrollRef = useRef<HTMLDivElement | null>(null);
+  const savedTimeScrollTopRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const wheelCooldownRef = useRef(0);
   const noticeTimerRef = useRef<number | null>(null);
@@ -113,6 +130,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     open,
     onClose,
     fullscreen,
+    skipEnterAnimation,
     offsetDamp: 0.24,
     initialScale: 0.91,
     response: 0.27,
@@ -188,8 +206,41 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     importCalendarEvents,
   });
 
+  const {
+    hiddenForGenieRef,
+    handleMinimizeClick,
+    genieBackdropClassName,
+    genieDialogClassName,
+  } = useGenieWindowBinding({
+    open,
+    minimized,
+    hiddenForGenie,
+    skipEnterAnimation,
+    dialogRef,
+    backdropRef,
+    dialogElementRef,
+    backdropElementRef,
+    onMinimizeWindow,
+    onBeforeMinimize: () => {
+      if (timeGridScrollRef.current) {
+        savedTimeScrollTopRef.current = timeGridScrollRef.current.scrollTop;
+      }
+      drafts.closeAndCommitDraft();
+      drafts.closeAndCommitReminderDraft();
+      setInboxOpen(false);
+      setContextMenu(null);
+      setSearchOpen(false);
+      setRenamingCalId(null);
+    },
+    onClose,
+  });
+
   useCalendarEffects({
     open,
+    minimized,
+    skipEnterAnimation,
+    hiddenForGenieRef,
+    savedTimeScrollTopRef,
     viewMode,
     eventDraft: drafts.eventDraft,
     reminderDraft: drafts.reminderDraft,
@@ -313,7 +364,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
       ref={backdropRef}
       className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''}`}
+      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           drafts.closeAndCommitDraft();
@@ -323,7 +374,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     >
       <div
         ref={dialogRef}
-        className={`flex flex-col will-change-transform ${
+        className={`flex flex-col will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none'
             : 'w-[min(124vmin,95vw)] h-[min(82vmin,89vh)] min-w-[min(740px,95vw)] min-h-[min(520px,89vh)] max-w-[95vw] max-h-[89vh] drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]'
@@ -344,10 +395,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                 drafts.closeAndCommitDraft();
                 requestClose();
               }}
-              onMinimize={() => {
-                drafts.closeAndCommitDraft();
-                requestClose();
-              }}
+              onMinimize={handleMinimizeClick}
               onToggleFullscreen={() => setFullscreen((v) => !v)}
               fullscreen={fullscreen}
             />

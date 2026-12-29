@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { HabitItem, HabitReminder, HabitTimeframe } from '../../types';
@@ -17,6 +17,8 @@ import {
 import { useT } from '../../i18n';
 import { MacSegmentedControl, MacTrafficLights, macFieldClass } from '../ui/Modal';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
+import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
+import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../hooks/motion/useGenieWindowManager';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { MAC_SYSTEM_FONT, normalizeHexColor } from '../widgets/widgetTheme';
@@ -172,10 +174,28 @@ const ReminderTimeRow: React.FC<{
 
 interface HabitsModalProps {
   open: boolean;
+  minimized?: boolean;
+  onMinimizeWindow?: (
+    dialogEl: HTMLDivElement | null,
+    onBeforeMinimize?: () => void
+  ) => void;
+  dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  backdropElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  hiddenForGenie?: boolean;
+  skipEnterAnimation?: boolean;
   onClose: () => void;
 }
 
-export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
+export const HabitsModal: React.FC<HabitsModalProps> = ({
+  open,
+  minimized = false,
+  onMinimizeWindow,
+  dialogElementRef,
+  backdropElementRef,
+  hiddenForGenie = false,
+  skipEnterAnimation = false,
+  onClose,
+}) => {
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
   const systemDark = useSystemDark();
@@ -205,6 +225,11 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
   const [errors, setErrors] = useState<{ title?: string; schedule?: string }>({});
   const [notifDenied, setNotifDenied] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const bodyScrollRef = useRef<HTMLDivElement | null>(null);
+  const savedScrollTopRef = useRef<number | null>(null);
+  const suppressDraftFadeRef = useRef(false);
+  const wasMinimizedRef = useRef(false);
+  const prevOpenRef = useRef(false);
 
   const surfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: getHabitModalRadius,
@@ -215,6 +240,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
     open,
     onClose,
     fullscreen,
+    skipEnterAnimation,
     offsetDamp: 0.24,
     initialScale: 0.91,
     response: 0.28,
@@ -223,17 +249,64 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
     animateBackdropOpacity: false,
   });
 
+  const {
+    hiddenForGenieRef,
+    minimizedRef,
+    skipEnterAnimationRef,
+    handleMinimizeClick,
+    genieBackdropClassName,
+    genieDialogClassName,
+  } = useGenieWindowBinding({
+    open,
+    minimized,
+    hiddenForGenie,
+    skipEnterAnimation,
+    dialogRef,
+    backdropRef,
+    dialogElementRef,
+    backdropElementRef,
+    onMinimizeWindow,
+    onBeforeMinimize: () => {
+      if (bodyScrollRef.current) {
+        savedScrollTopRef.current = bodyScrollRef.current.scrollTop;
+      }
+      suppressDraftFadeRef.current = Boolean(draft);
+      setContextMenu(null);
+      setIconPickerOpen(false);
+    },
+    onClose,
+  });
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasMinimizedRef.current = Boolean(minimizedRef.current);
+      prevOpenRef.current = false;
+      return;
+    }
     registerModal();
-    setFullscreen(false);
-    setContextMenu(null);
-    setDraft(null);
-    setIconPickerOpen(false);
-    setErrors({});
-    setNotifDenied(false);
+    if (!prevOpenRef.current) {
+      prevOpenRef.current = true;
+      const isRestoring =
+        wasMinimizedRef.current || Boolean(skipEnterAnimationRef.current);
+      if (!isRestoring) {
+        suppressDraftFadeRef.current = false;
+        savedScrollTopRef.current = null;
+        setFullscreen(false);
+        setContextMenu(null);
+        setDraft(null);
+        setIconPickerOpen(false);
+        setErrors({});
+        setNotifDenied(false);
+      }
+    }
     return () => unregisterModal();
-  }, [open, registerModal, unregisterModal]);
+  }, [open, registerModal, unregisterModal, minimizedRef, skipEnterAnimationRef]);
+
+  useLayoutEffect(() => {
+    if (!open || !bodyScrollRef.current || savedScrollTopRef.current === null) return;
+    bodyScrollRef.current.scrollTop = savedScrollTopRef.current;
+    savedScrollTopRef.current = null;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -247,22 +320,28 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || hiddenForGenieRef.current) return;
       if (contextMenu) setContextMenu(null);
       else if (iconPickerOpen) setIconPickerOpen(false);
       else if (draft) setDraft(null);
       else requestClose();
     };
     const onDismissMenu = () => setContextMenu(null);
+    const onDismissTransients = () => {
+      setContextMenu(null);
+      setIconPickerOpen(false);
+    };
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onDismissMenu);
     window.addEventListener('scroll', onDismissMenu, true);
+    window.addEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onDismissMenu);
       window.removeEventListener('scroll', onDismissMenu, true);
+      window.removeEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
     };
-  }, [open, contextMenu, iconPickerOpen, draft, requestClose]);
+  }, [open, contextMenu, iconPickerOpen, draft, requestClose, hiddenForGenieRef]);
 
   const recent14 = useMemo(() => getRecentHabitDays(14, new Date(), lang), [lang]);
   const recent7 = useMemo(() => recent14.slice(7), [recent14]);
@@ -292,6 +371,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
   const trackColor = systemDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.075)';
 
   const openCreate = () => {
+    suppressDraftFadeRef.current = false;
     requestNotificationPermission().then((granted) => {
       setNotifDenied(!granted);
     });
@@ -311,6 +391,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
   };
 
   const openEdit = (h: HabitItem) => {
+    suppressDraftFadeRef.current = false;
     setErrors({});
     setDraft({
       mode: 'edit',
@@ -389,14 +470,14 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
       ref={backdropRef}
       className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''}`}
+      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
         ref={dialogRef}
-        className={`relative flex flex-col will-change-transform ${
+        className={`relative flex flex-col will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen'
             : 'w-[min(128vmin,94vw)] h-[min(82vmin,88vh)] min-w-[min(700px,94vw)] min-h-[min(520px,88vh)] max-w-[1040px] max-h-[88vh] drop-shadow-[0_24px_64px_rgba(0,0,0,0.38)]'
@@ -423,6 +504,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
               <MacTrafficLights
                 variant={systemDark ? 'dark' : 'light'}
                 onClose={requestClose}
+                onMinimize={handleMinimizeClick}
                 onToggleFullscreen={() => setFullscreen((v) => !v)}
                 fullscreen={fullscreen}
               />
@@ -444,7 +526,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
             </div>
           </header>
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-6">
+          <div ref={bodyScrollRef} className="flex-1 min-h-0 overflow-y-auto p-6">
             {habits.length === 0 ? (
               <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-4">
                 <div
@@ -811,7 +893,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
             >
               <form
                 onSubmit={handleSave}
-                className={`animate-fade flex max-h-full w-full max-w-[540px] flex-col rounded-[22px] border p-6 shadow-2xl overflow-hidden ${
+                className={`${suppressDraftFadeRef.current ? '' : 'animate-fade '}flex max-h-full w-full max-w-[540px] flex-col rounded-[22px] border p-6 shadow-2xl overflow-hidden ${
                   systemDark
                     ? 'border-white/12 bg-[#242428] text-white'
                     : 'border-black/[0.08] bg-[#f2f2f7] text-[#1d1d1f]'
@@ -1113,7 +1195,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({ open, onClose }) => {
               }}
             >
               <div
-                className={`animate-fade flex max-h-full w-full max-w-[500px] flex-col rounded-[20px] border p-6 space-y-4 shadow-2xl ${
+                className={`${suppressDraftFadeRef.current ? '' : 'animate-fade '}flex max-h-full w-full max-w-[500px] flex-col rounded-[20px] border p-6 space-y-4 shadow-2xl ${
                   systemDark
                     ? 'border-white/12 bg-[#242428] text-white'
                     : 'border-black/[0.08] bg-white text-[#1d1d1f]'

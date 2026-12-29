@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronRight } from 'lucide-react';
+import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../hooks/motion/useGenieWindowManager';
 
 export interface ContextMenuEntry {
   key: string;
@@ -47,8 +48,13 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
         onClose();
       }
     };
+    const onDismissTransients = () => onClose();
     window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    window.addEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
+    };
   }, [onClose]);
 
   const estHeight = Math.min(420, entries.length * 30 + 12);

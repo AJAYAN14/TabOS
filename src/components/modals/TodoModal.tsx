@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -35,6 +35,8 @@ import { MacTrafficLights } from '../ui/Modal';
 import { MacDatePicker, MacSelect, MacTimePicker } from '../ui/MacPickers';
 import { ContextMenu, type ContextMenuEntry } from '../ui/ContextMenu';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
+import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
+import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../hooks/motion/useGenieWindowManager';
 import { TodoListGlyph, TodoSmartGlyph } from '../widgets/TodoWidget';
 import {
   APPLE_REMINDERS_COLORS,
@@ -54,6 +56,17 @@ import {
 
 interface TodoModalProps {
   open: boolean;
+  minimized?: boolean;
+  onMinimizeWindow?: (
+    dialogEl: HTMLDivElement | null,
+    onBeforeMinimize?: () => void
+  ) => void;
+  dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  backdropElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  hiddenForGenie?: boolean;
+  skipEnterAnimation?: boolean;
+  pendingTargetNonce?: number;
+  onConsumePendingTarget?: () => void;
   widgetData?: TodoWidgetData | null;
   onUpdateWidget?: (patch: Partial<TodoWidgetData>) => void;
   onClose: () => void;
@@ -533,6 +546,38 @@ const TodoInspectorPopover: React.FC<TodoInspectorPopoverProps> = ({
     if (trimmed !== (item.text ?? '')) onUpdate({ text: trimmed });
   };
 
+  const dismissSnapshotRef = useRef({
+    item,
+    titleDraft,
+    notesDraft,
+    onUpdate,
+    onClose,
+  });
+  dismissSnapshotRef.current = {
+    item,
+    titleDraft,
+    notesDraft,
+    onUpdate,
+    onClose,
+  };
+
+  useEffect(() => {
+    const onDismissTransients = () => {
+      const latest = dismissSnapshotRef.current;
+      const nextTitle = latest.titleDraft.trim();
+      if (nextTitle && nextTitle !== latest.item.title) {
+        latest.onUpdate({ title: nextTitle });
+      }
+      const nextNotes = latest.notesDraft.trim();
+      if (nextNotes !== (latest.item.text ?? '')) {
+        latest.onUpdate({ text: nextNotes });
+      }
+      latest.onClose();
+    };
+    window.addEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
+    return () => window.removeEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
+  }, []);
+
   const renderToggle = (checked: boolean, onToggle: () => void, label: string) => (
     <button
       type="button"
@@ -906,6 +951,14 @@ const TodoInspectorPopover: React.FC<TodoInspectorPopoverProps> = ({
 
 export const TodoModal: React.FC<TodoModalProps> = ({
   open,
+  minimized = false,
+  onMinimizeWindow,
+  dialogElementRef,
+  backdropElementRef,
+  hiddenForGenie = false,
+  skipEnterAnimation = false,
+  pendingTargetNonce = 0,
+  onConsumePendingTarget,
   widgetData,
   onUpdateWidget,
   onClose,
@@ -970,6 +1023,12 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   const inlineInputRef = useRef<HTMLInputElement | null>(null);
   const subtaskInputRef = useRef<HTMLInputElement | null>(null);
   const listNameRef = useRef<HTMLInputElement | null>(null);
+  const mainScrollRef = useRef<HTMLDivElement | null>(null);
+  const completedScrollRef = useRef<HTMLDivElement | null>(null);
+  const savedMainScrollTopRef = useRef<number | null>(null);
+  const savedCompletedScrollTopRef = useRef<number | null>(null);
+  const wasMinimizedRef = useRef(false);
+  const prevOpenRef = useRef(false);
   const pendingTimersRef = useRef<Map<string, number>>(new Map());
 
   const flushPendingCompletions = () => {
@@ -992,11 +1051,48 @@ export const TodoModal: React.FC<TodoModalProps> = ({
       onClose();
     },
     fullscreen,
+    skipEnterAnimation,
     offsetDamp: 0.24,
     initialScale: 0.91,
     response: 0.28,
     dampingRatio: 1.0,
     exitDurationMs: 190,
+    animateBackdropOpacity: false,
+  });
+
+  const {
+    hiddenForGenieRef,
+    minimizedRef,
+    skipEnterAnimationRef,
+    handleMinimizeClick,
+    genieBackdropClassName,
+    genieDialogClassName,
+  } = useGenieWindowBinding({
+    open,
+    minimized,
+    hiddenForGenie,
+    skipEnterAnimation,
+    dialogRef,
+    backdropRef,
+    dialogElementRef,
+    backdropElementRef,
+    onMinimizeWindow,
+    onBeforeMinimize: () => {
+      if (mainScrollRef.current) {
+        savedMainScrollTopRef.current = mainScrollRef.current.scrollTop;
+      }
+      if (completedScrollRef.current) {
+        savedCompletedScrollTopRef.current = completedScrollRef.current.scrollTop;
+      }
+      setListDialog(null);
+      setWidgetConfigOpen(false);
+      setExpandedId(null);
+      setInspectorRect(null);
+      setContextMenu(null);
+      setConfirmClearListCompleted(false);
+      setConfirmClearCompleted(false);
+    },
+    onClose,
   });
 
   const handleRequestClose = () => {
@@ -1013,42 +1109,85 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasMinimizedRef.current = Boolean(minimizedRef.current);
+      prevOpenRef.current = false;
+      return;
+    }
     registerModal();
-    setFullscreen(false);
-    setSidebarOpen(true);
-    setSearchQuery('');
-    setDateFilter('');
-    setExpandedId(null);
-    setInspectorRect(null);
-    setContextMenu(null);
-    setCreatingInline(false);
-    setInlineTitle('');
-    setInlineNotes('');
-    setInlineDueDate(undefined);
-    setInlineDueTime(undefined);
-    setSubtaskParentId(null);
-    setSubtaskTitle('');
-    setShowListCompleted(false);
-    setConfirmClearListCompleted(false);
-    setWidgetConfigOpen(false);
-    setConfirmClearCompleted(false);
-    setListDialog(null);
+    if (!prevOpenRef.current) {
+      prevOpenRef.current = true;
+      const isRestoring =
+        wasMinimizedRef.current || Boolean(skipEnterAnimationRef.current);
+      if (!isRestoring) {
+        savedMainScrollTopRef.current = null;
+        savedCompletedScrollTopRef.current = null;
+        setFullscreen(false);
+        setSidebarOpen(true);
+        setSearchQuery('');
+        setDateFilter('');
+        setExpandedId(null);
+        setInspectorRect(null);
+        setContextMenu(null);
+        setCreatingInline(false);
+        setInlineTitle('');
+        setInlineNotes('');
+        setInlineDueDate(undefined);
+        setInlineDueTime(undefined);
+        setSubtaskParentId(null);
+        setSubtaskTitle('');
+        setShowListCompleted(false);
+        setConfirmClearListCompleted(false);
+        setWidgetConfigOpen(false);
+        setConfirmClearCompleted(false);
+        setListDialog(null);
 
+        const initial = resolveTodoFilter(widgetData, todoLists);
+        if (initial.mode === 'list') {
+          setNav({ kind: 'list', listId: initial.list.id });
+        } else {
+          setNav({ kind: 'smart', smartView: initial.smartView });
+        }
+      }
+    }
+
+    return () => unregisterModal();
+  }, [open, registerModal, unregisterModal, minimizedRef, skipEnterAnimationRef]);
+
+  useLayoutEffect(() => {
+    if (!open || !pendingTargetNonce) return;
     const initial = resolveTodoFilter(widgetData, todoLists);
     if (initial.mode === 'list') {
       setNav({ kind: 'list', listId: initial.list.id });
     } else {
       setNav({ kind: 'smart', smartView: initial.smartView });
     }
+    setExpandedId(null);
+    setInspectorRect(null);
+    setWidgetConfigOpen(false);
+    savedMainScrollTopRef.current = 0;
+    if (mainScrollRef.current) {
+      mainScrollRef.current.scrollTop = 0;
+    }
+    onConsumePendingTarget?.();
+  }, [open, pendingTargetNonce, widgetData, todoLists, onConsumePendingTarget]);
 
-    return () => unregisterModal();
-  }, [open, registerModal, unregisterModal]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (mainScrollRef.current && savedMainScrollTopRef.current !== null) {
+      mainScrollRef.current.scrollTop = savedMainScrollTopRef.current;
+      savedMainScrollTopRef.current = null;
+    }
+    if (completedScrollRef.current && savedCompletedScrollTopRef.current !== null) {
+      completedScrollRef.current.scrollTop = savedCompletedScrollTopRef.current;
+      savedCompletedScrollTopRef.current = null;
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || hiddenForGenieRef.current) return;
       if (contextMenu) {
         setContextMenu(null);
       } else if (listDialog) {
@@ -1079,6 +1218,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     subtaskParentId,
     creatingInline,
     expandedId,
+    hiddenForGenieRef,
   ]);
 
   useEffect(() => {
@@ -1499,14 +1639,14 @@ export const TodoModal: React.FC<TodoModalProps> = ({
       ref={backdropRef}
       className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''}`}
+      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) handleRequestClose();
       }}
     >
       <div
         ref={dialogRef}
-        className={`relative flex overflow-hidden shadow-[0_24px_68px_rgba(0,0,0,0.34)] will-change-transform ${shellClass} ${
+        className={`relative flex overflow-hidden shadow-[0_24px_68px_rgba(0,0,0,0.34)] will-change-transform ${shellClass} ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen rounded-none'
             : 'w-[min(118vmin,94vw)] h-[min(80vmin,86vh)] min-w-[min(680px,94vw)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[20px]'
@@ -1530,7 +1670,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
               <MacTrafficLights
                 variant={isDark ? 'dark' : 'light'}
                 onClose={handleRequestClose}
-                onMinimize={handleRequestClose}
+                onMinimize={handleMinimizeClick}
                 onToggleFullscreen={() => setFullscreen((v) => !v)}
                 fullscreen={fullscreen}
               />
@@ -1816,7 +1956,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
               <MacTrafficLights
                 variant={isDark ? 'dark' : 'light'}
                 onClose={handleRequestClose}
-                onMinimize={handleRequestClose}
+                onMinimize={handleMinimizeClick}
                 onToggleFullscreen={() => setFullscreen((v) => !v)}
                 fullscreen={fullscreen}
               />
@@ -2147,7 +2287,10 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-1 flex-col overflow-y-auto pr-1 space-y-5">
+              <div
+                ref={completedScrollRef}
+                className="flex flex-1 flex-col overflow-y-auto pr-1 space-y-5"
+              >
                 {completedGroups.length === 0 ? (
                   <div
                     className={`flex flex-1 items-center justify-center text-[19px] font-medium ${subTextClass}`}
@@ -2211,6 +2354,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
             </div>
           ) : (
             <div
+              ref={mainScrollRef}
               className="flex flex-1 flex-col overflow-y-auto px-6 pb-6"
               onContextMenu={(e) => {
                 if (e.defaultPrevented) return;

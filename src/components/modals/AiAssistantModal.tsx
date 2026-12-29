@@ -46,8 +46,10 @@ interface AiAssistantModalProps {
   initialDraftOnly?: boolean;
   onConsumeInitialPrompt?: () => void;
   onOpenAiSettings: () => void;
-  onMinimize?: () => void;
-  onMinimizeWindow?: (dialogEl: HTMLDivElement | null) => void;
+  onMinimizeWindow?: (
+    dialogEl: HTMLDivElement | null,
+    onBeforeMinimize?: () => void
+  ) => void;
   dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
   backdropElementRef?: React.MutableRefObject<HTMLDivElement | null>;
   hiddenForGenie?: boolean;
@@ -62,7 +64,6 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   initialDraftOnly = false,
   onConsumeInitialPrompt,
   onOpenAiSettings,
-  onMinimize,
   onMinimizeWindow,
   dialogElementRef,
   backdropElementRef,
@@ -183,6 +184,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
 
   const menus = useAiMenusAndClipboard({
     open,
+    minimized,
     canSwitchModel,
     modelConfigs,
     updateAiSettings,
@@ -261,8 +263,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   return (
     <Modal
       open={open}
+      minimized={minimized}
       onClose={onClose}
-      onMinimize={onMinimize}
       onMinimizeWindow={onMinimizeWindow}
       dialogElementRef={dialogElementRef}
       backdropElementRef={backdropElementRef}

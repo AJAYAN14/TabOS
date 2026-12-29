@@ -47,6 +47,7 @@ import {
 import { createGrokBot, type GrokBotInstance } from '../../../engine/grokBotEngine';
 import { BOT_VIEWBOX_SIZE, buildBotTheme } from '../../desktop/aiPet/petTypesAndUtils';
 import { prefersReducedMotion } from '../../../utils/spring';
+import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../../hooks/motion/useGenieWindowManager';
 import {
   ColorSwatches,
   getSettingsButtonClasses,
@@ -196,9 +197,21 @@ const ModelComboBox: React.FC<ModelComboBoxProps> = ({
         setFiltering(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && presets.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        setFiltering(false);
+      }
+    };
     document.addEventListener('mousedown', handlePointerDown);
-    return () => document.removeEventListener('mousedown', handlePointerDown);
-  }, [open]);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [open, presets.length]);
 
   const query = value.trim().toLowerCase();
   const filteredPresets = useMemo(() => {
@@ -384,6 +397,16 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
   }, []);
 
   useEffect(() => {
+    const onDismissTransients = () => {
+      setModelDropdownOpen(false);
+      setEditingConfig(null);
+      setConfirmDeleteInModal(false);
+    };
+    window.addEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
+    return () => window.removeEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
+  }, []);
+
+  useEffect(() => {
     if (!modelDropdownOpen) return;
     const handlePointerDown = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
@@ -392,28 +415,34 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         setModelDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('keydown', handleKeyDown, true);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleKeyDown, true);
     };
   }, [modelDropdownOpen]);
 
   useEffect(() => {
     if (!editingConfig) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      if (e.key === 'Escape' && testingId !== editingConfig.id) {
-        setEditingConfig(null);
+      if (e.defaultPrevented || modelDropdownOpen) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (testingId !== editingConfig.id) {
+          setEditingConfig(null);
+        }
       }
     };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [editingConfig, testingId]);
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => document.removeEventListener('keydown', handleKeyDown, true);
+  }, [editingConfig, modelDropdownOpen, testingId]);
 
   const sanitizeDraftName = (raw: string) =>
     Array.from(raw.replace(/[\u0000-\u001f\u007f]/g, ''))

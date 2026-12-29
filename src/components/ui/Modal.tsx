@@ -216,9 +216,13 @@ export const MacTrafficLights: React.FC<MacTrafficLightsProps> = ({
 
 interface ModalProps {
   open: boolean;
+  minimized?: boolean;
   onClose: () => void;
   onMinimize?: () => void;
-  onMinimizeWindow?: (dialogEl: HTMLDivElement | null) => void;
+  onMinimizeWindow?: (
+    dialogEl: HTMLDivElement | null,
+    onBeforeMinimize?: () => void
+  ) => void;
   dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
   backdropElementRef?: React.MutableRefObject<HTMLDivElement | null>;
   hiddenForGenie?: boolean;
@@ -242,6 +246,7 @@ interface ModalProps {
 
 export const Modal: React.FC<ModalProps> = ({
   open,
+  minimized = false,
   onClose,
   onMinimize,
   onMinimizeWindow,
@@ -274,6 +279,11 @@ export const Modal: React.FC<ModalProps> = ({
   onFullscreenChangeRef.current = onFullscreenChange;
   const hiddenForGenieRef = useRef(hiddenForGenie);
   hiddenForGenieRef.current = hiddenForGenie;
+  const minimizedRef = useRef(minimized);
+  minimizedRef.current = minimized;
+  const skipEnterAnimationRef = useRef(skipEnterAnimation);
+  skipEnterAnimationRef.current = skipEnterAnimation;
+  const wasMinimizedRef = useRef(false);
 
   const isDark = appearance === 'dark' ? true : appearance === 'light' ? false : systemDark;
 
@@ -316,9 +326,16 @@ export const Modal: React.FC<ModalProps> = ({
     : onMinimize;
 
   useEffect(() => {
-    if (!open) return;
-    setFullscreen(false);
-    onFullscreenChangeRef.current?.(false);
+    if (!open) {
+      wasMinimizedRef.current = minimizedRef.current;
+      return;
+    }
+    const isRestoring = wasMinimizedRef.current || Boolean(skipEnterAnimationRef.current);
+    wasMinimizedRef.current = false;
+    if (!isRestoring) {
+      setFullscreen(false);
+      onFullscreenChangeRef.current?.(false);
+    }
     registerModal();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !hiddenForGenieRef.current) requestClose();

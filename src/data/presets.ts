@@ -84,6 +84,8 @@ export const PRESET_SITES: PresetSite[] = [
   { title: '海螺视频', url: 'https://hailuoai.com/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/hailuo.svg', category: 'ai' },
   { title: 'Qwen Studio', url: 'https://chat.qwen.ai/', background: '#082DFF', iconBg: '#082dff', icon: './static/images/bookmarks/qwen.svg', category: 'ai' },
   { title: 'MiniMax Agent', url: 'https://agent.minimax.io/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/minimax.svg', category: 'ai' },
+  { title: 'Manus', url: 'https://manus.im/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/manus.svg', category: 'ai' },
+  { title: 'Muse', url: 'https://meta.ai/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/muse.svg', category: 'ai' },
 
   // Productivity
   { title: '备忘录', url: 'tabos://app/notes', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/svg/widgets/notes.svg', category: 'productivity' },
@@ -128,6 +130,7 @@ export const PRESET_SITES: PresetSite[] = [
   { title: '贴吧', url: 'https://tieba.baidu.com', background: '#3385FF', iconBg: '#ffffff', icon: './static/images/bookmarks/tieba.svg', category: 'social' },
   { title: '即刻', url: 'https://web.okjike.com', background: '#FFE411', iconBg: '#ffe411', icon: './static/images/bookmarks/jike.svg', category: 'social' },
   { title: 'Instagram', url: 'https://www.instagram.com', background: '#FFDD59', iconBg: '#000000', icon: './static/images/bookmarks/instagram.png', category: 'social' },
+  { title: 'Facebook', url: 'https://www.facebook.com', background: '#0866FF', iconBg: '#0866ff', icon: './static/images/bookmarks/facebook.svg', category: 'social' },
   { title: 'X', url: 'https://x.com', background: '#000000', iconBg: '#000000', icon: './static/images/bookmarks/x.webp', category: 'social' },
   { title: 'Discord', url: 'https://discord.com', background: '#5758BB', iconBg: '#5865f2', icon: './static/images/bookmarks/discord.svg', category: 'social' },
   { title: 'Telegram', url: 'https://web.telegram.org', background: '#26A5E4', iconBg: '#26a5e4', icon: './static/images/bookmarks/telegram.svg', category: 'social' },

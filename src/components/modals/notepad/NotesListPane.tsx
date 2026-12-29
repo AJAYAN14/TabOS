@@ -18,6 +18,7 @@ import type { NoteFolder, NoteItem } from '../../../types';
 import { useT } from '../../../i18n';
 import { loadImageFromDB } from '../../../platform/storage';
 import { MacTrafficLights } from '../../ui/Modal';
+import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../../hooks/motion/useGenieWindowManager';
 import {
   DEFAULT_NOTE_FOLDER_ID,
   extractNoteSummary,
@@ -48,7 +49,9 @@ interface NotesListPaneProps {
   viewMode: NoteViewMode;
   hasSearchOrFilter: boolean;
   folders: NoteFolder[];
+  listScrollRef?: React.RefObject<HTMLDivElement | null>;
   onCloseWindow: () => void;
+  onMinimizeWindow?: () => void;
   onToggleFullscreen: () => void;
   onToggleSidebar: () => void;
   onFocusList: () => void;
@@ -83,7 +86,9 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
   viewMode,
   hasSearchOrFilter,
   folders,
+  listScrollRef,
   onCloseWindow,
+  onMinimizeWindow,
   onToggleFullscreen,
   onToggleSidebar,
   onFocusList,
@@ -153,8 +158,13 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
         setMenuOpen(false);
       }
     };
+    const onDismissTransients = () => setMenuOpen(false);
     document.addEventListener('mousedown', onDocDown);
-    return () => document.removeEventListener('mousedown', onDocDown);
+    window.addEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      window.removeEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
+    };
   }, [menuOpen]);
 
   useEffect(() => {
@@ -165,8 +175,16 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
         setMoveSubmenuOpen(false);
       }
     };
+    const onDismissTransients = () => {
+      setCtxMenu(null);
+      setMoveSubmenuOpen(false);
+    };
     document.addEventListener('mousedown', onDocDown);
-    return () => document.removeEventListener('mousedown', onDocDown);
+    window.addEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      window.removeEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
+    };
   }, [ctxMenu]);
 
   const accentColor = systemDark ? '#ffcc0a' : '#c99000';
@@ -328,6 +346,7 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
             <MacTrafficLights
               variant={systemDark ? 'dark' : 'light'}
               onClose={onCloseWindow}
+              onMinimize={onMinimizeWindow}
               onToggleFullscreen={onToggleFullscreen}
               fullscreen={fullscreen}
             />
@@ -473,6 +492,7 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
       </header>
 
       <div
+        ref={listScrollRef}
         className="flex-1 overflow-y-auto px-2 pb-3"
         onContextMenu={(e) => {
           e.preventDefault();

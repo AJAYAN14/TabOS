@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { NoteFolder, NoteItem, NotepadWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
+import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
@@ -33,6 +34,17 @@ import {
 
 interface NotepadModalProps {
   open: boolean;
+  minimized?: boolean;
+  onMinimizeWindow?: (
+    dialogEl: HTMLDivElement | null,
+    onBeforeMinimize?: () => void
+  ) => void;
+  dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  backdropElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  hiddenForGenie?: boolean;
+  skipEnterAnimation?: boolean;
+  pendingNoteId?: string | null;
+  onConsumePendingNoteId?: () => void;
   widgetData?: NotepadWidgetData | null;
   onUpdateWidget?: (patch: Partial<NotepadWidgetData>) => void;
   onClose: () => void;
@@ -45,6 +57,14 @@ type ConfirmAction =
 
 export const NotepadModal: React.FC<NotepadModalProps> = ({
   open,
+  minimized = false,
+  onMinimizeWindow,
+  dialogElementRef,
+  backdropElementRef,
+  hiddenForGenie = false,
+  skipEnterAnimation = false,
+  pendingNoteId = null,
+  onConsumePendingNoteId,
   widgetData,
   onUpdateWidget,
   onClose,
@@ -86,6 +106,13 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
 
   const copyTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const listScrollRef = useRef<HTMLDivElement | null>(null);
+  const editorScrollRef = useRef<HTMLDivElement | null>(null);
+  const commitEditorRef = useRef<((force?: boolean) => void) | null>(null);
+  const savedListScrollTopRef = useRef<number | null>(null);
+  const savedEditorScrollTopRef = useRef<number | null>(null);
+  const wasMinimizedRef = useRef(false);
+  const prevOpenRef = useRef(false);
 
   const surfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: getNotepadModalRadius,
@@ -96,6 +123,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
     open,
     onClose,
     fullscreen,
+    skipEnterAnimation,
     offsetDamp: 0.24,
     initialScale: 0.92,
     response: 0.28,
@@ -104,30 +132,73 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
     animateBackdropOpacity: false,
   });
 
-  useEffect(() => {
-    if (!open) return;
-    registerModal();
-    setFullscreen(false);
-    setConfirmAction(null);
-    setSearchQuery('');
-    setFilterTag(null);
-    setFocusPane('list');
-    setCopied(false);
-
-    const alive = notes.filter((n) => !isNoteDeleted(n));
-    const sorted = [...alive].sort((a, b) => getNoteTime(b) - getNoteTime(a));
-    if (widgetData?.pinnedNoteId) {
-      const preferred = sorted.find((n) => n.id === widgetData.pinnedNoteId);
-      if (preferred) {
-        setSelectedFolderId(getNoteFolderId(preferred));
-        setActiveId(preferred.id);
-      } else {
-        setSelectedFolderId(DEFAULT_NOTE_FOLDER_ID);
-        setActiveId(sorted[0]?.id ?? null);
+  const {
+    hiddenForGenieRef,
+    minimizedRef,
+    skipEnterAnimationRef,
+    handleMinimizeClick,
+    genieBackdropClassName,
+    genieDialogClassName,
+  } = useGenieWindowBinding({
+    open,
+    minimized,
+    hiddenForGenie,
+    skipEnterAnimation,
+    dialogRef,
+    backdropRef,
+    dialogElementRef,
+    backdropElementRef,
+    onMinimizeWindow,
+    onBeforeMinimize: () => {
+      commitEditorRef.current?.(false);
+      if (listScrollRef.current) {
+        savedListScrollTopRef.current = listScrollRef.current.scrollTop;
       }
-    } else {
-      setSelectedFolderId(DEFAULT_NOTE_FOLDER_ID);
-      setActiveId(sorted[0]?.id ?? null);
+      if (editorScrollRef.current) {
+        savedEditorScrollTopRef.current = editorScrollRef.current.scrollTop;
+      }
+      setConfirmAction(null);
+    },
+    onClose,
+  });
+
+  useEffect(() => {
+    if (!open) {
+      wasMinimizedRef.current = Boolean(minimizedRef.current);
+      prevOpenRef.current = false;
+      return;
+    }
+    registerModal();
+    if (!prevOpenRef.current) {
+      prevOpenRef.current = true;
+      const isRestoring =
+        wasMinimizedRef.current || Boolean(skipEnterAnimationRef.current);
+      if (!isRestoring) {
+        savedListScrollTopRef.current = null;
+        savedEditorScrollTopRef.current = null;
+        setFullscreen(false);
+        setConfirmAction(null);
+        setSearchQuery('');
+        setFilterTag(null);
+        setFocusPane('list');
+        setCopied(false);
+
+        const alive = notes.filter((n) => !isNoteDeleted(n));
+        const sorted = [...alive].sort((a, b) => getNoteTime(b) - getNoteTime(a));
+        if (widgetData?.pinnedNoteId) {
+          const preferred = sorted.find((n) => n.id === widgetData.pinnedNoteId);
+          if (preferred) {
+            setSelectedFolderId(getNoteFolderId(preferred));
+            setActiveId(preferred.id);
+          } else {
+            setSelectedFolderId(DEFAULT_NOTE_FOLDER_ID);
+            setActiveId(sorted[0]?.id ?? null);
+          }
+        } else {
+          setSelectedFolderId(DEFAULT_NOTE_FOLDER_ID);
+          setActiveId(sorted[0]?.id ?? null);
+        }
+      }
     }
 
     return () => {
@@ -137,7 +208,35 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
         copyTimerRef.current = null;
       }
     };
-  }, [open, registerModal, unregisterModal]);
+  }, [open, registerModal, unregisterModal, minimizedRef, skipEnterAnimationRef]);
+
+  useLayoutEffect(() => {
+    if (!open || !pendingNoteId) return;
+    const target = notes.find((n) => n.id === pendingNoteId && !isNoteDeleted(n));
+    if (target) {
+      setSearchQuery('');
+      setFilterTag(null);
+      setSelectedFolderId(getNoteFolderId(target));
+      setActiveId(target.id);
+      savedEditorScrollTopRef.current = 0;
+      if (editorScrollRef.current) {
+        editorScrollRef.current.scrollTop = 0;
+      }
+    }
+    onConsumePendingNoteId?.();
+  }, [open, pendingNoteId, notes, onConsumePendingNoteId]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (listScrollRef.current && savedListScrollTopRef.current !== null) {
+      listScrollRef.current.scrollTop = savedListScrollTopRef.current;
+      savedListScrollTopRef.current = null;
+    }
+    if (editorScrollRef.current && savedEditorScrollTopRef.current !== null) {
+      editorScrollRef.current.scrollTop = savedEditorScrollTopRef.current;
+      savedEditorScrollTopRef.current = null;
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -171,7 +270,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
           return;
         }
       }
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || hiddenForGenieRef.current) return;
       if (confirmAction) {
         setConfirmAction(null);
       } else if (searchQuery || filterTag) {
@@ -183,7 +282,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, confirmAction, searchQuery, filterTag, selectedFolderId, addNote, requestClose]);
+  }, [open, confirmAction, searchQuery, filterTag, selectedFolderId, addNote, requestClose, hiddenForGenieRef]);
 
   const counts = useMemo(() => {
     const byFolder: Record<string, number> = {};
@@ -437,14 +536,14 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
       ref={backdropRef}
       className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[8px] ${
         fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''}`}
+      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
         ref={dialogRef}
-        className={`flex will-change-transform ${
+        className={`flex will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen'
             : 'w-[min(126vmin,95vw)] h-[min(82vmin,88vh)] min-w-[min(780px,95vw)] min-h-[min(480px,88vh)] max-w-[95vw] max-h-[88vh] drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]'
@@ -470,6 +569,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
             groupByDate={groupByDate}
             counts={counts}
             onCloseWindow={requestClose}
+            onMinimizeWindow={handleMinimizeClick}
             onToggleFullscreen={() => setFullscreen((v) => !v)}
             onToggleSidebar={() => setSidebarOpen(false)}
             onSelectFolder={(fid) => {
@@ -502,7 +602,9 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
             viewMode={viewMode}
             hasSearchOrFilter={hasSearchOrFilter}
             folders={noteFolders}
+            listScrollRef={listScrollRef}
             onCloseWindow={requestClose}
+            onMinimizeWindow={handleMinimizeClick}
             onToggleFullscreen={() => setFullscreen((v) => !v)}
             onToggleSidebar={() => setSidebarOpen((v) => !v)}
             onFocusList={() => setFocusPane('list')}
@@ -533,6 +635,8 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
             copied={copied}
             hasSearchOrFilter={hasSearchOrFilter}
             searchInputRef={searchInputRef}
+            editorScrollRef={editorScrollRef}
+            commitEditorRef={commitEditorRef}
             checklistSignal={checklistSignal}
             onFocusEditor={() => setFocusPane('editor')}
             onNewNote={handleNewNote}

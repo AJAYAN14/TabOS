@@ -12,6 +12,7 @@ import {
 import type { NoteFolder } from '../../../types';
 import { useT } from '../../../i18n';
 import { MacTrafficLights } from '../../ui/Modal';
+import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../../hooks/motion/useGenieWindowManager';
 import {
   ALL_NOTES_FOLDER_ID,
   DEFAULT_NOTE_FOLDER_ID,
@@ -34,6 +35,7 @@ interface NotesSidebarProps {
     byFolder: Record<string, number>;
   };
   onCloseWindow: () => void;
+  onMinimizeWindow?: () => void;
   onToggleFullscreen: () => void;
   onToggleSidebar: () => void;
   onSelectFolder: (folderId: string) => void;
@@ -54,6 +56,7 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = ({
   groupByDate,
   counts,
   onCloseWindow,
+  onMinimizeWindow,
   onToggleFullscreen,
   onToggleSidebar,
   onSelectFolder,
@@ -102,8 +105,16 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = ({
         setContextMenu(null);
       }
     };
+    const onDismissTransients = () => {
+      setSortSubmenuOpen(false);
+      setContextMenu(null);
+    };
     document.addEventListener('mousedown', onDocDown);
-    return () => document.removeEventListener('mousedown', onDocDown);
+    window.addEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      window.removeEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
+    };
   }, [contextMenu]);
 
   const accentColor = systemDark ? '#ffcc0a' : '#d49400';
@@ -263,6 +274,7 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = ({
         <MacTrafficLights
           variant={systemDark ? 'dark' : 'light'}
           onClose={onCloseWindow}
+          onMinimize={onMinimizeWindow}
           onToggleFullscreen={onToggleFullscreen}
           fullscreen={fullscreen}
         />

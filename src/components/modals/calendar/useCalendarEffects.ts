@@ -13,6 +13,10 @@ import {
 
 interface UseCalendarEffectsParams {
   open: boolean;
+  minimized?: boolean;
+  skipEnterAnimation?: boolean;
+  hiddenForGenieRef?: React.MutableRefObject<boolean>;
+  savedTimeScrollTopRef?: React.MutableRefObject<number | null>;
   viewMode: CalendarViewMode;
   eventDraft: EventDraftState | null;
   reminderDraft: ReminderDraftState | null;
@@ -79,6 +83,10 @@ interface UseCalendarEffectsParams {
 
 export function useCalendarEffects({
   open,
+  minimized = false,
+  skipEnterAnimation = false,
+  hiddenForGenieRef,
+  savedTimeScrollTopRef,
   viewMode,
   eventDraft,
   reminderDraft,
@@ -134,8 +142,26 @@ export function useCalendarEffects({
   removeCalendarEvent,
   requestClose,
 }: UseCalendarEffectsParams) {
+  const minimizedRef = useRef(minimized);
+  minimizedRef.current = minimized;
+  const skipEnterAnimationRef = useRef(skipEnterAnimation);
+  skipEnterAnimationRef.current = skipEnterAnimation;
+  const wasMinimizedRef = useRef(false);
+  const prevOpenForResetRef = useRef(false);
+  const prevOpenForScrollRef = useRef(false);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasMinimizedRef.current = Boolean(minimizedRef.current);
+      prevOpenForResetRef.current = false;
+      return;
+    }
+    if (prevOpenForResetRef.current) return;
+    prevOpenForResetRef.current = true;
+    const isRestoring =
+      wasMinimizedRef.current || Boolean(skipEnterAnimationRef.current);
+    if (isRestoring) return;
+
     const now = new Date();
     setNowTick(now);
     setAnchorDate(now);
@@ -193,14 +219,27 @@ export function useCalendarEffects({
   }, [noticeTimerRef, open, registerModal, unregisterModal]);
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      prevOpenForScrollRef.current = false;
+      return;
+    }
+    const justOpened = !prevOpenForScrollRef.current;
+    prevOpenForScrollRef.current = true;
     if (viewMode === 'day' || viewMode === 'week') {
       const el = timeGridScrollRef.current;
       if (el) {
-        el.scrollTop = Math.max(0, 8 * HOUR_ROW_PX - 24);
+        const isRestoring =
+          justOpened &&
+          (wasMinimizedRef.current || Boolean(skipEnterAnimationRef.current));
+        if (isRestoring && savedTimeScrollTopRef && savedTimeScrollTopRef.current !== null) {
+          el.scrollTop = savedTimeScrollTopRef.current;
+          savedTimeScrollTopRef.current = null;
+        } else {
+          el.scrollTop = Math.max(0, 8 * HOUR_ROW_PX - 24);
+        }
       }
     }
-  }, [open, timeGridScrollRef, viewMode]);
+  }, [open, savedTimeScrollTopRef, timeGridScrollRef, viewMode]);
 
   useEffect(() => {
     if (eventDraft) {
@@ -239,6 +278,7 @@ export function useCalendarEffects({
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (e.key === 'Escape') {
+        if (hiddenForGenieRef?.current) return;
         e.stopPropagation();
         if (contextMenu) {
           setContextMenu(null);
@@ -382,6 +422,7 @@ export function useCalendarEffects({
     discardReminderDraft,
     eventDraft,
     handleJumpToday,
+    hiddenForGenieRef,
     inboxOpen,
     open,
     openCreateDraft,

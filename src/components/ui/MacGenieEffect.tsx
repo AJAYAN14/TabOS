@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 export interface GenieRect {
   left: number;
@@ -59,9 +60,9 @@ function isReducedMotionPreferred(): boolean {
 }
 
 export interface GenieFinishResetState {
-  aiDockThumbHidden: false;
-  aiGenieHiding: false;
-  aiSkipEnterAnim: false;
+  dockThumbHidden: false;
+  windowGenieHiding: false;
+  skipEnterAnim: false;
   closeWindow: boolean;
   clearMinimized: boolean;
 }
@@ -71,16 +72,16 @@ export function resolveGenieFinishResetState(
 ): GenieFinishResetState {
   return mode === 'minimize'
     ? {
-        aiDockThumbHidden: false,
-        aiGenieHiding: false,
-        aiSkipEnterAnim: false,
+        dockThumbHidden: false,
+        windowGenieHiding: false,
+        skipEnterAnim: false,
         closeWindow: true,
         clearMinimized: false,
       }
     : {
-        aiDockThumbHidden: false,
-        aiGenieHiding: false,
-        aiSkipEnterAnim: false,
+        dockThumbHidden: false,
+        windowGenieHiding: false,
+        skipEnterAnim: false,
         closeWindow: false,
         clearMinimized: true,
       };
@@ -224,10 +225,10 @@ function drawGenieCanvas2D(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.globalAlpha = alpha;
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingQuality = 'medium';
 
   const bounds = computeFunnelBounds(progress, win, dock);
-  const edgeSteps = 160;
+  const edgeSteps = 96;
 
   ctx.beginPath();
   for (let i = 0; i <= edgeSteps; i += 1) {
@@ -245,7 +246,7 @@ function drawGenieCanvas2D(
   ctx.clip();
 
   const spanH = Math.max(1, bounds.bottomY - bounds.topY);
-  const strips = Math.max(120, Math.min(420, Math.ceil(spanH * 0.75)));
+  const strips = Math.max(72, Math.min(180, Math.ceil(spanH * 0.3)));
   const srcH = source.height;
   const srcW = source.width;
 
@@ -324,6 +325,12 @@ const HTML_STYLE_PROPS = [
   'column-gap',
   'grid-template-columns',
   'grid-template-rows',
+  'grid-column',
+  'grid-column-start',
+  'grid-column-end',
+  'grid-row',
+  'grid-row-start',
+  'grid-row-end',
   'background',
   'background-color',
   'background-image',
@@ -356,6 +363,11 @@ const HTML_STYLE_PROPS = [
   'object-position',
   'transform',
   'transform-origin',
+  'mix-blend-mode',
+  'filter',
+  'mask-image',
+  '-webkit-mask-image',
+  'clip-path',
   'visibility',
   'z-index',
   'top',
@@ -385,15 +397,22 @@ const SVG_STYLE_PROPS = [
 ];
 
 function copyComputedStyles(from: Element, to: Element): void {
+  let skipChildren = false;
   if (from instanceof HTMLElement && to instanceof HTMLElement) {
     const cs = getComputedStyle(from);
+    skipChildren = cs.display === 'none';
     const parts: string[] = [];
     for (let i = 0; i < HTML_STYLE_PROPS.length; i += 1) {
       const key = HTML_STYLE_PROPS[i];
       const val = cs.getPropertyValue(key);
       if (!val) continue;
       if (
-        (key === 'background' || key === 'background-image') &&
+        (key === 'background' ||
+          key === 'background-image' ||
+          key === 'mask-image' ||
+          key === '-webkit-mask-image' ||
+          key === 'filter' ||
+          key === 'clip-path') &&
         val.includes('url(') &&
         !val.includes('data:')
       ) {
@@ -442,6 +461,10 @@ function copyComputedStyles(from: Element, to: Element): void {
     to.style.transition = 'none';
     to.style.animation = 'none';
   } else {
+    return;
+  }
+
+  if (skipChildren) {
     return;
   }
 
@@ -577,7 +600,10 @@ export async function captureWindowSnapshot(
   el: HTMLElement
 ): Promise<GenieWindowSnapshot> {
   const rect = el.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const baseDpr = Math.min(window.devicePixelRatio || 1, 2);
+  const maxSnapshotEdge = 1280;
+  const maxLogicalEdge = Math.max(1, rect.width, rect.height);
+  const dpr = Math.min(baseDpr, maxSnapshotEdge / maxLogicalEdge);
   const width = Math.max(1, Math.round(rect.width * dpr));
   const height = Math.max(1, Math.round(rect.height * dpr));
   const isDark =
@@ -708,7 +734,7 @@ export const MacWindowThumbnail: React.FC<MacWindowThumbnailProps> = ({
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-[2px] -right-[2px] flex h-[38%] w-[38%] min-h-[16px] min-w-[16px] items-center justify-center overflow-hidden rounded-[26%] shadow-[0_1.5px_4px_rgba(0,0,0,0.4)] ring-1 ring-white/45"
+        className="pointer-events-none absolute -bottom-[2px] -right-[2px] flex h-[38%] w-[38%] min-h-[11px] min-w-[11px] max-h-[24px] max-w-[24px] items-center justify-center overflow-hidden rounded-[26%] shadow-[0_1.5px_4px_rgba(0,0,0,0.4)] ring-1 ring-white/45"
       >
         {badgeIcon}
       </span>
@@ -766,7 +792,7 @@ const ActiveGenieCanvas: React.FC<{
     const durationMs = reducedMotion ? REDUCED_DURATION_MS : DURATION_MS;
 
     const syncCanvasSize = (): number => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = Math.max(1, Math.round(window.innerWidth * dpr));
       const h = Math.max(1, Math.round(window.innerHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -803,17 +829,14 @@ const ActiveGenieCanvas: React.FC<{
 
     let rafId = 0;
     let cancelled = false;
-    let lastNow: number | null = null;
-    let elapsedMs = 0;
+    let startNow: number | null = null;
 
     const tick = (now: number) => {
       if (cancelled) return;
-      if (lastNow === null) {
-        lastNow = now;
-      } else {
-        elapsedMs += Math.min(34, Math.max(0, now - lastNow));
-        lastNow = now;
+      if (startNow === null) {
+        startNow = now;
       }
+      const elapsedMs = Math.max(0, now - startNow);
       const rawT = clamp(elapsedMs / durationMs, 0, 1);
       drawFrame(rawT);
 
@@ -836,13 +859,16 @@ const ActiveGenieCanvas: React.FC<{
     };
   }, [payload]);
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <canvas
       ref={canvasRef}
       data-genie-canvas="true"
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-[10020] h-screen w-screen"
-    />
+    />,
+    document.body
   );
 };
 

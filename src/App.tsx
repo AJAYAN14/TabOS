@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import { Sparkles } from 'lucide-react';
+import { Calendar, CloudSun, Flame, Settings } from 'lucide-react';
 import { useAppStore } from './store/useAppStore';
 import { initSyncBridge } from './services/sync/storeBridge';
 import { useNextWallpaper } from './hooks/useNextWallpaper';
@@ -22,17 +22,16 @@ import { Dock, type MinimizedDockWindow } from './components/desktop/Dock';
 import {
   MacGenieEffect,
   MacWindowThumbnail,
-  captureWindowSnapshot,
-  computeThumbnailRectInSlot,
-  resolveGenieFinishResetState,
-  type GenieAnimationPayload,
-  type GenieRect,
-  type GenieWindowSnapshot,
 } from './components/ui/MacGenieEffect';
+import {
+  useGenieWindowManager,
+  type GenieWindowId,
+} from './hooks/motion/useGenieWindowManager';
 import { DesktopContextMenu } from './components/desktop/DesktopContextMenu';
 import { WidgetContextMenu } from './components/desktop/WidgetContextMenu';
 import { ScreenSaverOverlay } from './components/desktop/ScreenSaverOverlay';
-import { AiPetCompanion } from './components/desktop/AiPetCompanion';
+import { AiPetCompanion, normalizeAiPetColor } from './components/desktop/AiPetCompanion';
+import { GrokBotDockIcon } from './components/modals/ai-assistant/GrokBotAvatar';
 import { ToastContainer } from './components/ui/ToastContainer';
 import { EditModeBar } from './components/desktop/app/EditModeBar';
 import {
@@ -130,6 +129,19 @@ import { MailWidget } from './components/widgets/MailWidget';
 import { AiAssistantWidget } from './components/widgets/AiAssistantWidget';
 import { WidgetStack } from './components/widgets/WidgetStack';
 
+function isSameWidgetTarget(
+  a: WidgetTargetRef | null,
+  b: WidgetTargetRef | null
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.screenId === b.screenId &&
+    a.itemId === b.itemId &&
+    a.stackChildIndex === b.stackChildIndex
+  );
+}
+
 export const App: React.FC = () => {
   const t = useT();
   const hydrated = useAppStore((s) => s.hydrated);
@@ -187,8 +199,8 @@ export const App: React.FC = () => {
     }
     prevEditModeRef.current = editMode;
   }, [editMode]);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab | undefined>(undefined);
+  const [settingsPendingTab, setSettingsPendingTab] = useState<SettingsTab | null>(null);
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [widgetContextMenu, setWidgetContextMenu] = useState<{
     screenId: string;
@@ -197,27 +209,9 @@ export const App: React.FC = () => {
     y: number;
   } | null>(null);
   const [activeTodoModal, setActiveTodoModal] = useState<WidgetTargetRef | null>(null);
-  const [todoModalOpen, setTodoModalOpen] = useState(false);
-  const [notepadModalOpen, setNotepadModalOpen] = useState(false);
+  const [todoPendingTargetNonce, setTodoPendingTargetNonce] = useState(0);
   const [activeNotepadWidgetId, setActiveNotepadWidgetId] = useState<WidgetTargetRef | null>(null);
-
-  useEffect(() => {
-    const handleOpenNotesApp = () => {
-      setActiveNotepadWidgetId(null);
-      setNotepadModalOpen(true);
-    };
-    const handleOpenRemindersApp = () => {
-      setActiveTodoModal(null);
-      setTodoModalOpen(true);
-    };
-    window.addEventListener('tabos:open-notes', handleOpenNotesApp);
-    window.addEventListener('tabos:open-reminders', handleOpenRemindersApp);
-    return () => {
-      window.removeEventListener('tabos:open-notes', handleOpenNotesApp);
-      window.removeEventListener('tabos:open-reminders', handleOpenRemindersApp);
-    };
-  }, []);
-  const [habitsModalOpen, setHabitsModalOpen] = useState(false);
+  const [notepadPendingNoteId, setNotepadPendingNoteId] = useState<string | null>(null);
   const [activeClockModal, setActiveClockModal] = useState<WidgetTargetRef | null>(null);
 
   const [openFolderState, setOpenFolderState] = useState<{
@@ -237,267 +231,306 @@ export const App: React.FC = () => {
   const [activeSearchModal, setActiveSearchModal] = useState<SearchModalTarget | null>(null);
   const [activeCountdownModal, setActiveCountdownModal] = useState<WidgetTargetRef | null>(null);
   const [activeWeatherModal, setActiveWeatherModal] = useState<WidgetTargetRef | null>(null);
+  const [weatherPendingTargetNonce, setWeatherPendingTargetNonce] = useState(0);
   const [activeCalendarModal, setActiveCalendarModal] = useState<WidgetTargetRef | null>(null);
   const [activeShortcutsModal, setActiveShortcutsModal] = useState<WidgetTargetRef | null>(null);
   const [activeRssModal, setActiveRssModal] = useState<WidgetTargetRef | null>(null);
   const [activeTranslateModal, setActiveTranslateModal] = useState<WidgetTargetRef | null>(null);
-  const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
-  const [aiAssistantMinimized, setAiAssistantMinimized] = useState(false);
-  const [aiGenieHiding, setAiGenieHiding] = useState(false);
-  const [aiSkipEnterAnim, setAiSkipEnterAnim] = useState(false);
-  const [aiDockThumbHidden, setAiDockThumbHidden] = useState(false);
-  const [aiMinimizedSnapshot, setAiMinimizedSnapshot] =
-    useState<GenieWindowSnapshot | null>(null);
-  const [geniePayload, setGeniePayload] = useState<GenieAnimationPayload | null>(null);
-  const genieBusyRef = useRef(false);
-  const genieSeqRef = useRef(0);
-  const aiDialogElRef = useRef<HTMLDivElement | null>(null);
-  const aiBackdropElRef = useRef<HTMLDivElement | null>(null);
-  const minimizedSlotRefs = useRef<Record<string, HTMLElement | null>>({});
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string>('');
   const [aiInitialDraftOnly, setAiInitialDraftOnly] = useState(false);
 
-  const resolveDockGenieTargetRect = useCallback(
-    (
-      id: string,
-      snapshot?: GenieWindowSnapshot | null,
-      slotOverride?: HTMLElement | null
-    ): GenieRect => {
-      const slotEl = slotOverride ?? minimizedSlotRefs.current[id];
-      if (slotEl) {
-        const thumbCanvas = slotEl.querySelector<HTMLElement>(
-          '[data-genie-thumb-canvas="true"]'
-        );
-        if (thumbCanvas) {
-          const cr = thumbCanvas.getBoundingClientRect();
-          if (cr.width > 2 && cr.height > 2) {
-            return {
-              left: cr.left,
-              top: cr.top,
-              width: cr.width,
-              height: cr.height,
-            };
-          }
-        }
-        const rect = slotEl.getBoundingClientRect();
-        if (rect.width > 4 && rect.height > 4) {
-          const slotRect: GenieRect = {
-            left: rect.left,
-            top: rect.top,
-            width: rect.width,
-            height: rect.height,
-          };
-          return snapshot
-            ? computeThumbnailRectInSlot(slotRect, snapshot.width, snapshot.height)
-            : slotRect;
-        }
-      }
-      const size = Math.max(40, dockItemSize || 52);
-      const dockEl = document.querySelector<HTMLElement>('.glass-dock');
-      const fallbackSlot: GenieRect = dockEl
-        ? (() => {
-            const dr = dockEl.getBoundingClientRect();
-            return {
-              left: dr.right - size - 14,
-              top: dr.top + (dr.height - size) / 2,
-              width: size,
-              height: size,
-            };
-          })()
-        : {
-            left: Math.max(0, window.innerWidth / 2 + 120),
-            top: Math.max(0, window.innerHeight - size - 24),
-            width: size,
-            height: size,
-          };
-      return snapshot
-        ? computeThumbnailRectInSlot(fallbackSlot, snapshot.width, snapshot.height)
-        : fallbackSlot;
-    },
-    [dockItemSize]
-  );
+  const activeTodoModalRef = useRef(activeTodoModal);
+  activeTodoModalRef.current = activeTodoModal;
+  const activeNotepadWidgetIdRef = useRef(activeNotepadWidgetId);
+  activeNotepadWidgetIdRef.current = activeNotepadWidgetId;
+  const activeWeatherModalRef = useRef(activeWeatherModal);
+  activeWeatherModalRef.current = activeWeatherModal;
+  const activeCalendarModalRef = useRef(activeCalendarModal);
+  activeCalendarModalRef.current = activeCalendarModal;
 
-  const handleMinimizeAiAssistant = useCallback(
-    async (dialogEl: HTMLDivElement | null) => {
-      if (geniePayload || genieBusyRef.current) return;
-      const sourceEl = dialogEl ?? aiDialogElRef.current;
-      if (!sourceEl) {
-        setAiDockThumbHidden(false);
-        setAiAssistantMinimized(true);
-        setAiAssistantOpen(false);
+  const genie = useGenieWindowManager({ dockItemSize });
+  const {
+    geniePayload,
+    minimizedSlotRefs,
+    minimizedSlotFinalRectMeasurerRef,
+    minimizedDockItems,
+    isBusy: isGenieBusy,
+    getPhase: getGeniePhase,
+    getWindowProps: getGenieWindowProps,
+    openWindow: openGenieWindow,
+    restoreWindow: restoreGenieWindow,
+    closeWindow: closeGenieWindow,
+    handleRestoreMinimizedById,
+    handleGenieFirstFrame,
+    handleGenieComplete,
+  } = genie;
+
+  const consumeSettingsPendingTab = useCallback(() => setSettingsPendingTab(null), []);
+  const consumeNotepadPendingNoteId = useCallback(() => setNotepadPendingNoteId(null), []);
+  const consumeTodoPendingTarget = useCallback(() => setTodoPendingTargetNonce(0), []);
+  const consumeWeatherPendingTarget = useCallback(() => setWeatherPendingTargetNonce(0), []);
+
+  const openSettings = useCallback(
+    (tab?: SettingsTab) => {
+      if (isGenieBusy()) return;
+      const phase = getGeniePhase('settings');
+      if (phase === 'minimized') {
+        if (tab) {
+          setSettingsPendingTab(tab);
+          restoreGenieWindow('settings', null, { forceRecapture: true });
+        } else {
+          setSettingsPendingTab(null);
+          restoreGenieWindow('settings');
+        }
         return;
       }
-      const sr = sourceEl.getBoundingClientRect();
-      if (sr.width < 4 || sr.height < 4) {
-        setAiDockThumbHidden(false);
-        setAiAssistantMinimized(true);
-        setAiAssistantOpen(false);
+      if (phase === 'open') {
+        if (tab) setSettingsPendingTab(tab);
         return;
       }
-      genieBusyRef.current = true;
-      try {
-        const snapshot = await captureWindowSnapshot(sourceEl);
-        const sourceRect: GenieRect = {
-          left: sr.left,
-          top: sr.top,
-          width: sr.width,
-          height: sr.height,
-        };
-        setAiDockThumbHidden(true);
-        setAiMinimizedSnapshot(snapshot);
-        setAiAssistantMinimized(true);
-        await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => resolve())
+      setSettingsInitialTab(tab);
+      setSettingsPendingTab(null);
+      openGenieWindow('settings');
+    },
+    [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]
+  );
+
+  const openCalendar = useCallback(
+    (targetRef: WidgetTargetRef) => {
+      if (isGenieBusy()) return;
+      const sameTarget = isSameWidgetTarget(activeCalendarModalRef.current, targetRef);
+      setActiveCalendarModal(targetRef);
+      if (getGeniePhase('calendar') === 'minimized') {
+        restoreGenieWindow(
+          'calendar',
+          null,
+          !sameTarget ? { forceRecapture: true } : undefined
         );
-        const targetRect = resolveDockGenieTargetRect('ai-assistant', snapshot);
-        genieSeqRef.current += 1;
-        setGeniePayload({
-          id: genieSeqRef.current,
-          mode: 'minimize',
-          sourceRect,
-          targetRect,
-          snapshot,
-          backdropEl: aiBackdropElRef.current,
-        });
-      } finally {
-        genieBusyRef.current = false;
+        return;
       }
+      openGenieWindow('calendar');
     },
-    [geniePayload, resolveDockGenieTargetRect]
+    [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]
   );
 
-  const restoreMinimizedAiAssistant = useCallback(
-    (slotEl?: HTMLElement | null) => {
-      if (!aiAssistantMinimized || geniePayload || genieBusyRef.current) return;
-      genieBusyRef.current = true;
-
-      const targetRect = resolveDockGenieTargetRect(
-        'ai-assistant',
-        aiMinimizedSnapshot,
-        slotEl ?? null
-      );
-
-      setAiSkipEnterAnim(true);
-      setAiGenieHiding(true);
-      setAiAssistantOpen(true);
-
-      requestAnimationFrame(async () => {
-        try {
-          const dialogEl = aiDialogElRef.current;
-          if (!dialogEl) {
-            if (aiBackdropElRef.current) {
-              aiBackdropElRef.current.style.opacity = '';
-            }
-            setAiGenieHiding(false);
-            setAiDockThumbHidden(false);
-            setAiSkipEnterAnim(false);
-            setAiAssistantMinimized(false);
-            setAiMinimizedSnapshot(null);
-            return;
-          }
-          const sr = dialogEl.getBoundingClientRect();
-          if (sr.width < 4 || sr.height < 4) {
-            if (aiBackdropElRef.current) {
-              aiBackdropElRef.current.style.opacity = '';
-            }
-            setAiGenieHiding(false);
-            setAiDockThumbHidden(false);
-            setAiSkipEnterAnim(false);
-            setAiAssistantMinimized(false);
-            setAiMinimizedSnapshot(null);
-            return;
-          }
-          const sizeMismatch =
-            !aiMinimizedSnapshot ||
-            Math.abs(aiMinimizedSnapshot.width - sr.width) > 8 ||
-            Math.abs(aiMinimizedSnapshot.height - sr.height) > 8;
-          const snapshot = sizeMismatch
-            ? await captureWindowSnapshot(dialogEl)
-            : aiMinimizedSnapshot;
-          genieSeqRef.current += 1;
-          setGeniePayload({
-            id: genieSeqRef.current,
-            mode: 'restore',
-            sourceRect: {
-              left: sr.left,
-              top: sr.top,
-              width: sr.width,
-              height: sr.height,
-            },
-            targetRect,
-            snapshot,
-            backdropEl: aiBackdropElRef.current,
-          });
-        } finally {
-          genieBusyRef.current = false;
+  const openNotepad = useCallback(
+    (targetRef: WidgetTargetRef | null) => {
+      if (isGenieBusy()) return;
+      const latestScreens = useAppStore.getState().screens;
+      const targetData = targetRef
+        ? resolveTargetWidgetData<NotepadWidgetData>(latestScreens, targetRef, 'notepad')
+        : null;
+      const sameTarget = isSameWidgetTarget(activeNotepadWidgetIdRef.current, targetRef);
+      setActiveNotepadWidgetId(targetRef);
+      if (getGeniePhase('notepad') === 'minimized') {
+        if (targetData?.pinnedNoteId && (!sameTarget || targetRef !== null)) {
+          setNotepadPendingNoteId(targetData.pinnedNoteId);
+          restoreGenieWindow('notepad', null, { forceRecapture: true });
+        } else {
+          setNotepadPendingNoteId(null);
+          restoreGenieWindow('notepad');
         }
-      });
+        return;
+      }
+      setNotepadPendingNoteId(null);
+      openGenieWindow('notepad');
     },
-    [aiAssistantMinimized, aiMinimizedSnapshot, geniePayload, resolveDockGenieTargetRect]
+    [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]
   );
 
-  const handleRestoreMinimizedWindow = useCallback(
-    (id: string, slotEl: HTMLElement | null) => {
-      if (id !== 'ai-assistant') return;
-      restoreMinimizedAiAssistant(slotEl);
+  const openTodo = useCallback(
+    (targetRef: WidgetTargetRef | null) => {
+      if (isGenieBusy()) return;
+      const sameTarget = isSameWidgetTarget(activeTodoModalRef.current, targetRef);
+      setActiveTodoModal(targetRef);
+      if (getGeniePhase('todo') === 'minimized') {
+        if (targetRef !== null && !sameTarget) {
+          setTodoPendingTargetNonce((n) => n + 1);
+          restoreGenieWindow('todo', null, { forceRecapture: true });
+        } else {
+          restoreGenieWindow('todo');
+        }
+        return;
+      }
+      openGenieWindow('todo');
     },
-    [restoreMinimizedAiAssistant]
+    [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]
   );
 
-  const handleGenieFirstFrame = useCallback((started: GenieAnimationPayload) => {
-    if (started.mode === 'minimize') {
-      setAiGenieHiding(true);
-    } else {
-      setAiDockThumbHidden(true);
-    }
-  }, []);
+  const openWeather = useCallback(
+    (targetRef: WidgetTargetRef) => {
+      if (isGenieBusy()) return;
+      const sameTarget = isSameWidgetTarget(activeWeatherModalRef.current, targetRef);
+      setActiveWeatherModal(targetRef);
+      if (getGeniePhase('weather') === 'minimized') {
+        if (!sameTarget) {
+          setWeatherPendingTargetNonce((n) => n + 1);
+          restoreGenieWindow('weather', null, { forceRecapture: true });
+        } else {
+          restoreGenieWindow('weather');
+        }
+        return;
+      }
+      openGenieWindow('weather');
+    },
+    [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]
+  );
 
-  const handleGenieComplete = useCallback((finished: GenieAnimationPayload) => {
-    setGeniePayload((prev) => (prev && prev.id === finished.id ? null : prev));
-    const reset = resolveGenieFinishResetState(finished.mode);
-    setAiDockThumbHidden(reset.aiDockThumbHidden);
-    setAiGenieHiding(reset.aiGenieHiding);
-    setAiSkipEnterAnim(reset.aiSkipEnterAnim);
-    if (reset.closeWindow) {
-      setAiAssistantOpen(false);
+  const openHabits = useCallback(() => {
+    if (isGenieBusy()) return;
+    if (getGeniePhase('habits') === 'minimized') {
+      restoreGenieWindow('habits');
+      return;
     }
-    if (reset.clearMinimized) {
-      setAiAssistantMinimized(false);
-      setAiMinimizedSnapshot(null);
-    }
-  }, []);
+    openGenieWindow('habits');
+  }, [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]);
+
+  useEffect(() => {
+    const handleOpenNotesApp = () => openNotepad(null);
+    const handleOpenRemindersApp = () => openTodo(null);
+    window.addEventListener('tabos:open-notes', handleOpenNotesApp);
+    window.addEventListener('tabos:open-reminders', handleOpenRemindersApp);
+    return () => {
+      window.removeEventListener('tabos:open-notes', handleOpenNotesApp);
+      window.removeEventListener('tabos:open-reminders', handleOpenRemindersApp);
+    };
+  }, [openNotepad, openTodo]);
+
+  const petColor = normalizeAiPetColor(settings.aiPetColor);
 
   const minimizedDockWindows = useMemo<MinimizedDockWindow[]>(() => {
-    if (!aiAssistantMinimized) return [];
-    const fallbackIcon = (
-      <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] bg-gradient-to-br from-[#0a84ff] via-[#5e5ce6] to-[#bf5af2] text-white">
-        <Sparkles className="h-[46%] w-[46%]" strokeWidth={2} />
-      </span>
-    );
-    const badgeIcon = (
-      <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0a84ff] via-[#5e5ce6] to-[#bf5af2] text-white">
-        <Sparkles className="h-[62%] w-[62%]" strokeWidth={2.2} />
-      </span>
-    );
-    return [
-      {
-        id: 'ai-assistant',
+    const metaById: Record<
+      GenieWindowId,
+      { label: string; badgeIcon: React.ReactNode; fallbackIcon: React.ReactNode }
+    > = {
+      'ai-assistant': {
         label: t.aiAssistantTitle ?? 'AI 助手',
-        hiddenDuringGenie: aiDockThumbHidden,
-        icon: (
-          <MacWindowThumbnail
-            snapshot={aiMinimizedSnapshot}
-            badgeIcon={badgeIcon}
-            fallbackIcon={fallbackIcon}
+        badgeIcon: <GrokBotDockIcon color={petColor} />,
+        fallbackIcon: (
+          <span className="flex h-full w-full overflow-hidden rounded-[25.6%] shadow-[0_2px_8px_rgba(0,0,0,0.16)]">
+            <GrokBotDockIcon color={petColor} />
+          </span>
+        ),
+      },
+      calendar: {
+        label: t.calendarTitle,
+        badgeIcon: (
+          <span className="flex h-full w-full flex-col overflow-hidden bg-white text-[#1d1d1f]">
+            <span className="h-[28%] w-full shrink-0 bg-[#ff3b30]" />
+            <span className="flex flex-1 items-center justify-center">
+              <Calendar className="h-[68%] w-[68%] text-[#1d1d1f]" strokeWidth={2.2} />
+            </span>
+          </span>
+        ),
+        fallbackIcon: (
+          <span className="flex h-full w-full flex-col overflow-hidden rounded-[25.6%] bg-white text-[#1d1d1f]">
+            <span className="h-[26%] w-full shrink-0 bg-[#ff3b30]" />
+            <span className="flex flex-1 items-center justify-center">
+              <Calendar className="h-[54%] w-[54%] text-[#1d1d1f]" strokeWidth={2} />
+            </span>
+          </span>
+        ),
+      },
+      notepad: {
+        label: t.notepadTitle,
+        badgeIcon: (
+          <img
+            src="./static/svg/widgets/notes.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full bg-white object-cover"
+          />
+        ),
+        fallbackIcon: (
+          <img
+            src="./static/svg/widgets/notes.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full overflow-hidden rounded-[25.6%] bg-white object-cover"
           />
         ),
       },
-    ];
-  }, [aiAssistantMinimized, aiDockThumbHidden, aiMinimizedSnapshot, t]);
+      todo: {
+        label: t.todoTitle,
+        badgeIcon: (
+          <img
+            src="./static/svg/widgets/reminders.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full bg-white object-cover"
+          />
+        ),
+        fallbackIcon: (
+          <img
+            src="./static/svg/widgets/reminders.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full overflow-hidden rounded-[25.6%] bg-white object-cover"
+          />
+        ),
+      },
+      weather: {
+        label: t.weatherWidget,
+        badgeIcon: (
+          <span className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#2f80ed] via-[#4ea1f7] to-[#74c0fc] text-white">
+            <CloudSun className="h-[66%] w-[66%]" strokeWidth={2.2} />
+          </span>
+        ),
+        fallbackIcon: (
+          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] bg-gradient-to-b from-[#2f80ed] via-[#4ea1f7] to-[#74c0fc] text-white">
+            <CloudSun className="h-[52%] w-[52%]" strokeWidth={2} />
+          </span>
+        ),
+      },
+      habits: {
+        label: t.habitsTitle,
+        badgeIcon: (
+          <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#ff9500] to-[#ff5e3a] text-white">
+            <Flame className="h-[64%] w-[64%]" strokeWidth={2.2} />
+          </span>
+        ),
+        fallbackIcon: (
+          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] bg-gradient-to-br from-[#ff9500] to-[#ff5e3a] text-white">
+            <Flame className="h-[48%] w-[48%]" strokeWidth={2} />
+          </span>
+        ),
+      },
+      settings: {
+        label: t.settings,
+        badgeIcon: (
+          <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#8e8e93] to-[#48484a] text-white">
+            <Settings className="h-[64%] w-[64%]" strokeWidth={2.1} />
+          </span>
+        ),
+        fallbackIcon: (
+          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] bg-gradient-to-br from-[#8e8e93] to-[#48484a] text-white">
+            <Settings className="h-[50%] w-[50%]" strokeWidth={2} />
+          </span>
+        ),
+      },
+    };
+
+    return minimizedDockItems.map((item) => {
+      const meta = metaById[item.id];
+      return {
+        id: item.id,
+        label: meta.label,
+        hiddenDuringGenie: item.hiddenDuringGenie,
+        collapsing: item.collapsing,
+        icon: (
+          <MacWindowThumbnail
+            snapshot={item.snapshot}
+            badgeIcon={meta.badgeIcon}
+            fallbackIcon={meta.fallbackIcon}
+          />
+        ),
+      };
+    });
+  }, [minimizedDockItems, petColor, t]);
 
   const openAiAssistant = useCallback(
     (prompt?: string, options?: { draftOnly?: boolean }) => {
-      if (geniePayload || genieBusyRef.current) return;
+      if (isGenieBusy()) return;
       if (prompt) {
         setAiInitialPrompt(prompt);
         setAiInitialDraftOnly(Boolean(options?.draftOnly));
@@ -505,46 +538,43 @@ export const App: React.FC = () => {
         setAiInitialPrompt('');
         setAiInitialDraftOnly(false);
       }
-      if (aiAssistantMinimized) {
-        restoreMinimizedAiAssistant();
+      if (getGeniePhase('ai-assistant') === 'minimized') {
+        restoreGenieWindow(
+          'ai-assistant',
+          null,
+          prompt ? { forceRecapture: true } : undefined
+        );
         return;
       }
-      setAiSkipEnterAnim(false);
-      setAiGenieHiding(false);
-      setAiDockThumbHidden(false);
-      setAiAssistantOpen(true);
+      openGenieWindow('ai-assistant');
     },
-    [aiAssistantMinimized, geniePayload, restoreMinimizedAiAssistant]
+    [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]
   );
 
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
-        if (screensaverActive || geniePayload || genieBusyRef.current) return;
+        if (screensaverActive || isGenieBusy()) return;
         e.preventDefault();
-        if (aiAssistantOpen) {
-          setAiSkipEnterAnim(false);
-          setAiDockThumbHidden(false);
-          setAiAssistantMinimized(false);
-          setAiAssistantOpen(false);
-        } else if (aiAssistantMinimized) {
-          restoreMinimizedAiAssistant();
+        const phase = getGeniePhase('ai-assistant');
+        if (phase === 'open') {
+          closeGenieWindow('ai-assistant');
+        } else if (phase === 'minimized') {
+          restoreGenieWindow('ai-assistant');
         } else if (openModalCount === 0) {
-          setAiSkipEnterAnim(false);
-          setAiDockThumbHidden(false);
-          setAiAssistantMinimized(false);
-          setAiAssistantOpen(true);
+          openGenieWindow('ai-assistant');
         }
       }
     };
     window.addEventListener('keydown', onGlobalKeyDown);
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
   }, [
-    aiAssistantMinimized,
-    aiAssistantOpen,
-    geniePayload,
+    closeGenieWindow,
+    getGeniePhase,
+    isGenieBusy,
+    openGenieWindow,
     openModalCount,
-    restoreMinimizedAiAssistant,
+    restoreGenieWindow,
     screensaverActive,
   ]);
 
@@ -837,7 +867,7 @@ export const App: React.FC = () => {
               widthCells={widthCells}
               heightCells={heightCells}
               onOpenModal={() => {
-                if (!editMode) setActiveTodoModal(targetRef);
+                if (!editMode) openTodo(targetRef);
               }}
             />
           );
@@ -848,10 +878,7 @@ export const App: React.FC = () => {
               widthCells={widthCells}
               heightCells={heightCells}
               onOpenModal={() => {
-                if (!editMode) {
-                  setActiveNotepadWidgetId(targetRef);
-                  setNotepadModalOpen(true);
-                }
+                if (!editMode) openNotepad(targetRef);
               }}
             />
           );
@@ -862,7 +889,7 @@ export const App: React.FC = () => {
               widthCells={widthCells}
               heightCells={heightCells}
               onOpenModal={() => {
-                if (!editMode) setHabitsModalOpen(true);
+                if (!editMode) openHabits();
               }}
             />
           );
@@ -886,7 +913,7 @@ export const App: React.FC = () => {
               heightCells={heightCells}
               onUpdate={patchSelf}
               onOpenModal={() => {
-                if (!editMode) setActiveWeatherModal(targetRef);
+                if (!editMode) openWeather(targetRef);
               }}
             />
           );
@@ -897,7 +924,7 @@ export const App: React.FC = () => {
               widthCells={widthCells}
               heightCells={heightCells}
               onOpenModal={() => {
-                if (!editMode) setActiveCalendarModal(targetRef);
+                if (!editMode) openCalendar(targetRef);
               }}
             />
           );
@@ -910,10 +937,7 @@ export const App: React.FC = () => {
               onOpenModal={() => {
                 if (!editMode) setActiveShortcutsModal(targetRef);
               }}
-              onOpenSettings={() => {
-                setSettingsInitialTab(undefined);
-                setSettingsOpen(true);
-              }}
+              onOpenSettings={() => openSettings()}
             />
           );
         case 'calculator':
@@ -995,10 +1019,7 @@ export const App: React.FC = () => {
                 if (!editMode) setActiveTranslateModal(targetRef);
               }}
               onOpenAiSettings={() => {
-                if (!editMode) {
-                  setSettingsInitialTab('ai');
-                  setSettingsOpen(true);
-                }
+                if (!editMode) openSettings('ai');
               }}
             />
           );
@@ -1010,10 +1031,7 @@ export const App: React.FC = () => {
               heightCells={heightCells}
               onUpdate={patchSelf}
               onOpenMailSettings={() => {
-                if (!editMode) {
-                  setSettingsInitialTab('mail');
-                  setSettingsOpen(true);
-                }
+                if (!editMode) openSettings('mail');
               }}
             />
           );
@@ -1029,10 +1047,7 @@ export const App: React.FC = () => {
                 }
               }}
               onOpenAiSettings={() => {
-                if (!editMode) {
-                  setSettingsInitialTab('ai');
-                  setSettingsOpen(true);
-                }
+                if (!editMode) openSettings('ai');
               }}
             />
           );
@@ -1077,8 +1092,14 @@ export const App: React.FC = () => {
       editMode,
       folderClosing,
       openAiAssistant,
+      openCalendar,
       openFolderState?.id,
       openFolderState?.location,
+      openHabits,
+      openNotepad,
+      openSettings,
+      openTodo,
+      openWeather,
       setStackActiveIndex,
       updateWidgetTarget,
     ]
@@ -1157,6 +1178,45 @@ export const App: React.FC = () => {
     activeBookmarkFolderModal,
     'bookmarks-folder'
   );
+
+  const calendarGenie = getGenieWindowProps('calendar');
+  const notepadGenie = getGenieWindowProps('notepad');
+  const todoGenie = getGenieWindowProps('todo');
+  const weatherGenie = getGenieWindowProps('weather');
+  const habitsGenie = getGenieWindowProps('habits');
+  const settingsGenie = getGenieWindowProps('settings');
+  const aiGenie = getGenieWindowProps('ai-assistant');
+
+  useEffect(() => {
+    if (calendarGenie.mounted && activeCalendarModal && !liveCalendarData) {
+      closeGenieWindow('calendar');
+      setActiveCalendarModal(null);
+    }
+    if (weatherGenie.mounted && activeWeatherModal && !liveWeatherData) {
+      closeGenieWindow('weather');
+      setActiveWeatherModal(null);
+    }
+    if (todoGenie.mounted && activeTodoModal && !liveTodoData) {
+      setActiveTodoModal(null);
+    }
+    if (notepadGenie.mounted && activeNotepadWidgetId && !liveNotepadData) {
+      setActiveNotepadWidgetId(null);
+    }
+  }, [
+    activeCalendarModal,
+    activeNotepadWidgetId,
+    activeTodoModal,
+    activeWeatherModal,
+    calendarGenie.mounted,
+    closeGenieWindow,
+    liveCalendarData,
+    liveNotepadData,
+    liveTodoData,
+    liveWeatherData,
+    notepadGenie.mounted,
+    todoGenie.mounted,
+    weatherGenie.mounted,
+  ]);
   const getWidgetDisplayLabel = useCallback(
     (target: ScreenItem): string => resolveWidgetDisplayLabel(target, t),
     [t]
@@ -1383,8 +1443,9 @@ export const App: React.FC = () => {
           hiddenFolderId={openFolderState?.location === 'dock' ? openFolderState.id : null}
           folderClosing={folderClosing}
           minimizedWindows={minimizedDockWindows}
-          onRestoreMinimizedWindow={handleRestoreMinimizedWindow}
+          onRestoreMinimizedWindow={handleRestoreMinimizedById}
           minimizedSlotRefs={minimizedSlotRefs}
+          minimizedSlotFinalRectMeasurerRef={minimizedSlotFinalRectMeasurerRef}
           onSetEditMode={setEditMode}
           onOpenFolder={(id, originRect) => {
             setFolderClosing(false);
@@ -1402,10 +1463,7 @@ export const App: React.FC = () => {
             }
           }}
           onOpenAddModal={openAddLibraryModal}
-          onOpenSettings={() => {
-            setSettingsInitialTab(undefined);
-            setSettingsOpen(true);
-          }}
+          onOpenSettings={() => openSettings()}
         />
 
         <DragOverlay zIndex={50} dropAnimation={dropAnimation}>
@@ -1495,11 +1553,22 @@ export const App: React.FC = () => {
         onOpenBookmarksModal={openAddLibraryModal}
         onPreviewDropLayout={setPreviewLayout}
       />
-      {settingsOpen && (
+      {settingsGenie.mounted && (
         <SettingsModal
-          open={settingsOpen}
+          open={settingsGenie.open}
+          minimized={settingsGenie.minimized}
+          onMinimizeWindow={settingsGenie.onMinimizeWindow}
+          dialogElementRef={settingsGenie.dialogElementRef}
+          backdropElementRef={settingsGenie.backdropElementRef}
+          hiddenForGenie={settingsGenie.hiddenForGenie}
+          skipEnterAnimation={settingsGenie.skipEnterAnimation}
           initialTab={settingsInitialTab}
-          onClose={() => setSettingsOpen(false)}
+          pendingTab={settingsPendingTab}
+          onConsumePendingTab={consumeSettingsPendingTab}
+          onClose={() => {
+            setSettingsPendingTab(null);
+            settingsGenie.onClose();
+          }}
         />
       )}
       {openFolderData && (
@@ -1531,9 +1600,17 @@ export const App: React.FC = () => {
           }}
         />
       )}
-      {(activeTodoModal || todoModalOpen) && (
+      {todoGenie.mounted && (
         <TodoModal
-          open
+          open={todoGenie.open}
+          minimized={todoGenie.minimized}
+          onMinimizeWindow={todoGenie.onMinimizeWindow}
+          dialogElementRef={todoGenie.dialogElementRef}
+          backdropElementRef={todoGenie.backdropElementRef}
+          hiddenForGenie={todoGenie.hiddenForGenie}
+          skipEnterAnimation={todoGenie.skipEnterAnimation}
+          pendingTargetNonce={todoPendingTargetNonce}
+          onConsumePendingTarget={consumeTodoPendingTarget}
           widgetData={activeTodoModal ? liveTodoData : null}
           onUpdateWidget={
             activeTodoModal
@@ -1542,13 +1619,22 @@ export const App: React.FC = () => {
           }
           onClose={() => {
             setActiveTodoModal(null);
-            setTodoModalOpen(false);
+            setTodoPendingTargetNonce(0);
+            todoGenie.onClose();
           }}
         />
       )}
-      {notepadModalOpen && (
+      {notepadGenie.mounted && (
         <NotepadModal
-          open={notepadModalOpen}
+          open={notepadGenie.open}
+          minimized={notepadGenie.minimized}
+          onMinimizeWindow={notepadGenie.onMinimizeWindow}
+          dialogElementRef={notepadGenie.dialogElementRef}
+          backdropElementRef={notepadGenie.backdropElementRef}
+          hiddenForGenie={notepadGenie.hiddenForGenie}
+          skipEnterAnimation={notepadGenie.skipEnterAnimation}
+          pendingNoteId={notepadPendingNoteId}
+          onConsumePendingNoteId={consumeNotepadPendingNoteId}
           widgetData={liveNotepadData}
           onUpdateWidget={
             liveNotepadData && activeNotepadWidgetId
@@ -1556,13 +1642,23 @@ export const App: React.FC = () => {
               : undefined
           }
           onClose={() => {
-            setNotepadModalOpen(false);
             setActiveNotepadWidgetId(null);
+            setNotepadPendingNoteId(null);
+            notepadGenie.onClose();
           }}
         />
       )}
-      {habitsModalOpen && (
-        <HabitsModal open={habitsModalOpen} onClose={() => setHabitsModalOpen(false)} />
+      {habitsGenie.mounted && (
+        <HabitsModal
+          open={habitsGenie.open}
+          minimized={habitsGenie.minimized}
+          onMinimizeWindow={habitsGenie.onMinimizeWindow}
+          dialogElementRef={habitsGenie.dialogElementRef}
+          backdropElementRef={habitsGenie.backdropElementRef}
+          hiddenForGenie={habitsGenie.hiddenForGenie}
+          skipEnterAnimation={habitsGenie.skipEnterAnimation}
+          onClose={habitsGenie.onClose}
+        />
       )}
       {liveCountdownData && (
         <CountdownModal
@@ -1576,21 +1672,39 @@ export const App: React.FC = () => {
           onClose={() => setActiveCountdownModal(null)}
         />
       )}
-      {liveWeatherData && (
+      {weatherGenie.mounted && liveWeatherData && (
         <WeatherModal
-          open
+          open={weatherGenie.open}
+          minimized={weatherGenie.minimized}
+          onMinimizeWindow={weatherGenie.onMinimizeWindow}
+          dialogElementRef={weatherGenie.dialogElementRef}
+          backdropElementRef={weatherGenie.backdropElementRef}
+          hiddenForGenie={weatherGenie.hiddenForGenie}
+          skipEnterAnimation={weatherGenie.skipEnterAnimation}
+          pendingTargetNonce={weatherPendingTargetNonce}
+          onConsumePendingTarget={consumeWeatherPendingTarget}
           data={liveWeatherData}
           onUpdate={(patch) => {
             if (activeWeatherModal) {
               updateWidgetTarget(activeWeatherModal, patch);
             }
           }}
-          onClose={() => setActiveWeatherModal(null)}
+          onClose={() => {
+            setActiveWeatherModal(null);
+            setWeatherPendingTargetNonce(0);
+            weatherGenie.onClose();
+          }}
         />
       )}
-      {liveCalendarData && (
+      {calendarGenie.mounted && liveCalendarData && (
         <CalendarModal
-          open
+          open={calendarGenie.open}
+          minimized={calendarGenie.minimized}
+          onMinimizeWindow={calendarGenie.onMinimizeWindow}
+          dialogElementRef={calendarGenie.dialogElementRef}
+          backdropElementRef={calendarGenie.backdropElementRef}
+          hiddenForGenie={calendarGenie.hiddenForGenie}
+          skipEnterAnimation={calendarGenie.skipEnterAnimation}
           data={liveCalendarData}
           onUpdate={(patch) => {
             if (activeCalendarModal) {
@@ -1600,7 +1714,10 @@ export const App: React.FC = () => {
               }
             }
           }}
-          onClose={() => setActiveCalendarModal(null)}
+          onClose={() => {
+            setActiveCalendarModal(null);
+            calendarGenie.onClose();
+          }}
         />
       )}
       {liveClockData && activeClockModal && (
@@ -1632,49 +1749,32 @@ export const App: React.FC = () => {
           open
           data={liveTranslateData}
           onUpdate={(patch) => updateWidgetTarget(activeTranslateModal, patch)}
-          onOpenAiSettings={() => {
-            setSettingsInitialTab('ai');
-            setSettingsOpen(true);
-          }}
+          onOpenAiSettings={() => openSettings('ai')}
           onClose={() => setActiveTranslateModal(null)}
         />
       )}
-      <AiAssistantModal
-        open={aiAssistantOpen}
-        minimized={aiAssistantMinimized}
-        initialPrompt={aiInitialPrompt}
-        initialDraftOnly={aiInitialDraftOnly}
-        onConsumeInitialPrompt={() => {
-          setAiInitialPrompt('');
-          setAiInitialDraftOnly(false);
-        }}
-        onOpenAiSettings={() => {
-          setAiSkipEnterAnim(false);
-          setAiDockThumbHidden(false);
-          setAiAssistantMinimized(false);
-          setAiAssistantOpen(false);
-          setSettingsInitialTab('ai');
-          setSettingsOpen(true);
-        }}
-        onMinimize={() => {
-          setAiSkipEnterAnim(false);
-          setAiDockThumbHidden(false);
-          setAiAssistantMinimized(true);
-          setAiAssistantOpen(false);
-        }}
-        onMinimizeWindow={handleMinimizeAiAssistant}
-        dialogElementRef={aiDialogElRef}
-        backdropElementRef={aiBackdropElRef}
-        hiddenForGenie={aiGenieHiding}
-        skipEnterAnimation={aiSkipEnterAnim}
-        onClose={() => {
-          setAiSkipEnterAnim(false);
-          setAiGenieHiding(false);
-          setAiDockThumbHidden(false);
-          setAiAssistantMinimized(false);
-          setAiAssistantOpen(false);
-        }}
-      />
+      {aiGenie.mounted && (
+        <AiAssistantModal
+          open={aiGenie.open}
+          minimized={aiGenie.minimized}
+          initialPrompt={aiInitialPrompt}
+          initialDraftOnly={aiInitialDraftOnly}
+          onConsumeInitialPrompt={() => {
+            setAiInitialPrompt('');
+            setAiInitialDraftOnly(false);
+          }}
+          onOpenAiSettings={() => {
+            closeGenieWindow('ai-assistant');
+            openSettings('ai');
+          }}
+          onMinimizeWindow={aiGenie.onMinimizeWindow}
+          dialogElementRef={aiGenie.dialogElementRef}
+          backdropElementRef={aiGenie.backdropElementRef}
+          hiddenForGenie={aiGenie.hiddenForGenie}
+          skipEnterAnimation={aiGenie.skipEnterAnimation}
+          onClose={aiGenie.onClose}
+        />
+      )}
       {liveCalculatorData && activeCalculatorModal && (
         <CalculatorModal
           open
@@ -1860,8 +1960,7 @@ export const App: React.FC = () => {
         }}
         onOpenWallpaper={() => {
           setContextMenuPos(null);
-          setSettingsInitialTab('background');
-          setSettingsOpen(true);
+          openSettings('background');
         }}
         onToggleEditMode={() => {
           setContextMenuPos(null);
@@ -1888,8 +1987,7 @@ export const App: React.FC = () => {
         }}
         onOpenSettings={() => {
           setContextMenuPos(null);
-          setSettingsInitialTab(undefined);
-          setSettingsOpen(true);
+          openSettings();
         }}
       />
 

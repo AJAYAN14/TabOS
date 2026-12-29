@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   Check,
@@ -38,6 +38,7 @@ import {
 } from '../../platform/weather';
 import { MacTrafficLights } from '../ui/Modal';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
+import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import {
@@ -70,6 +71,17 @@ type ActivePlaceTarget =
 
 interface WeatherModalProps {
   open: boolean;
+  minimized?: boolean;
+  onMinimizeWindow?: (
+    dialogEl: HTMLDivElement | null,
+    onBeforeMinimize?: () => void
+  ) => void;
+  dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  backdropElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  hiddenForGenie?: boolean;
+  skipEnterAnimation?: boolean;
+  pendingTargetNonce?: number;
+  onConsumePendingTarget?: () => void;
   data: WeatherWidgetData | null;
   onUpdate: (patch: Partial<WeatherWidgetData>) => void;
   onClose: () => void;
@@ -95,7 +107,20 @@ function getRealCachedCoord(snap: WeatherSnapshot | null | undefined): string | 
   return snap.coord;
 }
 
-export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate, onClose }) => {
+export const WeatherModal: React.FC<WeatherModalProps> = ({
+  open,
+  minimized = false,
+  onMinimizeWindow,
+  dialogElementRef,
+  backdropElementRef,
+  hiddenForGenie = false,
+  skipEnterAnimation = false,
+  pendingTargetNonce = 0,
+  onConsumePendingTarget,
+  data,
+  onUpdate,
+  onClose,
+}) => {
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
   const registerModal = useAppStore((s) => s.registerModal);
@@ -127,17 +152,24 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
   const apiPopoverRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const apiHostInputRef = useRef<HTMLInputElement | null>(null);
+  const stageScrollRef = useRef<HTMLDivElement | null>(null);
+  const savedStageScrollTopRef = useRef<number | null>(null);
   const searchSeqRef = useRef(0);
+  const wasMinimizedRef = useRef(false);
+  const prevOpenRef = useRef(false);
+
+  const isVisible = open && Boolean(data);
 
   const surfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: getWeatherModalRadius,
-    enabled: open && !fullscreen,
+    enabled: isVisible && !fullscreen,
   });
 
   const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
-    open,
+    open: isVisible,
     onClose,
     fullscreen,
+    skipEnterAnimation,
     offsetDamp: 0.24,
     initialScale: 0.91,
     response: 0.28,
@@ -146,20 +178,90 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
     animateBackdropOpacity: false,
   });
 
-  useEffect(() => {
-    if (!open || !data) return;
-    registerModal();
-    setFullscreen(false);
-    setSidebarOpen(typeof window !== 'undefined' ? window.innerWidth >= 700 : true);
-    setCityQuery('');
-    setCityResults([]);
-    setSearchError(null);
-    setErrorMsg(null);
-    setApiPopoverOpen(false);
-    setStageScrolled(false);
-    setHostDraft(data.apiHost ?? '');
-    setKeyDraft(data.apiKey ?? '');
+  const {
+    hiddenForGenieRef,
+    minimizedRef,
+    skipEnterAnimationRef,
+    handleMinimizeClick,
+    genieBackdropClassName,
+    genieDialogClassName,
+  } = useGenieWindowBinding({
+    open: isVisible,
+    minimized,
+    hiddenForGenie,
+    skipEnterAnimation,
+    dialogRef,
+    backdropRef,
+    dialogElementRef,
+    backdropElementRef,
+    onMinimizeWindow,
+    onBeforeMinimize: () => {
+      if (stageScrollRef.current) {
+        savedStageScrollTopRef.current = stageScrollRef.current.scrollTop;
+      }
+      searchSeqRef.current += 1;
+      setApiPopoverOpen(false);
+      setCityQuery('');
+      setCityResults([]);
+      setSearchError(null);
+      setSearching(false);
+    },
+    onClose,
+  });
 
+  useEffect(() => {
+    if (!isVisible || !data) {
+      wasMinimizedRef.current = Boolean(minimizedRef.current);
+      prevOpenRef.current = false;
+      return;
+    }
+    registerModal();
+    if (!prevOpenRef.current) {
+      prevOpenRef.current = true;
+      const isRestoring =
+        wasMinimizedRef.current || Boolean(skipEnterAnimationRef.current);
+      if (!isRestoring) {
+        savedStageScrollTopRef.current = null;
+        setFullscreen(false);
+        setSidebarOpen(typeof window !== 'undefined' ? window.innerWidth >= 700 : true);
+        setCityQuery('');
+        setCityResults([]);
+        setSearchError(null);
+        setErrorMsg(null);
+        setApiPopoverOpen(false);
+        setStageScrolled(false);
+        setHostDraft(data.apiHost ?? '');
+        setKeyDraft(data.apiKey ?? '');
+
+        if (data.locationMode === 'custom' && data.customLocationId && data.customLocationName) {
+          setActiveTarget({
+            kind: 'city',
+            locationId: data.customLocationId,
+            name: data.customLocationName,
+            coord: data.cached?.coord,
+          });
+          if (data.cached) {
+            setEphemeralSnapshots((prev) => ({
+              ...prev,
+              [data.customLocationId!]: data.cached!,
+            }));
+          }
+        } else {
+          setActiveTarget({ kind: 'auto' });
+          if (data.cached) {
+            setAutoSnapshotCache(data.cached);
+          }
+        }
+      }
+    }
+
+    return () => {
+      unregisterModal();
+    };
+  }, [isVisible, registerModal, unregisterModal, minimizedRef, skipEnterAnimationRef]);
+
+  useLayoutEffect(() => {
+    if (!isVisible || !data || !pendingTargetNonce) return;
     if (data.locationMode === 'custom' && data.customLocationId && data.customLocationName) {
       setActiveTarget({
         kind: 'city',
@@ -179,11 +281,19 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
         setAutoSnapshotCache(data.cached);
       }
     }
+    setStageScrolled(false);
+    savedStageScrollTopRef.current = 0;
+    if (stageScrollRef.current) {
+      stageScrollRef.current.scrollTop = 0;
+    }
+    onConsumePendingTarget?.();
+  }, [isVisible, data, pendingTargetNonce, onConsumePendingTarget]);
 
-    return () => {
-      unregisterModal();
-    };
-  }, [open, registerModal, unregisterModal]);
+  useLayoutEffect(() => {
+    if (!isVisible || !stageScrollRef.current || savedStageScrollTopRef.current === null) return;
+    stageScrollRef.current.scrollTop = savedStageScrollTopRef.current;
+    savedStageScrollTopRef.current = null;
+  }, [isVisible]);
 
   useEffect(() => {
     if (!open || !data) return;
@@ -204,9 +314,9 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
   }, [open, data?.locationMode, data?.customLocationId, data?.cached]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!isVisible) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || hiddenForGenieRef.current) return;
       if (apiPopoverOpen) {
         setApiPopoverOpen(false);
       } else if (cityQuery || cityResults.length > 0) {
@@ -219,7 +329,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, apiPopoverOpen, cityQuery, cityResults.length, requestClose]);
+  }, [isVisible, apiPopoverOpen, cityQuery, cityResults.length, requestClose, hiddenForGenieRef]);
 
   useEffect(() => {
     if (!apiPopoverOpen) return;
@@ -722,14 +832,14 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
       ref={backdropRef}
       className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#10141d]/38 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''}`}
+      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
         ref={dialogRef}
-        className={`flex will-change-transform ${
+        className={`flex will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen'
             : 'w-[min(126vmin,94vw)] h-[min(84vmin,88vh)] min-w-[min(680px,94vw)] min-h-[min(500px,88vh)] max-w-[94vw] max-h-[88vh] drop-shadow-[0_28px_68px_rgba(0,0,0,0.44)]'
@@ -753,6 +863,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
             <MacTrafficLights
               variant="dark"
               onClose={requestClose}
+              onMinimize={handleMinimizeClick}
               onToggleFullscreen={() => setFullscreen((v) => !v)}
               fullscreen={fullscreen}
             />
@@ -1187,6 +1298,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({ open, data, onUpdate
 
             {/* 可滚动天气主内容区 */}
             <div
+              ref={stageScrollRef}
               onScroll={(e) => setStageScrolled(e.currentTarget.scrollTop > 10)}
               className="flex-1 min-h-0 overflow-y-auto px-5 pb-6 pt-1 sm:px-7"
             >

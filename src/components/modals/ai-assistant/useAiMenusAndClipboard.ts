@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AiConfigItem, AiSettings } from '../../../types';
 import type { AiPendingAttachment } from '../../../platform/aiAttachments';
+import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../../hooks/motion/useGenieWindowManager';
 import type {
   ComposerContextMenuState,
   ModelMenuAnchorState,
@@ -9,6 +10,7 @@ import type {
 
 interface UseAiMenusAndClipboardParams {
   open: boolean;
+  minimized?: boolean;
   canSwitchModel: boolean;
   modelConfigs: AiConfigItem[];
   updateAiSettings: (patch: Partial<AiSettings>) => void;
@@ -20,6 +22,7 @@ interface UseAiMenusAndClipboardParams {
 
 export function useAiMenusAndClipboard({
   open,
+  minimized = false,
   canSwitchModel,
   modelConfigs,
   updateAiSettings,
@@ -33,6 +36,8 @@ export function useAiMenusAndClipboard({
     useState<ComposerContextMenuState | null>(null);
   const [modelMenuAnchor, setModelMenuAnchor] = useState<ModelMenuAnchorState | null>(null);
   const modelMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const minimizedRef = useRef(minimized);
+  minimizedRef.current = minimized;
 
   const handleSelectModelConfig = useCallback(
     (cfg: AiConfigItem) => {
@@ -56,10 +61,12 @@ export function useAiMenusAndClipboard({
     if (!open) {
       setMsgContextMenu(null);
       setComposerContextMenu(null);
-      setPendingAttachments([]);
-      setSessionAttachmentsByMsgId({});
+      if (!minimizedRef.current) {
+        setPendingAttachments([]);
+        setSessionAttachmentsByMsgId({});
+      }
     }
-  }, [canSwitchModel, open]);
+  }, [canSwitchModel, open, setPendingAttachments, setSessionAttachmentsByMsgId]);
 
   useEffect(() => {
     if (!msgContextMenu && !composerContextMenu && !modelMenuAnchor) return;
@@ -77,11 +84,13 @@ export function useAiMenusAndClipboard({
     window.addEventListener('scroll', closeMenu, true);
     window.addEventListener('resize', closeMenu);
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, closeMenu);
     return () => {
       window.removeEventListener('mousedown', closeMenu);
       window.removeEventListener('scroll', closeMenu, true);
       window.removeEventListener('resize', closeMenu);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, closeMenu);
     };
   }, [msgContextMenu, composerContextMenu, modelMenuAnchor]);
 

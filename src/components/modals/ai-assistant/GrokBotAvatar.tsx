@@ -1,10 +1,52 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { createGrokBot, type GrokBotInstance, type GrokBotState } from '../../../engine/grokBotEngine';
+import { normalizeAiPetColor } from '../../../store/slices/persistence';
 import { prefersReducedMotion } from '../../../utils/spring';
 import {
   BOT_VIEWBOX_SIZE,
   buildBotTheme,
 } from '../../desktop/aiPet/petTypesAndUtils';
+
+interface GrokBotDockIconProps {
+  color: string;
+  className?: string;
+}
+
+export const GrokBotDockIcon: React.FC<GrokBotDockIconProps> = React.memo(
+  ({ color, className = 'h-full w-full block' }) => {
+    const uid = useId().replace(/:/g, '');
+    const bgId = `grok-dock-bg-${uid}`;
+    const bodyColor = normalizeAiPetColor(color);
+
+    return (
+      <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+        <defs>
+          <linearGradient id={bgId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="100%" stopColor="#f2f4f8" />
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" fill={`url(#${bgId})`} />
+        <circle cx="32" cy="32" r="22" fill={bodyColor} />
+        <path
+          d="M20.5 32 Q25 25 29.5 32"
+          fill="none"
+          stroke="#000000"
+          strokeWidth="4.8"
+          strokeLinecap="round"
+        />
+        <path
+          d="M35.5 32 Q40 25 44.5 32"
+          fill="none"
+          stroke="#000000"
+          strokeWidth="4.8"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+);
+GrokBotDockIcon.displayName = 'GrokBotDockIcon';
 
 interface GrokBotAvatarProps {
   color: string;

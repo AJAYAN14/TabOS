@@ -8,6 +8,7 @@ import {
   withElementVisibleForSnapshot,
   type StyleVisibilityTarget,
 } from '../../../components/ui/MacGenieEffect';
+import { computeDockFitMetrics } from '../../../components/desktop/Dock';
 
 describe('prepareWindowEnterStyles', () => {
   it('skipEnterAnimation 为 true 时保留隐藏样式并仅清空 transform', () => {
@@ -85,9 +86,9 @@ describe('prepareWindowEnterStyles', () => {
 describe('resolveGenieFinishResetState', () => {
   it('minimize 完成后复位神灯标记并关闭窗口，保留最小化态', () => {
     expect(resolveGenieFinishResetState('minimize')).toEqual({
-      aiDockThumbHidden: false,
-      aiGenieHiding: false,
-      aiSkipEnterAnim: false,
+      dockThumbHidden: false,
+      windowGenieHiding: false,
+      skipEnterAnim: false,
       closeWindow: true,
       clearMinimized: false,
     });
@@ -95,9 +96,9 @@ describe('resolveGenieFinishResetState', () => {
 
   it('restore 完成后复位神灯标记与跳过入场标记，并清除最小化态', () => {
     expect(resolveGenieFinishResetState('restore')).toEqual({
-      aiDockThumbHidden: false,
-      aiGenieHiding: false,
-      aiSkipEnterAnim: false,
+      dockThumbHidden: false,
+      windowGenieHiding: false,
+      skipEnterAnim: false,
       closeWindow: false,
       clearMinimized: true,
     });
@@ -164,5 +165,104 @@ describe('withElementVisibleForSnapshot', () => {
 
     expect(result).toBe(42);
     expect(mock.calls).toEqual([]);
+  });
+});
+
+describe('computeDockFitMetrics', () => {
+  it('满载 14 主图标与 7 个最小化缩略图时，各桌面视口静止与悬停峰值均不超过 96vw', () => {
+    const cases = [
+      { w: 768, h: 1024, base: 32 },
+      { w: 1024, h: 768, base: 45 },
+      { w: 1280, h: 720, base: 59 },
+      { w: 1440, h: 900, base: 69 },
+      { w: 1920, h: 1080, base: 83 },
+      { w: 2560, h: 1440, base: 110 },
+    ];
+    for (const c of cases) {
+      const m = computeDockFitMetrics({
+        viewportWidth: c.w,
+        viewportHeight: c.h,
+        dockItemSize: c.base,
+        mainCount: 14,
+        hasMainSection: true,
+        minimizedCount: 7,
+      });
+      expect(m.restingWidth + m.hoverExtraPx).toBeLessThanOrEqual(m.availableWidth + 0.01);
+      expect(m.fitScale).toBeGreaterThanOrEqual(0.56);
+      expect(m.fitScale).toBeLessThanOrEqual(1);
+      expect(m.effectiveMaxScale).toBeGreaterThanOrEqual(1);
+      expect(m.effectiveMaxScale).toBeLessThanOrEqual(1.4);
+    }
+  });
+
+  it('视口宽裕且项数较少时保持 1 倍尺寸与完整 1.4x 放大倍率', () => {
+    const m = computeDockFitMetrics({
+      viewportWidth: 1440,
+      viewportHeight: 900,
+      dockItemSize: 64,
+      mainCount: 6,
+      hasMainSection: true,
+      minimizedCount: 2,
+    });
+    expect(m.fitScale).toBe(1);
+    expect(m.effectiveItemSize).toBe(64);
+    expect(m.effectiveMaxScale).toBe(1.4);
+  });
+
+  it('minimizedCount 在 0 到 2 浮点连续插值期间 restingWidth 单调连续且无阶跃突变', () => {
+    const samples: Array<{ count: number; restingWidth: number; fitScale: number }> = [];
+    for (let step = 0; step <= 40; step += 1) {
+      const count = step * 0.05;
+      const m = computeDockFitMetrics({
+        viewportWidth: 1280,
+        viewportHeight: 720,
+        dockItemSize: 59,
+        mainCount: 13,
+        hasMainSection: true,
+        minimizedCount: count,
+      });
+      samples.push({
+        count,
+        restingWidth: m.restingWidth,
+        fitScale: m.fitScale,
+      });
+    }
+
+    for (let i = 1; i < samples.length; i += 1) {
+      const prev = samples[i - 1];
+      const curr = samples[i];
+      expect(curr.fitScale).toBeLessThanOrEqual(prev.fitScale + 1e-6);
+      // 步长 0.05 下相邻采样点静止总宽变化平滑（远小于整槽位或整分隔线阶跃）
+      expect(Math.abs(curr.restingWidth - prev.restingWidth)).toBeLessThan(8);
+    }
+
+    // 宽裕视口（fitScale 恒为 1）下 0 -> 1 -> 2 全程严格线性分段连续
+    const roomy0 = computeDockFitMetrics({
+      viewportWidth: 1920,
+      viewportHeight: 1080,
+      dockItemSize: 60,
+      mainCount: 4,
+      hasMainSection: true,
+      minimizedCount: 0,
+    });
+    const roomyNearZero = computeDockFitMetrics({
+      viewportWidth: 1920,
+      viewportHeight: 1080,
+      dockItemSize: 60,
+      mainCount: 4,
+      hasMainSection: true,
+      minimizedCount: 0.01,
+    });
+    const roomy1 = computeDockFitMetrics({
+      viewportWidth: 1920,
+      viewportHeight: 1080,
+      dockItemSize: 60,
+      mainCount: 4,
+      hasMainSection: true,
+      minimizedCount: 1,
+    });
+    expect(roomyNearZero.restingWidth - roomy0.restingWidth).toBeGreaterThan(0);
+    expect(roomyNearZero.restingWidth - roomy0.restingWidth).toBeLessThan(1.5);
+    expect(roomy1.restingWidth).toBeGreaterThan(roomyNearZero.restingWidth);
   });
 });

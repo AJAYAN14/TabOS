@@ -29,10 +29,8 @@ import {
 import { createPortal } from 'react-dom';
 import type { NoteAttachment, NoteItem } from '../../../types';
 import { useT } from '../../../i18n';
-import {
-  loadImageFromDB,
-  saveImageToDB,
-} from '../../../platform/storage';
+import { loadImageFromDB, saveImageToDB } from '../../../platform/storage';
+import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../../hooks/motion/useGenieWindowManager';
 import {
   downloadTextFile,
   exportNoteAsImage,
@@ -72,6 +70,8 @@ interface NotesEditorPaneProps {
   copied: boolean;
   hasSearchOrFilter: boolean;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
+  editorScrollRef?: React.RefObject<HTMLDivElement | null>;
+  commitEditorRef?: React.MutableRefObject<((force?: boolean) => void) | null>;
   checklistSignal?: number;
   onFocusEditor: () => void;
   onNewNote: () => void;
@@ -270,6 +270,8 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
   copied,
   hasSearchOrFilter,
   searchInputRef,
+  editorScrollRef,
+  commitEditorRef,
   checklistSignal = 0,
   onFocusEditor,
   onNewNote,
@@ -376,6 +378,30 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
       cleanHtml,
       attachmentsChanged ? syncedAttachments : undefined
     );
+  }, []);
+
+  useEffect(() => {
+    if (!commitEditorRef) return;
+    commitEditorRef.current = commitEditorNow;
+    return () => {
+      if (commitEditorRef.current === commitEditorNow) {
+        commitEditorRef.current = null;
+      }
+    };
+  }, [commitEditorRef, commitEditorNow]);
+
+  useEffect(() => {
+    const onDismissTransients = () => {
+      setFormatOpen(false);
+      setShareOpen(false);
+      setMoreMenuOpen(false);
+      setEditorCtx(null);
+      setEditorSubmenu(null);
+      setAttCtx(null);
+      setPreviewImage(null);
+    };
+    window.addEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
+    return () => window.removeEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
   }, []);
 
   const scheduleEditorCommit = useCallback(() => {
@@ -1775,6 +1801,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
       )}
 
       <div
+        ref={editorScrollRef}
         className={`relative flex flex-1 min-h-0 flex-col overflow-y-auto pb-6 pt-3 cursor-text ${
           isDraggingFile
             ? systemDark

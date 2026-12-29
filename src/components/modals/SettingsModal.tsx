@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -23,6 +23,7 @@ import { useStoredImage } from '../../hooks/useStoredImage';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useAccountDisplay } from '../../hooks/useAccountDisplay';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
+import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { useT } from '../../i18n';
 import { MAC_ROUNDED_FONT, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import { getAccountAvatarInitialStyle } from '../../services/supabase/accountPreview';
@@ -81,7 +82,18 @@ function writeLastSettingsTab(nextTab: SettingsTab): void {
 
 interface SettingsModalProps {
   open: boolean;
+  minimized?: boolean;
+  onMinimizeWindow?: (
+    dialogEl: HTMLDivElement | null,
+    onBeforeMinimize?: () => void
+  ) => void;
+  dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  backdropElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  hiddenForGenie?: boolean;
+  skipEnterAnimation?: boolean;
   initialTab?: SettingsTab;
+  pendingTab?: SettingsTab | null;
+  onConsumePendingTab?: () => void;
   onClose: () => void;
 }
 
@@ -102,7 +114,15 @@ interface SearchEntry {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
+  minimized = false,
+  onMinimizeWindow,
+  dialogElementRef,
+  backdropElementRef,
+  hiddenForGenie = false,
+  skipEnterAnimation = false,
   initialTab,
+  pendingTab = null,
+  onConsumePendingTab,
   onClose,
 }) => {
   const t = useT();
@@ -125,11 +145,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [now, setNow] = useState(() => new Date());
 
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
+  const savedScrollTopRef = useRef<number | null>(null);
+  const wasMinimizedRef = useRef(false);
+  const prevOpenRef = useRef(false);
+  const initialTabRef = useRef(initialTab);
+  initialTabRef.current = initialTab;
 
   const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
     open,
     onClose,
     fullscreen,
+    skipEnterAnimation,
     offsetDamp: 0.24,
     initialScale: 0.91,
     response: 0.28,
@@ -137,6 +163,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     exitDurationMs: 190,
     animateOpacity: false,
     animateBackdropOpacity: false,
+  });
+
+  const {
+    hiddenForGenieRef,
+    minimizedRef,
+    skipEnterAnimationRef,
+    handleMinimizeClick,
+    genieBackdropClassName,
+    genieDialogClassName,
+  } = useGenieWindowBinding({
+    open,
+    minimized,
+    hiddenForGenie,
+    skipEnterAnimation,
+    dialogRef,
+    backdropRef,
+    dialogElementRef,
+    backdropElementRef,
+    onMinimizeWindow,
+    onBeforeMinimize: () => {
+      if (contentScrollRef.current) {
+        savedScrollTopRef.current = contentScrollRef.current.scrollTop;
+      }
+    },
+    onClose,
   });
 
   const handleStatusMsg = useCallback((msg: SettingsStatusMsg | null) => {
@@ -212,25 +263,56 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   })();
 
   useEffect(() => {
-    if (!open) return;
-    const targetTab = initialTab ?? readLastSettingsTab();
-    setTab(targetTab);
-    setNavHistory([targetTab]);
-    writeLastSettingsTab(targetTab);
-    setHistoryIndex(0);
-    setSearchQuery('');
-    setContentScrolled(false);
-    setFullscreen(false);
+    if (!open) {
+      wasMinimizedRef.current = Boolean(minimizedRef.current);
+      prevOpenRef.current = false;
+      return;
+    }
     registerModal();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') requestClose();
-    };
-    window.addEventListener('keydown', onKey);
+    if (!prevOpenRef.current) {
+      prevOpenRef.current = true;
+      const isRestoring =
+        wasMinimizedRef.current || Boolean(skipEnterAnimationRef.current);
+      if (!isRestoring) {
+        savedScrollTopRef.current = null;
+        const targetTab = initialTabRef.current ?? readLastSettingsTab();
+        setTab(targetTab);
+        setNavHistory([targetTab]);
+        writeLastSettingsTab(targetTab);
+        setHistoryIndex(0);
+        setSearchQuery('');
+        setContentScrolled(false);
+        setFullscreen(false);
+      }
+    }
     return () => {
-      window.removeEventListener('keydown', onKey);
       unregisterModal();
     };
-  }, [open, initialTab, requestClose, registerModal, unregisterModal]);
+  }, [open, registerModal, unregisterModal, minimizedRef, skipEnterAnimationRef]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !hiddenForGenieRef.current) {
+        requestClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, requestClose, hiddenForGenieRef]);
+
+  useLayoutEffect(() => {
+    if (!open || !pendingTab) return;
+    savedScrollTopRef.current = null;
+    navigateToTab(pendingTab);
+    onConsumePendingTab?.();
+  }, [open, pendingTab, navigateToTab, onConsumePendingTab]);
+
+  useLayoutEffect(() => {
+    if (!open || !contentScrollRef.current || savedScrollTopRef.current === null) return;
+    contentScrollRef.current.scrollTop = savedScrollTopRef.current;
+    savedScrollTopRef.current = null;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -412,14 +494,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       ref={backdropRef}
       className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#121216]/28 backdrop-blur-[8px] ${
         fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''}`}
+      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
         ref={dialogRef}
-        className={`flex flex-col will-change-transform ${
+        className={`flex flex-col will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none'
             : 'w-[min(920px,94vw)] h-[min(720px,88vh)] min-h-[min(520px,88vh)]'
@@ -460,7 +542,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <MacTrafficLights
                   variant={isDark ? 'dark' : 'light'}
                   onClose={requestClose}
-                  onMinimize={requestClose}
+                  onMinimize={handleMinimizeClick}
                   onToggleFullscreen={() => setFullscreen((v) => !v)}
                   fullscreen={fullscreen}
                 />
