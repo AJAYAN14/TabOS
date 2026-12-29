@@ -40,6 +40,24 @@ export const CalendarEventPopover: React.FC<CalendarEventPopoverProps> = ({
   onDeleteEvent,
 }) => {
   const accentRed = systemDark ? MAC_RED_DARK : MAC_RED;
+  const panelWidth = 308;
+  const anchor = eventDraft.anchorRect;
+  const arrowSide = anchor
+    ? popoverPos.left >= anchor.right
+      ? 'left'
+      : popoverPos.left + panelWidth <= anchor.left
+      ? 'right'
+      : null
+    : null;
+  const arrowTop = anchor
+    ? Math.max(
+        20,
+        Math.min(
+          180,
+          anchor.top + (anchor.bottom - anchor.top) / 2 - popoverPos.top - 6
+        )
+      )
+    : 28;
 
   return createPortal(
     <div
@@ -50,7 +68,7 @@ export const CalendarEventPopover: React.FC<CalendarEventPopoverProps> = ({
       style={{
         left: `${popoverPos.left}px`,
         top: `${popoverPos.top}px`,
-        width: '308px',
+        width: `${panelWidth}px`,
         fontFamily: MAC_SYSTEM_FONT,
       }}
       className={`fixed z-[10120] rounded-[16px] border p-3 backdrop-blur-2xl select-none ${
@@ -59,6 +77,19 @@ export const CalendarEventPopover: React.FC<CalendarEventPopoverProps> = ({
           : 'bg-white/98 border-black/[0.1] text-[#1d1d1f] shadow-[0_18px_44px_rgba(15,23,42,0.22)]'
       }`}
     >
+      {arrowSide && (
+        <span
+          aria-hidden="true"
+          style={{ top: `${Math.round(arrowTop)}px` }}
+          className={`pointer-events-none absolute h-3 w-3 rotate-45 ${
+            arrowSide === 'left' ? '-left-[6.5px] border-l border-b' : '-right-[6.5px] border-r border-t'
+          } ${
+            systemDark
+              ? 'bg-[#26262a] border-white/[0.14]'
+              : 'bg-white border-black/[0.1]'
+          }`}
+        />
+      )}
       {eventDraft.mode === 'create' && onSwitchToReminder && (
         <div
           className={`relative mb-2.5 grid grid-cols-2 rounded-full p-[2px] ${

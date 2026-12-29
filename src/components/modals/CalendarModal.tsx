@@ -25,6 +25,7 @@ import {
 import {
   getCalendarHeadingDisplay,
   getDayViewLunarSubtitle,
+  getDayViewWeekdayText,
   getMiniMonthHeading,
   getShiftAriaLabels,
   getYearLegendText,
@@ -41,6 +42,7 @@ import { CalendarSidebar } from './calendar/CalendarSidebar';
 import { CalendarYearView } from './calendar/CalendarYearView';
 import { CalendarQuickAddPopover } from './calendar/CalendarQuickAddPopover';
 import { CalendarInspectorPanel } from './calendar/CalendarInspectorPanel';
+import type { SelectedHolidayInfo } from './calendar/CalendarAllDaySpanBar';
 import { CalendarInfoPopover } from './calendar/CalendarInfoPopover';
 import { CalendarSubscribePopover } from './calendar/CalendarSubscribePopover';
 import { useCalendarDerivedData } from './calendar/useCalendarDerivedData';
@@ -115,6 +117,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
   const [miniYear, setMiniYear] = useState(() => new Date().getFullYear());
   const [miniMonth, setMiniMonth] = useState(() => new Date().getMonth());
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [selectedHoliday, setSelectedHoliday] = useState<SelectedHolidayInfo | null>(null);
 
   const [renamingCalId, setRenamingCalId] = useState<string | null>(null);
   const [renamingCalValue, setRenamingCalValue] = useState('');
@@ -227,6 +230,20 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     addCalendar,
     updateCalendar,
     importCalendarEvents,
+    onAddNotifications: (items) => {
+      const now = Date.now();
+      const existing = calendarPrefs.notifications ?? [];
+      const next = [
+        ...items.map((item, idx) => ({
+          ...item,
+          id: `cal-notif-${now}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+          status: 'pending' as const,
+          createdAt: now,
+        })),
+        ...existing,
+      ];
+      updateCalendarPrefs({ notifications: next });
+    },
   });
 
   const {
@@ -335,6 +352,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     yearSuffix: t.calendarYearSuffix,
   });
 
+  const dayViewWeekdayText = getDayViewWeekdayText(anchorDate, lang);
   const dayViewLunarSubtitle = getDayViewLunarSubtitle(
     anchorDate,
     calendarPrefs.showHolidays,
@@ -501,21 +519,65 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     ? calendars.find((c) => c.id === calendarInfoId) ?? null
     : null;
 
-  const popoverPos = drafts.eventDraft
-    ? computeAnchoredPosition(
-        drafts.eventDraft.anchorRect,
-        308,
-        drafts.eventDraft.timeExpanded ? 430 : 286
-      )
-    : null;
+  const handleSwitchEventDraftToReminder = () => {
+    const curr = drafts.eventDraft;
+    if (!curr) return;
+    const d = parseCalendarDateKey(curr.startDate) ?? selectedDate;
+    drafts.setEventDraft(null);
+    drafts.setReminderDraft({
+      title: curr.title,
+      notes: curr.notes,
+      listId: todoLists[0]?.id ?? '',
+      hasDate: true,
+      dueDate: toDateKey(d),
+      hasTime: !curr.allDay,
+      dueTime: curr.startTime,
+      repeat: curr.repeat,
+      priority: 'none',
+      anchorRect: curr.anchorRect,
+    });
+  };
 
-  const reminderPopoverPos = drafts.reminderDraft
-    ? computeAnchoredPosition(
-        drafts.reminderDraft.anchorRect,
-        304,
-        drafts.reminderDraft.hasTime ? 360 : 332
-      )
-    : null;
+  const handleSwitchReminderDraftToEvent = () => {
+    const curr = drafts.reminderDraft;
+    if (!curr) return;
+    drafts.setReminderDraft(null);
+    drafts.setEventDraft({
+      mode: 'create',
+      title: curr.title,
+      calendarId: derived.defaultWritableCalendarId,
+      allDay: !curr.hasTime,
+      startDate: curr.dueDate,
+      endDate: curr.dueDate,
+      startTime: curr.dueTime,
+      endTime: curr.dueTime,
+      repeat: curr.repeat ?? 'none',
+      location: '',
+      url: '',
+      alertMinutes: null,
+      timeExpanded: false,
+      notes: curr.notes,
+      anchorRect: curr.anchorRect,
+    });
+  };
+
+  const popoverPos =
+    viewMode !== 'day' && drafts.eventDraft
+      ? computeAnchoredPosition(
+          drafts.eventDraft.anchorRect,
+          308,
+          drafts.eventDraft.timeExpanded ? 430 : 286
+        )
+      : null;
+
+  const reminderPopoverPos =
+    viewMode !== 'day' && drafts.reminderDraft
+      ? computeAnchoredPosition(
+          drafts.reminderDraft.anchorRect,
+          304,
+          drafts.reminderDraft.hasTime ? 360 : 332
+        )
+      : null;
 
   return (
     <div
@@ -568,7 +630,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             systemDark={systemDark}
             flatControlPillClass={flatControlPillClass}
             viewMode={viewMode}
-            inboxUpcomingItems={derived.inboxUpcomingItems}
+            unreadCount={derived.inboxPendingItems.length}
             t={t}
             onToggleSidebar={() => {
               if (inboxOpen) {
@@ -591,7 +653,8 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
           <CalendarSidebar
             sidebarOpen={sidebarOpen}
             inboxMode={inboxOpen}
-            inboxUpcomingItems={derived.inboxUpcomingItems}
+            inboxPendingItems={derived.inboxPendingItems}
+            inboxRepliedItems={derived.inboxRepliedItems}
             sidebarMotionClass={sidebarMotionClass}
             floatingSidebarClass={floatingSidebarClass}
             systemDark={systemDark}
@@ -610,6 +673,8 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             weekHeadersCompact={derived.weekHeadersCompact}
             miniCells={derived.miniCells}
             selectedKey={derived.selectedKey}
+            highlightedCalendarId={selectedEventObj?.calendarId ?? null}
+            highlightHolidaysRow={Boolean(!selectedEventObj && selectedHoliday)}
             t={t}
             dateHasActivity={derived.dateHasActivity}
             onSetContextMenu={setContextMenu}
@@ -639,6 +704,19 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
               actions.selectDateAndSync(date, viewMode === 'year' ? 'month' : undefined);
               if (eventId) setSelectedEventId(eventId);
             }}
+            onRespondNotification={(id, status) => {
+              const now = Date.now();
+              const next = (calendarPrefs.notifications ?? []).map((n) =>
+                n.id === id ? { ...n, status, respondedAt: now } : n
+              );
+              updateCalendarPrefs({ notifications: next });
+            }}
+            onClearRepliedNotifications={() => {
+              const next = (calendarPrefs.notifications ?? []).filter(
+                (n) => n.status === 'pending'
+              );
+              updateCalendarPrefs({ notifications: next });
+            }}
           />
 
           <main className="flex flex-1 min-w-0 min-h-0 flex-col">
@@ -653,6 +731,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
               searchQuery={searchQuery}
               searchResults={derived.searchResults}
               systemDark={systemDark}
+              hideSearchButton={viewMode === 'day'}
               flatControlPillClass={flatControlPillClass}
               flatGroupTrackClass={flatGroupTrackClass}
               t={t}
@@ -673,7 +752,9 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             <CalendarHeaderBar
               headingDisplay={headingDisplay}
               viewMode={viewMode}
+              dayViewWeekdayText={dayViewWeekdayText}
               dayViewLunarSubtitle={dayViewLunarSubtitle}
+              hideNavControls={viewMode === 'day'}
               lang={lang}
               showHolidays={calendarPrefs.showHolidays}
               yearLegendText={yearLegendText}
@@ -688,59 +769,52 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             />
 
             {viewMode === 'day' || viewMode === 'week' ? (
-              <div className="flex flex-1 min-h-0 min-w-0">
-                <CalendarTimeAxisView
-                  activeTimeColumns={derived.activeTimeColumns}
-                  timeViewAllDayLayout={derived.timeViewAllDayLayout}
-                  timeGridScrollRef={timeGridScrollRef}
-                  viewMode={viewMode}
-                  selectedKey={derived.selectedKey}
-                  selectedEventId={selectedEventId}
-                  remindersByDate={derived.remindersByDate}
-                  gridLineClass={gridLineClass}
-                  systemDark={systemDark}
-                  lang={lang}
-                  accentRed={accentRed}
-                  nowMinutesOfDay={nowMinutesOfDay}
-                  showAllDayEvents={calendarPrefs.showAllDayEvents !== false}
-                  showTravelTime={calendarPrefs.showTravelTime !== false}
-                  t={t}
-                  getCellOccurrences={derived.getCellOccurrences}
-                  onHeaderContextMenu={actions.openHeaderContextMenu}
-                  onSelectDateAndSync={actions.selectDateAndSync}
-                  onSelectDate={setSelectedDate}
-                  onSelectEventId={setSelectedEventId}
-                  onCreateDraft={drafts.openCreateDraft}
-                  onEditDraft={drafts.openEditDraft}
-                  onDateCellContextMenu={actions.openDateCellContextMenu}
-                  onEventContextMenu={actions.openEventContextMenu}
-                  onReminderContextMenu={actions.openReminderContextMenu}
-                  onCompleteTodo={completeTodo}
-                  onUncompleteTodo={uncompleteTodo}
-                />
-                {viewMode === 'day' && (
-                  <CalendarInspectorPanel
-                    miniCells={derived.miniCells}
-                    weekHeadersFull={derived.weekHeadersFull}
-                    weekHeadersCompact={derived.weekHeadersCompact}
-                    selectedKey={derived.selectedKey}
-                    selectedEvent={selectedEventObj}
-                    selectedDateReminders={derived.remindersByDate.get(derived.selectedKey) ?? []}
-                    calendars={calendars}
-                    weekStartsOn={derived.weekStartsOn}
-                    systemDark={systemDark}
-                    lang={lang}
-                    accentRed={accentRed}
-                    t={t}
-                    onSelectDate={(date) => actions.selectDateAndSync(date)}
-                    onUpdateEvent={(id, patch) => updateCalendarEvent(id, patch)}
-                    onDeleteEvent={(id) => {
-                      removeCalendarEvent(id);
-                      setSelectedEventId((curr) => (curr === id ? null : curr));
-                    }}
-                  />
-                )}
-              </div>
+              <CalendarTimeAxisView
+                activeTimeColumns={derived.activeTimeColumns}
+                timeViewAllDayLayout={derived.timeViewAllDayLayout}
+                timeGridScrollRef={timeGridScrollRef}
+                viewMode={viewMode}
+                selectedKey={derived.selectedKey}
+                selectedEventId={selectedEventId}
+                selectedHolidayKey={selectedHoliday?.key ?? null}
+                eventDraft={drafts.eventDraft}
+                remindersByDate={derived.remindersByDate}
+                gridLineClass={gridLineClass}
+                systemDark={systemDark}
+                lang={lang}
+                accentRed={accentRed}
+                nowMinutesOfDay={nowMinutesOfDay}
+                showAllDayEvents={calendarPrefs.showAllDayEvents !== false}
+                showTravelTime={calendarPrefs.showTravelTime !== false}
+                t={t}
+                getCellOccurrences={derived.getCellOccurrences}
+                onHeaderContextMenu={actions.openHeaderContextMenu}
+                onSelectDateAndSync={actions.selectDateAndSync}
+                onSelectDate={setSelectedDate}
+                onSelectEventId={(nextId) => {
+                  if (nextId === null && viewMode === 'day') {
+                    drafts.closeAndCommitDraft();
+                    setSelectedHoliday(null);
+                  } else if (nextId !== null) {
+                    setSelectedHoliday(null);
+                  }
+                  setSelectedEventId(nextId);
+                }}
+                onSelectHoliday={(hol) => {
+                  if (viewMode === 'day') {
+                    drafts.closeAndCommitDraft();
+                  }
+                  setSelectedEventId(null);
+                  setSelectedHoliday(hol);
+                }}
+                onCreateDraft={drafts.openCreateDraft}
+                onEditDraft={drafts.openEditDraft}
+                onDateCellContextMenu={actions.openDateCellContextMenu}
+                onEventContextMenu={actions.openEventContextMenu}
+                onReminderContextMenu={actions.openReminderContextMenu}
+                onCompleteTodo={completeTodo}
+                onUncompleteTodo={uncompleteTodo}
+              />
             ) : viewMode === 'month' ? (
               <CalendarMonthView
                 weekHeadersFull={derived.weekHeadersFull}
@@ -860,6 +934,78 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
               />
             )}
           </main>
+
+          {viewMode === 'day' && (
+            <CalendarInspectorPanel
+              miniCells={derived.inspectorMiniCells}
+              weekHeadersFull={derived.weekHeadersFull}
+              weekHeadersCompact={derived.weekHeadersCompact}
+              selectedKey={derived.selectedKey}
+              selectedEvent={selectedEventObj}
+              selectedHoliday={selectedHoliday}
+              eventDraft={drafts.eventDraft}
+              reminderDraft={drafts.reminderDraft}
+              calendars={calendars}
+              todoLists={todoLists}
+              weekStartsOn={derived.weekStartsOn}
+              systemDark={systemDark}
+              lang={lang}
+              accentRed={accentRed}
+              flatControlPillClass={flatControlPillClass}
+              prevAriaLabel={prevAriaLabel}
+              nextAriaLabel={nextAriaLabel}
+              searchBoxRef={searchBoxRef}
+              searchInputRef={searchInputRef}
+              searchOpen={searchOpen}
+              searchQuery={searchQuery}
+              searchResults={derived.searchResults}
+              draftTitleRef={draftTitleRef}
+              reminderTitleRef={reminderTitleRef}
+              t={t}
+              onShiftMain={actions.shiftMain}
+              onJumpToday={actions.handleJumpToday}
+              onSelectDate={(date) => {
+                setAnchorDate(date);
+                setSelectedDate(date);
+                setMiniYear(date.getFullYear());
+                setMiniMonth(date.getMonth());
+              }}
+              onSelectDateAndSync={(date) => {
+                setAnchorDate(date);
+                setSelectedDate(date);
+                setMiniYear(date.getFullYear());
+                setMiniMonth(date.getMonth());
+              }}
+              onSelectEventId={setSelectedEventId}
+              onOpenSearch={() => setSearchOpen(true)}
+              onCloseSearch={() => setSearchOpen(false)}
+              onClearAndCloseSearch={() => {
+                setSearchQuery('');
+                setSearchOpen(false);
+              }}
+              onChangeSearchQuery={setSearchQuery}
+              onChangeEventDraft={drafts.setEventDraft}
+              onChangeReminderDraft={drafts.setReminderDraft}
+              onSwitchDraftToReminder={handleSwitchEventDraftToReminder}
+              onSwitchDraftToEvent={handleSwitchReminderDraftToEvent}
+              onSubmitEventDraft={drafts.closeAndCommitDraft}
+              onSubmitReminderDraft={drafts.closeAndCommitReminderDraft}
+              onDiscardDraft={drafts.discardDraft}
+              onUpdateEvent={(id, patch) => updateCalendarEvent(id, patch)}
+              onDeleteEvent={(id) => {
+                removeCalendarEvent(id);
+                setSelectedEventId((curr) => (curr === id ? null : curr));
+              }}
+              onUnsubscribeCalendar={(calId) => {
+                removeCalendar(calId);
+                setSelectedEventId(null);
+              }}
+              onHideHolidaysLayer={() => {
+                updateCalendarPrefs({ showHolidays: false });
+                setSelectedHoliday(null);
+              }}
+            />
+          )}
         </div>
       </div>
 
@@ -913,24 +1059,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
           lang={lang}
           t={t}
           onChangeDraft={drafts.setEventDraft}
-          onSwitchToReminder={() => {
-            const curr = drafts.eventDraft;
-            if (!curr) return;
-            const d = parseCalendarDateKey(curr.startDate) ?? selectedDate;
-            drafts.setEventDraft(null);
-            drafts.setReminderDraft({
-              title: curr.title,
-              notes: curr.notes,
-              listId: todoLists[0]?.id ?? '',
-              hasDate: true,
-              dueDate: toDateKey(d),
-              hasTime: !curr.allDay,
-              dueTime: curr.startTime,
-              repeat: curr.repeat,
-              priority: 'none',
-              anchorRect: curr.anchorRect,
-            });
-          }}
+          onSwitchToReminder={handleSwitchEventDraftToReminder}
           onSubmit={drafts.closeAndCommitDraft}
           onDiscard={drafts.discardDraft}
           onDeleteEvent={(eventId) => {
@@ -952,28 +1081,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
           todoLists={todoLists}
           t={t}
           onChangeDraft={drafts.setReminderDraft}
-          onSwitchToEvent={() => {
-            const curr = drafts.reminderDraft;
-            if (!curr) return;
-            drafts.setReminderDraft(null);
-            drafts.setEventDraft({
-              mode: 'create',
-              title: curr.title,
-              calendarId: derived.defaultWritableCalendarId,
-              allDay: !curr.hasTime,
-              startDate: curr.dueDate,
-              endDate: curr.dueDate,
-              startTime: curr.dueTime,
-              endTime: curr.dueTime,
-              repeat: curr.repeat ?? 'none',
-              location: '',
-              url: '',
-              alertMinutes: null,
-              timeExpanded: false,
-              notes: curr.notes,
-              anchorRect: curr.anchorRect,
-            });
-          }}
+          onSwitchToEvent={handleSwitchReminderDraftToEvent}
           onSubmit={drafts.closeAndCommitReminderDraft}
           onDiscard={drafts.discardReminderDraft}
         />

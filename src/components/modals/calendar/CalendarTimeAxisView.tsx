@@ -6,6 +6,7 @@ import {
   getCalendarColorHex,
   layoutTimedOccurrences,
   layoutWeekAllDaySpans,
+  parseTimeMinutes,
   type CalendarCell,
   type CalendarEventOccurrence,
 } from '../../../engine/calendar';
@@ -15,9 +16,13 @@ import {
   HOUR_ROW_PX,
   hexWithAlpha,
   type CalendarViewMode,
+  type EventDraftState,
   type ProjectedReminder,
 } from './calendarModalUtils';
-import { CalendarAllDaySpanBar } from './CalendarAllDaySpanBar';
+import {
+  CalendarAllDaySpanBar,
+  type SelectedHolidayInfo,
+} from './CalendarAllDaySpanBar';
 
 type WeekAllDaySpanLayout = ReturnType<typeof layoutWeekAllDaySpans>;
 
@@ -28,6 +33,8 @@ interface CalendarTimeAxisViewProps {
   viewMode: CalendarViewMode;
   selectedKey: string;
   selectedEventId: string | null;
+  selectedHolidayKey?: string | null;
+  eventDraft?: EventDraftState | null;
   remindersByDate: Map<string, ProjectedReminder[]>;
   gridLineClass: string;
   systemDark: boolean;
@@ -42,6 +49,7 @@ interface CalendarTimeAxisViewProps {
   onSelectDateAndSync: (date: Date, targetView?: CalendarViewMode) => void;
   onSelectDate: (date: Date) => void;
   onSelectEventId: (eventId: string | null) => void;
+  onSelectHoliday?: (holiday: SelectedHolidayInfo) => void;
   onCreateDraft: (
     targetDate: Date,
     allDay: boolean,
@@ -70,8 +78,9 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
   timeViewAllDayLayout,
   timeGridScrollRef,
   viewMode,
-  selectedKey,
   selectedEventId,
+  selectedHolidayKey = null,
+  eventDraft = null,
   remindersByDate,
   gridLineClass,
   systemDark,
@@ -82,10 +91,10 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
   showAllDayEvents = true,
   showTravelTime = true,
   getCellOccurrences,
-  onHeaderContextMenu,
   onSelectDateAndSync,
   onSelectDate,
   onSelectEventId,
+  onSelectHoliday,
   onCreateDraft,
   onEditDraft,
   onDateCellContextMenu,
@@ -99,49 +108,53 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
     ? timeViewAllDayLayout.segments.filter((s) => s.lane < 4)
     : [];
   const timeLaneCount = showAllDayEvents ? Math.min(4, timeViewAllDayLayout.laneCount) : 0;
+  const createDraft = eventDraft?.mode === 'create' ? eventDraft : null;
+  const [scrollbarWidth, setScrollbarWidth] = React.useState(0);
+
+  React.useLayoutEffect(() => {
+    const el = timeGridScrollRef.current;
+    if (!el) return;
+    const sync = () => {
+      const next = Math.max(0, el.offsetWidth - el.clientWidth);
+      setScrollbarWidth((prev) => (prev === next ? prev : next));
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [timeGridScrollRef, viewMode, colCount]);
 
   return (
     <div className="flex flex-1 min-h-0 flex-col select-none">
-      <div
-        onContextMenu={onHeaderContextMenu}
-        className={`grid shrink-0 border-t border-b ${gridLineClass}`}
-        style={{ gridTemplateColumns: `56px repeat(${colCount}, minmax(0, 1fr))` }}
-      >
+      {viewMode === 'week' && (
         <div
-          className={`flex items-end justify-end pr-1.5 pb-1 text-[10px] border-r ${gridLineClass} ${
-            systemDark ? 'text-white/42' : 'text-[#8e8e93]'
-          }`}
+          className={`grid shrink-0 border-t border-b ${gridLineClass}`}
+          style={{
+            gridTemplateColumns: `56px repeat(${colCount}, minmax(0, 1fr))`,
+            paddingRight: scrollbarWidth > 0 ? `${scrollbarWidth}px` : undefined,
+          }}
         >
-          {lang === 'zh-CN' && colCount > 1 ? activeTimeColumns[0]?.lunar.monthLabel : ''}
-        </div>
-        {activeTimeColumns.map((cell, idx) => {
-          const isSelected = cell.dateKey === selectedKey;
-          return (
+          <div
+            className={`flex items-end justify-end pr-1.5 pb-1 text-[10px] border-r ${gridLineClass} ${
+              systemDark ? 'text-white/42' : 'text-[#8e8e93]'
+            }`}
+          >
+            {lang === 'zh-CN' && colCount > 1 ? activeTimeColumns[0]?.lunar.monthLabel : ''}
+          </div>
+          {activeTimeColumns.map((cell, idx) => (
             <div
               key={cell.dateKey}
               onClick={() => onSelectDateAndSync(cell.date)}
-              onDoubleClick={() =>
-                onSelectDateAndSync(cell.date, viewMode === 'week' ? 'day' : 'week')
-              }
+              onDoubleClick={() => onSelectDateAndSync(cell.date, 'day')}
               className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 cursor-pointer transition-colors ${
                 idx < colCount - 1 ? `border-r ${gridLineClass}` : ''
-              } ${
-                cell.isWeekend && colCount > 1
-                  ? systemDark
-                    ? 'bg-white/[0.025]'
-                    : 'bg-[#f6f6f8]'
-                  : ''
-              } ${systemDark ? 'hover:bg-white/[0.04]' : 'hover:bg-black/[0.03]'}`}
+              } ${systemDark ? 'hover:bg-white/[0.04]' : 'hover:bg-black/[0.02]'}`}
             >
               <div className="flex items-center justify-center gap-1">
                 <span
                   className={`inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1 text-[12.5px] tabular-nums ${
                     cell.isToday
                       ? 'text-white font-semibold'
-                      : isSelected
-                      ? systemDark
-                        ? 'bg-[#0a84ff]/28 text-[#64b5ff] font-semibold'
-                        : 'bg-[#007aff]/14 text-[#007aff] font-semibold'
                       : systemDark
                       ? 'text-white/90 font-medium'
                       : 'text-[#1d1d1f] font-medium'
@@ -152,13 +165,8 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                 </span>
                 <span
                   className={`text-[11.5px] font-medium ${
-                    cell.isToday
-                      ? 'font-semibold'
-                      : systemDark
-                      ? 'text-white/60'
-                      : 'text-[#6e6e73]'
+                    systemDark ? 'text-white/70' : 'text-[#1d1d1f]'
                   }`}
-                  style={cell.isToday ? { color: accentRed } : undefined}
                 >
                   {getAppleShortWeekday(cell.date, lang)}
                 </span>
@@ -173,34 +181,41 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                 </span>
               )}
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
 
       <div
-        className={`grid shrink-0 border-b ${gridLineClass}`}
-        style={{ gridTemplateColumns: `56px minmax(0, 1fr)` }}
+        className={`grid shrink-0 border-b ${gridLineClass} ${
+          viewMode === 'day' ? `border-t ${gridLineClass}` : ''
+        }`}
+        style={{
+          gridTemplateColumns: `56px minmax(0, 1fr)`,
+          paddingRight: scrollbarWidth > 0 ? `${scrollbarWidth}px` : undefined,
+        }}
       >
         <div
-          className={`flex items-center justify-end pr-2 py-1.5 text-[10.5px] border-r ${gridLineClass} ${
+          className={`flex items-start justify-end pr-2 pt-[7px] pb-1 text-[10.5px] leading-none border-r ${gridLineClass} ${
             systemDark ? 'text-white/45' : 'text-[#8e8e93]'
           }`}
         >
           {t.calendarAllDay}
         </div>
 
-        <div className="relative min-h-[28px]">
+        <div className="relative min-h-[26px]">
           <div
             className="grid h-full"
             style={{
               gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
-              paddingTop: timeLaneCount > 0 ? `${timeLaneCount * 21 + 4}px` : undefined,
             }}
           >
             {activeTimeColumns.map((cell, idx) => {
               const allDayRems = (remindersByDate.get(cell.dateKey) ?? []).filter(
                 (r) => r.minutes === null
               );
+              const hasInlineAllDayItem =
+                allDayRems.length > 0 ||
+                Boolean(createDraft?.allDay && createDraft.startDate === cell.dateKey);
               return (
                 <div
                   key={`allday-bg-${cell.dateKey}`}
@@ -216,10 +231,28 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                       bottom: r.bottom,
                     });
                   }}
-                  className={`min-h-[26px] px-1 py-0.5 space-y-0.5 ${
-                    idx < colCount - 1 ? `border-r ${gridLineClass}` : ''
-                  }`}
+                  style={{
+                    paddingTop: timeLaneCount > 0 ? `${timeLaneCount * 21 + 4}px` : undefined,
+                  }}
+                  className={`px-1 space-y-0.5 ${
+                    hasInlineAllDayItem || timeLaneCount === 0
+                      ? 'min-h-[26px] pb-1'
+                      : 'pb-1'
+                  } ${idx < colCount - 1 ? `border-r ${gridLineClass}` : ''}`}
                 >
+                  {createDraft?.allDay && createDraft.startDate === cell.dateKey && (
+                    <div
+                      className="flex h-[19px] items-center gap-1.5 truncate rounded-full bg-[#0a84ff] px-2 text-[11.5px] font-semibold text-white leading-none shadow-sm"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-[6px] w-[6px] shrink-0 rounded-full bg-white"
+                      />
+                      <span className="truncate">
+                        {createDraft.title.trim() || t.calendarNewEvent}
+                      </span>
+                    </div>
+                  )}
                   {allDayRems.map((rem) => (
                     <div
                       key={`rem-ad-${rem.item.id}`}
@@ -268,7 +301,9 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                   compact={false}
                   systemDark={systemDark}
                   selectedEventId={selectedEventId}
+                  selectedHolidayKey={selectedHolidayKey}
                   onSelectEvent={(id) => onSelectEventId(id)}
+                  onSelectHoliday={onSelectHoliday}
                   onEditEvent={onEditDraft}
                   onEventContextMenu={onEventContextMenu}
                 />
@@ -347,12 +382,6 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                 }}
                 className={`relative ${
                   colIdx < colCount - 1 ? `border-r ${gridLineClass}` : ''
-                } ${
-                  cell.isWeekend && colCount > 1
-                    ? systemDark
-                      ? 'bg-white/[0.02]'
-                      : 'bg-[#f8f8fa]'
-                    : ''
                 }`}
               >
                 {HOURS_24.map((hr) => (
@@ -362,6 +391,41 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                     className={`pointer-events-none absolute inset-x-0 border-t ${gridLineClass}`}
                   />
                 ))}
+
+                {createDraft &&
+                  !createDraft.allDay &&
+                  createDraft.startDate === cell.dateKey &&
+                  (() => {
+                    const startMin = parseTimeMinutes(createDraft.startTime) ?? 9 * 60;
+                    const endMin = parseTimeMinutes(createDraft.endTime) ?? startMin + 60;
+                    const safeEndMin = Math.max(startMin + 30, endMin);
+                    const topPx = (startMin / 60) * HOUR_ROW_PX + 1;
+                    const heightPx = Math.max(
+                      24,
+                      ((safeEndMin - startMin) / 60) * HOUR_ROW_PX - 2
+                    );
+                    return (
+                      <div
+                        aria-hidden="true"
+                        style={{
+                          top: `${topPx}px`,
+                          height: `${heightPx}px`,
+                          left: '2px',
+                          right: '2px',
+                        }}
+                        className="pointer-events-none absolute z-20 overflow-hidden rounded-[5px] bg-[#0a84ff] px-1.5 py-0.5 text-white shadow-sm"
+                      >
+                        <div className="truncate text-[11.5px] font-semibold leading-tight">
+                          {createDraft.title.trim() || t.calendarNewEvent}
+                        </div>
+                        {heightPx >= 32 && (
+                          <div className="truncate text-[10px] tabular-nums text-white/88 leading-tight">
+                            {`${createDraft.startTime} – ${createDraft.endTime}`}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                 {timedOccs.map((occ) => {
                   const hex = getCalendarColorHex(occ.color, systemDark);

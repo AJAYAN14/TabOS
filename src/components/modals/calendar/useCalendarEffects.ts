@@ -447,7 +447,7 @@ export function useCalendarEffects({
   ]);
 
   useEffect(() => {
-    if (!contextMenu && !eventDraft && !reminderDraft && !searchOpen && !inboxOpen) return;
+    if (!contextMenu && !eventDraft && !reminderDraft && !searchOpen) return;
     const onPointerDown = (e: MouseEvent) => {
       if (isInsideMacPickerLayer(e.target)) return;
       const target = e.target as Node | null;
@@ -464,9 +464,6 @@ export function useCalendarEffects({
         !reminderPopoverRef.current.contains(target)
       ) {
         closeAndCommitReminderDraft();
-      }
-      if (inboxOpen && inboxWrapRef.current && target && !inboxWrapRef.current.contains(target)) {
-        setInboxOpen(false);
       }
       if (
         searchOpen &&
@@ -486,8 +483,6 @@ export function useCalendarEffects({
     contextMenu,
     contextMenuRef,
     eventDraft,
-    inboxOpen,
-    inboxWrapRef,
     popoverRef,
     reminderDraft,
     reminderPopoverRef,
@@ -495,7 +490,6 @@ export function useCalendarEffects({
     searchOpen,
     searchQuery,
     setContextMenu,
-    setInboxOpen,
     setSearchOpen,
   ]);
 }

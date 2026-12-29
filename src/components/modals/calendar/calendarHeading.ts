@@ -39,24 +39,6 @@ export function getCalendarHeadingDisplay(params: {
       anchorDate.getDate()
     );
   }
-  if (viewMode === 'week' && weekCells.length === 7) {
-    const first = weekCells[0];
-    const last = weekCells[6];
-    if (first.month !== last.month) {
-      if (lang === 'zh-CN') {
-        return {
-          boldText: `${first.year}年${first.month + 1}月 – ${last.month + 1}月`,
-          lightText: '',
-        };
-      }
-      const m1 = first.date.toLocaleDateString('en-US', { month: 'short' });
-      const m2 = last.date.toLocaleDateString('en-US', { month: 'short' });
-      return {
-        boldText: `${m1} – ${m2}`,
-        lightText: String(last.year),
-      };
-    }
-  }
   if (lang === 'zh-CN') {
     return {
       boldText: `${viewYear}年${viewMonth + 1}月`,
@@ -66,20 +48,27 @@ export function getCalendarHeadingDisplay(params: {
   return formatCalendarTitleParts(viewYear, viewMonth, lang);
 }
 
+export function getDayViewWeekdayText(
+  anchorDate: Date,
+  lang: 'zh-CN' | 'en'
+): string {
+  if (lang === 'zh-CN') {
+    const names = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+    return names[anchorDate.getDay()] ?? getAppleShortWeekday(anchorDate, lang);
+  }
+  return anchorDate.toLocaleDateString('en-US', { weekday: 'long' });
+}
+
 export function getDayViewLunarSubtitle(
   anchorDate: Date,
   showHolidays: boolean,
   lang: 'zh-CN' | 'en'
 ): string {
-  const weekdayLabel = getAppleShortWeekday(anchorDate, lang);
   if (!showHolidays || lang !== 'zh-CN') {
-    return weekdayLabel;
+    return '';
   }
   const info = getLunarDateInfo(anchorDate);
-  const fest = info.lunarFestival ?? info.solarFestival ?? info.solarTerm;
-  return [weekdayLabel, `${info.monthLabel}${info.dayLabel}`, fest]
-    .filter(Boolean)
-    .join(' · ');
+  return `${getGanZhiYear(anchorDate.getFullYear())}${info.monthLabel}${info.dayLabel}`;
 }
 
 export function getYearLegendText(viewYear: number): string {

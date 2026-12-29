@@ -2,6 +2,9 @@ import type {
   CalendarColorId,
   CalendarEvent,
   CalendarGroup,
+  CalendarNotification,
+  CalendarNotificationKind,
+  CalendarNotificationStatus,
   CalendarPrefs,
   CalendarRepeat,
 } from '../types';
@@ -245,6 +248,33 @@ export function normalizeCalendarPrefs(raw: unknown): CalendarPrefs {
         )
       )
     : undefined;
+  const VALID_NOTIFICATION_KINDS = new Set<CalendarNotificationKind>([
+    'invitation',
+    'update',
+    'reminder',
+  ]);
+  const VALID_NOTIFICATION_STATUSES = new Set<CalendarNotificationStatus>([
+    'pending',
+    'accepted',
+    'tentative',
+    'declined',
+    'acknowledged',
+  ]);
+  const notifications = Array.isArray(obj.notifications)
+    ? obj.notifications.filter((item): item is CalendarNotification => {
+        if (!item || typeof item !== 'object') return false;
+        const n = item as Partial<CalendarNotification>;
+        return (
+          typeof n.id === 'string' &&
+          n.id.length > 0 &&
+          typeof n.title === 'string' &&
+          typeof n.dateKey === 'string' &&
+          typeof n.createdAt === 'number' &&
+          VALID_NOTIFICATION_KINDS.has(n.kind as CalendarNotificationKind) &&
+          VALID_NOTIFICATION_STATUSES.has(n.status as CalendarNotificationStatus)
+        );
+      })
+    : undefined;
   return {
     showHolidays: typeof obj.showHolidays === 'boolean' ? obj.showHolidays : true,
     showReminders: typeof obj.showReminders === 'boolean' ? obj.showReminders : true,
@@ -257,6 +287,7 @@ export function normalizeCalendarPrefs(raw: unknown): CalendarPrefs {
     dayStartHour,
     dayEndHour,
     ...(calendarGroups && calendarGroups.length > 0 ? { calendarGroups } : {}),
+    ...(notifications && notifications.length > 0 ? { notifications } : {}),
   };
 }
 
@@ -1426,6 +1457,84 @@ export function parseICSContent(
   }
 
   return events;
+}
+
+/**
+ * 解析 .ics 文件中携带 ORGANIZER 或 ATTENDEE 的日程邀请，转为待处理收件箱通知。
+ */
+export function parseICSInvitations(
+  raw: string
+): Omit<CalendarNotification, 'id' | 'createdAt' | 'status'>[] {
+  const rawLines = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  const unfolded: string[] = [];
+  for (const line of rawLines) {
+    if ((line.startsWith(' ') || line.startsWith('\t')) && unfolded.length > 0) {
+      unfolded[unfolded.length - 1] += line.slice(1);
+    } else {
+      unfolded.push(line);
+    }
+  }
+
+  const invitations: Omit<CalendarNotification, 'id' | 'createdAt' | 'status'>[] = [];
+  let inEvent = false;
+  let hasInviteField = false;
+  let summary = '';
+  let organizer = '';
+  let dtStart: { date: Date; allDay: boolean } | null = null;
+
+  const extractDisplayName = (params: string, val: string): string => {
+    const cnMatch = /CN=(?:"([^"]+)"|([^;:]+))/i.exec(params);
+    if (cnMatch) return unescapeICSText((cnMatch[1] || cnMatch[2] || '').trim());
+    return val.replace(/^mailto:/i, '').trim();
+  };
+
+  for (const line of unfolded) {
+    const trimmed = line.trim();
+    if (trimmed === 'BEGIN:VEVENT') {
+      inEvent = true;
+      hasInviteField = false;
+      summary = '';
+      organizer = '';
+      dtStart = null;
+      continue;
+    }
+    if (trimmed === 'END:VEVENT') {
+      if (inEvent && hasInviteField && dtStart) {
+        invitations.push({
+          kind: 'invitation',
+          title: summary || 'Untitled Event',
+          dateKey: toDateKey(dtStart.date),
+          timeText: dtStart.allDay
+            ? undefined
+            : `${String(dtStart.date.getHours()).padStart(2, '0')}:${String(dtStart.date.getMinutes()).padStart(2, '0')}`,
+          organizer: organizer || undefined,
+        });
+      }
+      inEvent = false;
+      continue;
+    }
+    if (!inEvent) continue;
+    const colonIdx = line.indexOf(':');
+    if (colonIdx === -1) continue;
+    const rawKey = line.slice(0, colonIdx);
+    const val = line.slice(colonIdx + 1);
+    const semiIdx = rawKey.indexOf(';');
+    const keyName = (semiIdx === -1 ? rawKey : rawKey.slice(0, semiIdx)).toUpperCase();
+    const params = semiIdx === -1 ? '' : rawKey.slice(semiIdx + 1);
+
+    if (keyName === 'SUMMARY') {
+      summary = unescapeICSText(val);
+    } else if (keyName === 'DTSTART') {
+      dtStart = parseICSDateTime(params, val);
+    } else if (keyName === 'ORGANIZER') {
+      hasInviteField = true;
+      organizer = extractDisplayName(params, val);
+    } else if (keyName === 'ATTENDEE') {
+      hasInviteField = true;
+    }
+  }
+
+  return invitations;
 }
 
 function formatDateKeyCompact(dateKey: string): string {

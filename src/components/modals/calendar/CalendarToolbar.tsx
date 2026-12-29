@@ -26,6 +26,7 @@ interface CalendarToolbarProps {
   searchQuery: string;
   searchResults: readonly CalendarSearchResultItem[];
   systemDark: boolean;
+  hideSearchButton?: boolean;
   flatControlPillClass: string;
   flatGroupTrackClass: string;
   t: LocaleMessages;
@@ -59,6 +60,7 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
   searchQuery,
   searchResults,
   systemDark,
+  hideSearchButton = false,
   flatControlPillClass,
   flatGroupTrackClass,
   t,
@@ -157,122 +159,126 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
       })}
     </div>
 
-    <div ref={searchBoxRef} className="relative flex justify-end">
-      <div
-        className={`relative flex h-7 items-center overflow-hidden rounded-full transition-[width,padding] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${flatControlPillClass} ${
-          searchOpen ? 'w-[180px] sm:w-[214px] pl-2.5 pr-1.5' : 'w-7 px-0'
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => {
-            if (!searchOpen) {
-              onOpenSearch();
-            } else {
-              searchInputRef.current?.focus();
-            }
-          }}
-          aria-label={t.calendarSearchPlaceholder}
-          title={t.calendarSearchPlaceholder}
-          className={`flex h-7 shrink-0 items-center justify-center transition-[width,opacity] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none cursor-pointer ${
-            searchOpen ? 'w-4 opacity-60' : 'w-7 opacity-100'
-          }`}
-        >
-          <Search className="h-3.5 w-3.5 stroke-[2]" />
-        </button>
-
-        <div
-          className={`flex flex-1 min-w-0 items-center gap-1 transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-            searchOpen
-              ? 'pl-1.5 opacity-100 translate-x-0 pointer-events-auto'
-              : 'pl-0 opacity-0 translate-x-2 pointer-events-none'
-          }`}
-        >
-          <input
-            ref={searchInputRef}
-            type="text"
-            tabIndex={searchOpen ? 0 : -1}
-            value={searchQuery}
-            onChange={(e) => onChangeSearchQuery(e.target.value)}
-            placeholder={t.calendarSearchPlaceholder}
-            className="w-full min-w-0 bg-transparent text-[12px] outline-none placeholder:opacity-50"
-          />
-          <button
-            type="button"
-            tabIndex={searchOpen ? 0 : -1}
-            onClick={() => {
-              searchInputRef.current?.blur();
-              onClearAndCloseSearch();
-            }}
-            className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full opacity-60 hover:opacity-100 cursor-pointer"
-          >
-            <X className="h-3 w-3" />
-          </button>
-        </div>
-      </div>
-
-      <div
-        aria-hidden={!(searchOpen && searchQuery.trim())}
-        className={`absolute right-0 top-9 z-40 w-[264px] max-h-[280px] overflow-y-auto rounded-[14px] p-1.5 border backdrop-blur-2xl transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none origin-top-right ${
-          searchOpen && searchQuery.trim()
-            ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
-            : 'opacity-0 -translate-y-1.5 scale-[0.97] pointer-events-none'
-        } ${
-          systemDark
-            ? 'bg-[#28282c]/96 border-white/[0.14] shadow-[0_18px_40px_rgba(0,0,0,0.5)]'
-            : 'bg-white/98 border-black/[0.08] shadow-[0_16px_36px_rgba(15,23,42,0.16)]'
-        }`}
-      >
-        {searchResults.length === 0 ? (
+    <div ref={hideSearchButton ? undefined : searchBoxRef} className="relative flex justify-end">
+      {!hideSearchButton && (
+        <>
           <div
-            className={`px-3 py-4 text-center text-[12px] ${
-              systemDark ? 'text-white/45' : 'text-[#8e8e93]'
+            className={`relative flex h-7 items-center overflow-hidden rounded-full transition-[width,padding] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${flatControlPillClass} ${
+              searchOpen ? 'w-[180px] sm:w-[214px] pl-2.5 pr-1.5' : 'w-7 px-0'
             }`}
           >
-            {t.calendarSearchEmpty}
-          </div>
-        ) : (
-          searchResults.map((res) => (
             <button
-              key={res.key}
               type="button"
               onClick={() => {
-                const parsed = parseCalendarDateKey(res.dateKey);
-                if (parsed) {
-                  onSelectDateAndSync(
-                    parsed,
-                    viewMode === 'year' ? 'month' : undefined
-                  );
+                if (!searchOpen) {
+                  onOpenSearch();
+                } else {
+                  searchInputRef.current?.focus();
                 }
-                if (res.event) {
-                  onSelectEventId(res.event.id);
-                }
-                onCloseSearch();
               }}
-              className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left transition-colors cursor-pointer ${
-                systemDark ? 'hover:bg-white/[0.08]' : 'hover:bg-black/[0.05]'
+              aria-label={t.calendarSearchPlaceholder}
+              title={t.calendarSearchPlaceholder}
+              className={`flex h-7 shrink-0 items-center justify-center transition-[width,opacity] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none cursor-pointer ${
+                searchOpen ? 'w-4 opacity-60' : 'w-7 opacity-100'
               }`}
             >
-              <div className="flex min-w-0 items-center gap-2">
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: res.colorHex }}
-                />
-                <span className="truncate text-[12px] font-medium">
-                  {res.title}
-                </span>
-              </div>
-              <span
-                className={`shrink-0 text-[10.5px] tabular-nums ${
-                  systemDark ? 'text-white/48' : 'text-[#8e8e93]'
+              <Search className="h-3.5 w-3.5 stroke-[2]" />
+            </button>
+
+            <div
+              className={`flex flex-1 min-w-0 items-center gap-1 transition-[opacity,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                searchOpen
+                  ? 'pl-1.5 opacity-100 translate-x-0 pointer-events-auto'
+                  : 'pl-0 opacity-0 translate-x-2 pointer-events-none'
+              }`}
+            >
+              <input
+                ref={searchInputRef}
+                type="text"
+                tabIndex={searchOpen ? 0 : -1}
+                value={searchQuery}
+                onChange={(e) => onChangeSearchQuery(e.target.value)}
+                placeholder={t.calendarSearchPlaceholder}
+                className="w-full min-w-0 bg-transparent text-[12px] outline-none placeholder:opacity-50"
+              />
+              <button
+                type="button"
+                tabIndex={searchOpen ? 0 : -1}
+                onClick={() => {
+                  searchInputRef.current?.blur();
+                  onClearAndCloseSearch();
+                }}
+                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full opacity-60 hover:opacity-100 cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            aria-hidden={!(searchOpen && searchQuery.trim())}
+            className={`absolute right-0 top-9 z-40 w-[264px] max-h-[280px] overflow-y-auto rounded-[14px] p-1.5 border backdrop-blur-2xl transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none origin-top-right ${
+              searchOpen && searchQuery.trim()
+                ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
+                : 'opacity-0 -translate-y-1.5 scale-[0.97] pointer-events-none'
+            } ${
+              systemDark
+                ? 'bg-[#28282c]/96 border-white/[0.14] shadow-[0_18px_40px_rgba(0,0,0,0.5)]'
+                : 'bg-white/98 border-black/[0.08] shadow-[0_16px_36px_rgba(15,23,42,0.16)]'
+            }`}
+          >
+            {searchResults.length === 0 ? (
+              <div
+                className={`px-3 py-4 text-center text-[12px] ${
+                  systemDark ? 'text-white/45' : 'text-[#8e8e93]'
                 }`}
               >
-                {res.dateKey.slice(5)}
-              </span>
-            </button>
-          ))
-        )}
-      </div>
+                {t.calendarSearchEmpty}
+              </div>
+            ) : (
+              searchResults.map((res) => (
+                <button
+                  key={res.key}
+                  type="button"
+                  onClick={() => {
+                    const parsed = parseCalendarDateKey(res.dateKey);
+                    if (parsed) {
+                      onSelectDateAndSync(
+                        parsed,
+                        viewMode === 'year' ? 'month' : undefined
+                      );
+                    }
+                    if (res.event) {
+                      onSelectEventId(res.event.id);
+                    }
+                    onCloseSearch();
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left transition-colors cursor-pointer ${
+                    systemDark ? 'hover:bg-white/[0.08]' : 'hover:bg-black/[0.05]'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: res.colorHex }}
+                    />
+                    <span className="truncate text-[12px] font-medium">
+                      {res.title}
+                    </span>
+                  </div>
+                  <span
+                    className={`shrink-0 text-[10.5px] tabular-nums ${
+                      systemDark ? 'text-white/48' : 'text-[#8e8e93]'
+                    }`}
+                  >
+                    {res.dateKey.slice(5)}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </>
+      )}
     </div>
   </header>
 );

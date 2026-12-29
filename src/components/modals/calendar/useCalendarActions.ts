@@ -1,10 +1,15 @@
 import type React from 'react';
 import { useCallback } from 'react';
-import type { CalendarEvent, CalendarGroup } from '../../../types';
+import type {
+  CalendarEvent,
+  CalendarGroup,
+  CalendarNotification,
+} from '../../../types';
 import {
   addDaysToDate,
   parseCalendarDateKey,
   parseICSContent,
+  parseICSInvitations,
   serializeEventsToICS,
   toDateKey,
 } from '../../../engine/calendar';
@@ -62,6 +67,9 @@ interface UseCalendarActionsParams {
   importCalendarEvents: (
     inputs: Omit<CalendarEvent, 'id' | 'createdAt'>[]
   ) => number;
+  onAddNotifications?: (
+    items: Omit<CalendarNotification, 'id' | 'createdAt' | 'status'>[]
+  ) => void;
 }
 
 export function useCalendarActions({
@@ -91,6 +99,7 @@ export function useCalendarActions({
   addCalendar,
   updateCalendar,
   importCalendarEvents,
+  onAddNotifications,
 }: UseCalendarActionsParams) {
   const shiftMain = useCallback(
     (delta: number) => {
@@ -146,6 +155,10 @@ export function useCalendarActions({
         return;
       }
       const count = importCalendarEvents(parsed);
+      const invitations = parseICSInvitations(raw);
+      if (invitations.length > 0 && onAddNotifications) {
+        onAddNotifications(invitations);
+      }
       showNotice(`${count}${t.calendarImportedCountSuffix}`);
       const firstDate = parseCalendarDateKey(parsed[0].startDate);
       if (firstDate) {

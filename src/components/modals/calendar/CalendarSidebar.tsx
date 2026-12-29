@@ -8,14 +8,18 @@ import {
   Plus,
   Upload,
 } from 'lucide-react';
-import type { CalendarGroup, CalendarPrefs } from '../../../types';
+import type {
+  CalendarGroup,
+  CalendarNotification,
+  CalendarNotificationStatus,
+  CalendarPrefs,
+} from '../../../types';
 import {
   parseCalendarDateKey,
   resolveCalendarColorHex,
   type CalendarCell,
 } from '../../../engine/calendar';
 import type { LocaleMessages } from '../../../i18n';
-import type { CalendarInboxUpcomingItem } from './CalendarInboxPopover';
 import {
   SubscriptionWavesIcon,
   type CalendarContextMenuState,
@@ -25,7 +29,8 @@ import {
 interface CalendarSidebarProps {
   sidebarOpen: boolean;
   inboxMode?: boolean;
-  inboxUpcomingItems?: readonly CalendarInboxUpcomingItem[];
+  inboxPendingItems?: readonly CalendarNotification[];
+  inboxRepliedItems?: readonly CalendarNotification[];
   sidebarMotionClass: string;
   floatingSidebarClass: string;
   systemDark: boolean;
@@ -44,6 +49,8 @@ interface CalendarSidebarProps {
   weekHeadersCompact: readonly string[];
   miniCells: readonly CalendarCell[];
   selectedKey: string;
+  highlightedCalendarId?: string | null;
+  highlightHolidaysRow?: boolean;
   t: LocaleMessages;
   dateHasActivity: (dateKey: string) => boolean;
   onSetContextMenu: (menu: CalendarContextMenuState | null) => void;
@@ -61,17 +68,21 @@ interface CalendarSidebarProps {
   onShiftMini: (delta: number) => void;
   onSelectMiniDate: (date: Date) => void;
   onSelectInboxEvent?: (date: Date, eventId?: string) => void;
+  onRespondNotification?: (id: string, status: CalendarNotificationStatus) => void;
+  onClearRepliedNotifications?: () => void;
 }
 
 export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
   sidebarOpen,
   inboxMode = false,
-  inboxUpcomingItems = [],
+  inboxPendingItems = [],
+  inboxRepliedItems = [],
   sidebarMotionClass,
   floatingSidebarClass,
   systemDark,
   lang,
   accentRed,
+  viewMode,
   calendars,
   calendarEventsCount,
   calendarPrefs,
@@ -84,6 +95,8 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
   weekHeadersCompact,
   miniCells,
   selectedKey,
+  highlightedCalendarId = null,
+  highlightHolidaysRow = false,
   t,
   dateHasActivity,
   onSetContextMenu,
@@ -101,6 +114,8 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
   onShiftMini,
   onSelectMiniDate,
   onSelectInboxEvent,
+  onRespondNotification,
+  onClearRepliedNotifications,
 }) => {
   const [inboxTab, setInboxTab] = React.useState<'new' | 'replied'>('new');
 
@@ -194,52 +209,209 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
             </div>
 
             {inboxTab === 'replied' ? (
-              <div
-                className={`px-2 py-8 text-center text-[12px] ${
-                  systemDark ? 'text-white/40' : 'text-[#8e8e93]'
-                }`}
-              >
-                {t.calendarInboxRepliedEmpty}
-              </div>
-            ) : inboxUpcomingItems.length === 0 ? (
-              <div
-                className={`px-2 py-8 text-center text-[12px] ${
-                  systemDark ? 'text-white/40' : 'text-[#8e8e93]'
-                }`}
-              >
-                {t.calendarInboxEmpty}
-              </div>
-            ) : (
-              <div className="space-y-0.5">
-                {inboxUpcomingItems.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => {
-                      const d = parseCalendarDateKey(item.dateKey);
-                      if (d && onSelectInboxEvent) {
-                        onSelectInboxEvent(d, item.event?.id);
-                      }
-                    }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-[8px] px-2 py-1.5 text-left transition-colors cursor-pointer ${
-                      systemDark ? 'hover:bg-white/[0.08]' : 'hover:bg-black/[0.05]'
+              inboxRepliedItems.length === 0 ? null : (
+                <div className="space-y-1.5">
+                  {onClearRepliedNotifications && (
+                    <div className="flex justify-end px-1">
+                      <button
+                        type="button"
+                        onClick={onClearRepliedNotifications}
+                        className={`text-[10.5px] font-medium transition-colors cursor-pointer ${
+                          systemDark
+                            ? 'text-white/45 hover:text-white/80'
+                            : 'text-[#8e8e93] hover:text-[#1d1d1f]'
+                        }`}
+                      >
+                        {t.calendarInboxClear}
+                      </button>
+                    </div>
+                  )}
+                  {inboxRepliedItems.map((item) => {
+                    const statusLabel =
+                      item.status === 'accepted'
+                        ? t.calendarInboxAccepted
+                        : item.status === 'tentative'
+                        ? t.calendarInboxTentativeDone
+                        : item.status === 'declined'
+                        ? t.calendarInboxDeclined
+                        : t.calendarInboxAcknowledged;
+                    return (
+                      <div
+                        key={item.id}
+                        className={`rounded-[10px] px-2.5 py-2 transition-colors ${
+                          systemDark
+                            ? 'bg-white/[0.04] hover:bg-white/[0.07]'
+                            : 'bg-black/[0.03] hover:bg-black/[0.05]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const d = parseCalendarDateKey(item.dateKey);
+                            if (d && onSelectInboxEvent) {
+                              onSelectInboxEvent(d, item.eventId);
+                            }
+                          }}
+                          className="flex w-full items-start justify-between gap-2 text-left cursor-pointer"
+                        >
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: item.colorHex ?? (systemDark ? '#0a84ff' : '#007aff') }}
+                            />
+                            <span className="truncate text-[12px] font-medium">{item.title}</span>
+                          </div>
+                          <span
+                            className={`shrink-0 text-[10.5px] tabular-nums ${
+                              systemDark ? 'text-white/45' : 'text-[#8e8e93]'
+                            }`}
+                          >
+                            {item.dateKey.slice(5)}
+                          </span>
+                        </button>
+                        <div className="mt-1 flex items-center justify-between gap-2 pl-3.5">
+                          <span
+                            className={`text-[10.5px] ${
+                              item.status === 'declined'
+                                ? 'text-[#ff3b30]'
+                                : systemDark
+                                ? 'text-white/50'
+                                : 'text-[#6e6e73]'
+                            }`}
+                          >
+                            {statusLabel}
+                          </span>
+                          {item.kind === 'invitation' && onRespondNotification && (
+                            <div className="flex items-center gap-1">
+                              {(
+                                [
+                                  { status: 'accepted', label: t.calendarInboxAccept },
+                                  { status: 'tentative', label: t.calendarInboxTentative },
+                                  { status: 'declined', label: t.calendarInboxDecline },
+                                ] as const
+                              )
+                                .filter((opt) => opt.status !== item.status)
+                                .map((opt) => (
+                                  <button
+                                    key={opt.status}
+                                    type="button"
+                                    onClick={() => onRespondNotification(item.id, opt.status)}
+                                    className={`rounded-full px-1.5 py-[1px] text-[10px] transition-colors cursor-pointer ${
+                                      systemDark
+                                        ? 'text-white/55 hover:bg-white/[0.12] hover:text-white'
+                                        : 'text-[#6e6e73] hover:bg-black/[0.08] hover:text-[#1d1d1f]'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            ) : inboxPendingItems.length === 0 ? null : (
+              <div className="space-y-1.5">
+                {inboxPendingItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`rounded-[10px] px-2.5 py-2 transition-colors ${
+                      systemDark
+                        ? 'bg-white/[0.05] hover:bg-white/[0.08]'
+                        : 'bg-black/[0.035] hover:bg-black/[0.055]'
                     }`}
                   >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: item.colorHex }}
-                      />
-                      <span className="truncate text-[12px] font-medium">{item.title}</span>
-                    </div>
-                    <span
-                      className={`shrink-0 text-[10.5px] tabular-nums ${
-                        systemDark ? 'text-white/45' : 'text-[#8e8e93]'
-                      }`}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const d = parseCalendarDateKey(item.dateKey);
+                        if (d && onSelectInboxEvent) {
+                          onSelectInboxEvent(d, item.eventId);
+                        }
+                      }}
+                      className="flex w-full items-start justify-between gap-2 text-left cursor-pointer"
                     >
-                      {item.dateKey.slice(5)}
-                    </span>
-                  </button>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: item.colorHex ?? (systemDark ? '#0a84ff' : '#007aff') }}
+                        />
+                        <span className="truncate text-[12px] font-medium">{item.title}</span>
+                      </div>
+                      <span
+                        className={`shrink-0 text-[10.5px] tabular-nums ${
+                          systemDark ? 'text-white/45' : 'text-[#8e8e93]'
+                        }`}
+                      >
+                        {item.dateKey.slice(5)}
+                      </span>
+                    </button>
+                    {(item.organizer || item.timeText || item.message) && (
+                      <div
+                        className={`mt-0.5 truncate pl-3.5 text-[10.5px] ${
+                          systemDark ? 'text-white/48' : 'text-[#6e6e73]'
+                        }`}
+                      >
+                        {[item.organizer, item.timeText, item.message].filter(Boolean).join(' · ')}
+                      </div>
+                    )}
+                    {onRespondNotification && (
+                      <div className="mt-2 flex items-center gap-1 pl-3.5">
+                        {item.kind === 'invitation' ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onRespondNotification(item.id, 'accepted')}
+                              className={`flex-1 rounded-full py-[2.5px] text-[10.5px] font-medium transition-colors cursor-pointer ${
+                                systemDark
+                                  ? 'bg-white/[0.12] text-white hover:bg-white/[0.2]'
+                                  : 'bg-white text-[#1d1d1f] shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-black/[0.04]'
+                              }`}
+                            >
+                              {t.calendarInboxAccept}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onRespondNotification(item.id, 'tentative')}
+                              className={`flex-1 rounded-full py-[2.5px] text-[10.5px] font-medium transition-colors cursor-pointer ${
+                                systemDark
+                                  ? 'bg-white/[0.08] text-white/80 hover:bg-white/[0.16]'
+                                  : 'bg-black/[0.05] text-[#3c3c43] hover:bg-black/[0.09]'
+                              }`}
+                            >
+                              {t.calendarInboxTentative}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onRespondNotification(item.id, 'declined')}
+                              className={`flex-1 rounded-full py-[2.5px] text-[10.5px] font-medium transition-colors cursor-pointer ${
+                                systemDark
+                                  ? 'bg-white/[0.08] text-white/80 hover:bg-[#ff453a]/25 hover:text-[#ff6961]'
+                                  : 'bg-black/[0.05] text-[#3c3c43] hover:bg-[#ff3b30]/12 hover:text-[#ff3b30]'
+                              }`}
+                            >
+                              {t.calendarInboxDecline}
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onRespondNotification(item.id, 'acknowledged')}
+                            className={`rounded-full px-3 py-[2.5px] text-[10.5px] font-medium transition-colors cursor-pointer ${
+                              systemDark
+                                ? 'bg-white/[0.12] text-white hover:bg-white/[0.2]'
+                                : 'bg-white text-[#1d1d1f] shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-black/[0.04]'
+                            }`}
+                          >
+                            {t.calendarInboxOk}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 ))}
               </div>
             )}
@@ -259,6 +431,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                   {groupCals.map((cal) => {
                     const colorHex = resolveCalendarColorHex(cal, systemDark);
                     const isRenaming = renamingCalId === cal.id;
+                    const isCalHighlighted = highlightedCalendarId === cal.id;
                     return (
                       <div
                         key={cal.id}
@@ -273,7 +446,13 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                           });
                         }}
                         className={`group flex items-center justify-between gap-2 rounded-[8px] px-2 py-[5px] transition-colors ${
-                          systemDark ? 'hover:bg-white/[0.06]' : 'hover:bg-black/[0.045]'
+                          isCalHighlighted
+                            ? systemDark
+                              ? 'bg-white/[0.1]'
+                              : 'bg-black/[0.06]'
+                            : systemDark
+                            ? 'hover:bg-white/[0.06]'
+                            : 'hover:bg-black/[0.045]'
                         }`}
                       >
                         <div className="flex flex-1 min-w-0 items-center gap-2">
@@ -319,8 +498,13 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                             <span
                               onDoubleClick={() => onStartRenameCalendar(cal.id, cal.name)}
                               onClick={() => onToggleCalendarVisible(cal.id, !cal.visible)}
+                              style={isCalHighlighted ? { color: accentRed } : undefined}
                               className={`flex-1 truncate text-[12.5px] cursor-pointer ${
-                                systemDark ? 'text-white/90' : 'text-[#1d1d1f]'
+                                isCalHighlighted
+                                  ? 'font-medium'
+                                  : systemDark
+                                  ? 'text-white/90'
+                                  : 'text-[#1d1d1f]'
                               }`}
                             >
                               {cal.name}
@@ -433,7 +617,13 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                 type="button"
                 onClick={onToggleHolidaysLayer}
                 className={`flex w-full items-center justify-between gap-2 rounded-[8px] px-2 py-[5px] text-left transition-colors cursor-pointer ${
-                  systemDark ? 'hover:bg-white/[0.06]' : 'hover:bg-black/[0.045]'
+                  highlightHolidaysRow
+                    ? systemDark
+                      ? 'bg-white/[0.1]'
+                      : 'bg-black/[0.06]'
+                    : systemDark
+                    ? 'hover:bg-white/[0.06]'
+                    : 'hover:bg-black/[0.045]'
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-2">
@@ -452,7 +642,14 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                       <Check className="h-2.5 w-2.5 text-white stroke-[3]" />
                     )}
                   </span>
-                  <span className="truncate text-[12.5px]">{t.calendarLayerHolidays}</span>
+                  <span
+                    style={highlightHolidaysRow ? { color: accentRed } : undefined}
+                    className={`truncate text-[12.5px] ${
+                      highlightHolidaysRow ? 'font-medium' : ''
+                    }`}
+                  >
+                    {t.calendarLayerHolidays}
+                  </span>
                 </div>
                 <SubscriptionWavesIcon
                   className={`h-3.5 w-3.5 shrink-0 ${
@@ -515,11 +712,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
         )}
       </div>
 
-      <div
-        className={`hidden sm:block shrink-0 mx-2.5 border-t pt-2.5 pb-2.5 select-none ${
-          systemDark ? 'border-white/[0.09]' : 'border-black/[0.08]'
-        }`}
-      >
+      <div className="hidden sm:block shrink-0 mx-2.5 pt-2.5 pb-2.5 select-none">
         <div className="mb-1.5 flex items-center justify-between px-0.5">
           <button
             type="button"
@@ -580,7 +773,11 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                   cell.isToday
                     ? 'text-white font-bold'
                     : isSelected
-                    ? systemDark
+                    ? viewMode === 'day'
+                      ? systemDark
+                        ? 'text-white font-bold hover:bg-white/[0.08]'
+                        : 'text-[#1d1d1f] font-bold hover:bg-black/[0.05]'
+                      : systemDark
                       ? 'bg-white/[0.16] text-white font-semibold'
                       : 'bg-black/[0.1] text-[#1d1d1f] font-semibold'
                     : !cell.isCurrentMonth

@@ -344,6 +344,30 @@ export interface CalendarEvent {
   updatedAt?: number;
 }
 
+export type CalendarNotificationKind = 'invitation' | 'update' | 'reminder';
+
+export type CalendarNotificationStatus =
+  | 'pending'
+  | 'accepted'
+  | 'tentative'
+  | 'declined'
+  | 'acknowledged';
+
+export interface CalendarNotification {
+  id: string;
+  kind: CalendarNotificationKind;
+  status: CalendarNotificationStatus;
+  title: string;
+  dateKey: string;
+  timeText?: string;
+  organizer?: string;
+  message?: string;
+  colorHex?: string;
+  eventId?: string;
+  createdAt: number;
+  respondedAt?: number;
+}
+
 export interface CalendarPrefs {
   showHolidays: boolean;
   showReminders: boolean;
@@ -354,6 +378,7 @@ export interface CalendarPrefs {
   dayStartHour?: number;
   dayEndHour?: number;
   calendarGroups?: string[];
+  notifications?: CalendarNotification[];
 }
 
 export interface CalendarWidgetData {

@@ -17,6 +17,7 @@ interface CalendarEventFormProps {
   calendars: CalendarGroup[];
   lang: 'zh-CN' | 'en';
   forceExpanded?: boolean;
+  hideFooterButtons?: boolean;
   t: LocaleMessages;
   onChangeDraft: React.Dispatch<React.SetStateAction<EventDraftState | null>>;
   onSubmit: () => void;
@@ -24,20 +25,29 @@ interface CalendarEventFormProps {
   onDeleteEvent?: (eventId: string) => void;
 }
 
-function formatSummaryDateRange(draft: EventDraftState, lang: 'zh-CN' | 'en'): string {
+function formatSummaryDateParts(
+  draft: EventDraftState,
+  lang: 'zh-CN' | 'en'
+): { dateText: string; timeText: string } {
   const startObj = parseCalendarDateKey(draft.startDate);
+  const zhWeekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
   const startLabel = startObj
     ? lang === 'zh-CN'
-      ? `${startObj.getFullYear()}年${startObj.getMonth() + 1}月${startObj.getDate()}日`
-      : startObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+      ? `${startObj.getFullYear()}年${startObj.getMonth() + 1}月${startObj.getDate()}日 ${zhWeekdays[startObj.getDay()]}`
+      : startObj.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          weekday: 'short',
+        })
     : draft.startDate;
   if (draft.allDay) {
     if (draft.endDate && draft.endDate !== draft.startDate) {
-      return `${startLabel} – ${draft.endDate}`;
+      return { dateText: `${startLabel} – ${draft.endDate}`, timeText: '' };
     }
-    return startLabel;
+    return { dateText: startLabel, timeText: '' };
   }
-  return `${startLabel} ${draft.startTime} – ${draft.endTime}`;
+  return { dateText: startLabel, timeText: `${draft.startTime} – ${draft.endTime}` };
 }
 
 const MAX_INLINE_ATTACHMENT_BYTES = 512 * 1024;
@@ -56,6 +66,7 @@ export const CalendarEventForm: React.FC<CalendarEventFormProps> = ({
   calendars,
   lang,
   forceExpanded = false,
+  hideFooterButtons = false,
   t,
   onChangeDraft,
   onSubmit,
@@ -194,22 +205,28 @@ export const CalendarEventForm: React.FC<CalendarEventFormProps> = ({
       </div>
 
       {!expanded ? (
-        <button
-          type="button"
-          onClick={() =>
-            onChangeDraft((prev) => (prev ? { ...prev, timeExpanded: true } : null))
-          }
-          className={`w-full rounded-[11px] border px-2.5 py-2 text-left transition cursor-pointer ${cardClass} ${
-            systemDark ? 'hover:bg-white/[0.09]' : 'hover:bg-black/[0.055]'
-          }`}
-        >
-          <div className="text-[12.5px] font-medium tabular-nums">
-            {formatSummaryDateRange(eventDraft, lang)}
-          </div>
-          <div className={`mt-0.5 text-[11px] ${mutedText}`}>
-            {t.calendarTimeSummaryExpand}
-          </div>
-        </button>
+        (() => {
+          const { dateText, timeText } = formatSummaryDateParts(eventDraft, lang);
+          return (
+            <button
+              type="button"
+              onClick={() =>
+                onChangeDraft((prev) => (prev ? { ...prev, timeExpanded: true } : null))
+              }
+              className={`w-full rounded-[11px] border px-2.5 py-2 text-left transition cursor-pointer ${cardClass} ${
+                systemDark ? 'hover:bg-white/[0.09]' : 'hover:bg-black/[0.055]'
+              }`}
+            >
+              <div className="flex items-baseline justify-between gap-2 text-[12px] font-medium tabular-nums">
+                <span className="truncate">{dateText}</span>
+                {timeText && <span className="shrink-0">{timeText}</span>}
+              </div>
+              <div className={`mt-0.5 text-[11px] ${mutedText}`}>
+                {t.calendarTimeSummaryExpand}
+              </div>
+            </button>
+          );
+        })()
       ) : (
         <div className={`space-y-2 rounded-[11px] border px-2.5 py-2 text-[12px] ${cardClass}`}>
           <label className="flex items-center justify-between cursor-pointer">
@@ -485,50 +502,52 @@ export const CalendarEventForm: React.FC<CalendarEventFormProps> = ({
         )}
       </div>
 
-      <div className="flex items-center justify-between pt-0.5">
-        {eventDraft.mode === 'edit' && eventDraft.eventId && onDeleteEvent ? (
-          <button
-            type="button"
-            onClick={() => {
-              if (eventDraft.eventId) onDeleteEvent(eventDraft.eventId);
-            }}
-            className={`inline-flex items-center gap-1 rounded-[7px] px-2 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
-              systemDark
-                ? 'text-[#ff453a] hover:bg-[#ff453a]/15'
-                : 'text-[#ff3b30] hover:bg-[#ff3b30]/10'
-            }`}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>{t.calendarDeleteEvent}</span>
-          </button>
-        ) : onDiscard ? (
-          <button
-            type="button"
-            onClick={onDiscard}
-            className={`rounded-[7px] px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
-              systemDark
-                ? 'text-white/60 hover:bg-white/[0.08] hover:text-white'
-                : 'text-[#6e6e73] hover:bg-black/[0.05] hover:text-[#1d1d1f]'
-            }`}
-          >
-            {t.cancel}
-          </button>
-        ) : (
-          <span />
-        )}
+      {!hideFooterButtons && (
+        <div className="flex items-center justify-between pt-0.5">
+          {eventDraft.mode === 'edit' && eventDraft.eventId && onDeleteEvent ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (eventDraft.eventId) onDeleteEvent(eventDraft.eventId);
+              }}
+              className={`inline-flex items-center gap-1 rounded-[7px] px-2 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
+                systemDark
+                  ? 'text-[#ff453a] hover:bg-[#ff453a]/15'
+                  : 'text-[#ff3b30] hover:bg-[#ff3b30]/10'
+              }`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>{t.calendarDeleteEvent}</span>
+            </button>
+          ) : onDiscard ? (
+            <button
+              type="button"
+              onClick={onDiscard}
+              className={`rounded-[7px] px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
+                systemDark
+                  ? 'text-white/60 hover:bg-white/[0.08] hover:text-white'
+                  : 'text-[#6e6e73] hover:bg-black/[0.05] hover:text-[#1d1d1f]'
+              }`}
+            >
+              {t.cancel}
+            </button>
+          ) : (
+            <span />
+          )}
 
-        <button
-          type="submit"
-          disabled={eventDraft.mode === 'create' && !eventDraft.title.trim()}
-          className={`rounded-full px-3.5 py-1 text-[12px] font-medium text-white transition cursor-pointer disabled:opacity-40 disabled:cursor-default ${
-            systemDark
-              ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-              : 'bg-[#007aff] hover:bg-[#0066d6]'
-          }`}
-        >
-          {t.done}
-        </button>
-      </div>
+          <button
+            type="submit"
+            disabled={eventDraft.mode === 'create' && !eventDraft.title.trim()}
+            className={`rounded-full px-3.5 py-1 text-[12px] font-medium text-white transition cursor-pointer disabled:opacity-40 disabled:cursor-default ${
+              systemDark
+                ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
+                : 'bg-[#007aff] hover:bg-[#0066d6]'
+            }`}
+          >
+            {t.done}
+          </button>
+        </div>
+      )}
     </form>
   );
 };

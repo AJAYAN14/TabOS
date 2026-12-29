@@ -1,17 +1,10 @@
 import React from 'react';
 import { CalendarDays, Inbox } from 'lucide-react';
-import type { CalendarEvent } from '../../../types';
+import type { CalendarNotification } from '../../../types';
 import type { LocaleMessages } from '../../../i18n';
 import type { CalendarViewMode } from './calendarModalUtils';
 
-export interface CalendarInboxUpcomingItem {
-  key: string;
-  title: string;
-  dateKey: string;
-  subText: string;
-  colorHex: string;
-  event?: CalendarEvent;
-}
+export type CalendarInboxItem = CalendarNotification;
 
 interface CalendarInboxPopoverProps {
   inboxWrapRef: React.RefObject<HTMLDivElement | null>;
@@ -20,7 +13,7 @@ interface CalendarInboxPopoverProps {
   systemDark: boolean;
   flatControlPillClass: string;
   viewMode?: CalendarViewMode;
-  inboxUpcomingItems: readonly CalendarInboxUpcomingItem[];
+  unreadCount: number;
   t: LocaleMessages;
   onToggleSidebar: () => void;
   onToggleInbox: () => void;
@@ -35,7 +28,7 @@ export const CalendarInboxPopover: React.FC<CalendarInboxPopoverProps> = ({
   inboxOpen,
   systemDark,
   flatControlPillClass,
-  inboxUpcomingItems,
+  unreadCount,
   t,
   onToggleSidebar,
   onToggleInbox,
@@ -89,7 +82,7 @@ export const CalendarInboxPopover: React.FC<CalendarInboxPopoverProps> = ({
         }`}
       >
         <Inbox className="h-[14px] w-[14px] opacity-80" />
-        {inboxUpcomingItems.length > 0 && (
+        {unreadCount > 0 && (
           <span
             aria-hidden="true"
             className="absolute right-[5px] top-[5px] h-1.5 w-1.5 rounded-full bg-[#ff3b30]"

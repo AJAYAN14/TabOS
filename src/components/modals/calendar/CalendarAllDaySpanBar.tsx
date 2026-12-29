@@ -16,12 +16,21 @@ const ALL_DAY_TEXT_COLORS: Record<CalendarColorId, { light: string; dark: string
   brown: { light: '#5b462e', dark: '#d4bfa0' },
 };
 
+export interface SelectedHolidayInfo {
+  key: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+}
+
 interface CalendarAllDaySpanBarProps {
   seg: WeekAllDaySpanSegment;
   compact?: boolean;
   systemDark: boolean;
   selectedEventId: string | null;
+  selectedHolidayKey?: string | null;
   onSelectEvent: (eventId: string) => void;
+  onSelectHoliday?: (holiday: SelectedHolidayInfo) => void;
   onEditEvent: (ev: CalendarEvent, anchorEl: HTMLElement | null) => void;
   onEventContextMenu: (e: React.MouseEvent, ev: CalendarEvent) => void;
   onDragStartEvent?: (ev: CalendarEvent) => void;
@@ -33,7 +42,9 @@ export const CalendarAllDaySpanBar: React.FC<CalendarAllDaySpanBarProps> = ({
   compact = false,
   systemDark,
   selectedEventId,
+  selectedHolidayKey = null,
   onSelectEvent,
+  onSelectHoliday,
   onEditEvent,
   onEventContextMenu,
   onDragStartEvent,
@@ -52,17 +63,44 @@ export const CalendarAllDaySpanBar: React.FC<CalendarAllDaySpanBarProps> = ({
   const heightClass = compact ? 'h-[17.5px] text-[11px]' : 'h-[19px] text-[11.5px]';
 
   if (isHoliday) {
+    const isHolSel = selectedHolidayKey === seg.source.id;
+    const holidayHex = systemDark ? '#bf5af2' : '#af52de';
     return (
       <div
+        onClick={(e) => {
+          if (!onSelectHoliday) return;
+          e.stopPropagation();
+          onSelectHoliday({
+            key: seg.source.id,
+            title: seg.source.title,
+            startDate: seg.source.startDate,
+            endDate: seg.source.endDate,
+          });
+        }}
         style={{
           gridColumn: `${seg.startCol + 1} / ${seg.endCol + 2}`,
           gridRow: seg.lane + 1,
-          backgroundColor: systemDark ? 'rgba(191, 90, 242, 0.24)' : '#f0cbfe',
-          color: systemDark ? '#efd4ff' : '#58198e',
+          backgroundColor: isHolSel
+            ? holidayHex
+            : systemDark
+            ? 'rgba(191, 90, 242, 0.24)'
+            : '#f0cbfe',
+          color: isHolSel ? '#ffffff' : systemDark ? '#efd4ff' : '#58198e',
         }}
-        className={`pointer-events-auto flex items-center gap-1 truncate font-semibold leading-none select-none ${heightClass} ${leftRoundClass} ${rightRoundClass}`}
+        className={`pointer-events-auto flex items-center gap-1 truncate font-semibold leading-none select-none transition-colors ${
+          onSelectHoliday ? 'cursor-pointer' : ''
+        } ${heightClass} ${leftRoundClass} ${rightRoundClass}`}
       >
-        {!seg.continuedFromPrev && <PurpleStarIcon isDark={systemDark} />}
+        {!seg.continuedFromPrev && (
+          isHolSel ? (
+            <span
+              aria-hidden="true"
+              className="h-[7px] w-[7px] shrink-0 rounded-full bg-white"
+            />
+          ) : (
+            <PurpleStarIcon isDark={systemDark} />
+          )
+        )}
         <span className="truncate">{seg.source.title}</span>
       </div>
     );

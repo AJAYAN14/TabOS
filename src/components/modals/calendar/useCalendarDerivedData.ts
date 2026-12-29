@@ -2,17 +2,16 @@ import { useCallback, useMemo } from 'react';
 import type {
   CalendarEvent,
   CalendarGroup,
+  CalendarNotification,
   CalendarPrefs,
   CalendarWidgetData,
   TodoItem,
 } from '../../../types';
 import {
   DEFAULT_CALENDAR_ID,
-  addDaysToDate,
   buildMonthGrid,
   buildWeekCells,
   collectHolidaySpansForCells,
-  getCalendarColorHex,
   resolveCalendarColorHex,
   getLunarDateInfo,
   getOccurrencesForDate,
@@ -29,7 +28,6 @@ import {
   type CalendarViewMode,
   type ProjectedReminder,
 } from './calendarModalUtils';
-import type { CalendarInboxUpcomingItem } from './CalendarInboxPopover';
 import type { CalendarSearchResultItem } from './CalendarToolbar';
 import type { CalendarYearMonthItem } from './CalendarYearView';
 
@@ -142,6 +140,11 @@ export function useCalendarDerivedData({
     [miniYear, miniMonth, nowTick, weekStartsOn]
   );
 
+  const inspectorMiniCells = useMemo(
+    () => buildMonthGrid(viewYear, viewMonth, nowTick, weekStartsOn),
+    [viewYear, viewMonth, nowTick, weekStartsOn]
+  );
+
   const weekHeadersFull = useMemo(
     () => getWeekdayHeaders(lang, weekStartsOn, false),
     [lang, weekStartsOn]
@@ -201,48 +204,21 @@ export function useCalendarDerivedData({
     [calendarEvents, calendars, remindersByDate]
   );
 
-  const inboxUpcomingItems = useMemo(() => {
-    const out: CalendarInboxUpcomingItem[] = [];
+  const inboxPendingItems = useMemo<CalendarNotification[]>(() => {
+    const list = calendarPrefs.notifications ?? [];
+    return list
+      .filter((n) => n.status === 'pending')
+      .slice()
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }, [calendarPrefs.notifications]);
 
-    for (let offset = 0; offset < 14 && out.length < 10; offset += 1) {
-      const d = addDaysToDate(nowTick, offset);
-      const dk = toDateKey(d);
-      const occs = getOccurrencesForDate(dk, calendarEvents, calendars);
-      for (const occ of occs) {
-        out.push({
-          key: `inb-${occ.occurrenceKey}`,
-          title: occ.event.title,
-          dateKey: dk,
-          subText: occ.allDay ? t.calendarAllDay : occ.event.startTime ?? '',
-          colorHex: getCalendarColorHex(occ.color, systemDark),
-          event: occ.event,
-        });
-      }
-      if (calendarPrefs.showReminders) {
-        for (const td of todos) {
-          if (td.dueDate === dk) {
-            out.push({
-              key: `inb-td-${td.id}`,
-              title: td.title,
-              dateKey: dk,
-              subText: td.dueTime ?? t.calendarLayerReminders,
-              colorHex: systemDark ? '#0a84ff' : '#007aff',
-            });
-          }
-        }
-      }
-    }
-    return out.slice(0, 10);
-  }, [
-    calendarEvents,
-    calendarPrefs.showReminders,
-    calendars,
-    nowTick,
-    systemDark,
-    t.calendarAllDay,
-    t.calendarLayerReminders,
-    todos,
-  ]);
+  const inboxRepliedItems = useMemo<CalendarNotification[]>(() => {
+    const list = calendarPrefs.notifications ?? [];
+    return list
+      .filter((n) => n.status !== 'pending')
+      .slice()
+      .sort((a, b) => (b.respondedAt ?? b.createdAt) - (a.respondedAt ?? a.createdAt));
+  }, [calendarPrefs.notifications]);
 
   const yearMonths = useMemo<CalendarYearMonthItem[]>(() => {
     return Array.from({ length: 12 }, (_, mIdx) => {
@@ -332,12 +308,14 @@ export function useCalendarDerivedData({
     activeTimeColumns,
     timeViewAllDayLayout,
     miniCells,
+    inspectorMiniCells,
     weekHeadersFull,
     weekHeadersCompact,
     remindersByDate,
     getCellOccurrences,
     dateHasActivity,
-    inboxUpcomingItems,
+    inboxPendingItems,
+    inboxRepliedItems,
     yearMonths,
     searchResults,
     selectedKey,
