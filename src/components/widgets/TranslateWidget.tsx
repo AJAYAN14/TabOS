@@ -652,6 +652,11 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
           className="relative flex flex-1 min-h-0 flex-col justify-between pt-2.5"
         >
           <div
+            onWheel={(e) => {
+              if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight) {
+                e.stopPropagation();
+              }
+            }}
             onPointerDown={(e) => {
               if (resultText && !preview) e.stopPropagation();
             }}

@@ -471,7 +471,7 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
   onOpenWidgetMenu,
   renderWidget,
 }) => {
-  const { cellSize, gap } = useGridMetrics();
+  const { cellSize, gap, topInset, bottomInset } = useGridMetrics();
   const systemDark = useSystemDark();
   const t = useT();
 
@@ -501,7 +501,8 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
     <div
       ref={setGridDropRef}
       data-screen-background="true"
-      className="relative flex h-full w-full items-center justify-center pt-[2%] pb-[7%]"
+      className="relative flex h-full w-full items-center justify-center"
+      style={{ paddingTop: `${topInset}px`, paddingBottom: `${bottomInset}px` }}
     >
       <div
         id={`screen-grid-${screen.id}`}

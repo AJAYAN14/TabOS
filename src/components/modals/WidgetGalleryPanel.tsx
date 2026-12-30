@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { ArrowLeftRight, ChevronLeft, LayoutGrid, Plus, Search, X } from 'lucide-react';
 import { GRID_COLS, GRID_ROWS, resolveGridInsert } from '../../engine/grid';
+import { buildSmartRecommendedStack } from '../../engine/smartStackRecommender';
 import type { ScreenItem } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
@@ -29,6 +30,7 @@ interface GalleryWidgetMeta {
 }
 
 const GALLERY_WIDGET_LIST: GalleryWidgetMeta[] = [
+  { key: 'stack', keywords: 'stack smart group 叠放 智能' },
   { key: 'calendar', keywords: 'calendar date month 日历 日期 农历' },
   { key: 'clock', keywords: 'clock time analog digital flip 时钟 时间 翻页' },
   { key: 'weather', keywords: 'weather sky temperature 天气 气温 降水' },
@@ -48,7 +50,6 @@ const GALLERY_WIDGET_LIST: GalleryWidgetMeta[] = [
   { key: 'screen-time', keywords: 'screen time activity 屏幕使用 统计' },
   { key: 'system-monitor', keywords: 'system monitor cpu memory storage battery 系统 监控 性能 内存 处理器 电池 磁盘' },
   { key: 'downloads', keywords: 'download file 下载 文件' },
-  { key: 'stack', keywords: 'stack smart group 叠放 智能' },
 ];
 
 interface DragState {
@@ -135,6 +136,11 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
   const lang = useAppStore((s) => s.settings.lang);
   const screens = useAppStore((s) => s.screens);
   const activeScreenId = useAppStore((s) => s.activeScreenId);
+  const todos = useAppStore((s) => s.todos);
+  const habits = useAppStore((s) => s.habits);
+  const notes = useAppStore((s) => s.notes);
+  const calendarEvents = useAppStore((s) => s.calendarEvents);
+  const mailSettings = useAppStore((s) => s.settings.mail);
   const addItemToActiveScreen = useAppStore((s) => s.addItemToActiveScreen);
   const { cellSize, gap } = useGridMetrics();
 
@@ -904,7 +910,27 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                                 !displayReplaceTarget ||
                                 (v.w === displayReplaceTarget.w && v.h === displayReplaceTarget.h)
                             )
-                            .map((v) => resolveWidgetVariantForLang(v, lang));
+                            .map((v) => {
+                              const resolved = resolveWidgetVariantForLang(v, lang);
+                              if (resolved.data.type !== 'stack') return resolved;
+                              return {
+                                ...resolved,
+                                data: buildSmartRecommendedStack(
+                                  resolved.w,
+                                  resolved.h,
+                                  {
+                                    screens,
+                                    activeScreenId,
+                                    todos,
+                                    habits,
+                                    notes,
+                                    calendarEvents,
+                                    mailSettings,
+                                  },
+                                  resolved.data.items
+                                ),
+                              };
+                            });
                           const isFocusedSingle = Boolean(focusedWidget && !searchQuery.trim());
                           const showAllVariants = Boolean(displayReplaceTarget) || isFocusedSingle;
                           const variants = showAllVariants

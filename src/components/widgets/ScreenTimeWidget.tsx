@@ -549,6 +549,11 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
             </div>
           ) : (
             <div
+              onWheel={(e) => {
+                if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight) {
+                  e.stopPropagation();
+                }
+              }}
               style={listFadeStyle}
               className={`-mx-[2cqw] flex min-h-0 flex-1 flex-col gap-[2.2cqh] overflow-x-hidden overflow-y-auto overscroll-contain pt-[2.8cqh] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
                 isScrollableList ? 'pb-[4cqh]' : ''
@@ -644,6 +649,11 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
               </div>
             ) : (
               <div
+                onWheel={(e) => {
+                  if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight) {
+                    e.stopPropagation();
+                  }
+                }}
                 style={listFadeStyle}
                 className={`-mx-[1.6cqw] flex min-h-0 flex-1 flex-col gap-[4.2cqh] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
                   isScrollableList ? 'pb-[7cqh]' : ''

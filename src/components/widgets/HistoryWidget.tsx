@@ -270,6 +270,11 @@ export const HistoryWidget: React.FC<HistoryWidgetProps> = ({
           </div>
         ) : (
           <div
+            onWheel={(e) => {
+              if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight) {
+                e.stopPropagation();
+              }
+            }}
             style={
               isScrollable
                 ? {

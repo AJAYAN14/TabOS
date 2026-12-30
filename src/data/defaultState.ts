@@ -80,7 +80,7 @@ export const DEFAULT_SCREENS: Screen[] = [
           items: [
             {
               type: 'clock',
-              viewType: 'digital-ticks',
+              viewType: 'digital',
             },
             {
               type: 'notepad',
@@ -504,29 +504,31 @@ export const DEFAULT_SCREENS: Screen[] = [
         },
       },
       {
-        id: 'i6rME8yp17RDDF',
-        position: { x: 0, y: 2, w: 1, h: 1 },
+        id: 's2LtStack00001',
+        position: { x: 0, y: 2, w: 2, h: 1 },
         data: {
-          type: 'bookmark',
-          title: '掘金',
-          url: 'https://juejin.cn',
-          background: '#1E80FF',
-          iconBg: '#1e80ff',
-          icon: './static/images/bookmarks/juejin.svg',
-          previewType: 'icon',
-        },
-      },
-      {
-        id: 'yEDHqvtF67rAZk',
-        position: { x: 1, y: 2, w: 1, h: 1 },
-        data: {
-          type: 'bookmark',
-          title: 'Gitee',
-          url: 'https://gitee.com',
-          background: '#C71D23',
-          iconBg: '#c71d23',
-          icon: './static/images/bookmarks/gitee.svg',
-          previewType: 'icon',
+          type: 'stack',
+          activeIndex: 0,
+          autoRotate: true,
+          items: [
+            {
+              type: 'notepad',
+              viewType: 'open',
+            },
+            {
+              type: 'todo',
+              filterMode: 'smart',
+              smartView: 'today',
+            },
+            {
+              type: 'system-monitor',
+            },
+            {
+              type: 'calendar',
+              weekStartsOn: 1,
+              viewType: 'schedule',
+            },
+          ],
         },
       },
       {
@@ -708,6 +710,60 @@ export const DEFAULT_SCREENS: Screen[] = [
               },
             },
           ],
+        },
+      },
+    ],
+  },
+  {
+    id: 's3CrEeN0000003',
+    name: 'Screen 3',
+    layout: [
+      {
+        id: 's3WeAtHeR00001',
+        position: { x: 0, y: 0, w: 2, h: 2 },
+        data: {
+          type: 'weather',
+          locationMode: 'auto',
+        },
+      },
+      {
+        id: 's3MaIlWidget02',
+        position: { x: 2, y: 0, w: 2, h: 2 },
+        data: {
+          type: 'mail',
+          provider: 'all',
+          filter: 'all',
+        },
+      },
+      {
+        id: 's3HiStOrY00003',
+        position: { x: 4, y: 0, w: 2, h: 2 },
+        data: {
+          type: 'history',
+          sortBy: 'frequent',
+        },
+      },
+      {
+        id: 's3CaLeNdAr0004',
+        position: { x: 0, y: 2, w: 2, h: 1 },
+        data: {
+          type: 'calendar',
+          weekStartsOn: 1,
+          viewType: 'month',
+        },
+      },
+      {
+        id: 's3HaBiTs000005',
+        position: { x: 2, y: 2, w: 2, h: 1 },
+        data: {
+          type: 'habits',
+        },
+      },
+      {
+        id: 's3ScReEnTiMe06',
+        position: { x: 4, y: 2, w: 2, h: 1 },
+        data: {
+          type: 'screen-time',
         },
       },
     ],
@@ -961,42 +1017,6 @@ export const DEFAULT_DOCK_ITEMS: DockItem[] = [
       background: '#3ECF8E',
       iconBg: '#1c1c1c',
       icon: './static/images/bookmarks/supabase.webp',
-      previewType: 'icon',
-    },
-  },
-  {
-    id: 'f1rEbAsE9x2KpQ',
-    data: {
-      type: 'bookmark',
-      title: 'Firebase',
-      url: 'https://firebase.google.com',
-      background: '#FFFFFF',
-      iconBg: '#ffffff',
-      icon: './static/images/bookmarks/firebase.svg',
-      previewType: 'icon',
-    },
-  },
-  {
-    id: 'vErCeL8mN4qRsT',
-    data: {
-      type: 'bookmark',
-      title: 'Vercel',
-      url: 'https://vercel.com',
-      background: '#000000',
-      iconBg: '#000000',
-      icon: './static/images/bookmarks/vercel.svg',
-      previewType: 'icon',
-    },
-  },
-  {
-    id: 'nEtLiFy3wZ7hJm',
-    data: {
-      type: 'bookmark',
-      title: 'Netlify',
-      url: 'https://www.netlify.com',
-      background: '#00C7B7',
-      iconBg: '#00c7b7',
-      icon: './static/images/bookmarks/netlify.svg',
       previewType: 'icon',
     },
   },

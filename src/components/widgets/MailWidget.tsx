@@ -437,7 +437,14 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
                 : t.mailWidgetEmptyAll}
             </div>
           ) : (
-            <div className="flex h-full flex-col divide-y divide-black/[0.06] overflow-y-auto [scrollbar-width:none] dark:divide-white/[0.08]">
+            <div
+              onWheel={(e) => {
+                if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight) {
+                  e.stopPropagation();
+                }
+              }}
+              className="flex h-full flex-col divide-y divide-black/[0.06] overflow-y-auto [scrollbar-width:none] dark:divide-white/[0.08]"
+            >
               {visibleMessages.map((msg) => (
                 <a
                   key={`${msg.provider}:${msg.id}`}

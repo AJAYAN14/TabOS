@@ -74,12 +74,35 @@ export interface AppLibraryItem {
 export type ThemeMode = 'auto' | 'light' | 'dark';
 export type WidgetStyle = 'solid';
 
-export type ClockViewType = 'analog' | 'analog-1' | 'analog-2' | 'digital-1' | 'digital-ticks' | 'flip';
+export type ClockViewType =
+  | 'digital'
+  | 'clock-1'
+  | 'clock-2'
+  | 'clock-3'
+  | 'city-digital'
+  | 'city-1'
+  | 'city-2'
+  | 'city-3'
+  | 'world-clock'
+  | 'analog'
+  | 'analog-1'
+  | 'analog-2'
+  | 'digital-1'
+  | 'digital-ticks'
+  | 'flip';
+
+export interface WorldClockSlot {
+  cityId: string;
+  timeZone: string;
+  cityLabel: string;
+}
 
 export interface ClockData {
   type: 'clock';
   viewType: ClockViewType;
   cityLabel?: string;
+  timeZone?: string;
+  cities?: WorldClockSlot[];
 }
 
 export type SearchEngine = 'google' | 'bing' | 'baidu';

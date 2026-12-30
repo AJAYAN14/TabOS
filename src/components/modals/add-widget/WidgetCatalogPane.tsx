@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { useT } from '../../../i18n';
 import type { LocaleMessages } from '../../../i18n/types';
+import { useAppStore } from '../../../store/useAppStore';
+import { buildSmartRecommendedStack } from '../../../engine/smartStackRecommender';
 import { ClockWidget } from '../../widgets/ClockWidget';
 import { SearchWidget } from '../../widgets/SearchWidget';
 import { TodoWidget } from '../../widgets/TodoWidget';
@@ -267,20 +269,32 @@ export function resolveWidgetVariantStyleLabel(
     }
     case 'clock': {
       switch (data.viewType) {
-        case 'analog':
-          return t.clockStyleAnalog;
-        case 'analog-1':
-          return t.clockStyleAnalog1;
-        case 'analog-2':
-          return t.clockStyleAnalog2;
+        case 'digital':
         case 'digital-1':
-          return t.clockStyleDigital;
         case 'digital-ticks':
-          return t.clockStyleDigitalTicks;
         case 'flip':
-          return t.clockStyleFlip;
+          return t.clockStyleDigital;
+        case 'clock-1':
+        case 'analog':
+          return t.clockStyleClock1;
+        case 'clock-2':
+        case 'analog-1':
+          return t.clockStyleClock2;
+        case 'clock-3':
+        case 'analog-2':
+          return t.clockStyleClock3;
+        case 'city-digital':
+          return t.clockStyleCityDigital;
+        case 'city-1':
+          return t.clockStyleCity1;
+        case 'city-2':
+          return t.clockStyleCity2;
+        case 'city-3':
+          return t.clockStyleCity3;
+        case 'world-clock':
+          return t.clockStyleWorld;
         default:
-          return null;
+          return t.clockStyleClock1;
       }
     }
     case 'weather': {
@@ -584,8 +598,16 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
   onAddWidget,
 }) => {
   const t = useT();
+  const screens = useAppStore((s) => s.screens);
+  const activeScreenId = useAppStore((s) => s.activeScreenId);
+  const todos = useAppStore((s) => s.todos);
+  const habits = useAppStore((s) => s.habits);
+  const notes = useAppStore((s) => s.notes);
+  const calendarEvents = useAppStore((s) => s.calendarEvents);
+  const mailSettings = useAppStore((s) => s.settings.mail);
 
   const widgetCatalog: { key: WidgetKey; title: string }[] = [
+    { key: 'stack', title: t.stackWidget },
     { key: 'calendar', title: t.calendarWidget },
     { key: 'clock', title: t.clockWidget },
     { key: 'search', title: t.searchWidget },
@@ -605,7 +627,6 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
     { key: 'translate', title: t.translateWidget },
     { key: 'mail', title: t.mailWidget },
     { key: 'ai', title: t.aiWidget },
-    { key: 'stack', title: t.stackWidget },
   ];
 
   const renderLivePreview = renderWidgetLivePreview;
@@ -638,7 +659,27 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
   const activeVariants = WIDGET_VARIANTS[openWidget];
   const rawVariant = activeVariants[slideIdx] ?? activeVariants[0];
   if (!rawVariant) return null;
-  const currentVariant = resolveWidgetVariantForLang(rawVariant, lang);
+  const resolvedVariant = resolveWidgetVariantForLang(rawVariant, lang);
+  const currentVariant =
+    resolvedVariant.data.type === 'stack'
+      ? {
+          ...resolvedVariant,
+          data: buildSmartRecommendedStack(
+            resolvedVariant.w,
+            resolvedVariant.h,
+            {
+              screens,
+              activeScreenId,
+              todos,
+              habits,
+              notes,
+              calendarEvents,
+              mailSettings,
+            },
+            resolvedVariant.data.items
+          ),
+        }
+      : resolvedVariant;
 
   const currentTitle = widgetCatalog.find((w) => w.key === openWidget)?.title || t.widgets;
   const sizeBadge =

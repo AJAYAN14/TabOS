@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Folder, Plus } from 'lucide-react';
+import { Folder } from 'lucide-react';
 import type { NoteItem, NotepadWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
@@ -184,21 +184,18 @@ export const NotepadWidget: React.FC<NotepadWidgetProps> = ({
   };
 
   const headerStyle: React.CSSProperties = {
-    height: cqh(26),
+    height: cqh(27),
     paddingLeft: cqh(10.5),
     paddingRight: cqh(10.5),
-    background: isDark
-      ? 'linear-gradient(180deg, #e7ae00 0%, #c89000 100%)'
-      : 'linear-gradient(180deg, #ffd426 0%, #f5b400 100%)',
-    boxShadow: isDark
-      ? 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(0,0,0,0.24)'
-      : 'inset 0 1px 0 rgba(255,255,255,0.34), inset 0 -1px 0 rgba(0,0,0,0.08)',
+    backgroundColor: isDark ? '#d4aa00' : '#ffd000',
   };
 
   const textPrimary = isDark ? 'text-white/94' : 'text-[#1d1d1f]';
   const textSecondary = isDark ? 'text-white/54' : 'text-[#8e8e93]';
+  const textEmpty = isDark ? 'text-white/55' : 'text-[#6e6e73]';
   const textTime = isDark ? 'text-white/44' : 'text-[#98989d]';
   const dividerClass = isDark ? 'border-white/[0.10]' : 'border-black/[0.08]';
+  const skeletonBarColor = isDark ? 'rgba(255,255,255,0.12)' : '#efeff2';
 
   const handleActivate = () => {
     if (!preview) onOpenModal();
@@ -219,27 +216,49 @@ export const NotepadWidget: React.FC<NotepadWidgetProps> = ({
     return t.notepadNoAdditionalText;
   };
 
+  const renderDottedDivider = () => (
+    <div
+      aria-hidden="true"
+      className="shrink-0"
+      style={{
+        height: cqh(1.6),
+        marginTop: cqh(3.5),
+        marginLeft: cqh(3.5),
+        marginRight: cqh(3.5),
+        backgroundImage: isDark
+          ? 'radial-gradient(circle, rgba(255,255,255,0.22) 38%, transparent 42%)'
+          : 'radial-gradient(circle, #d1d1d6 38%, transparent 42%)',
+        backgroundSize: `${cqh(3.6)} ${cqh(1.6)}`,
+        backgroundRepeat: 'repeat-x',
+        backgroundPosition: 'left center',
+      }}
+    />
+  );
+
   const renderYellowHeader = (showFolderLabel: boolean) => (
-    <div style={headerStyle} className="flex shrink-0 items-center">
-      {showFolderLabel && (
-        <div
-          className="flex min-w-0 items-center text-white"
-          style={{ gap: cqh(3.2) }}
-        >
-          <Folder
-            style={{ width: cqh(9.5), height: cqh(9.5) }}
-            className="shrink-0 stroke-[2] text-white/95"
-            aria-hidden="true"
-          />
-          <span
-            style={{ fontSize: cqh(8.8) }}
-            className="truncate font-semibold tracking-[-0.01em] leading-none"
+    <>
+      <div style={headerStyle} className="flex shrink-0 items-center">
+        {showFolderLabel && (
+          <div
+            className="flex min-w-0 items-center text-white"
+            style={{ gap: cqh(4.2) }}
           >
-            {t.notepadTitle}
-          </span>
-        </div>
-      )}
-    </div>
+            <Folder
+              style={{ width: cqh(11.5), height: cqh(11.5) }}
+              className="shrink-0 stroke-[2] text-white"
+              aria-hidden="true"
+            />
+            <span
+              style={{ fontSize: cqh(10.5) }}
+              className="truncate font-semibold tracking-[-0.01em] leading-none"
+            >
+              {t.notepadTitle}
+            </span>
+          </div>
+        )}
+      </div>
+      {renderDottedDivider()}
+    </>
   );
 
   const wrapOuter = (children: React.ReactNode) => (
@@ -256,19 +275,88 @@ export const NotepadWidget: React.FC<NotepadWidgetProps> = ({
   );
 
   if (previewList.length === 0) {
+    if (isSinglePinnedMode) {
+      return wrapOuter(
+        <>
+          {renderYellowHeader(false)}
+          <div
+            className="flex flex-1 min-h-0 flex-col"
+            style={{
+              paddingLeft: cqh(10.5),
+              paddingRight: cqh(10.5),
+              paddingTop: cqh(7.8),
+              paddingBottom: cqh(9),
+            }}
+          >
+            <div className="flex flex-col" style={{ gap: cqh(4.2) }}>
+              <div
+                style={{
+                  height: cqh(7.2),
+                  borderRadius: cqh(1.6),
+                  backgroundColor: skeletonBarColor,
+                }}
+              />
+              <div
+                style={{
+                  height: cqh(7.2),
+                  borderRadius: cqh(1.6),
+                  backgroundColor: skeletonBarColor,
+                }}
+              />
+            </div>
+            <div
+              className="mt-auto"
+              style={{
+                width: '48%',
+                height: cqh(7.2),
+                borderRadius: cqh(1.6),
+                backgroundColor: skeletonBarColor,
+              }}
+            />
+          </div>
+        </>
+      );
+    }
+
+    if (is1x1) {
+      return wrapOuter(
+        <>
+          {renderYellowHeader(true)}
+          <div
+            className="flex flex-1 items-start justify-start"
+            style={{
+              paddingLeft: cqh(10.5),
+              paddingRight: cqh(10.5),
+              paddingTop: cqh(8.5),
+            }}
+          >
+            <span
+              style={{ fontSize: cqh(9.2) }}
+              className={`font-normal leading-none ${textEmpty}`}
+            >
+              {t.notepadWidgetEmpty}
+            </span>
+          </div>
+        </>
+      );
+    }
+
     return wrapOuter(
       <>
-        {renderYellowHeader(!isSinglePinnedMode)}
+        {renderYellowHeader(true)}
         <div
-          className="flex flex-1 flex-col items-center justify-center"
-          style={{ gap: cqh(3.5), paddingLeft: cqh(10.5), paddingRight: cqh(10.5) }}
+          className="flex flex-1 items-center justify-center"
+          style={{
+            paddingLeft: cqh(10.5),
+            paddingRight: cqh(10.5),
+            paddingBottom: cqh(4),
+          }}
         >
-          <Plus
-            style={{ width: cqh(13), height: cqh(13) }}
-            className={`stroke-[1.9] ${textTime}`}
-          />
-          <span style={{ fontSize: cqh(8.2) }} className={`font-medium ${textSecondary}`}>
-            {t.newNote}
+          <span
+            style={{ fontSize: cqh(9.2) }}
+            className={`font-normal leading-none ${textEmpty}`}
+          >
+            {t.notepadWidgetEmpty}
           </span>
         </div>
       </>

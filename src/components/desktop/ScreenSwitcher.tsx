@@ -46,7 +46,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
   const addScreen = useAppStore((s) => s.addScreen);
   const renameScreen = useAppStore((s) => s.renameScreen);
   const reorderScreens = useAppStore((s) => s.reorderScreens);
-  const { dockItemSize } = useGridMetrics();
+  const { switcherBottomOffset } = useGridMetrics();
   const systemDark = useSystemDark();
   const t = useT();
 
@@ -139,7 +139,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
 
   if (screens.length <= 1 && !renamingScreenId && !onOpenSearch) return null;
 
-  const bottomOffset = `calc(7.4vmin + ${dockItemSize}px)`;
+  const bottomOffset = `${switcherBottomOffset}px`;
   const hoveredScreen = hoveredScreenId
     ? screens.find((sc) => sc.id === hoveredScreenId) ?? null
     : null;

@@ -150,7 +150,6 @@ const WIDGET_SIZE_MAP: Partial<Record<WidgetType, WidgetSizeOption[]>> = {
   clock: [
     { w: 1, h: 1, key: 'small' },
     { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
   ],
   search: [{ w: 2, h: 1, key: 'medium' }],
   todo: [

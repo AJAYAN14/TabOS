@@ -319,7 +319,6 @@
 
 :root {
   --font-color: #ffffff;
-  --clock-widget-font-color: #ffffff;
   --dock-icon-color: #6946ff;
   --primary-text-color: #363636;
   --background-blur: 12px;
@@ -470,30 +469,6 @@ body.tabos-dragging * {
 
 .animate-fade-slow {
   animation: tabosFade 0.4s ease forwards;
-}
-
-.flip-clock-piece {
-  perspective: 400px;
-}
-
-@keyframes flipTopAnim {
-  0% { transform: rotateX(0deg); z-index: 2; }
-  0%, 99% { opacity: 0.99; }
-  100% { transform: rotateX(-90deg); opacity: 0; }
-}
-
-@keyframes flipBottomAnim {
-  0%, 50% { z-index: -1; transform: rotateX(90deg); opacity: 0; }
-  51% { opacity: 0.99; }
-  100% { opacity: 0.99; transform: rotateX(0deg); z-index: 5; }
-}
-
-.flip-top-anim {
-  animation: flipTopAnim 0.3s cubic-bezier(0.37, 0.01, 0.94, 0.35) both;
-}
-
-.flip-bottom-anim {
-  animation: flipBottomAnim 0.6s cubic-bezier(0.15, 0.45, 0.28, 1) both;
 }
 
 @keyframes weatherRainFall {

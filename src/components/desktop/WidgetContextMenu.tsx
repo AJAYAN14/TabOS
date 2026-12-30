@@ -22,6 +22,11 @@ import {
   getWidgetSupportedSizes,
   MAC_SYSTEM_FONT,
 } from '../widgets/widgetTheme';
+import {
+  isLocalClockView,
+  isWorldClockView,
+  normalizeClockViewType,
+} from '../widgets/ClockWidget';
 
 interface WidgetContextMenuProps {
   open: boolean;
@@ -132,8 +137,33 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
     downloads: t.downloadsWidget,
   };
 
+  const activeClockData =
+    item.data.type === 'clock'
+      ? item.data
+      : item.data.type === 'stack' && item.data.items.length > 0
+      ? (() => {
+          const idx = Math.max(0, Math.min(item.data.activeIndex ?? 0, item.data.items.length - 1));
+          const child = item.data.items[idx];
+          return child?.type === 'clock' ? child : null;
+        })()
+      : null;
+
+  const activeClockMode = activeClockData
+    ? normalizeClockViewType(activeClockData.viewType)
+    : null;
+  const hideEditForLocalClock =
+    activeClockData !== null && isLocalClockView(activeClockData.viewType);
+
   let editMenuLabel = t.widgetEditConfig;
-  if (item.data.type === 'stack' && item.data.items.length > 0) {
+  if (activeClockMode) {
+    const named =
+      activeClockMode === 'world-clock'
+        ? t.clockWidgetWorldTitle
+        : activeClockMode === 'city-digital'
+        ? t.clockWidgetCityDigitalTitle
+        : t.clockWidgetCityTitle;
+    editMenuLabel = t.widgetEditNamed.replace('{name}', named);
+  } else if (item.data.type === 'stack' && item.data.items.length > 0) {
     const idx = Math.max(0, Math.min(item.data.activeIndex ?? 0, item.data.items.length - 1));
     const childType = item.data.items[idx]?.type;
     const childName = childType ? widgetTypeTitleMap[childType] : undefined;
@@ -148,7 +178,11 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
   }
 
   const sizeOptions =
-    item.data.type === 'stack'
+    item.data.type === 'clock'
+      ? isWorldClockView(item.data.viewType)
+        ? getWidgetSupportedSizes('clock')
+        : []
+      : item.data.type === 'stack'
       ? getStackSupportedSizes(item.data.items)
       : getWidgetSupportedSizes(item.data.type);
   const sizeLabels: Record<'small' | 'medium' | 'large', string> = {
@@ -212,15 +246,17 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
         isClosing ? 'pointer-events-none' : ''
       }`}
     >
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => runAction(() => onEditWidget(item))}
-        className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
-      >
-        <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 opacity-80" />
-        <span className="truncate">{editMenuLabel}</span>
-      </button>
+      {!hideEditForLocalClock && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => runAction(() => onEditWidget(item))}
+          className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 opacity-80" />
+          <span className="truncate">{editMenuLabel}</span>
+        </button>
+      )}
 
       {item.data.type === 'stack' && onEditStack && (
         <button

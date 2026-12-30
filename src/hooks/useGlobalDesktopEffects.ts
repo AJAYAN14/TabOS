@@ -83,11 +83,9 @@ export function useGlobalDesktopEffects(options: GlobalDesktopEffectsOptions = {
   useEffect(() => {
     const bodyStyle = document.body.style;
     bodyStyle.setProperty('--font-color', settings.fontColor || '#FFFFFF');
-    bodyStyle.setProperty('--clock-widget-font-color', settings.clockWidgetFontColor || '#FFFFFF');
     bodyStyle.setProperty('--background-blur', `${settings.backgroundBlur || 0}px`);
   }, [
     settings.fontColor,
-    settings.clockWidgetFontColor,
     settings.backgroundBlur,
   ]);
 

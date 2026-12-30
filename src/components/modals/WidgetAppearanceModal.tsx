@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, Check, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, GripHorizontal, Search, X } from 'lucide-react';
 import type {
   CalendarWidgetViewType,
-  ClockViewType,
+  ClockData,
   CountdownMode,
   ScreenItem,
   SearchCategory,
@@ -34,6 +34,14 @@ import {
   resolveSearchWidgetStyle,
 } from '../widgets/SearchWidget';
 import { getWidgetSupportedSizes, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+import {
+  findWorldClockCity,
+  isCityClockView,
+  isWorldClockView,
+  resolveSingleCitySlot,
+  resolveWorldClockSlots,
+  WORLD_CLOCK_CITIES,
+} from '../widgets/ClockWidget';
 import type { WidgetKey } from './add-widget/constants';
 import { WidgetAppIcon } from './add-widget/WidgetCatalogPane';
 
@@ -945,43 +953,13 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
         )}
 
         {clockData && onUpdateData && (
-          <div className={`${groupCardClass} p-2.5 space-y-1.5`}>
-            <div className={`px-0.5 text-[11.5px] font-medium ${labelClass}`}>
-              {t.clockStyleLabel}
-            </div>
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  { id: 'analog', label: t.clockStyleAnalog },
-                  { id: 'analog-1', label: t.clockStyleAnalog1 },
-                  { id: 'analog-2', label: t.clockStyleAnalog2 },
-                  { id: 'digital-1', label: t.clockStyleDigital },
-                  { id: 'digital-ticks', label: t.clockStyleDigitalTicks },
-                  { id: 'flip', label: t.clockStyleFlip },
-                ] as Array<{ id: ClockViewType; label: string }>
-              ).map((opt) => {
-                const active = clockData.viewType === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onUpdateData({ viewType: opt.id })}
-                    className={`rounded-[8px] px-1.5 py-1.5 text-center text-[11.5px] font-medium transition cursor-pointer ${
-                      active
-                        ? systemDark
-                          ? 'bg-[#636366] text-white shadow-[0_1px_3px_rgba(0,0,0,0.35)]'
-                          : 'bg-white text-[#1d1d1f] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
-                        : systemDark
-                        ? 'text-white/70 hover:bg-white/[0.08]'
-                        : 'text-[#48484a] hover:bg-black/[0.05]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <ClockEditorSection
+            clockData={clockData}
+            systemDark={systemDark}
+            groupCardClass={groupCardClass}
+            labelClass={labelClass}
+            onUpdateData={onUpdateData}
+          />
         )}
 
         {todoData && onUpdateData && (
@@ -1352,5 +1330,243 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
         )}
     </GlassSurface>,
     document.body
+  );
+};
+
+interface ClockEditorSectionProps {
+  clockData: ClockData;
+  systemDark: boolean;
+  groupCardClass: string;
+  labelClass: string;
+  onUpdateData: (patch: Partial<WidgetData>) => void;
+}
+
+const ClockEditorSection: React.FC<ClockEditorSectionProps> = ({
+  clockData,
+  systemDark,
+  groupCardClass,
+  labelClass,
+  onUpdateData,
+}) => {
+  const t = useT();
+  const lang = useAppStore((s) => s.settings.lang);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [query, setQuery] = useState('');
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+
+  const isWorld = isWorldClockView(clockData.viewType);
+  const isCity = isCityClockView(clockData.viewType);
+
+  if (!isWorld && !isCity) {
+    return (
+      <div className={`${groupCardClass} px-3 py-2.5 text-[12px] ${labelClass}`}>
+        {t.clockLocalNoOptions}
+      </div>
+    );
+  }
+
+  const formatCityDisplay = (name: string, region?: string) => {
+    if (!region) return name;
+    return lang === 'zh-CN' ? `${name}（${region}）` : `${name} (${region})`;
+  };
+
+  const q = query.trim().toLowerCase();
+  const filteredCities = !q
+    ? WORLD_CLOCK_CITIES
+    : WORLD_CLOCK_CITIES.filter(
+        (c) =>
+          c.zhName.toLowerCase().includes(q) ||
+          c.enName.toLowerCase().includes(q) ||
+          c.zhRegion.toLowerCase().includes(q) ||
+          c.enRegion.toLowerCase().includes(q) ||
+          c.code.toLowerCase().includes(q) ||
+          c.timeZone.toLowerCase().includes(q)
+      );
+
+  const worldSlots = resolveWorldClockSlots(clockData, lang);
+  const singleCity = resolveSingleCitySlot(clockData, lang);
+
+  const handleSelectCity = (city: (typeof WORLD_CLOCK_CITIES)[number]) => {
+    const cityLabel = lang === 'zh-CN' ? city.zhName : city.enName;
+    if (isWorld && editingIndex !== null) {
+      const next = [...worldSlots];
+      next[editingIndex] = {
+        cityId: city.id,
+        timeZone: city.timeZone,
+        cityLabel,
+      };
+      onUpdateData({ cities: next });
+    } else if (isCity) {
+      onUpdateData({ timeZone: city.timeZone, cityLabel });
+    }
+    setEditingIndex(null);
+    setQuery('');
+  };
+
+  const handleDropReorder = (targetIndex: number) => {
+    if (dragIndex === null || dragIndex === targetIndex) {
+      setDragIndex(null);
+      return;
+    }
+    const next = [...worldSlots];
+    const [moved] = next.splice(dragIndex, 1);
+    next.splice(targetIndex, 0, moved);
+    onUpdateData({ cities: next });
+    setDragIndex(null);
+  };
+
+  const orangeText = systemDark ? 'text-[#ff9f0a]' : 'text-[#e67700]';
+  const rowDivider = systemDark ? 'divide-white/[0.08]' : 'divide-black/[0.06]';
+
+  return (
+    <div className="space-y-2">
+      <div className={`px-0.5 text-[11.5px] leading-snug ${labelClass}`}>
+        {isWorld ? t.clockWorldEditDesc : t.clockCityEditDesc}
+      </div>
+
+      <div className={`px-0.5 text-[11px] font-medium ${labelClass}`}>
+        {t.clockCityLabel}
+      </div>
+
+      <div className={`${groupCardClass} overflow-hidden divide-y ${rowDivider}`}>
+        {isWorld ? (
+          worldSlots.map((slot, idx) => {
+            const matched = findWorldClockCity(slot);
+            const name = matched
+              ? lang === 'zh-CN'
+                ? matched.zhName
+                : matched.enName
+              : slot.cityLabel;
+            const region = matched
+              ? lang === 'zh-CN'
+                ? matched.zhRegion
+                : matched.enRegion
+              : '';
+            const active = editingIndex === idx;
+            return (
+              <div
+                key={`${slot.cityId}-${idx}`}
+                draggable
+                onDragStart={() => setDragIndex(idx)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => handleDropReorder(idx)}
+                onDragEnd={() => setDragIndex(null)}
+                className={`flex items-center justify-between px-3 py-2 text-[12.5px] transition-colors ${
+                  dragIndex === idx ? 'opacity-50' : ''
+                } ${
+                  active
+                    ? systemDark
+                      ? 'bg-white/[0.09]'
+                      : 'bg-black/[0.05]'
+                    : systemDark
+                    ? 'hover:bg-white/[0.06]'
+                    : 'hover:bg-black/[0.03]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingIndex(active ? null : idx);
+                    setQuery('');
+                  }}
+                  className={`min-w-0 flex-1 truncate text-left font-medium cursor-pointer ${orangeText}`}
+                >
+                  {formatCityDisplay(name, region)}
+                </button>
+                <span
+                  className={`ml-2 shrink-0 cursor-grab active:cursor-grabbing ${
+                    systemDark ? 'text-white/35' : 'text-black/30'
+                  }`}
+                  title={t.clockDragReorderHint}
+                >
+                  <GripHorizontal className="h-3.5 w-3.5" />
+                </span>
+              </div>
+            );
+          })
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setEditingIndex(editingIndex === 0 ? null : 0);
+              setQuery('');
+            }}
+            className={`flex w-full items-center justify-between px-3 py-2 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${orangeText} ${
+              systemDark ? 'hover:bg-white/[0.06]' : 'hover:bg-black/[0.03]'
+            }`}
+          >
+            <span className="truncate">
+              {formatCityDisplay(
+                lang === 'zh-CN' ? singleCity.zhName : singleCity.enName,
+                lang === 'zh-CN' ? singleCity.zhRegion : singleCity.enRegion
+              )}
+            </span>
+          </button>
+        )}
+      </div>
+
+      {editingIndex !== null && (
+        <div className={`${groupCardClass} overflow-hidden p-2 space-y-1.5`}>
+          <div className="relative">
+            <Search
+              className={`pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${
+                systemDark ? 'text-white/40' : 'text-[#8e8e93]'
+              }`}
+            />
+            <input
+              type="text"
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t.clockSearchCityPlaceholder}
+              className={`w-full rounded-[8px] border py-1.5 pl-8 pr-2.5 text-[12px] outline-none ${
+                systemDark
+                  ? 'border-white/10 bg-white/[0.06] text-white placeholder:text-white/35 focus:border-[#ff9f0a]/60'
+                  : 'border-black/[0.08] bg-white text-[#1d1d1f] placeholder:text-[#8e8e93] focus:border-[#ff9500]/60'
+              }`}
+            />
+          </div>
+          <div className="max-h-[168px] overflow-y-auto divide-y divide-black/[0.04] dark:divide-white/[0.06]">
+            {filteredCities.length === 0 ? (
+              <div className={`px-2 py-4 text-center text-[11.5px] ${labelClass}`}>
+                {t.clockNoMatchingCity}
+              </div>
+            ) : (
+              filteredCities.map((city) => {
+                const name = lang === 'zh-CN' ? city.zhName : city.enName;
+                const region = lang === 'zh-CN' ? city.zhRegion : city.enRegion;
+                const selected = isWorld
+                  ? worldSlots[editingIndex]?.cityId === city.id
+                  : singleCity.id === city.id;
+                return (
+                  <button
+                    key={city.id}
+                    type="button"
+                    onClick={() => handleSelectCity(city)}
+                    className={`flex w-full items-center justify-between rounded-[6px] px-2 py-1.5 text-left text-[12px] transition cursor-pointer ${
+                      systemDark ? 'hover:bg-white/[0.08]' : 'hover:bg-black/[0.04]'
+                    }`}
+                  >
+                    <span className="truncate">
+                      <span className={systemDark ? 'text-white/92' : 'text-[#1d1d1f]'}>
+                        {name}
+                      </span>
+                      <span className={`ml-1.5 text-[11px] ${labelClass}`}>{region}</span>
+                    </span>
+                    {selected && (
+                      <Check
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          systemDark ? 'text-[#ff9f0a]' : 'text-[#ff9500]'
+                        }`}
+                      />
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   );
 };
