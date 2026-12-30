@@ -28,6 +28,7 @@ import { ScreenTimeWidget } from '../../widgets/ScreenTimeWidget';
 import { SystemMonitorWidget } from '../../widgets/SystemMonitorWidget';
 import { DownloadsWidget } from '../../widgets/DownloadsWidget';
 import { WidgetStack } from '../../widgets/WidgetStack';
+import { toLogicalWidgetSpan } from '../../../engine/grid';
 import { MAC_ROUNDED_FONT } from '../../widgets/widgetTheme';
 import {
   getAppleMonthLabel,
@@ -55,13 +56,14 @@ interface WidgetCatalogPaneProps {
 
 export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.ReactNode => {
   const noop = () => {};
+  const { widthCells: lw, heightCells: lh } = toLogicalWidgetSpan(variant.w, variant.h);
   switch (variant.data.type) {
     case 'clock':
       return (
         <ClockWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
           onOpenModal={noop}
         />
@@ -72,8 +74,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <NotepadWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
           onOpenModal={noop}
         />
@@ -82,8 +84,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <TodoWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
           onOpenModal={noop}
         />
@@ -92,8 +94,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <HabitsWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
           onOpenModal={noop}
         />
@@ -102,8 +104,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <CountdownWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
           onUpdate={noop}
           onOpenModal={noop}
@@ -113,8 +115,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <WeatherWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
           onUpdate={noop}
           onOpenModal={noop}
@@ -124,8 +126,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <CalendarWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
           onOpenModal={noop}
         />
@@ -134,8 +136,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <ShortcutsWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
           onOpenModal={noop}
         />
@@ -144,8 +146,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <CalculatorWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
           onOpenModal={noop}
         />
@@ -154,8 +156,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <RssWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
           onOpenModal={noop}
         />
@@ -164,8 +166,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <HistoryWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
         />
       );
@@ -173,8 +175,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <BookmarkFolderWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
           onOpenModal={noop}
         />
@@ -183,8 +185,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <ScreenTimeWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
         />
       );
@@ -192,8 +194,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <SystemMonitorWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
         />
       );
@@ -201,8 +203,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <DownloadsWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
         />
       );
@@ -210,8 +212,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <TranslateWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
         />
       );
@@ -219,8 +221,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <MailWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
         />
       );
@@ -228,8 +230,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <AiAssistantWidget
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
         />
       );
@@ -237,8 +239,8 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
       return (
         <WidgetStack
           data={variant.data}
-          widthCells={variant.w}
-          heightCells={variant.h}
+          widthCells={lw}
+          heightCells={lh}
           preview
           onChangeIndex={noop}
           renderChild={(child) =>
@@ -263,7 +265,7 @@ export function resolveWidgetVariantStyleLabel(
       if (vt === 'schedule') return t.calendarWidgetModeSchedule;
       if (vt === 'timeline') return t.calendarModeTimeline;
       if (vt === 'list') return t.calendarModeList;
-      return variant.w === 1 && variant.h === 1
+      return variant.w <= 2 && variant.h <= 2
         ? t.calendarWidgetModeDate
         : t.calendarWidgetModeMonth;
     }
@@ -634,7 +636,7 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
   if (!openWidget) {
     return (
       <div className="flex-1 overflow-y-auto px-8 py-5">
-        <div className="grid grid-cols-4 gap-[4vmin]">
+        <div className="grid grid-cols-4 gap-6 sm:gap-7">
           {widgetCatalog.map((w) => (
             <button
               key={w.key}
@@ -645,7 +647,7 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
               }}
               className="flex flex-col items-center gap-2.5 cursor-pointer group focus:outline-none"
             >
-              <div className="flex h-[10vmin] w-[10vmin] min-h-[72px] min-w-[72px] items-center justify-center rounded-[24%] bg-white shadow-[0_6px_20px_rgba(15,23,42,0.08)] group-hover:scale-105 transition overflow-hidden">
+              <div className="flex h-[76px] w-[76px] items-center justify-center rounded-[24%] bg-white shadow-[0_6px_20px_rgba(15,23,42,0.08)] group-hover:scale-105 transition overflow-hidden">
                 <WidgetAppIcon widgetKey={w.key} lang={lang} />
               </div>
               <span className="text-[13px] font-medium text-[#363636]">{w.title}</span>
@@ -682,10 +684,14 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
       : resolvedVariant;
 
   const currentTitle = widgetCatalog.find((w) => w.key === openWidget)?.title || t.widgets;
+  const { widthCells: badgeW, heightCells: badgeH } = toLogicalWidgetSpan(
+    currentVariant.w,
+    currentVariant.h
+  );
   const sizeBadge =
-    currentVariant.w >= 2 && currentVariant.h >= 2
+    badgeW >= 2 && badgeH >= 2
       ? t.widgetResizeLarge
-      : currentVariant.w >= 2
+      : badgeW >= 2
       ? t.widgetResizeMedium
       : t.widgetResizeSmall;
 

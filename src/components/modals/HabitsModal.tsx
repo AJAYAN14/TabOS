@@ -15,7 +15,12 @@ import {
   getRecentHabitDays,
 } from '../../engine/habits';
 import { useT } from '../../i18n';
-import { MacSegmentedControl, MacTrafficLights, macFieldClass } from '../ui/Modal';
+import {
+  MAC_APP_WINDOW_SIZE_CLASS,
+  MacSegmentedControl,
+  MacTrafficLights,
+  macFieldClass,
+} from '../ui/Modal';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../hooks/motion/useGenieWindowManager';
@@ -483,7 +488,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
         className={`relative flex flex-col will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen'
-            : 'w-[min(128vmin,94vw)] h-[min(82vmin,88vh)] min-w-[min(700px,94vw)] min-h-[min(520px,88vh)] max-w-[1040px] max-h-[88vh] drop-shadow-[0_24px_64px_rgba(0,0,0,0.38)]'
+            : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_24px_64px_rgba(0,0,0,0.38)]`
         }`}
       >
         <div

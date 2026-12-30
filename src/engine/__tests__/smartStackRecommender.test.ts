@@ -20,7 +20,7 @@ function createTodo(id: string, completed = false): TodoItem {
 
 describe('buildSmartRecommendedStack', () => {
   it('只推荐支持目标尺寸的 3 张不重复组件并默认开启自动轮换', () => {
-    const stack = buildSmartRecommendedStack(1, 1, {
+    const stack = buildSmartRecommendedStack(2, 2, {
       screens: [createScreen('s1')],
       activeScreenId: 's1',
       todos: [],
@@ -37,16 +37,16 @@ describe('buildSmartRecommendedStack', () => {
 
     for (const item of stack.items) {
       const sizes = getWidgetSupportedSizes(item.type);
-      expect(sizes.some((s) => s.w === 1 && s.h === 1)).toBe(true);
+      expect(sizes.some((s) => s.w === 2 && s.h === 2)).toBe(true);
     }
   });
 
   it('会避开当前屏幕已经独立放置的组件，优先补缺', () => {
-    const stack = buildSmartRecommendedStack(2, 1, {
+    const stack = buildSmartRecommendedStack(4, 2, {
       screens: [
         createScreen('s1', [
-          { id: 'w1', position: { x: 0, y: 0, w: 2, h: 1 }, data: { type: 'weather', locationMode: 'auto' } },
-          { id: 'c1', position: { x: 2, y: 0, w: 2, h: 1 }, data: { type: 'calendar', weekStartsOn: 1 } },
+          { id: 'w1', position: { x: 0, y: 0, w: 4, h: 2 }, data: { type: 'weather', locationMode: 'auto' } },
+          { id: 'c1', position: { x: 4, y: 0, w: 4, h: 2 }, data: { type: 'calendar', weekStartsOn: 1 } },
         ]),
       ],
       activeScreenId: 's1',
@@ -63,7 +63,7 @@ describe('buildSmartRecommendedStack', () => {
   });
 
   it('在存在多个未完成待办且为白天时段时优先将 todo 排在首位', () => {
-    const stack = buildSmartRecommendedStack(2, 1, {
+    const stack = buildSmartRecommendedStack(4, 2, {
       screens: [createScreen('s1')],
       activeScreenId: 's1',
       todos: [createTodo('1'), createTodo('2'), createTodo('3'), createTodo('4')],
@@ -76,7 +76,7 @@ describe('buildSmartRecommendedStack', () => {
   });
 
   it('在夜间时段无活跃业务数据时优先包含时钟或天气等夜间实用组件', () => {
-    const stack = buildSmartRecommendedStack(2, 1, {
+    const stack = buildSmartRecommendedStack(4, 2, {
       screens: [createScreen('s1')],
       activeScreenId: 's1',
       todos: [],

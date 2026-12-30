@@ -15,6 +15,7 @@ import {
 import {
   collectBookmarkSummaries,
   collectCalendarWidgets,
+  collectClockWidgets,
   collectTodoWidgets,
   collectCountdownWidgets,
   collectLibrarySummaries,
@@ -311,6 +312,7 @@ export function useAiSessionController({
       const weatherWidgets = collectWeatherWidgets(storeState.screens);
       const countdownWidgets = collectCountdownWidgets(storeState.screens);
       const calendarWidgets = collectCalendarWidgets(storeState.screens);
+      const clockWidgets = collectClockWidgets(storeState.screens);
       const todoWidgets = collectTodoWidgets(storeState.screens);
       const rssWidgets = collectRssWidgets(storeState.screens);
       const notepadWidgets = collectNotepadWidgets(storeState.screens);
@@ -343,6 +345,9 @@ export function useAiSessionController({
           habits: storeState.habits,
           weatherWidgets,
           weatherCities: storeState.weatherCities,
+          worldClockCities: storeState.worldClockCities,
+          clockWidgets,
+          timeFormat: storeState.settings.timeFormat,
           countdownWidgets,
           calendarWidgets,
           todoWidgets,

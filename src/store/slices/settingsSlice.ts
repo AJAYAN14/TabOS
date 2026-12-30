@@ -1,12 +1,17 @@
-import type { PersistedState } from '../../types';
+import type { PersistedState, WorldClockSlot } from '../../types';
 import {
   clearAllImagesFromDB,
   clearPersistedState,
   clearWidgetSnapshots,
   getAllImagesFromDB,
+  loadAuxData,
   loadPersistedState,
   saveImageToDB,
 } from '../../platform/storage';
+import {
+  WORLD_CLOCK_STORAGE_KEY,
+  normalizeWorldClockCities,
+} from '../../engine/worldClock';
 import { clearAiSessions } from '../../platform/aiSessions';
 import { clearAllMailTokens } from '../../platform/mail/tokenStore';
 import {
@@ -43,9 +48,17 @@ export function createSettingsSlice(
         hydratePromise = Promise.all([
           loadPersistedState<PersistedState>(),
           hydrateSmartRotateStorage(),
+          loadAuxData<WorldClockSlot[]>(WORLD_CLOCK_STORAGE_KEY),
         ])
-          .then(([saved]) => {
+          .then(([saved, , legacyWorldClockCities]) => {
             const normalized = normalizePersistedState(saved);
+            const hasSavedWorldClock = Array.isArray(saved?.worldClockCities);
+            if (!hasSavedWorldClock && Array.isArray(legacyWorldClockCities) && legacyWorldClockCities.length > 0) {
+              const migratedCities = normalizeWorldClockCities(legacyWorldClockCities);
+              if (migratedCities.length > 0) {
+                normalized.worldClockCities = migratedCities;
+              }
+            }
             set({ ...normalized, hydrated: true });
             pruneOrphanStackRuntime(collectActiveStackIds(normalized.screens));
           })
@@ -142,6 +155,7 @@ export function createSettingsSlice(
           calendarPrefs: s.calendarPrefs,
           searchHistory: s.searchHistory,
           weatherCities: s.weatherCities,
+          worldClockCities: s.worldClockCities,
           libraryItems: s.libraryItems,
           libraryGroups: s.libraryGroups,
           settings: sanitizedSettings,

@@ -5,6 +5,7 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  Clock,
   CloudSun,
   Download,
   ExternalLink,
@@ -42,6 +43,10 @@ import {
   AiCalendarActionCards,
   isCalendarProposedActionKind,
 } from './ai-assistant/AiCalendarActionCards';
+import {
+  AiClockActionCards,
+  isClockProposedActionKind,
+} from './ai-assistant/AiClockActionCards';
 import {
   AiNoteActionCards,
   getOpenableNoteIdFromAction,
@@ -717,6 +722,42 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           label: t.aiAssistantActionRemoveWeatherCity,
           icon: <Trash2 className="h-3.5 w-3.5" />,
           badgeColor: isDark ? 'bg-[#ff453a]/18 text-[#ff6961]' : 'bg-[#ff3b30]/10 text-[#ff3b30]',
+        };
+      case 'add_world_clock_city':
+        return {
+          label: t.aiAssistantActionAddWorldClockCity,
+          icon: <Globe className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#ffd479]' : 'bg-[#ff9500]/14 text-[#9a5700]',
+        };
+      case 'remove_world_clock_city':
+        return {
+          label: t.aiAssistantActionRemoveWorldClockCity,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/18 text-[#ff6961]' : 'bg-[#ff3b30]/10 text-[#ff3b30]',
+        };
+      case 'batch_remove_world_clock_cities':
+        return {
+          label: t.aiAssistantActionBatchRemoveWorldClockCities,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'reorder_world_clock_cities':
+        return {
+          label: t.aiAssistantActionReorderWorldClockCities,
+          icon: <Globe className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'update_clock_widget':
+        return {
+          label: t.aiAssistantActionUpdateClockWidget,
+          icon: <Clock className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#ffd479]' : 'bg-[#ff9500]/14 text-[#9a5700]',
+        };
+      case 'focus_world_clock':
+        return {
+          label: t.aiAssistantActionFocusWorldClock,
+          icon: <Globe className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
         };
       case 'reply_email':
         return {
@@ -1407,6 +1448,17 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           isDark={isDark}
           isPending={isPending}
           inputCls={inputCls}
+          mutedText={mutedText}
+          t={t}
+          onUpdate={onUpdate}
+        />
+      )}
+
+      {isClockProposedActionKind(action.kind) && (
+        <AiClockActionCards
+          action={action}
+          isDark={isDark}
+          isPending={isPending}
           mutedText={mutedText}
           t={t}
           onUpdate={onUpdate}
@@ -2866,6 +2918,9 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               (action.kind === 'batch_pin_notes' &&
                 !action.payload.items.some((it) => it.selected)) ||
               (action.kind === 'add_weather_city' && !action.payload.locationId) ||
+              (action.kind === 'add_world_clock_city' && Boolean(action.payload.alreadySaved)) ||
+              (action.kind === 'batch_remove_world_clock_cities' &&
+                !action.payload.items.some((it) => it.selected)) ||
               (action.kind === 'reply_email' && !action.payload.body.trim()) ||
               (action.kind === 'send_email' &&
                 (!action.payload.to.trim() || !action.payload.body.trim())) ||

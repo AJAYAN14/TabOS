@@ -88,7 +88,7 @@ export const MAC_SYSTEM_FONT =
 export const MAC_ROUNDED_FONT =
   'ui-rounded, "SF Pro Rounded", "San Francisco Display", "San Francisco Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
 
-export const MAC_WIDGET_RADIUS_CLASS = 'rounded-[clamp(20px,2.75vmin,28px)]';
+export const MAC_WIDGET_RADIUS_CLASS = 'rounded-[var(--widget-radius,22px)]';
 export const MAC_ICON_RADIUS_CLASS = 'rounded-[25.6%]';
 
 export const MAC_BLUE = '#007aff';
@@ -143,88 +143,88 @@ export interface WidgetSizeOption {
 
 const WIDGET_SIZE_MAP: Partial<Record<WidgetType, WidgetSizeOption[]>> = {
   calendar: [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   clock: [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
   ],
-  search: [{ w: 2, h: 1, key: 'medium' }],
+  search: [{ w: 4, h: 2, key: 'medium' }],
   todo: [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   notepad: [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   habits: [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   countdown: [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
   ],
   weather: [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   shortcuts: [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   calculator: [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   rss: [
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   history: [
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   'bookmarks-folder': [
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   'screen-time': [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   'system-monitor': [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   downloads: [
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   translate: [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   mail: [
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
   stack: [
-    { w: 1, h: 1, key: 'small' },
-    { w: 2, h: 1, key: 'medium' },
-    { w: 2, h: 2, key: 'large' },
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
   ],
 };
 

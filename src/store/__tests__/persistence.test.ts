@@ -120,4 +120,47 @@ describe('persistence migration pipeline', () => {
     expect(malformed!.settings.aiPetRoamPaused).toBe(false);
     expect(malformed!.settings.aiPetPosition).toBeNull();
   });
+
+  it('migrates v6 6x3 layout to v7 12x6 half-grid idempotently without double-scaling', () => {
+    const v6Payload = {
+      version: 6,
+      activeScreenId: 's1',
+      screens: [
+        {
+          id: 's1',
+          name: 'Screen 1',
+          layout: [
+            {
+              id: 'search-1',
+              position: { x: 0, y: 0, w: 2, h: 1 },
+              data: { type: 'search', searchEngine: 'baidu', searchCategory: 'web' },
+            },
+            {
+              id: 'bm-1',
+              position: { x: 2, y: 1, w: 1, h: 1 },
+              data: { type: 'bookmark', title: 'Google', url: 'https://google.com', background: '#fff', previewType: 'icon' },
+            },
+            {
+              id: 'cd-large',
+              position: { x: 4, y: 0, w: 2, h: 2 },
+              data: { type: 'countdown', mode: 'date', title: 'Test' },
+            },
+          ],
+        },
+      ],
+    };
+
+    const migrated = migrateAndNormalizePersistedState(v6Payload);
+    expect(migrated).not.toBeNull();
+    expect(migrated!.version).toBe(7);
+    const layout = migrated!.screens[0].layout;
+    expect(layout.find((i) => i.id === 'search-1')?.position).toEqual({ x: 0, y: 0, w: 4, h: 2 });
+    expect(layout.find((i) => i.id === 'bm-1')?.position).toEqual({ x: 4, y: 2, w: 1, h: 1 });
+    expect(layout.find((i) => i.id === 'cd-large')?.position).toEqual({ x: 8, y: 0, w: 4, h: 2 });
+
+    const reMigrated = migrateAndNormalizePersistedState(migrated);
+    expect(reMigrated!.screens[0].layout.find((i) => i.id === 'search-1')?.position).toEqual({ x: 0, y: 0, w: 4, h: 2 });
+    expect(reMigrated!.screens[0].layout.find((i) => i.id === 'bm-1')?.position).toEqual({ x: 4, y: 2, w: 1, h: 1 });
+    expect(reMigrated!.screens[0].layout.find((i) => i.id === 'cd-large')?.position).toEqual({ x: 8, y: 0, w: 4, h: 2 });
+  });
 });

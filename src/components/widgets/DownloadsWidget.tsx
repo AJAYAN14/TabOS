@@ -130,21 +130,23 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
   const surfaceStyle: React.CSSProperties = {
     ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
+    containerType: 'size',
   };
 
   return (
     <div
       style={surfaceStyle}
-      className={`flex h-full w-full flex-col justify-between p-[1.7vmin] select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
+      className={`h-full w-full select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
         isDark ? 'text-white' : 'text-[#1d1d1f]'
       }`}
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 pb-[0.6vmin]">
-        <div className="flex min-w-0 items-center gap-[0.65vmin]">
-          <span className="flex h-[2.4vmin] w-[2.4vmin] shrink-0 items-center justify-center rounded-lg bg-[#0a84ff] text-white">
-            <Download className="h-[1.35vmin] w-[1.35vmin]" />
+      <div className="flex h-full w-full flex-col justify-between p-[clamp(10px,7cqmin,18px)]">
+      <div className="flex shrink-0 items-center justify-between gap-2 pb-[clamp(4px,2.8cqmin,8px)]">
+        <div className="flex min-w-0 items-center gap-[clamp(4px,3cqmin,8px)]">
+          <span className="flex h-[clamp(18px,11cqmin,26px)] w-[clamp(18px,11cqmin,26px)] shrink-0 items-center justify-center rounded-lg bg-[#0a84ff] text-white">
+            <Download className="h-[clamp(10px,6cqmin,14px)] w-[clamp(10px,6cqmin,14px)]" />
           </span>
-          <span className="truncate text-[1.4vmin] font-semibold">{t.downloadsWidget}</span>
+          <span className="truncate text-[clamp(11px,6.5cqmin,14px)] font-semibold">{t.downloadsWidget}</span>
         </div>
       </div>
 
@@ -165,7 +167,7 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
       ) : !loaded ? (
         <div className="flex-1" />
       ) : items.length === 0 ? (
-        <div className={`flex flex-1 items-center justify-center text-[1.2vmin] ${isDark ? 'text-white/55' : 'text-[#8e8e93]'}`}>
+        <div className={`flex flex-1 items-center justify-center text-[clamp(10px,5.5cqmin,12.5px)] ${isDark ? 'text-white/55' : 'text-[#8e8e93]'}`}>
           {t.downloadsEmptyTip}
         </div>
       ) : (
@@ -175,7 +177,7 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
               e.stopPropagation();
             }
           }}
-          className="flex min-h-0 flex-1 flex-col justify-start gap-[0.55vmin] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex min-h-0 flex-1 flex-col justify-start gap-[clamp(4px,2.5cqmin,8px)] overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {items.map((dl) => {
             const pct =
@@ -192,14 +194,14 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
                     void openDownloadedItem(dl.id, 'open');
                   }
                 }}
-                className={`group flex items-center gap-[0.7vmin] rounded-xl px-[0.8vmin] py-[0.5vmin] cursor-pointer transition ${
+                className={`group flex items-center gap-[clamp(5px,3cqmin,8px)] rounded-xl px-[clamp(6px,3.6cqmin,10px)] py-[clamp(4px,2.4cqmin,7px)] cursor-pointer transition ${
                   isDark ? 'bg-white/7 hover:bg-white/12' : 'bg-black/4 hover:bg-black/8'
                 }`}
               >
-                <FileText className="h-[1.8vmin] w-[1.8vmin] shrink-0 text-[#0a84ff]" />
+                <FileText className="h-[clamp(14px,8cqmin,18px)] w-[clamp(14px,8cqmin,18px)] shrink-0 text-[#0a84ff]" />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[1.2vmin] font-medium">{dl.filename}</div>
-                  <div className={`flex items-center gap-1.5 text-[1vmin] ${isDark ? 'text-white/50' : 'text-[#8e8e93]'}`}>
+                  <div className="truncate text-[clamp(10.5px,5.5cqmin,12.5px)] font-medium">{dl.filename}</div>
+                  <div className={`flex items-center gap-1.5 text-[clamp(9px,4.5cqmin,11px)] ${isDark ? 'text-white/50' : 'text-[#8e8e93]'}`}>
                     <span>
                       {dl.state === 'in_progress'
                         ? `${t.downloadsInProgress} ${pct}%`
@@ -217,11 +219,11 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
                       void openDownloadedItem(dl.id, 'show');
                     }}
                     aria-label={t.downloadsShowFolder}
-                    className={`flex h-[2.5vmin] w-[2.5vmin] shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
+                    className={`flex h-[clamp(20px,11cqmin,26px)] w-[clamp(20px,11cqmin,26px)] shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
                       isDark ? 'hover:bg-white/15 text-white/70' : 'hover:bg-black/10 text-[#6e6e73]'
                     }`}
                   >
-                    <FolderOpen className="h-[1.3vmin] w-[1.3vmin]" />
+                    <FolderOpen className="h-[clamp(11px,5.8cqmin,14px)] w-[clamp(11px,5.8cqmin,14px)]" />
                   </button>
                 )}
               </div>
@@ -229,6 +231,7 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
           })}
         </div>
       )}
+      </div>
     </div>
   );
 };

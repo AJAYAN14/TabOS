@@ -16,8 +16,13 @@ import type {
   TodoList,
   UsageStatsMap,
   WidgetData,
+  WorldClockSlot,
 } from '../../types';
 import { PRESET_SITE_CATEGORIES } from '../../data/presets';
+import {
+  getDefaultWorldClockCities,
+  normalizeWorldClockCities as normalizeWorldClockCitiesCore,
+} from '../../engine/worldClock';
 import {
   getAiPlatformMeta,
   inferAiPlatformFromBaseUrl,
@@ -30,6 +35,7 @@ import {
   normalizeCalendarPrefs,
   normalizeCalendars,
 } from '../../engine/calendar';
+import { clampPosition } from '../../engine/grid';
 import {
   DEFAULT_DOCK_ITEMS,
   DEFAULT_NOTES,
@@ -45,7 +51,7 @@ import type { AppStore } from './types';
 
 export const DOCK_MAX_LENGTH = 14;
 export const MAX_SEARCH_HISTORY = 8;
-export const CURRENT_SCHEMA_VERSION = 6;
+export const CURRENT_SCHEMA_VERSION = 7;
 export const DEFAULT_NOTE_FOLDER_ID = 'default';
 
 export function normalizeNoteFolders(raw: unknown): NoteFolder[] {
@@ -215,6 +221,10 @@ export function normalizeWeatherCities(raw: unknown): SavedWeatherCity[] {
   return result;
 }
 
+export function normalizeWorldClockCities(raw: unknown): WorldClockSlot[] {
+  return normalizeWorldClockCitiesCore(raw);
+}
+
 const VALID_PRESET_CATEGORY_IDS = new Set<string>(
   PRESET_SITE_CATEGORIES.map((c) => c.id)
 );
@@ -369,6 +379,7 @@ export function createDefaultState(): PersistedState & {
   calendarEvents: CalendarEvent[];
   calendarPrefs: CalendarPrefs;
   weatherCities: SavedWeatherCity[];
+  worldClockCities: WorldClockSlot[];
   libraryItems: AppLibraryItem[];
   libraryGroups: AppLibraryGroup[];
   noteFolders: NoteFolder[];
@@ -390,6 +401,7 @@ export function createDefaultState(): PersistedState & {
     searchHistory: [],
     usageStats: {},
     weatherCities: [],
+    worldClockCities: getDefaultWorldClockCities('zh-CN'),
     libraryItems: [],
     libraryGroups: [],
     settings: {
@@ -557,6 +569,7 @@ function buildPersistPayload(state: AppStore): PersistedState {
     searchHistory: state.searchHistory,
     usageStats: state.usageStats,
     weatherCities: state.weatherCities,
+    worldClockCities: state.worldClockCities,
     libraryItems: state.libraryItems,
     libraryGroups: state.libraryGroups,
     settings: state.settings,
@@ -654,7 +667,38 @@ export const defaultStateSnapshot = createDefaultState();
 
 type StateMigration = (raw: Record<string, unknown>) => Record<string, unknown>;
 
-const STATE_MIGRATIONS: Record<number, StateMigration> = {};
+function migrateV6ToV7HalfGrid(raw: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(raw.screens)) return raw;
+  const screens = raw.screens.map((sc) => {
+    if (!sc || typeof sc !== 'object') return sc;
+    const screen = sc as Screen;
+    if (!Array.isArray(screen.layout)) return screen;
+    const layout = screen.layout.map((it) => {
+      if (!it || typeof it !== 'object' || !it.position) return it;
+      const isSmallIcon = it.data?.type === 'bookmark' || it.data?.type === 'folder';
+      const nextPos = isSmallIcon
+        ? clampPosition({
+            x: it.position.x * 2,
+            y: it.position.y * 2,
+            w: 1,
+            h: 1,
+          })
+        : clampPosition({
+            x: it.position.x * 2,
+            y: it.position.y * 2,
+            w: it.position.w * 2,
+            h: it.position.h * 2,
+          });
+      return { ...it, position: nextPos };
+    });
+    return { ...screen, layout };
+  });
+  return { ...raw, screens };
+}
+
+const STATE_MIGRATIONS: Record<number, StateMigration> = {
+  6: migrateV6ToV7HalfGrid,
+};
 
 function runStateMigrations(raw: Record<string, unknown>): Record<string, unknown> {
   const parsedVersion =
@@ -682,6 +726,7 @@ export function migrateAndNormalizePersistedState(
   calendarEvents: CalendarEvent[];
   calendarPrefs: CalendarPrefs;
   weatherCities: SavedWeatherCity[];
+  worldClockCities: WorldClockSlot[];
   libraryItems: AppLibraryItem[];
   libraryGroups: AppLibraryGroup[];
   noteFolders: NoteFolder[];
@@ -702,10 +747,10 @@ export function migrateAndNormalizePersistedState(
             if (
               normalizedData.type === 'countdown' &&
               it.position &&
-              it.position.w >= 2 &&
-              it.position.h >= 2
+              it.position.w >= 4 &&
+              it.position.h >= 4
             ) {
-              return { ...it, position: { ...it.position, w: 2, h: 1 }, data: normalizedData };
+              return { ...it, position: { ...it.position, w: 4, h: 2 }, data: normalizedData };
             }
             return { ...it, data: normalizedData };
           })
@@ -759,6 +804,9 @@ export function migrateAndNormalizePersistedState(
     searchHistory: normalizeSearchHistory(migrated.searchHistory),
     usageStats: normalizeUsageStats(migrated.usageStats),
     weatherCities: normalizeWeatherCities(migrated.weatherCities),
+    worldClockCities: Array.isArray(migrated.worldClockCities)
+      ? normalizeWorldClockCitiesCore(migrated.worldClockCities)
+      : getDefaultWorldClockCities(lang),
     libraryItems: normalizedLibraryItems,
     libraryGroups: normalizedLibraryGroups,
     settings: {
@@ -826,6 +874,7 @@ export function normalizePersistedState(
   calendarEvents: CalendarEvent[];
   calendarPrefs: CalendarPrefs;
   weatherCities: SavedWeatherCity[];
+  worldClockCities: WorldClockSlot[];
   libraryItems: AppLibraryItem[];
   libraryGroups: AppLibraryGroup[];
   noteFolders: NoteFolder[];

@@ -5,7 +5,6 @@ import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useMacFolderMotion } from '../../hooks/useMacWindowMotion';
-import { getViewportVminPx } from '../../hooks/useSquircle';
 import {
   getFolderOriginElement,
   getUnscaledElementOriginRect,
@@ -21,8 +20,8 @@ const FOLDER_COLS = 4;
 const FOLDER_ROWS = 3;
 const FOLDER_PAGE_SIZE = FOLDER_COLS * FOLDER_ROWS;
 
-const getFolderModalSquircleRadius = () =>
-  Math.max(28, Math.min(44, getViewportVminPx(4.2)));
+const getFolderModalRadiusPx = (cellSize: number) =>
+  Math.max(26, Math.min(36, Math.round(cellSize * 0.4)));
 
 interface FolderModalProps {
   open: boolean;
@@ -46,7 +45,9 @@ export const FolderModal: React.FC<FolderModalProps> = ({
   onClose,
 }) => {
   const t = useT();
-  const { cellSize } = useGridMetrics();
+  const { cellSize, gap } = useGridMetrics();
+  const modalRadius = getFolderModalRadiusPx(cellSize);
+  const getTargetRadiusPx = useCallback(() => modalRadius, [modalRadius]);
   const editMode = useAppStore((s) => s.editMode);
   const setEditMode = useAppStore((s) => s.setEditMode);
   const registerModal = useAppStore((s) => s.registerModal);
@@ -87,7 +88,7 @@ export const FolderModal: React.FC<FolderModalProps> = ({
     onClose,
     originRect,
     resolveOriginRect,
-    getTargetRadiusPx: getFolderModalSquircleRadius,
+    getTargetRadiusPx,
     onExitStart,
   });
 
@@ -173,15 +174,23 @@ export const FolderModal: React.FC<FolderModalProps> = ({
     pageCount > 1
       ? FOLDER_ROWS
       : Math.min(FOLDER_ROWS, Math.max(1, Math.ceil(folder.items.length / visibleCols)));
+  const modalPadX = Math.max(16, Math.min(26, Math.round(cellSize * 0.28)));
+  const modalPadTop = Math.max(16, Math.min(24, Math.round(cellSize * 0.26)));
+  const modalPadBottom =
+    pageCount > 1
+      ? Math.max(10, Math.min(16, Math.round(cellSize * 0.16)))
+      : modalPadTop;
   const maxAvailableWidth =
-    typeof window !== 'undefined' ? Math.max(260, window.innerWidth * 0.86 - 56) : 560;
-  const itemCellSize = Math.min(cellSize, Math.floor(maxAvailableWidth / visibleCols));
+    typeof window !== 'undefined'
+      ? Math.max(200, window.innerWidth * 0.86 - modalPadX * 2)
+      : 560;
+  const itemCellSize = Math.min(cellSize + gap, Math.floor(maxAvailableWidth / visibleCols));
   const pageWidth = itemCellSize * visibleCols;
   const pageHeight = itemCellSize * visibleRows;
 
   return (
     <>
-      <div className="fixed inset-0 z-[10000] flex items-center justify-center p-6">
+      <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 sm:p-6">
         <div
           ref={backdropRef}
           className={`absolute inset-0 bg-black/26 backdrop-blur-[14px] ${
@@ -194,7 +203,7 @@ export const FolderModal: React.FC<FolderModalProps> = ({
           aria-hidden="true"
           className="pointer-events-none fixed left-0 top-0 z-[5] will-change-transform"
           style={{
-            borderRadius: '4.2vmin',
+            borderRadius: `${modalRadius}px`,
             background:
               'var(--glass-bg, linear-gradient(155deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.16) 100%))',
             backdropFilter: 'blur(34px) saturate(188%)',
@@ -219,7 +228,7 @@ export const FolderModal: React.FC<FolderModalProps> = ({
               }
             }}
             placeholder={t.folderTitle}
-            className="mb-[2.4vmin] w-[36vmin] min-w-[200px] max-w-[80vw] rounded-full bg-transparent px-4 py-1 text-center text-[3.2vmin] font-light tracking-[-0.01em] text-white outline-none transition-[background-color,box-shadow] placeholder:text-white/55 hover:bg-white/8 focus:bg-white/14 focus:ring-1 focus:ring-white/25"
+            className="mb-4 w-[min(320px,80vw)] min-w-[200px] rounded-full bg-transparent px-4 py-1 text-center text-[clamp(20px,2.2vw,28px)] font-light tracking-[-0.01em] text-white outline-none transition-[background-color,box-shadow] placeholder:text-white/55 hover:bg-white/8 focus:bg-white/14 focus:ring-1 focus:ring-white/25"
             style={{ textShadow: '0 2px 14px rgba(0, 0, 0, 0.38)' }}
           />
 
@@ -228,7 +237,7 @@ export const FolderModal: React.FC<FolderModalProps> = ({
               ref={contentClipRef}
               onWheel={handleGlassWheel}
               className="relative overflow-hidden"
-              style={{ borderRadius: '4.2vmin' }}
+              style={{ borderRadius: `${modalRadius}px` }}
             >
               <div
                 ref={miniPreviewRef}
@@ -244,12 +253,15 @@ export const FolderModal: React.FC<FolderModalProps> = ({
 
               <div ref={expandedContentRef}>
                 <div
-                  className="overflow-hidden px-[3vmin] pt-[2.8vmin]"
+                  className="overflow-hidden"
                   style={{
-                    paddingBottom: pageCount > 1 ? '1.6vmin' : '2.8vmin',
+                    paddingLeft: `${modalPadX}px`,
+                    paddingRight: `${modalPadX}px`,
+                    paddingTop: `${modalPadTop}px`,
+                    paddingBottom: `${modalPadBottom}px`,
                   }}
                 >
-                  <div className="overflow-hidden" style={{ width: `${pageWidth}px` }}>
+                  <div className="-my-2.5 overflow-hidden py-2.5" style={{ width: `${pageWidth}px` }}>
                     <div
                       className="flex transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                       style={{
@@ -344,15 +356,13 @@ export const FolderModal: React.FC<FolderModalProps> = ({
                                     }
                                   }}
                                   style={{
-                                    width: '2.6vmin',
-                                    height: '2.6vmin',
-                                    right: '24%',
-                                    top: '10%',
+                                    right: 'calc(50% - var(--icon-size, 56px) / 2 - 7px)',
+                                    top: 'calc(50% - var(--icon-size, 56px) / 2 - (var(--icon-label-gap, 5px) + 16px) / 2 - 7px)',
                                   }}
-                                  className="absolute z-30 flex items-center justify-center rounded-full bg-[#e5e5ea]/90 text-[#3a3a3c] backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.24)] transition hover:bg-white cursor-pointer"
+                                  className="absolute z-30 flex h-[21px] w-[21px] items-center justify-center rounded-full bg-[#e5e5ea]/90 text-[#3a3a3c] backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.24)] transition hover:bg-white cursor-pointer"
                                   aria-label="Remove"
                                 >
-                                  <X className="h-[54%] w-[54%] stroke-[2.6]" />
+                                  <X className="h-3 w-3 stroke-[2.6]" />
                                 </button>
                               )}
                             </div>
@@ -364,7 +374,7 @@ export const FolderModal: React.FC<FolderModalProps> = ({
                 </div>
 
                 {pageCount > 1 && (
-                  <div className="flex items-center justify-center gap-2 pb-[2vmin]">
+                  <div className="flex items-center justify-center gap-2 pb-4">
                     {pages.map((_, idx) => {
                       const active = idx === pageIndex;
                       return (

@@ -85,7 +85,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
     <div className={`shrink-0 px-5 pb-4 pt-2 ${isDark ? 'bg-[#161618]' : 'bg-white'}`}>
       <div
         style={{ animationDelay: '105ms' }}
-        className={`ai-assistant-composer-enter relative mx-auto flex max-w-[740px] flex-col gap-1.5 rounded-2xl border pl-3.5 pr-2 pb-2 pt-2.5 transition-colors ${
+        className={`ai-assistant-composer-enter relative mx-auto flex max-w-[1060px] flex-col gap-1.5 rounded-2xl border pl-3.5 pr-2 pb-2 pt-2.5 transition-colors ${
           aiReady
             ? isDark
               ? 'border-white/[0.11] bg-[#1c1c1f] focus-within:border-white/[0.28]'

@@ -225,27 +225,29 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
   const surfaceStyle: React.CSSProperties = {
     ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
+    containerType: 'size',
   };
 
   return (
     <div
       onClick={onOpenModal}
       style={surfaceStyle}
-      className={`flex h-full w-full flex-col justify-between p-[1.7vmin] cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
+      className={`h-full w-full cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
         isDark ? 'text-white' : 'text-[#1d1d1f]'
       }`}
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 pb-[0.6vmin]">
-        <div className="flex min-w-0 items-center gap-[0.65vmin]">
-          <span className="flex h-[2.4vmin] w-[2.4vmin] shrink-0 items-center justify-center rounded-lg bg-[#ff3b30] text-white">
-            <Bookmark className="h-[1.35vmin] w-[1.35vmin]" />
+      <div className="flex h-full w-full flex-col justify-between p-[clamp(10px,7cqmin,18px)]">
+      <div className="flex shrink-0 items-center justify-between gap-2 pb-[clamp(4px,2.8cqmin,8px)]">
+        <div className="flex min-w-0 items-center gap-[clamp(4px,3cqmin,8px)]">
+          <span className="flex h-[clamp(18px,11cqmin,26px)] w-[clamp(18px,11cqmin,26px)] shrink-0 items-center justify-center rounded-lg bg-[#ff3b30] text-white">
+            <Bookmark className="h-[clamp(10px,6cqmin,14px)] w-[clamp(10px,6cqmin,14px)]" />
           </span>
-          <span className="truncate text-[1.4vmin] font-semibold">
+          <span className="truncate text-[clamp(11px,6.5cqmin,14px)] font-semibold">
             {resolvedTitle || t.bookmarksFolderWidget}
           </span>
         </div>
 
-        <FolderOpen className={`h-[1.4vmin] w-[1.4vmin] shrink-0 ${isDark ? 'text-white/50' : 'text-[#8e8e93]'}`} />
+        <FolderOpen className={`h-[clamp(11px,6.5cqmin,15px)] w-[clamp(11px,6.5cqmin,15px)] shrink-0 ${isDark ? 'text-white/50' : 'text-[#8e8e93]'}`} />
       </div>
 
       {!preview && !isExt ? (
@@ -265,7 +267,7 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
       ) : !loaded ? (
         <div className="flex-1" />
       ) : links.length === 0 ? (
-        <div className={`flex flex-1 items-center justify-center text-center text-[1.15vmin] ${isDark ? 'text-white/55' : 'text-[#8e8e93]'}`}>
+        <div className={`flex flex-1 items-center justify-center text-center text-[clamp(10px,5.5cqmin,12.5px)] ${isDark ? 'text-white/55' : 'text-[#8e8e93]'}`}>
           {t.bookmarksFolderEmpty}
         </div>
       ) : (
@@ -275,7 +277,7 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
               e.stopPropagation();
             }
           }}
-          className="-mx-[0.5vmin] -my-[0.5vmin] grid min-h-0 flex-1 grid-cols-2 gap-[0.55vmin] px-[0.5vmin] py-[0.5vmin] content-start overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="-mx-[4px] -my-[4px] grid min-h-0 flex-1 grid-cols-2 gap-[clamp(4px,2.5cqmin,8px)] px-[4px] py-[4px] content-start overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {links.map((bm) => (
             <button
@@ -289,7 +291,7 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
                   openLink(bm.url, openCase);
                 }
               }}
-              className={`relative flex items-center gap-[0.65vmin] rounded-xl px-[0.8vmin] py-[0.55vmin] text-left cursor-pointer origin-center transition-[transform,background-color] duration-200 ease-out hover:z-10 hover:scale-[1.03] active:scale-[0.985] motion-reduce:hover:scale-100 motion-reduce:active:scale-100 ${
+              className={`relative flex items-center gap-[clamp(4px,2.8cqmin,8px)] rounded-xl px-[clamp(6px,3.6cqmin,10px)] py-[clamp(4px,2.4cqmin,7px)] text-left cursor-pointer origin-center transition-[transform,background-color] duration-200 ease-out hover:z-10 hover:scale-[1.03] active:scale-[0.985] motion-reduce:hover:scale-100 motion-reduce:active:scale-100 ${
                 isDark ? 'bg-white/8 hover:bg-white/14' : 'bg-black/4 hover:bg-black/8'
               }`}
             >
@@ -298,13 +300,14 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
                 title={bm.title}
                 useExtensionFavicon={hasFavicon}
               />
-              <span className="min-w-0 flex-1 truncate text-[1.18vmin] font-medium">
+              <span className="min-w-0 flex-1 truncate text-[clamp(10px,5.4cqmin,12.5px)] font-medium">
                 {bm.title}
               </span>
             </button>
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 };

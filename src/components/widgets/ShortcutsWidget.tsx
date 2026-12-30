@@ -93,20 +93,24 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
   };
 
   const renderActionIcon = (item: ShortcutActionItem) => {
+    const iconCls = is2x2
+      ? 'h-[clamp(14px,4.5cqmin,19px)] w-[clamp(14px,4.5cqmin,19px)]'
+      : 'h-[clamp(13px,8.5cqmin,18px)] w-[clamp(13px,8.5cqmin,18px)]';
     switch (item.actionType) {
       case 'toggle_theme':
-        return <Sparkles className="h-[1.7vmin] w-[1.7vmin]" />;
+        return <Sparkles className={iconCls} />;
       case 'open_settings':
-        return <Settings className="h-[1.7vmin] w-[1.7vmin]" />;
+        return <Settings className={iconCls} />;
       case 'open_urls':
       default:
-        return <ExternalLink className="h-[1.7vmin] w-[1.7vmin]" />;
+        return <ExternalLink className={iconCls} />;
     }
   };
 
   const surfaceStyle: React.CSSProperties = {
     ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
+    containerType: 'size',
   };
 
   if (is1x1) {
@@ -120,15 +124,17 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
           background: first.color,
           boxShadow: '0 12px 28px rgba(0,0,0,0.2), inset 0 0 0 1px rgba(255,255,255,0.2)',
         }}
-        className={`flex h-full w-full flex-col justify-between p-[1.7vmin] text-white cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS}`}
+        className={`h-full w-full text-white cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS}`}
       >
-        <div className="flex items-center justify-between">
-          <div className="flex h-[3.4vmin] w-[3.4vmin] items-center justify-center rounded-full bg-white/22">
-            {renderActionIcon(first)}
+        <div className="flex h-full w-full flex-col justify-between p-[8.5cqmin]">
+          <div className="flex items-center justify-between">
+            <div className="flex h-[18cqmin] w-[18cqmin] items-center justify-center rounded-full bg-white/22">
+              {renderActionIcon(first)}
+            </div>
+            <Zap className="h-[8cqmin] w-[8cqmin] opacity-70" />
           </div>
-          <Zap className="h-[1.5vmin] w-[1.5vmin] opacity-70" />
+          <div className="truncate text-[clamp(11px,8.2cqmin,16px)] font-semibold leading-tight">{first.label}</div>
         </div>
-        <div className="truncate text-[1.45vmin] font-semibold leading-tight">{first.label}</div>
       </div>
     );
   }
@@ -137,51 +143,57 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
     <div
       onClick={onOpenModal}
       style={surfaceStyle}
-      className={`flex h-full w-full flex-col justify-between p-[1.5vmin] cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
+      className={`h-full w-full cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
         isDark ? 'text-white' : 'text-[#1d1d1f]'
       }`}
     >
-      {is2x2 && (
-        <div className="flex items-center justify-between px-[0.4vmin] pb-[0.6vmin]">
-          <div className="flex items-center gap-[0.6vmin]">
-            <Zap className="h-[1.5vmin] w-[1.5vmin] text-[#007aff]" />
-            <span className="truncate text-[1.35vmin] font-semibold">
-              {data.title?.trim() || t.shortcutsWidget}
+      <div className={`flex h-full w-full flex-col justify-between ${is2x2 ? 'p-[4.5cqmin]' : 'p-[6.5cqmin]'}`}>
+        {is2x2 && (
+          <div className="flex items-center justify-between px-[1cqmin] pb-[1.6cqmin]">
+            <div className="flex items-center gap-[1.6cqmin]">
+              <Zap className="h-[4cqmin] w-[4cqmin] text-[#007aff]" />
+              <span className="truncate text-[clamp(11px,3.6cqmin,14.5px)] font-semibold">
+                {data.title?.trim() || t.shortcutsWidget}
+              </span>
+            </div>
+            <span className={`text-[clamp(10px,3cqmin,12px)] ${isDark ? 'text-white/50' : 'text-[#8e8e93]'}`}>
+              {items.length}
             </span>
           </div>
-          <span className={`text-[1.1vmin] ${isDark ? 'text-white/50' : 'text-[#8e8e93]'}`}>
-            {items.length}
-          </span>
-        </div>
-      )}
+        )}
 
-      <div
-        className={`grid flex-1 gap-[1vmin] ${
-          is2x2 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2 grid-rows-1'
-        }`}
-      >
-        {visibleItems.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => runAction(e, item)}
-            style={{ backgroundColor: item.color }}
-            className="flex flex-col justify-between rounded-[clamp(12px,1.65vmin,18px)] p-[1.2vmin] text-left text-white shadow-sm hover:brightness-105 active:scale-[0.98] transition cursor-pointer overflow-hidden"
-          >
-            <div className="flex items-center justify-between">
-              <span className="flex h-[2.8vmin] w-[2.8vmin] items-center justify-center rounded-full bg-white/22">
-                {renderActionIcon(item)}
-              </span>
-              {item.actionType === 'open_urls' && item.urls && item.urls.length > 0 && (
-                <span className="rounded-full bg-black/18 px-[0.6vmin] py-[0.15vmin] text-[1vmin] font-medium">
-                  {item.urls.length}
+        <div
+          className={`grid flex-1 ${
+            is2x2 ? 'grid-cols-2 grid-rows-2 gap-[2.8cqmin]' : 'grid-cols-2 grid-rows-1 gap-[4.5cqmin]'
+          }`}
+        >
+          {visibleItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => runAction(e, item)}
+              style={{ backgroundColor: item.color }}
+              className={`flex flex-col justify-between rounded-[clamp(12px,8cqmin,18px)] text-left text-white shadow-sm hover:brightness-105 active:scale-[0.98] transition cursor-pointer overflow-hidden ${
+                is2x2 ? 'p-[3.4cqmin]' : 'p-[6cqmin]'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className={`flex items-center justify-center rounded-full bg-white/22 ${is2x2 ? 'h-[8cqmin] w-[8cqmin]' : 'h-[15cqmin] w-[15cqmin]'}`}>
+                  {renderActionIcon(item)}
                 </span>
-              )}
-            </div>
-            <span className="truncate text-[1.3vmin] font-semibold leading-tight">{item.label}</span>
-          </button>
-        ))}
+                {item.actionType === 'open_urls' && item.urls && item.urls.length > 0 && (
+                  <span className={`rounded-full bg-black/18 font-medium ${is2x2 ? 'px-[1.8cqmin] py-[0.4cqmin] text-[clamp(9px,2.7cqmin,11px)]' : 'px-[3cqmin] py-[0.7cqmin] text-[clamp(9px,5.2cqmin,11.5px)]'}`}>
+                    {item.urls.length}
+                  </span>
+                )}
+              </div>
+              <span className={`truncate font-semibold leading-tight ${is2x2 ? 'text-[clamp(11px,3.6cqmin,14.5px)]' : 'text-[clamp(11px,6.8cqmin,14px)]'}`}>
+                {item.label}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

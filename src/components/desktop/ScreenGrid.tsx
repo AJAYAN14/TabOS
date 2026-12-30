@@ -145,8 +145,8 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
         if (ev.pointerId !== pointerId || step <= 0) return;
         const spanX = ev.clientX - originRect.left;
         const spanY = ev.clientY - originRect.top;
-        const rawCols = Math.max(0.55, (spanX + gap * 0.5) / step);
-        const rawRows = Math.max(0.55, (spanY + gap * 0.5) / step);
+        const rawCols = Math.max(0.55, (spanX + gap) / step);
+        const rawRows = Math.max(0.55, (spanY + gap) / step);
 
         let best = sizeOptions[0];
         let bestDist = Infinity;
@@ -219,9 +219,9 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
 
   const jiggleClass = isSmallIcon
     ? 'edit-jiggle-bookmark'
-    : displayPosition.w >= 2 && displayPosition.h >= 2
+    : displayPosition.w >= 4 && displayPosition.h >= 4
     ? 'edit-jiggle-widget-lg'
-    : displayPosition.w >= 2
+    : displayPosition.w >= 4
     ? 'edit-jiggle-widget'
     : 'edit-jiggle-widget-sm';
 
@@ -364,8 +364,8 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
               style={
                 isSmallIcon
                   ? {
-                      left: 'calc(30% - 9px)',
-                      top: 'calc(21% - 8px)',
+                      left: 'calc(50% - var(--icon-size, 56px) / 2 - 7px)',
+                      top: 'calc(50% - var(--icon-size, 56px) / 2 - (var(--icon-label-gap, 5px) + 16px) / 2 - 7px)',
                     }
                   : undefined
               }
@@ -471,7 +471,7 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
   onOpenWidgetMenu,
   renderWidget,
 }) => {
-  const { cellSize, gap, topInset, bottomInset } = useGridMetrics();
+  const { cellSize, gap, topInset, gridBottomOffset } = useGridMetrics();
   const systemDark = useSystemDark();
   const t = useT();
 
@@ -501,8 +501,8 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
     <div
       ref={setGridDropRef}
       data-screen-background="true"
-      className="relative flex h-full w-full items-center justify-center"
-      style={{ paddingTop: `${topInset}px`, paddingBottom: `${bottomInset}px` }}
+      className="relative flex h-full w-full items-end justify-center"
+      style={{ paddingTop: `${topInset}px`, paddingBottom: `${gridBottomOffset}px` }}
     >
       <div
         id={`screen-grid-${screen.id}`}

@@ -121,8 +121,8 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
       <div className="h-full w-full overflow-y-auto px-4 pt-12 pb-28">
         <div className="mx-auto grid max-w-[520px] grid-cols-2 gap-3.5">
           {orderedItems.map((item) => {
-            const isWide = item.position.w >= 2;
-            const isTall = item.position.h >= 2;
+            const isWide = item.position.w >= 4;
+            const isTall = item.position.h >= 4;
             const isSmallIcon = item.data.type === 'bookmark' || item.data.type === 'folder';
 
             const spanClass = isWide ? 'col-span-2' : 'col-span-1';

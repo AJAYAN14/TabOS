@@ -4,7 +4,7 @@ import { getFaviconUrl, isFullBleedSvgIcon } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
 import { getElementOriginRect, type OriginRect } from '../../utils/originRect';
 import { getAdaptiveLabelTextShadow } from '../../utils/wallpaperLuminance';
-import { getAppleIconRadiusPx, useSquircle } from '../../hooks/useSquircle';
+import { useSquircle } from '../../hooks/useSquircle';
 import {
   getIconTileAppearance,
   type IconTileAppearance,
@@ -60,7 +60,7 @@ const FolderMiniItemTile: React.FC<{
         <span
           className="font-semibold leading-none"
           style={{
-            fontSize: 'var(--mini-font-size, 0.8vmin)',
+            fontSize: 'var(--mini-font-size, 8px)',
             color: appearance.letterFill,
           }}
         >
@@ -186,7 +186,15 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
         ref={iconBoxRef}
         data-icon-hitbox="true"
         data-folder-origin-key={originKey}
-        className={`mac-pressable mac-pressable-glass relative shrink-0 ${compact ? 'h-full w-full' : 'w-[40%] aspect-square'} ${iconVisibilityClass}`}
+        className={`mac-pressable mac-pressable-glass relative shrink-0 ${compact ? 'h-full w-full' : 'aspect-square'} ${iconVisibilityClass}`}
+        style={
+          compact
+            ? undefined
+            : {
+                width: 'var(--icon-size, 56px)',
+                height: 'var(--icon-size, 56px)',
+              }
+        }
       >
         <div
           aria-hidden="true"
@@ -215,8 +223,10 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
 
       {!compact && (
         <span
-          className={`pointer-events-none mt-[1.3vmin] w-full px-[12px] min-h-[2.333vmin] truncate text-center text-[1.6vmin] font-medium leading-tight ${labelVisibilityClass}`}
+          className={`pointer-events-none w-full px-1 truncate text-center font-medium leading-[16px] h-[16px] ${labelVisibilityClass}`}
           style={{
+            marginTop: 'var(--icon-label-gap, 5px)',
+            fontSize: 'var(--icon-label-size, 12px)',
             color: fontColor,
             textShadow: getAdaptiveLabelTextShadow(fontColor),
           }}

@@ -12,6 +12,7 @@ import type {
   CalendarPrefs,
   CalendarRepeat,
   CalendarWidgetViewType,
+  ClockViewType,
   CnHolidayYearCache,
   CountdownMode,
   CountdownWidgetData,
@@ -37,6 +38,7 @@ import type {
   WeatherSnapshot,
   WeatherWidgetData,
   WidgetData,
+  WorldClockSlot,
 } from '../../types';
 import type { AiErrorCode, AiTokenUsage } from '../../platform/ai';
 import type { GmailFilterActionMode, MailUnsubscribeMethod } from '../../platform/mail/types';
@@ -236,6 +238,28 @@ export type AiActionUndoData =
       type: 'restore_deleted_weather_city';
       previousItem: SavedWeatherCity;
       originalIndex: number;
+    }
+  | { type: 'remove_created_world_clock_city'; cityId: string }
+  | {
+      type: 'restore_deleted_world_clock_city';
+      previousItem: WorldClockSlot;
+      originalIndex: number;
+    }
+  | {
+      type: 'restore_world_clock_cities';
+      previousCities: WorldClockSlot[];
+    }
+  | {
+      type: 'revert_update_clock_widget';
+      screenId: string;
+      itemId: string;
+      stackIndex?: number;
+      previous: {
+        viewType: ClockViewType;
+        cityLabel?: string;
+        timeZone?: string;
+        cities?: WorldClockSlot[];
+      };
     }
   | {
       type: 'restore_deleted_bookmark';
@@ -1031,6 +1055,70 @@ export interface RemoveWeatherCityPayload {
   adm2?: string;
 }
 
+export interface ClockWidgetRef {
+  refId: string;
+  screenId: string;
+  itemId: string;
+  stackIndex?: number;
+  viewType: ClockViewType;
+  cityLabel?: string;
+  timeZone?: string;
+  cities?: WorldClockSlot[];
+}
+
+export interface AddWorldClockCityPayload {
+  cityId: string;
+  cityLabel: string;
+  timeZone: string;
+  region?: string;
+  isCustom?: boolean;
+  alreadySaved?: boolean;
+  currentTimeText?: string;
+  offsetLabel?: string;
+}
+
+export interface RemoveWorldClockCityPayload {
+  cityId: string;
+  cityLabel: string;
+  timeZone: string;
+  region?: string;
+}
+
+export interface BatchRemoveWorldClockCitiesPayload {
+  items: Array<{
+    cityId: string;
+    cityLabel: string;
+    timeZone: string;
+    region?: string;
+    selected: boolean;
+  }>;
+  reason?: string;
+}
+
+export interface ReorderWorldClockCitiesPayload {
+  nextCities: WorldClockSlot[];
+  previousCities: WorldClockSlot[];
+  resetDefault?: boolean;
+  reason?: string;
+}
+
+export interface UpdateClockWidgetPayload {
+  refId: string;
+  screenId: string;
+  itemId: string;
+  stackIndex?: number;
+  viewType?: ClockViewType;
+  cityLabel?: string;
+  timeZone?: string;
+  cities?: WorldClockSlot[];
+  previousViewType: ClockViewType;
+}
+
+export interface FocusWorldClockPayload {
+  cityId?: string;
+  cityLabel?: string;
+}
+
 export interface ReplyEmailPayload {
   provider: MailProvider;
   messageId: string;
@@ -1769,6 +1857,54 @@ export type AiProposedAction =
     }
   | {
       id: string;
+      kind: 'add_world_clock_city';
+      status: AiActionStatus;
+      payload: AddWorldClockCityPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'remove_world_clock_city';
+      status: AiActionStatus;
+      payload: RemoveWorldClockCityPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'batch_remove_world_clock_cities';
+      status: AiActionStatus;
+      payload: BatchRemoveWorldClockCitiesPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'reorder_world_clock_cities';
+      status: AiActionStatus;
+      payload: ReorderWorldClockCitiesPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'update_clock_widget';
+      status: AiActionStatus;
+      payload: UpdateClockWidgetPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'focus_world_clock';
+      status: AiActionStatus;
+      payload: FocusWorldClockPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
       kind: 'reply_email';
       status: AiActionStatus;
       payload: ReplyEmailPayload;
@@ -1893,6 +2029,9 @@ export interface AiWorkspaceSnapshot {
   habits: HabitItem[];
   weatherWidgets?: WeatherWidgetData[];
   weatherCities?: SavedWeatherCity[];
+  worldClockCities?: WorldClockSlot[];
+  clockWidgets?: ClockWidgetRef[];
+  timeFormat?: 12 | 24;
   countdownWidgets?: CountdownWidgetRef[];
   calendarWidgets?: Array<{
     refId: string;

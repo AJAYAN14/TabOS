@@ -222,6 +222,7 @@ function applyStateSnapshotToStore(nextState: PersistedState, shouldPersist: boo
       calendarPrefs: nextState.calendarPrefs ?? useAppStore.getState().calendarPrefs,
       searchHistory: nextState.searchHistory ?? useAppStore.getState().searchHistory,
       weatherCities: nextState.weatherCities ?? useAppStore.getState().weatherCities,
+      worldClockCities: nextState.worldClockCities ?? useAppStore.getState().worldClockCities,
       settings: nextState.settings,
     });
     if (shouldPersist) {

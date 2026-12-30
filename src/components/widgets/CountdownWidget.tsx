@@ -307,6 +307,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
   const cardStyle: React.CSSProperties = {
     ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
+    containerType: 'size',
   };
 
   const primaryTextClass = isDarkSurface ? 'text-white' : 'text-[#1d1d1f]';
@@ -369,7 +370,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
         const primaryAccentFg =
           isDarkSurface && primaryAccent.toLowerCase() === MAC_BLUE ? MAC_BLUE_DARK : primaryAccent;
         const primaryNumSize =
-          primaryDigits >= 4 ? 'text-[5.2vmin]' : primaryDigits === 3 ? 'text-[6.4vmin]' : 'text-[7.8vmin]';
+          primaryDigits >= 4 ? 'text-[27cqh]' : primaryDigits === 3 ? 'text-[33cqh]' : 'text-[40cqh]';
         const visibleSlice = computeCountdownWideVisibleSlice(
           dateItems.length,
           focusIndex,
@@ -381,19 +382,20 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
           <div
             onClick={onOpenModal}
             {...hoverHandlers}
-            className={`relative flex h-full w-full items-center gap-[2.2vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[2.6vmin] py-[1.6vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
+            className={`relative h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
             style={cardStyle}
           >
+            <div className="flex h-full w-full items-center gap-[11cqh] px-[13cqh] py-[8cqh]">
             <div
               key={animateFocus ? `${primaryItem.id}-${stepCount}` : 'primary-static'}
               className={`w-[34%] shrink-0 flex flex-col items-center justify-center text-center ${
                 animateFocus ? 'animate-fade motion-reduce:animate-none' : ''
               }`}
             >
-              <div className="flex items-baseline justify-center gap-[0.4vmin]">
+              <div className="flex items-baseline justify-center gap-[2cqh]">
                 {primaryDiff === 0 ? (
                   <span
-                    className="text-[2.6vmin] font-bold leading-none tracking-tight"
+                    className="text-[14cqh] font-bold leading-none tracking-tight"
                     style={{ fontFamily: MAC_ROUNDED_FONT, color: primaryAccentFg }}
                   >
                     {t.countdownToday}
@@ -406,13 +408,13 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
                     >
                       {primaryAbs}
                     </span>
-                    <span className={`text-[1.7vmin] font-semibold ${mutedTextClass}`}>
+                    <span className={`text-[9cqh] font-semibold ${mutedTextClass}`}>
                       {shortUnit}
                     </span>
                   </>
                 )}
               </div>
-              <div className="mt-[0.5vmin] w-full truncate text-[1.45vmin] font-semibold leading-tight tracking-tight">
+              <div className="mt-[2.8cqh] w-full truncate text-[7.8cqh] font-semibold leading-tight tracking-tight">
                 {primaryItem.title || t.countdownDefaultDateTitle}
               </div>
             </div>
@@ -423,7 +425,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
               style={{ backgroundColor: dividerColor }}
             />
 
-            <div className="min-w-0 flex-1 flex flex-col justify-center gap-[0.55vmin]">
+            <div className="min-w-0 flex-1 flex flex-col justify-center gap-[3cqh]">
               {visibleSlice.indices.map((entryIdx) => {
                 const entry = dateItems[entryIdx];
                 const isFocusedRow = isCarouselMode && entryIdx === focusIndex;
@@ -448,26 +450,26 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
                 return (
                   <div
                     key={entry.id}
-                    className={`flex min-w-0 items-center justify-between gap-[1vmin] rounded-[0.65vmin] px-[0.65vmin] py-[0.2vmin] -mx-[0.65vmin] transition-colors duration-200 ${rowHighlightClass}`}
+                    className={`flex min-w-0 items-center justify-between gap-[5cqh] rounded-[3.5cqh] px-[3.5cqh] py-[1cqh] -mx-[3.5cqh] transition-colors duration-200 ${rowHighlightClass}`}
                   >
-                    <div className="flex min-w-0 items-center gap-[0.75vmin]">
+                    <div className="flex min-w-0 items-center gap-[4cqh]">
                       <span
-                        className="h-[0.85vmin] w-[0.85vmin] shrink-0 rounded-full"
+                        className="h-[4.5cqh] w-[4.5cqh] shrink-0 rounded-full"
                         style={{ backgroundColor: entryDot }}
                       />
                       <span
-                        className={`truncate text-[1.55vmin] leading-tight ${
+                        className={`truncate text-[8.2cqh] leading-tight ${
                           isFocusedRow ? 'font-semibold' : 'font-medium'
                         }`}
                       >
                         {entry.title || t.countdownDefaultDateTitle}
                       </span>
                       {entry.repeat === 'yearly' && (
-                        <Repeat className={`h-[1.2vmin] w-[1.2vmin] shrink-0 ${mutedTextClass}`} />
+                        <Repeat className={`h-[6.4cqh] w-[6.4cqh] shrink-0 ${mutedTextClass}`} />
                       )}
                     </div>
                     <span
-                      className={`shrink-0 text-[1.4vmin] font-semibold tabular-nums ${
+                      className={`shrink-0 text-[7.5cqh] font-semibold tabular-nums ${
                         entryDiff === 0 || isFocusedRow ? '' : mutedTextClass
                       }`}
                       style={
@@ -487,31 +489,33 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
                 );
               })}
               {visibleSlice.hiddenCount > 0 && (
-                <div className={`text-right text-[1.15vmin] font-medium leading-none tabular-nums ${mutedTextClass}`}>
+                <div className={`text-right text-[6.2cqh] font-medium leading-none tabular-nums ${mutedTextClass}`}>
                   {isCarouselMode
                     ? `${focusIndex + 1}/${dateItems.length}`
                     : `+${visibleSlice.hiddenCount}`}
                 </div>
               )}
             </div>
+            </div>
           </div>
         );
       }
 
       const wideNumSize =
-        digits >= 4 ? 'text-[6.0vmin]' : digits === 3 ? 'text-[7.4vmin]' : 'text-[9.2vmin]';
+        digits >= 4 ? 'text-[31cqh]' : digits === 3 ? 'text-[38cqh]' : 'text-[46cqh]';
       const rightHeaderLabel =
         diffDays === 0 ? t.countdownDateMode : `${t.countdownDateMode} · ${statusLabel}`;
       return (
         <div
           onClick={onOpenModal}
-          className={`relative flex h-full w-full items-center gap-[2.6vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[3vmin] py-[2vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
+          className={`relative h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
           style={cardStyle}
         >
-          <div className="min-w-[38%] shrink-0 flex items-baseline justify-center gap-[0.55vmin]">
+          <div className="flex h-full w-full items-center gap-[13cqh] px-[15cqh] py-[10cqh]">
+          <div className="min-w-[38%] shrink-0 flex items-baseline justify-center gap-[3cqh]">
             {diffDays === 0 ? (
               <span
-                className="text-[3.4vmin] font-bold leading-none tracking-tight"
+                className="text-[18cqh] font-bold leading-none tracking-tight"
                 style={{ fontFamily: MAC_ROUNDED_FONT, color: itemAccentForeground }}
               >
                 {t.countdownToday}
@@ -524,7 +528,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
                 >
                   {displayNum}
                 </span>
-                <span className={`text-[2.0vmin] font-semibold ${mutedTextClass}`}>
+                <span className={`text-[10.5cqh] font-semibold ${mutedTextClass}`}>
                   {shortUnit}
                 </span>
               </>
@@ -537,30 +541,31 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
             style={{ backgroundColor: dividerColor }}
           />
 
-          <div className="min-w-0 flex-1 flex flex-col justify-center gap-[0.75vmin]">
+          <div className="min-w-0 flex-1 flex flex-col justify-center gap-[4cqh]">
             <div
-              className="inline-flex w-fit max-w-full items-center gap-[0.55vmin] text-[1.7vmin] font-semibold"
+              className="inline-flex w-fit max-w-full items-center gap-[3cqh] text-[9cqh] font-semibold"
               style={{ color: itemAccentForeground }}
             >
-              <CalendarDays className="h-[1.85vmin] w-[1.85vmin] shrink-0" />
+              <CalendarDays className="h-[9.8cqh] w-[9.8cqh] shrink-0" />
               <span className="truncate">{rightHeaderLabel}</span>
             </div>
-            <div className="truncate text-[2.85vmin] font-semibold leading-tight tracking-tight">
+            <div className="truncate text-[14.5cqh] font-semibold leading-tight tracking-tight">
               {activeItem.title || t.countdownDefaultDateTitle}
             </div>
-            <div className={`flex items-center gap-[0.45vmin] truncate text-[1.75vmin] font-medium tabular-nums ${mutedTextClass}`}>
+            <div className={`flex items-center gap-[2.4cqh] truncate text-[9cqh] font-medium tabular-nums ${mutedTextClass}`}>
               <span className="truncate">{fullHumanDate}</span>
               {activeItem.repeat === 'yearly' && (
-                <Repeat className="h-[1.4vmin] w-[1.4vmin] shrink-0" />
+                <Repeat className="h-[7.5cqh] w-[7.5cqh] shrink-0" />
               )}
             </div>
+          </div>
           </div>
         </div>
       );
     }
 
     const smallNumSize =
-      digits >= 4 ? 'text-[4.2vmin]' : digits === 3 ? 'text-[5.2vmin]' : 'text-[6.8vmin]';
+      digits >= 4 ? 'text-[22cqh]' : digits === 3 ? 'text-[28cqh]' : 'text-[36cqh]';
     const navBtnClass = isDarkSurface
       ? 'text-white/55 hover:text-white hover:bg-white/12'
       : 'text-black/45 hover:text-black/80 hover:bg-black/8';
@@ -569,12 +574,13 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
       <div
         onClick={onOpenModal}
         {...hoverHandlers}
-        className={`relative flex h-full w-full flex-col items-center justify-between text-center ${MAC_WIDGET_RADIUS_CLASS} px-[1.5vmin] py-[1.6vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
+        className={`relative h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
         style={cardStyle}
       >
+        <div className="relative flex h-full w-full flex-col items-center justify-between text-center px-[8cqh] py-[8.5cqh]">
         <div
           key={animateSmall ? `title-${activeItem.id}-${stepCount}` : 'title-static'}
-          className={`w-full truncate text-[1.55vmin] font-semibold leading-tight tracking-tight ${
+          className={`w-full truncate text-[8.2cqh] font-semibold leading-tight tracking-tight ${
             animateSmall ? 'animate-fade motion-reduce:animate-none' : ''
           }`}
         >
@@ -589,7 +595,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
         >
           {diffDays === 0 ? (
             <span
-              className="text-[2.4vmin] font-bold leading-none tracking-tight"
+              className="text-[13cqh] font-bold leading-none tracking-tight"
               style={{ fontFamily: MAC_ROUNDED_FONT, color: itemAccentForeground }}
             >
               {t.countdownToday}
@@ -602,7 +608,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
               >
                 {displayNum}
               </span>
-              <span className={`mt-[0.55vmin] text-[1.35vmin] font-semibold ${mutedTextClass}`}>
+              <span className={`mt-[2.8cqh] text-[7.2cqh] font-semibold ${mutedTextClass}`}>
                 {statusLabel}
               </span>
             </>
@@ -616,44 +622,44 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
               onClick={(e) => handleStepDate(e, -1)}
               onPointerDown={(e) => e.stopPropagation()}
               aria-label="Previous date"
-              className={`absolute left-[0.5vmin] top-1/2 -translate-y-1/2 z-10 flex h-[2.4vmin] w-[2.4vmin] items-center justify-center rounded-full backdrop-blur-sm transition-all duration-200 cursor-pointer ${navBtnClass} ${
+              className={`absolute left-[2.5cqh] top-1/2 -translate-y-1/2 z-10 flex h-[12.5cqh] w-[12.5cqh] items-center justify-center rounded-full backdrop-blur-sm transition-all duration-200 cursor-pointer ${navBtnClass} ${
                 isHovered ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
               }`}
             >
-              <ChevronLeft className="h-[1.5vmin] w-[1.5vmin]" />
+              <ChevronLeft className="h-[8cqh] w-[8cqh]" />
             </button>
             <button
               type="button"
               onClick={(e) => handleStepDate(e, 1)}
               onPointerDown={(e) => e.stopPropagation()}
               aria-label="Next date"
-              className={`absolute right-[0.5vmin] top-1/2 -translate-y-1/2 z-10 flex h-[2.4vmin] w-[2.4vmin] items-center justify-center rounded-full backdrop-blur-sm transition-all duration-200 cursor-pointer ${navBtnClass} ${
+              className={`absolute right-[2.5cqh] top-1/2 -translate-y-1/2 z-10 flex h-[12.5cqh] w-[12.5cqh] items-center justify-center rounded-full backdrop-blur-sm transition-all duration-200 cursor-pointer ${navBtnClass} ${
                 isHovered ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
               }`}
             >
-              <ChevronRight className="h-[1.5vmin] w-[1.5vmin]" />
+              <ChevronRight className="h-[8cqh] w-[8cqh]" />
             </button>
           </>
         )}
 
-        <div className="flex flex-col items-center justify-center gap-[0.45vmin]">
-          <div className={`flex items-center justify-center gap-[0.35vmin] text-[1.25vmin] font-medium tabular-nums ${mutedTextClass}`}>
+        <div className="flex flex-col items-center justify-center gap-[2.4cqh]">
+          <div className={`flex items-center justify-center gap-[2cqh] text-[6.8cqh] font-medium tabular-nums ${mutedTextClass}`}>
             <span>{compactHumanDate}</span>
             {activeItem.repeat === 'yearly' && (
-              <Repeat className="h-[1.15vmin] w-[1.15vmin] shrink-0" />
+              <Repeat className="h-[6.2cqh] w-[6.2cqh] shrink-0" />
             )}
           </div>
           {hasMultiple && (
             dateItems.length <= 5 ? (
-              <div className="flex items-center justify-center gap-[0.45vmin]">
+              <div className="flex items-center justify-center gap-[2.4cqh]">
                 {dateItems.map((item, idx) => {
                   const isActive = idx === safeActiveIndex;
                   return (
                     <span
                       key={item.id}
-                      className="h-[0.45vmin] rounded-full transition-all duration-200"
+                      className="h-[2.4cqh] rounded-full transition-all duration-200"
                       style={{
-                        width: isActive ? '1.1vmin' : '0.45vmin',
+                        width: isActive ? '5.8cqh' : '2.4cqh',
                         backgroundColor: isActive
                           ? itemAccentForeground
                           : isDarkSurface
@@ -665,11 +671,12 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
                 })}
               </div>
             ) : (
-              <span className={`text-[1.05vmin] font-medium leading-none tabular-nums ${mutedTextClass}`}>
+              <span className={`text-[5.8cqh] font-medium leading-none tabular-nums ${mutedTextClass}`}>
                 {safeActiveIndex + 1}/{dateItems.length}
               </span>
             )
           )}
+        </div>
         </div>
       </div>
     );
@@ -690,14 +697,15 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
   const ringStroke = accentForeground;
 
   if (isWide) {
-    const wideTimerSize = timerHasHours ? 'text-[3.9vmin]' : 'text-[5.2vmin]';
+    const wideTimerSize = timerHasHours ? 'text-[20cqh]' : 'text-[27cqh]';
     return (
       <div
         onClick={onOpenModal}
-        className={`relative flex h-full w-full items-center gap-[2.6vmin] ${MAC_WIDGET_RADIUS_CLASS} px-[3vmin] py-[2vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
+        className={`relative h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
         style={cardStyle}
       >
-        <div className="min-w-[38%] shrink-0 flex flex-col items-center justify-center gap-[0.9vmin]">
+        <div className="flex h-full w-full items-center gap-[13cqh] px-[15cqh] py-[10cqh]">
+        <div className="min-w-[38%] shrink-0 flex flex-col items-center justify-center gap-[4.5cqh]">
           <div
             className={`${wideTimerSize} font-bold leading-none tabular-nums tracking-[-0.04em]`}
             style={{ fontFamily: MAC_ROUNDED_FONT, color: ringStroke }}
@@ -705,7 +713,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
             {formattedTimer}
           </div>
           <div
-            className="h-[0.5vmin] w-[82%] overflow-hidden rounded-full"
+            className="h-[2.6cqh] w-[82%] overflow-hidden rounded-full"
             style={{ backgroundColor: trackStroke }}
           >
             <div
@@ -721,35 +729,35 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
           style={{ backgroundColor: dividerColor }}
         />
 
-        <div className="min-w-0 flex-1 flex flex-col justify-center gap-[1vmin]">
+        <div className="min-w-0 flex-1 flex flex-col justify-center gap-[5cqh]">
           <div className="min-w-0">
             <div
-              className="text-[1.45vmin] font-semibold leading-tight"
+              className="text-[7.5cqh] font-semibold leading-tight"
               style={{ color: ringStroke }}
             >
               {isRunning ? (lang === 'zh-CN' ? '专注中' : 'Running') : t.countdownTimerMode}
             </div>
-            <div className="mt-[0.2vmin] truncate text-[2.2vmin] font-semibold leading-tight tracking-tight">
+            <div className="mt-[1cqh] truncate text-[11.5cqh] font-semibold leading-tight tracking-tight">
               {data.title || t.countdownDefaultTimerTitle}
             </div>
           </div>
 
-          <div className="flex items-center gap-[0.8vmin]">
+          <div className="flex items-center gap-[4cqh]">
             <button
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={handleToggleTimer}
               style={{ backgroundColor: accent, color: '#ffffff' }}
-              className="inline-flex items-center gap-[0.5vmin] rounded-full px-[1.9vmin] py-[0.7vmin] text-[1.4vmin] font-semibold shadow-sm transition active:scale-95 hover:opacity-92 cursor-pointer"
+              className="inline-flex items-center gap-[2.6cqh] rounded-full px-[10cqh] py-[3.8cqh] text-[7.5cqh] font-semibold shadow-sm transition active:scale-95 hover:opacity-92 cursor-pointer"
             >
               {isRunning ? (
                 <>
-                  <Pause className="h-[1.45vmin] w-[1.45vmin]" />
+                  <Pause className="h-[7.5cqh] w-[7.5cqh]" />
                   <span>{t.countdownPause}</span>
                 </>
               ) : (
                 <>
-                  <Play className="h-[1.45vmin] w-[1.45vmin]" />
+                  <Play className="h-[7.5cqh] w-[7.5cqh]" />
                   <span>{isDirty ? t.countdownResume : t.countdownStart}</span>
                 </>
               )}
@@ -759,26 +767,28 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
                 type="button"
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={handleResetTimer}
-                className={`rounded-full px-[1.5vmin] py-[0.7vmin] text-[1.35vmin] font-medium transition active:scale-95 cursor-pointer ${secondaryPillClass}`}
+                className={`rounded-full px-[8cqh] py-[3.8cqh] text-[7.2cqh] font-medium transition active:scale-95 cursor-pointer ${secondaryPillClass}`}
               >
                 {t.countdownReset}
               </button>
             )}
           </div>
         </div>
+        </div>
       </div>
     );
   }
 
-  const smallTimerSize = timerHasHours ? 'text-[1.95vmin]' : 'text-[2.45vmin]';
+  const smallTimerSize = timerHasHours ? 'text-[10.5cqh]' : 'text-[13cqh]';
   return (
     <div
       onClick={onOpenModal}
-      className={`relative flex h-full w-full flex-col items-center justify-between ${MAC_WIDGET_RADIUS_CLASS} px-[1.5vmin] py-[1.4vmin] cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
+      className={`relative h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
       style={cardStyle}
     >
-      <div className="flex w-full items-center justify-between gap-1 px-[0.2vmin]">
-        <span className="truncate text-[1.45vmin] font-semibold tracking-tight">
+      <div className="flex h-full w-full flex-col items-center justify-between px-[8cqh] py-[7.5cqh]">
+      <div className="flex w-full items-center justify-between gap-1 px-[1cqh]">
+        <span className="truncate text-[7.8cqh] font-semibold tracking-tight">
           {data.title || t.countdownDefaultTimerTitle}
         </span>
         {isDirty && !isRunning ? (
@@ -786,14 +796,14 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
             type="button"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={handleResetTimer}
-            className="shrink-0 text-[1.2vmin] font-semibold transition hover:opacity-75 cursor-pointer"
+            className="shrink-0 text-[6.4cqh] font-semibold transition hover:opacity-75 cursor-pointer"
             style={{ color: ringStroke }}
           >
             {t.countdownReset}
           </button>
         ) : (
           <span
-            className="h-[0.75vmin] w-[0.75vmin] shrink-0 rounded-full"
+            className="h-[4cqh] w-[4cqh] shrink-0 rounded-full"
             style={{ backgroundColor: ringStroke }}
           />
         )}
@@ -830,13 +840,14 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
           >
             {formattedTimer}
           </span>
-          <span className={`mt-[0.4vmin] text-[1.1vmin] font-medium ${mutedTextClass}`}>
+          <span className={`mt-[2cqh] text-[5.8cqh] font-medium ${mutedTextClass}`}>
             {isRunning ? (lang === 'zh-CN' ? '点击暂停' : 'Pause') : (lang === 'zh-CN' ? '轻触开始' : 'Tap')}
           </span>
         </div>
       </div>
 
-      <div className="h-[0.2vmin]" />
+      <div className="h-[1cqh]" />
+      </div>
     </div>
   );
 };

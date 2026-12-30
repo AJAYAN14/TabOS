@@ -11,6 +11,7 @@ import { prefersReducedMotion } from '../../utils/spring';
 export type GenieWindowId =
   | 'ai-assistant'
   | 'calendar'
+  | 'clock'
   | 'notepad'
   | 'todo'
   | 'weather'
@@ -30,6 +31,7 @@ export const GENIE_RESTORE_COLLAPSE_DELAY_MS = 40;
 export const GENIE_WINDOW_IDS: readonly GenieWindowId[] = [
   'ai-assistant',
   'calendar',
+  'clock',
   'notepad',
   'todo',
   'weather',
@@ -113,6 +115,7 @@ export function createInitialGenieWindows(): Record<GenieWindowId, GenieWindowEn
   return {
     'ai-assistant': { ...CLOSED_GENIE_WINDOW_ENTRY },
     calendar: { ...CLOSED_GENIE_WINDOW_ENTRY },
+    clock: { ...CLOSED_GENIE_WINDOW_ENTRY },
     notepad: { ...CLOSED_GENIE_WINDOW_ENTRY },
     todo: { ...CLOSED_GENIE_WINDOW_ENTRY },
     weather: { ...CLOSED_GENIE_WINDOW_ENTRY },
@@ -260,6 +263,7 @@ function createWindowRefMap(): Record<
   return {
     'ai-assistant': { current: null },
     calendar: { current: null },
+    clock: { current: null },
     notepad: { current: null },
     todo: { current: null },
     weather: { current: null },
@@ -795,6 +799,7 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
       'ai-assistant': (el, before) =>
         void minimizeWindowRef.current('ai-assistant', el, before),
       calendar: (el, before) => void minimizeWindowRef.current('calendar', el, before),
+      clock: (el, before) => void minimizeWindowRef.current('clock', el, before),
       notepad: (el, before) => void minimizeWindowRef.current('notepad', el, before),
       todo: (el, before) => void minimizeWindowRef.current('todo', el, before),
       weather: (el, before) => void minimizeWindowRef.current('weather', el, before),
@@ -806,6 +811,7 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
     closeCallbacksRef.current = {
       'ai-assistant': () => closeWindowRef.current('ai-assistant'),
       calendar: () => closeWindowRef.current('calendar'),
+      clock: () => closeWindowRef.current('clock'),
       notepad: () => closeWindowRef.current('notepad'),
       todo: () => closeWindowRef.current('todo'),
       weather: () => closeWindowRef.current('weather'),

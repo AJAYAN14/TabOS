@@ -888,6 +888,7 @@ export interface PersistedState {
   searchHistory?: string[];
   usageStats?: UsageStatsMap;
   weatherCities?: SavedWeatherCity[];
+  worldClockCities?: WorldClockSlot[];
   libraryItems?: AppLibraryItem[];
   libraryGroups?: AppLibraryGroup[];
   settings: AppSettings;

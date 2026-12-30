@@ -9,6 +9,7 @@ import { PRESET_SITE_CATEGORIES, PRESET_SITES } from '../../data/presets';
 import { readWidgetSnapshot } from '../../platform/storage';
 import type {
   BookmarkSummary,
+  ClockWidgetRef,
   CountdownWidgetRef,
   LibraryEntrySummary,
   NoteWidgetRef,
@@ -100,6 +101,41 @@ export function collectCalendarWidgets(screens: readonly Screen[]): Array<{
               stackIndex: idx,
               weekStartsOn: child.weekStartsOn,
               viewType: child.viewType,
+            });
+          }
+        });
+      }
+    }
+  }
+  return result;
+}
+
+export function collectClockWidgets(screens: readonly Screen[]): ClockWidgetRef[] {
+  const result: ClockWidgetRef[] = [];
+  for (const screen of screens) {
+    for (const item of screen.layout) {
+      if (item.data.type === 'clock') {
+        result.push({
+          refId: `${screen.id}:${item.id}`,
+          screenId: screen.id,
+          itemId: item.id,
+          viewType: item.data.viewType,
+          cityLabel: item.data.cityLabel,
+          timeZone: item.data.timeZone,
+          cities: item.data.cities ? item.data.cities.map((c) => ({ ...c })) : undefined,
+        });
+      } else if (item.data.type === 'stack') {
+        item.data.items.forEach((child, idx) => {
+          if (child.type === 'clock') {
+            result.push({
+              refId: `${screen.id}:${item.id}:${idx}`,
+              screenId: screen.id,
+              itemId: item.id,
+              stackIndex: idx,
+              viewType: child.viewType,
+              cityLabel: child.cityLabel,
+              timeZone: child.timeZone,
+              cities: child.cities ? child.cities.map((c) => ({ ...c })) : undefined,
             });
           }
         });

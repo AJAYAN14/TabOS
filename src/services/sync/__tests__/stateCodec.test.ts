@@ -4,7 +4,7 @@ import {
   resolveCountdownCarouselIntervalSec,
 } from '../../../components/widgets/CountdownWidget';
 import { createDefaultCalendars } from '../../../engine/calendar';
-import { rectsOverlap } from '../../../engine/grid';
+import { GRID_COLS, GRID_ROWS, rectsOverlap } from '../../../engine/grid';
 import { createDefaultTodoLists } from '../../../engine/todo';
 import { createDefaultState } from '../../../store/slices/persistence';
 import {
@@ -194,9 +194,9 @@ describe('stateCodec', () => {
 
   it('avoids grid overlaps and creates an overflow screen when merging full screens', () => {
     const remote = createDefaultState();
-    const fullLayout = Array.from({ length: 18 }, (_, i) => ({
+    const fullLayout = Array.from({ length: GRID_COLS * GRID_ROWS }, (_, i) => ({
       id: `r_${i}`,
-      position: { x: i % 6, y: Math.floor(i / 6), w: 1, h: 1 },
+      position: { x: i % GRID_COLS, y: Math.floor(i / GRID_COLS), w: 1, h: 1 },
       data: {
         type: 'bookmark' as const,
         title: `R${i}`,

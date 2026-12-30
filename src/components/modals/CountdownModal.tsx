@@ -22,7 +22,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
-import { MacWindowCornerControls, macFieldClass } from '../ui/Modal';
+import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls, macFieldClass } from '../ui/Modal';
 import { CollapsibleSidebar } from '../ui/CollapsibleSidebar';
 import { MacDatePicker, MacSelect } from '../ui/MacPickers';
 import { MAC_ROUNDED_FONT, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
@@ -433,7 +433,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
         className={`flex will-change-transform ${
           fullscreen
             ? 'h-screen w-screen'
-            : 'w-[min(104vmin,94vw)] h-[min(74vmin,86vh)] min-w-[min(700px,94vw)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]'
+            : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]`
         }`}
       >
         <div

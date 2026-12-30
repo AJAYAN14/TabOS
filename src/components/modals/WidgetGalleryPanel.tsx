@@ -91,10 +91,10 @@ function sanitizeVariantData(variant: WidgetSlideVariant) {
 }
 
 function getPreviewDimensions(w: number, h: number) {
-  if (w >= 2 && h >= 2) {
+  if (w >= 4 && h >= 4) {
     return { boxW: 164, boxH: 164 };
   }
-  if (w >= 2) {
+  if (w >= 4) {
     return { boxW: 214, boxH: 100 };
   }
   return { boxW: 100, boxH: 100 };
@@ -599,14 +599,14 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
   if (!rendered) return null;
 
   const sizeLabel = (w: number, h: number) => {
-    if (w >= 2 && h >= 2) return t.widgetSizeBadgeLarge;
-    if (w >= 2) return t.widgetSizeBadgeMedium;
+    if (w >= 4 && h >= 4) return t.widgetSizeBadgeLarge;
+    if (w >= 4) return t.widgetSizeBadgeMedium;
     return t.widgetSizeBadgeSmall;
   };
 
   const sizeRank = (w: number, h: number) => {
-    if (w >= 2 && h >= 2) return 2;
-    if (w >= 2) return 1;
+    if (w >= 4 && h >= 4) return 2;
+    if (w >= 4) return 1;
     return 0;
   };
 

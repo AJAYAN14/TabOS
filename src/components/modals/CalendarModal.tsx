@@ -5,7 +5,7 @@ import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useSquircle } from '../../hooks/useSquircle';
-import { MacWindowCornerControls } from '../ui/Modal';
+import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { MAC_RED, MAC_RED_DARK, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import {
@@ -773,7 +773,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
         className={`flex flex-col will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none'
-            : 'w-[min(124vmin,95vw)] h-[min(82vmin,89vh)] min-w-[min(740px,95vw)] min-h-[min(520px,89vh)] max-w-[95vw] max-h-[89vh] drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]'
+            : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]`
         }`}
       >
         <div

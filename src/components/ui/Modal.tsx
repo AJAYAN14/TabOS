@@ -249,6 +249,10 @@ export const MacWindowCornerControls: React.FC<MacWindowCornerControlsProps> = (
   </div>
 );
 
+/** 主应用级窗口统一默认尺寸（以日历窗口为基准） */
+export const MAC_APP_WINDOW_SIZE_CLASS =
+  'w-[min(124vmin,95vw)] h-[min(82vmin,89vh)] min-w-[min(740px,95vw)] min-h-[min(520px,89vh)] max-w-[95vw] max-h-[89vh]';
+
 interface ModalProps {
   open: boolean;
   minimized?: boolean;
@@ -275,6 +279,7 @@ interface ModalProps {
   footer?: React.ReactNode;
   showDoneFooter?: boolean;
   allowFullscreen?: boolean;
+  useAppWindowSize?: boolean;
   onFullscreenChange?: (fullscreen: boolean) => void;
   appearance?: 'auto' | 'light' | 'dark';
 }
@@ -302,6 +307,7 @@ export const Modal: React.FC<ModalProps> = ({
   footer,
   showDoneFooter = false,
   allowFullscreen = true,
+  useAppWindowSize = false,
   onFullscreenChange,
   appearance = 'auto',
 }) => {
@@ -501,6 +507,8 @@ export const Modal: React.FC<ModalProps> = ({
         } ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none'
+            : useAppWindowSize
+            ? MAC_APP_WINDOW_SIZE_CLASS
             : `w-full ${maxWidthClass} max-h-[90vh]`
         }`}
       >

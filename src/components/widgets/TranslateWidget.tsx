@@ -247,6 +247,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
   const surfaceStyle: React.CSSProperties = {
     ...getWidgetSurfaceStyle(surface),
     fontFamily: MAC_SYSTEM_FONT,
+    containerType: 'size',
   };
 
   const appleBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
@@ -273,38 +274,40 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
         tabIndex={0}
         aria-label={t.translateWidget}
         style={surfaceStyle}
-        className={`group flex h-full w-full flex-col justify-between p-[clamp(12px,1.9vmin,18px)] cursor-pointer select-none overflow-hidden transition-transform duration-150 active:scale-[0.97] ${MAC_WIDGET_RADIUS_CLASS} ${textPrimary}`}
+        className={`group h-full w-full cursor-pointer select-none overflow-hidden transition-transform duration-150 active:scale-[0.97] ${MAC_WIDGET_RADIUS_CLASS} ${textPrimary}`}
       >
-        <div className="flex items-start justify-between gap-1">
-          <AppleTranslateIcon className="h-[clamp(32px,4.4vmin,42px)] w-[clamp(32px,4.4vmin,42px)] shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.16)]" />
-          {!aiReady && !preview ? (
-            <span
-              className="mt-0.5 h-2.5 w-2.5 rounded-full bg-[#ff9f0a] ring-2 ring-[#ff9f0a]/25"
-              title={t.translateMissingKeyTip}
-            />
-          ) : (
-            <span
-              className={`flex h-[clamp(22px,2.6vmin,28px)] w-[clamp(22px,2.6vmin,28px)] items-center justify-center rounded-full transition ${
-                isDark
-                  ? 'bg-white/[0.08] text-white/60 group-hover:text-white/95'
-                  : 'bg-black/[0.05] text-black/50 group-hover:text-black/85'
-              }`}
-            >
-              <ArrowUpRight className="h-[clamp(12px,1.35vmin,15px)] w-[clamp(12px,1.35vmin,15px)]" />
-            </span>
-          )}
-        </div>
-
-        <div className="min-w-0 space-y-1">
-          <div className="flex items-baseline gap-1 truncate text-[clamp(18px,2.35vmin,25px)] font-semibold tracking-[-0.03em] leading-none">
-            <span className="truncate">{sourceOpt.shortLabel}</span>
-            <span className="opacity-35 font-normal text-[clamp(14px,1.7vmin,18px)]">→</span>
-            <span className="truncate" style={{ color: appleBlue }}>
-              {targetOpt.shortLabel}
-            </span>
+        <div className="flex h-full w-full flex-col justify-between p-[clamp(12px,9cqmin,18px)]">
+          <div className="flex items-start justify-between gap-1">
+            <AppleTranslateIcon className="h-[clamp(30px,22cqmin,42px)] w-[clamp(30px,22cqmin,42px)] shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.16)]" />
+            {!aiReady && !preview ? (
+              <span
+                className="mt-0.5 h-2.5 w-2.5 rounded-full bg-[#ff9f0a] ring-2 ring-[#ff9f0a]/25"
+                title={t.translateMissingKeyTip}
+              />
+            ) : (
+              <span
+                className={`flex h-[clamp(22px,14cqmin,28px)] w-[clamp(22px,14cqmin,28px)] items-center justify-center rounded-full transition ${
+                  isDark
+                    ? 'bg-white/[0.08] text-white/60 group-hover:text-white/95'
+                    : 'bg-black/[0.05] text-black/50 group-hover:text-black/85'
+                }`}
+              >
+                <ArrowUpRight className="h-[clamp(12px,7cqmin,15px)] w-[clamp(12px,7cqmin,15px)]" />
+              </span>
+            )}
           </div>
-          <div className={`truncate text-[clamp(12px,1.3vmin,14.5px)] font-medium tracking-[-0.01em] ${textSecondary}`}>
-            {t.translateWidget}
+
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-baseline gap-1 truncate text-[clamp(16px,12.5cqmin,24px)] font-semibold tracking-[-0.03em] leading-none">
+              <span className="truncate">{sourceOpt.shortLabel}</span>
+              <span className="opacity-35 font-normal text-[clamp(13px,9cqmin,18px)]">→</span>
+              <span className="truncate" style={{ color: appleBlue }}>
+                {targetOpt.shortLabel}
+              </span>
+            </div>
+            <div className={`truncate text-[clamp(11.5px,7.2cqmin,14px)] font-medium tracking-[-0.01em] ${textSecondary}`}>
+              {t.translateWidget}
+            </div>
           </div>
         </div>
       </div>
@@ -322,130 +325,132 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
         tabIndex={0}
         aria-label={t.translateWidget}
         style={surfaceStyle}
-        className={`flex h-full w-full flex-col justify-between gap-1.5 px-[clamp(14px,2vmin,20px)] py-[clamp(11px,1.55vmin,16px)] cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${textPrimary}`}
+        className={`h-full w-full cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${textPrimary}`}
       >
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <AppleTranslateIcon className="h-[clamp(22px,2.55vmin,26px)] w-[clamp(22px,2.55vmin,26px)] shrink-0" />
-            <span className="truncate text-[clamp(13px,1.45vmin,16px)] font-semibold tracking-[-0.015em]">
-              {t.translateWidget}
-            </span>
-          </div>
+        <div className="flex h-full w-full flex-col justify-between gap-1.5 px-[clamp(14px,9.5cqh,20px)] py-[clamp(10px,7.5cqh,16px)]">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <AppleTranslateIcon className="h-[clamp(22px,13cqh,26px)] w-[clamp(22px,13cqh,26px)] shrink-0" />
+              <span className="truncate text-[clamp(13px,7.8cqh,16px)] font-semibold tracking-[-0.015em]">
+                {t.translateWidget}
+              </span>
+            </div>
 
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[clamp(11.5px,1.18vmin,13px)] font-medium ${pillSurface}`}
-          >
-            <span>{sourceOpt.shortLabel}</span>
-            <button
-              type="button"
-              onClick={handleSwapLangs}
-              aria-label={t.translateSwapLangs}
-              className={`inline-flex items-center justify-center rounded-full p-0.5 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:opacity-75 cursor-pointer ${
-                swapRotated ? 'rotate-180' : ''
-              }`}
-              style={{ color: appleBlue }}
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[clamp(11px,6.2cqh,13px)] font-medium ${pillSurface}`}
             >
-              <ArrowLeftRight className="h-[clamp(11px,1.2vmin,13px)] w-[clamp(11px,1.2vmin,13px)]" />
-            </button>
-            <span style={{ color: appleBlue }} className="font-semibold">
-              {targetOpt.shortLabel}
-            </span>
-          </div>
-        </div>
-
-        <div className="space-y-1.5 min-w-0">
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            className={`flex items-center gap-1.5 rounded-full pl-3.5 pr-1 py-1 min-w-0 transition ${
-              isDark
-                ? 'bg-white/[0.08] focus-within:bg-white/[0.12]'
-                : 'bg-black/[0.045] focus-within:bg-white/85 focus-within:shadow-sm'
-            }`}
-          >
-            <input
-              type="text"
-              value={sourceText}
-              readOnly={preview}
-              onChange={(e) => setSourceText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  void handleTranslate();
-                }
-              }}
-              placeholder={aiReady || preview ? t.translatePlaceholder : t.translateMissingKeyTip}
-              className={`min-w-0 flex-1 bg-transparent text-[clamp(13px,1.35vmin,15px)] outline-none ${
-                isDark ? 'text-white placeholder:text-white/40' : 'text-[#1d1d1f] placeholder:text-black/40'
-              }`}
-            />
-            {!aiReady && !preview ? (
+              <span>{sourceOpt.shortLabel}</span>
               <button
                 type="button"
-                onClick={onOpenAiSettings}
-                className="shrink-0 rounded-full px-3 py-1 text-[clamp(11.5px,1.15vmin,13px)] font-semibold text-white transition hover:opacity-90 cursor-pointer"
-                style={{ backgroundColor: appleBlue }}
+                onClick={handleSwapLangs}
+                aria-label={t.translateSwapLangs}
+                className={`inline-flex items-center justify-center rounded-full p-0.5 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:opacity-75 cursor-pointer ${
+                  swapRotated ? 'rotate-180' : ''
+                }`}
+                style={{ color: appleBlue }}
               >
-                {t.translateGoSettings}
+                <ArrowLeftRight className="h-[clamp(11px,6cqh,13px)] w-[clamp(11px,6cqh,13px)]" />
               </button>
-            ) : (
-              <button
-                type="button"
-                disabled={!canSubmit}
-                onClick={() => void handleTranslate()}
-                aria-label={t.translateButton}
-                className="flex h-[clamp(24px,2.55vmin,28px)] w-[clamp(24px,2.55vmin,28px)] shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 disabled:opacity-30 cursor-pointer"
-                style={{ backgroundColor: appleBlue }}
-              >
-                {loading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <ArrowUp className="h-3.5 w-3.5 stroke-[2.4]" />
-                )}
-              </button>
-            )}
+              <span style={{ color: appleBlue }} className="font-semibold">
+                {targetOpt.shortLabel}
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2 min-w-0 px-1">
-            <p
-              className={`truncate text-[clamp(13px,1.35vmin,15px)] leading-snug ${
-                errorText
-                  ? isDark
-                    ? 'text-[#ff6961]'
-                    : 'text-[#ff3b30]'
-                  : resultText || preview
-                  ? `font-medium ${textPrimary} opacity-90`
-                  : textTertiary
+          <div className="space-y-1.5 min-w-0">
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              className={`flex items-center gap-1.5 rounded-full pl-3.5 pr-1 py-1 min-w-0 transition ${
+                isDark
+                  ? 'bg-white/[0.08] focus-within:bg-white/[0.12]'
+                  : 'bg-black/[0.045] focus-within:bg-white/85 focus-within:shadow-sm'
               }`}
             >
-              {preview
-                ? lang === 'zh-CN'
-                  ? 'Hello, TabOS'
-                  : '你好，TabOS'
-                : errorText || resultText || t.translateResultPlaceholder}
-            </p>
-            {resultText && !errorText && !preview && (
-              <button
-                type="button"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void handleCopy();
+              <input
+                type="text"
+                value={sourceText}
+                readOnly={preview}
+                onChange={(e) => setSourceText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void handleTranslate();
+                  }
                 }}
-                aria-label={t.translateCopy}
-                className={`shrink-0 rounded-full p-1 transition cursor-pointer ${
-                  isDark ? 'hover:bg-white/14 text-white/75' : 'hover:bg-black/[0.07] text-[#6e6e73]'
+                placeholder={aiReady || preview ? t.translatePlaceholder : t.translateMissingKeyTip}
+                className={`min-w-0 flex-1 bg-transparent text-[clamp(12.5px,7cqh,14.5px)] outline-none ${
+                  isDark ? 'text-white placeholder:text-white/40' : 'text-[#1d1d1f] placeholder:text-black/40'
+                }`}
+              />
+              {!aiReady && !preview ? (
+                <button
+                  type="button"
+                  onClick={onOpenAiSettings}
+                  className="shrink-0 rounded-full px-3 py-1 text-[clamp(11px,6cqh,12.5px)] font-semibold text-white transition hover:opacity-90 cursor-pointer"
+                  style={{ backgroundColor: appleBlue }}
+                >
+                  {t.translateGoSettings}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!canSubmit}
+                  onClick={() => void handleTranslate()}
+                  aria-label={t.translateButton}
+                  className="flex h-[clamp(24px,13.5cqh,28px)] w-[clamp(24px,13.5cqh,28px)] shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 disabled:opacity-30 cursor-pointer"
+                  style={{ backgroundColor: appleBlue }}
+                >
+                  {loading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ArrowUp className="h-3.5 w-3.5 stroke-[2.4]" />
+                  )}
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 min-w-0 px-1">
+              <p
+                className={`truncate text-[clamp(12.5px,7cqh,14.5px)] leading-snug ${
+                  errorText
+                    ? isDark
+                      ? 'text-[#ff6961]'
+                      : 'text-[#ff3b30]'
+                    : resultText || preview
+                    ? `font-medium ${textPrimary} opacity-90`
+                    : textTertiary
                 }`}
               >
-                {copied ? (
-                  <Check className="h-3.5 w-3.5 text-[#34c759]" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
-              </button>
-            )}
+                {preview
+                  ? lang === 'zh-CN'
+                    ? 'Hello, TabOS'
+                    : '你好，TabOS'
+                  : errorText || resultText || t.translateResultPlaceholder}
+              </p>
+              {resultText && !errorText && !preview && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleCopy();
+                  }}
+                  aria-label={t.translateCopy}
+                  className={`shrink-0 rounded-full p-1 transition cursor-pointer ${
+                    isDark ? 'hover:bg-white/14 text-white/75' : 'hover:bg-black/[0.07] text-[#6e6e73]'
+                  }`}
+                >
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5 text-[#34c759]" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -463,8 +468,9 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
       tabIndex={0}
       aria-label={t.translateWidget}
       style={surfaceStyle}
-      className={`flex h-full w-full flex-col gap-3 p-[clamp(16px,2vmin,22px)] cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${textPrimary}`}
+      className={`h-full w-full cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${textPrimary}`}
     >
+      <div className="flex h-full w-full flex-col gap-3 p-[clamp(14px,5cqmin,22px)]">
       {/* 顶栏：图标 + 一体化胶囊语言选择器 + 极简操作键 */}
       <div className="flex items-center justify-between gap-2 min-w-0 shrink-0">
         <div
@@ -472,7 +478,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
           onClick={(e) => e.stopPropagation()}
           className="flex items-center gap-2 min-w-0 flex-1"
         >
-          <AppleTranslateIcon className="h-[clamp(24px,2.7vmin,28px)] w-[clamp(24px,2.7vmin,28px)] shrink-0" />
+          <AppleTranslateIcon className="h-[clamp(22px,6.8cqmin,28px)] w-[clamp(22px,6.8cqmin,28px)] shrink-0" />
           <div
             className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded-full px-1.5 py-1 ${
               isDark ? 'bg-white/[0.08]' : 'bg-black/[0.05]'
@@ -489,7 +495,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
               dark={isDark}
               size="none"
               variant="plain"
-              className={`min-w-0 rounded-full px-2.5 py-0.5 text-[clamp(12px,1.25vmin,14px)] font-medium disabled:!opacity-100 ${
+              className={`min-w-0 rounded-full px-2.5 py-0.5 text-[clamp(11.5px,3.2cqmin,14px)] font-medium disabled:!opacity-100 ${
                 isDark ? 'text-white/92 hover:bg-white/[0.08]' : 'text-[#1d1d1f] hover:bg-black/[0.05]'
               }`}
             />
@@ -515,7 +521,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
               dark={isDark}
               size="none"
               variant="plain"
-              className={`min-w-0 rounded-full px-2.5 py-0.5 text-[clamp(12px,1.25vmin,14px)] font-semibold disabled:!opacity-100 ${
+              className={`min-w-0 rounded-full px-2.5 py-0.5 text-[clamp(11.5px,3.2cqmin,14px)] font-semibold disabled:!opacity-100 ${
                 isDark ? 'text-[#409cff] hover:bg-white/[0.08]' : 'text-[#007aff] hover:bg-black/[0.05]'
               }`}
             />
@@ -532,7 +538,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
               type="button"
               onClick={onOpenAiSettings}
               aria-label={t.aiSettingsTab}
-              className={`flex h-[clamp(28px,2.9vmin,32px)] w-[clamp(28px,2.9vmin,32px)] items-center justify-center rounded-full transition cursor-pointer ${
+              className={`flex h-[clamp(26px,7.5cqmin,32px)] w-[clamp(26px,7.5cqmin,32px)] items-center justify-center rounded-full transition cursor-pointer ${
                 isDark ? 'hover:bg-white/12 text-white/65' : 'hover:bg-black/[0.06] text-[#6e6e73]'
               }`}
             >
@@ -544,7 +550,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
               type="button"
               onClick={handleOpenModal}
               aria-label={t.translateOpenFull}
-              className={`flex h-[clamp(28px,2.9vmin,32px)] w-[clamp(28px,2.9vmin,32px)] items-center justify-center rounded-full transition cursor-pointer ${
+              className={`flex h-[clamp(26px,7.5cqmin,32px)] w-[clamp(26px,7.5cqmin,32px)] items-center justify-center rounded-full transition cursor-pointer ${
                 isDark ? 'bg-white/[0.08] hover:bg-white/15 text-white/85' : 'bg-black/[0.05] hover:bg-black/[0.09] text-[#3a3a3c]'
               }`}
             >
@@ -579,7 +585,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
               }
             }}
             placeholder={t.translatePlaceholder}
-            className={`w-full flex-1 resize-none bg-transparent text-[clamp(14.5px,1.55vmin,17px)] font-normal leading-[1.48] tracking-[-0.01em] outline-none ${
+            className={`w-full flex-1 resize-none bg-transparent text-[clamp(14px,3.9cqmin,17px)] font-normal leading-[1.48] tracking-[-0.01em] outline-none ${
               isDark ? 'text-white/95 placeholder:text-white/34' : 'text-[#1d1d1f] placeholder:text-black/34'
             }`}
           />
@@ -587,7 +593,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
           {!preview && (
             <div className="flex items-center justify-between gap-2 pt-1.5 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
-                <span className={`truncate text-[clamp(11.5px,1.15vmin,13px)] ${textTertiary}`}>
+                <span className={`truncate text-[clamp(11px,3cqmin,13px)] ${textTertiary}`}>
                   {t.translateCtrlEnterHint}
                 </span>
                 {sourceText && (
@@ -612,7 +618,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
                 <button
                   type="button"
                   onClick={onOpenAiSettings}
-                  className="rounded-full px-3.5 py-1.5 text-[clamp(12px,1.2vmin,13.5px)] font-semibold text-white transition hover:opacity-90 cursor-pointer"
+                  className="rounded-full px-3.5 py-1.5 text-[clamp(11.5px,3.1cqmin,13.5px)] font-semibold text-white transition hover:opacity-90 cursor-pointer"
                   style={{ backgroundColor: appleBlue }}
                 >
                   {t.translateGoSettings}
@@ -624,7 +630,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
                   onClick={() => void handleTranslate()}
                   title={t.translateCtrlEnterHint}
                   aria-label={t.translateButton}
-                  className="flex h-[clamp(28px,3vmin,34px)] w-[clamp(28px,3vmin,34px)] items-center justify-center rounded-full text-white shadow-sm transition active:scale-95 disabled:opacity-30 cursor-pointer"
+                  className="flex h-[clamp(28px,7.8cqmin,34px)] w-[clamp(28px,7.8cqmin,34px)] items-center justify-center rounded-full text-white shadow-sm transition active:scale-95 disabled:opacity-30 cursor-pointer"
                   style={{ backgroundColor: appleBlue }}
                 >
                   {loading ? (
@@ -660,13 +666,13 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
             onPointerDown={(e) => {
               if (resultText && !preview) e.stopPropagation();
             }}
-            className={`flex-1 min-h-0 overflow-y-auto text-[clamp(15.5px,1.68vmin,19px)] leading-[1.44] tracking-[-0.015em] ${
+            className={`flex-1 min-h-0 overflow-y-auto text-[clamp(15px,4.3cqmin,19px)] leading-[1.44] tracking-[-0.015em] ${
               resultText && !preview ? 'select-text' : ''
             }`}
           >
             {errorText ? (
               <div className="space-y-2">
-                <p className={`text-[clamp(13px,1.35vmin,15px)] ${isDark ? 'text-[#ff6961]' : 'text-[#ff3b30]'}`}>
+                <p className={`text-[clamp(12.5px,3.4cqmin,15px)] ${isDark ? 'text-[#ff6961]' : 'text-[#ff3b30]'}`}>
                   {errorText}
                 </p>
                 {!aiReady && onOpenAiSettings && !preview && (
@@ -677,7 +683,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
                       e.stopPropagation();
                       onOpenAiSettings();
                     }}
-                    className="rounded-full px-3.5 py-1.5 text-[clamp(12px,1.2vmin,13.5px)] font-semibold text-white cursor-pointer"
+                    className="rounded-full px-3.5 py-1.5 text-[clamp(11.5px,3.1cqmin,13.5px)] font-semibold text-white cursor-pointer"
                     style={{ backgroundColor: appleBlue }}
                   >
                     {t.translateGoSettings}
@@ -703,7 +709,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
 
           <div className="flex items-center justify-between gap-2 pt-1.5 shrink-0">
             <span
-              className="truncate text-[clamp(12px,1.25vmin,14px)] font-semibold tracking-[0.01em]"
+              className="truncate text-[clamp(11.5px,3.2cqmin,14px)] font-semibold tracking-[0.01em]"
               style={{ color: appleBlue }}
             >
               {targetLabel}
@@ -717,7 +723,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
                   void handleCopy();
                 }}
                 aria-label={t.translateCopy}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[clamp(12px,1.2vmin,13.5px)] font-medium transition cursor-pointer ${pillSurface} hover:opacity-85`}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[clamp(11.5px,3.1cqmin,13.5px)] font-medium transition cursor-pointer ${pillSurface} hover:opacity-85`}
               >
                 {copied ? (
                   <Check className="h-3.5 w-3.5 text-[#34c759]" />
@@ -729,6 +735,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
             )}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

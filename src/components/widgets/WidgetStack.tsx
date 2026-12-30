@@ -918,7 +918,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
           <div
             data-stack-indicator="true"
             aria-hidden="true"
-            className="pointer-events-none absolute right-[0.75vmin] top-1/2 z-[140] flex -translate-y-1/2 flex-col items-center gap-[0.45vmin] rounded-full bg-black/44 px-[0.36vmin] py-[0.55vmin] opacity-0 shadow-[0_2px_8px_rgba(0,0,0,0.22)] transition-opacity duration-250 group-hover/stack:opacity-100"
+            className="pointer-events-none absolute right-[7px] top-1/2 z-[140] flex -translate-y-1/2 flex-col items-center gap-[4px] rounded-full bg-black/44 px-[4px] py-[5px] opacity-0 shadow-[0_2px_8px_rgba(0,0,0,0.22)] transition-opacity duration-250 group-hover/stack:opacity-100"
           >
             {items.map((child, idx) => {
               const active = idx === activeIdx;
@@ -927,8 +927,8 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
                   key={`${child.type}-${idx}`}
                   className={`rounded-full ${
                     active
-                      ? 'h-[1.35vmin] w-[0.56vmin] min-h-[10px] min-w-[5px] bg-white shadow-xs'
-                      : 'h-[0.52vmin] w-[0.52vmin] min-h-[5px] min-w-[5px] bg-white/48'
+                      ? 'h-[12px] w-[5px] bg-white shadow-xs'
+                      : 'h-[5px] w-[5px] bg-white/48'
                   }`}
                 />
               );
@@ -993,7 +993,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
         data-stack-indicator="true"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
-        className={`absolute right-[0.75vmin] top-1/2 z-[140] flex -translate-y-1/2 flex-col items-center gap-[0.45vmin] rounded-full bg-black/44 px-[0.36vmin] py-[0.55vmin] shadow-[0_2px_8px_rgba(0,0,0,0.22)] transition-opacity duration-250 ${
+        className={`absolute right-[7px] top-1/2 z-[140] flex -translate-y-1/2 flex-col items-center gap-[4px] rounded-full bg-black/44 px-[4px] py-[5px] shadow-[0_2px_8px_rgba(0,0,0,0.22)] transition-opacity duration-250 ${
           showDots
             ? 'opacity-100 pointer-events-auto'
             : 'opacity-0 pointer-events-none'
@@ -1009,8 +1009,8 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
               aria-label={`${idx + 1}/${count}`}
               className={`rounded-full transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
                 active
-                  ? 'h-[1.35vmin] w-[0.56vmin] min-h-[10px] min-w-[5px] bg-white shadow-xs'
-                  : 'h-[0.52vmin] w-[0.52vmin] min-h-[5px] min-w-[5px] bg-white/48 hover:bg-white/80'
+                  ? 'h-[12px] w-[5px] bg-white shadow-xs'
+                  : 'h-[5px] w-[5px] bg-white/48 hover:bg-white/80'
               }`}
             />
           );

@@ -34,7 +34,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { CollapsibleSidebar } from '../ui/CollapsibleSidebar';
 import { useSystemDark } from '../../hooks/useSystemDark';
-import { MacWindowCornerControls } from '../ui/Modal';
+import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal';
 import { MacDatePicker, MacSelect, MacTimePicker } from '../ui/MacPickers';
 import { ContextMenu, type ContextMenuEntry } from '../ui/ContextMenu';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
@@ -1791,7 +1791,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
         className={`relative flex overflow-hidden shadow-[0_24px_68px_rgba(0,0,0,0.34)] will-change-transform ${shellClass} ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen rounded-none'
-            : 'w-[min(118vmin,94vw)] h-[min(80vmin,86vh)] min-w-[min(680px,94vw)] min-h-[min(480px,86vh)] max-w-[94vw] max-h-[86vh] rounded-[20px]'
+            : `${MAC_APP_WINDOW_SIZE_CLASS} rounded-[20px]`
         }`}
       >
         <MacWindowCornerControls

@@ -381,16 +381,6 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
     ? 'bg-[#2c2c2e] text-[#f5f5f7] hover:bg-[#3a3a3c]'
     : 'bg-[#f2f2f7] text-[#1d1d1f] hover:bg-[#e5e5ea]';
 
-  const maxWidthClass = isFullscreen
-    ? 'max-w-[96vw]'
-    : isScientific && mode === 'calc'
-    ? sidebarOpen
-      ? 'max-w-[980px]'
-      : 'max-w-[740px]'
-    : sidebarOpen
-    ? 'max-w-[780px]'
-    : 'max-w-[500px]';
-
   const displayFontSizeClass =
     expr.length > 16
       ? 'text-[28px] sm:text-[32px]'
@@ -403,7 +393,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
       open={open}
       onClose={onClose}
       title={t.calculatorWidget}
-      maxWidthClass={maxWidthClass}
+      useAppWindowSize
       bodyClassName="p-0 flex flex-1 min-h-0 flex-col overflow-hidden"
       allowFullscreen
       onFullscreenChange={setIsFullscreen}

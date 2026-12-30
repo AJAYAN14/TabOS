@@ -27,6 +27,7 @@ import type {
   WeatherSnapshot,
   WeatherWidgetData,
   WidgetData,
+  WorldClockSlot,
 } from '../../types';
 
 export interface DesktopSnapshot {
@@ -260,6 +261,12 @@ export interface WidgetsSlice {
   removeWeatherCity: (id: string) => void;
   updateWeatherCityCache: (locationId: string, cached: WeatherSnapshot, coord?: string) => void;
   reorderWeatherCities: (fromId: string, toId: string) => void;
+
+  addWorldClockCity: (slot: WorldClockSlot) => boolean;
+  removeWorldClockCity: (cityId: string) => void;
+  removeWorldClockCities: (cityIds: string[]) => void;
+  setWorldClockCities: (cities: WorldClockSlot[]) => void;
+  reorderWorldClockCities: (fromCityId: string, toCityId: string) => void;
 }
 
 export interface SettingsSlice {
@@ -291,6 +298,7 @@ export type AppStore = Omit<
   | 'calendarEvents'
   | 'calendarPrefs'
   | 'weatherCities'
+  | 'worldClockCities'
   | 'libraryItems'
   | 'libraryGroups'
   | 'noteFolders'
@@ -302,6 +310,7 @@ export type AppStore = Omit<
   calendarEvents: CalendarEvent[];
   calendarPrefs: CalendarPrefs;
   weatherCities: SavedWeatherCity[];
+  worldClockCities: WorldClockSlot[];
   libraryItems: AppLibraryItem[];
   libraryGroups: AppLibraryGroup[];
   noteFolders: NoteFolder[];

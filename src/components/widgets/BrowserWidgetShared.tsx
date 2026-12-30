@@ -16,8 +16,8 @@ export const SiteTinyFavicon: React.FC<{
   iconSrc,
   useExtensionFavicon = false,
   size = 32,
-  className = 'h-[2.3vmin] w-[2.3vmin] rounded-md',
-  textClassName = 'text-[1.1vmin]',
+  className = 'h-[20px] w-[20px] rounded-md',
+  textClassName = 'text-[10px]',
 }) => {
   const [failed, setFailed] = useState(false);
   const resolved =
@@ -60,24 +60,24 @@ export const ExtensionPermissionCard: React.FC<{
 }> = ({ title, desc, actionLabel, isDark, compact = false, onAction }) => (
   <div
     className={`flex min-h-0 flex-1 flex-col items-center justify-center text-center ${
-      compact ? 'gap-[0.45vmin] px-[0.5vmin]' : 'gap-[0.7vmin] px-[1vmin]'
+      compact ? 'gap-[4px] px-[4px]' : 'gap-[6px] px-[8px]'
     }`}
   >
     <ShieldCheck
       className={`shrink-0 text-[#007aff] ${
-        compact ? 'h-[2.1vmin] w-[2.1vmin]' : 'h-[2.6vmin] w-[2.6vmin]'
+        compact ? 'h-[19px] w-[19px]' : 'h-[24px] w-[24px]'
       }`}
     />
     <div
       className={`font-semibold leading-tight ${
-        compact ? 'text-[1.18vmin]' : 'text-[1.25vmin]'
+        compact ? 'text-[11px]' : 'text-[12px]'
       }`}
     >
       {title}
     </div>
     <div
       className={`line-clamp-2 leading-snug ${
-        compact ? 'text-[0.98vmin]' : 'text-[1.05vmin]'
+        compact ? 'text-[9.5px]' : 'text-[10.5px]'
       } ${isDark ? 'text-white/55' : 'text-[#8e8e93]'}`}
     >
       {desc}
@@ -92,8 +92,8 @@ export const ExtensionPermissionCard: React.FC<{
         }}
         className={`shrink-0 rounded-full bg-[#007aff] font-medium text-white shadow-xs hover:bg-[#0066d6] transition cursor-pointer ${
           compact
-            ? 'mt-[0.1vmin] px-[1.1vmin] py-[0.35vmin] text-[1.02vmin]'
-            : 'mt-[0.2vmin] px-[1.4vmin] py-[0.45vmin] text-[1.1vmin]'
+            ? 'mt-[2px] px-[10px] py-[3px] text-[10px]'
+            : 'mt-[3px] px-[12px] py-[4px] text-[11px]'
         }`}
       >
         {actionLabel}

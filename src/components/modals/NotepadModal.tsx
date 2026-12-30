@@ -6,7 +6,7 @@ import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
-import { MacWindowCornerControls } from '../ui/Modal';
+import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 
 const getNotepadModalRadius = () => getViewportVminPx(3);
@@ -560,7 +560,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
         className={`flex will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen'
-            : 'w-[min(126vmin,95vw)] h-[min(82vmin,88vh)] min-w-[min(780px,95vw)] min-h-[min(480px,88vh)] max-w-[95vw] max-h-[88vh] drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]'
+            : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]`
         }`}
       >
         <div

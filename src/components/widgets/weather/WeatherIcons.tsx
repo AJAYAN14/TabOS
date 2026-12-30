@@ -2,7 +2,7 @@ import React, { useId } from 'react';
 import type { WeatherIconKind } from '../../../platform/weather';
 
 export const AppleLocationArrow: React.FC<{ className?: string }> = ({
-  className = 'h-[1.15vmin] w-[1.15vmin]',
+  className = 'h-[1em] w-[1em]',
 }) => (
   <svg viewBox="0 0 16 16" fill="currentColor" className={className} aria-hidden="true">
     <path d="M14.2 1.8a.6.6 0 0 0-.65-.13L1.7 6.82a.6.6 0 0 0 .06 1.12l5.26 1.62 1.62 5.26a.6.6 0 0 0 1.12.06L14.33 2.45a.6.6 0 0 0-.13-.65Z" />
@@ -11,7 +11,7 @@ export const AppleLocationArrow: React.FC<{ className?: string }> = ({
 
 export const WeatherIcon: React.FC<{ kind: WeatherIconKind; className?: string }> = ({
   kind,
-  className = 'h-[3vmin] w-[3vmin]',
+  className = 'h-7 w-7',
 }) => {
   const uid = useId().replace(/:/g, '');
   const sunId = `sun-${uid}`;

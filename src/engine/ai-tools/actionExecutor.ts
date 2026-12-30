@@ -1,6 +1,7 @@
 import type {
   BookmarkData,
   CalendarWidgetData,
+  ClockData,
   CountdownWidgetData,
   FolderData,
   NotepadWidgetData,
@@ -84,6 +85,12 @@ export type AiActionStoreDeps = Pick<
       | 'weatherCities'
       | 'addWeatherCity'
       | 'removeWeatherCity'
+      | 'worldClockCities'
+      | 'addWorldClockCity'
+      | 'removeWorldClockCity'
+      | 'removeWorldClockCities'
+      | 'setWorldClockCities'
+      | 'reorderWorldClockCities'
       | 'noteFolders'
       | 'editNote'
       | 'updateNote'
@@ -2700,6 +2707,162 @@ export function executeProposedAction(
       };
     }
 
+    case 'add_world_clock_city': {
+      const p = action.payload;
+      if (!store.addWorldClockCity) {
+        return { ok: false, error: '当前环境不支持修改世界时钟城市列表' };
+      }
+      const alreadyExists = (store.worldClockCities ?? []).some((c) => c.cityId === p.cityId);
+      if (alreadyExists) {
+        return { ok: false, error: '该城市已在世界时钟列表中' };
+      }
+      const ok = store.addWorldClockCity({
+        cityId: p.cityId,
+        cityLabel: p.cityLabel,
+        timeZone: p.timeZone,
+      });
+      return ok
+        ? { ok: true, undoData: { type: 'remove_created_world_clock_city', cityId: p.cityId } }
+        : { ok: false, error: '添加世界时钟城市失败' };
+    }
+
+    case 'remove_world_clock_city': {
+      const p = action.payload;
+      if (!store.removeWorldClockCity) {
+        return { ok: false, error: '当前环境不支持修改世界时钟城市列表' };
+      }
+      const list = store.worldClockCities ?? [];
+      const idx = list.findIndex((c) => c.cityId === p.cityId);
+      if (idx === -1) {
+        return { ok: false, error: '该城市已不在世界时钟列表中' };
+      }
+      const previousItem = { ...list[idx] };
+      store.removeWorldClockCity(previousItem.cityId);
+      return {
+        ok: true,
+        undoData: {
+          type: 'restore_deleted_world_clock_city',
+          previousItem,
+          originalIndex: idx,
+        },
+      };
+    }
+
+    case 'batch_remove_world_clock_cities': {
+      if (!store.setWorldClockCities) {
+        return { ok: false, error: '当前环境不支持批量移除世界时钟城市' };
+      }
+      const selectedIds = new Set(
+        action.payload.items.filter((it) => it.selected).map((it) => it.cityId)
+      );
+      if (selectedIds.size === 0) {
+        return { ok: false, error: '请至少勾选 1 个城市' };
+      }
+      const prevCities = (store.worldClockCities ?? []).map((c) => ({ ...c }));
+      const nextCities = prevCities.filter((c) => !selectedIds.has(c.cityId));
+      if (nextCities.length === prevCities.length) {
+        return { ok: false, error: '所选城市均不在世界时钟列表中' };
+      }
+      store.setWorldClockCities(nextCities);
+      return {
+        ok: true,
+        undoData: {
+          type: 'restore_world_clock_cities',
+          previousCities: prevCities,
+        },
+      };
+    }
+
+    case 'reorder_world_clock_cities': {
+      if (!store.setWorldClockCities) {
+        return { ok: false, error: '当前环境不支持调整世界时钟顺序' };
+      }
+      const prevCities = (store.worldClockCities ?? []).map((c) => ({ ...c }));
+      store.setWorldClockCities(action.payload.nextCities.map((c) => ({ ...c })));
+      return {
+        ok: true,
+        undoData: {
+          type: 'restore_world_clock_cities',
+          previousCities: prevCities,
+        },
+      };
+    }
+
+    case 'update_clock_widget': {
+      const p = action.payload;
+      const screen = (store.screens ?? []).find((sc) => sc.id === p.screenId);
+      const item = screen?.layout.find((it) => it.id === p.itemId);
+      if (!screen || !item) {
+        return { ok: false, error: '目标时钟小组件不存在' };
+      }
+      const patch: Partial<ClockData> = {
+        ...(p.viewType !== undefined ? { viewType: p.viewType } : {}),
+        ...(p.cityLabel !== undefined ? { cityLabel: p.cityLabel } : {}),
+        ...(p.timeZone !== undefined ? { timeZone: p.timeZone } : {}),
+        ...(p.cities !== undefined ? { cities: p.cities.map((c) => ({ ...c })) } : {}),
+      };
+      if (typeof p.stackIndex === 'number') {
+        if (item.data.type !== 'stack' || !store.commitGridLayout) {
+          return { ok: false, error: '无法更新堆叠中的时钟小组件' };
+        }
+        const prevChild = item.data.items[p.stackIndex];
+        if (!prevChild || prevChild.type !== 'clock') {
+          return { ok: false, error: '目标时钟小组件不存在' };
+        }
+        const previous = {
+          viewType: prevChild.viewType,
+          cityLabel: prevChild.cityLabel,
+          timeZone: prevChild.timeZone,
+          cities: prevChild.cities ? prevChild.cities.map((c) => ({ ...c })) : undefined,
+        };
+        const nextItems = item.data.items.map((child, idx) =>
+          idx === p.stackIndex && child.type === 'clock' ? { ...child, ...patch } : child
+        );
+        const nextLayout = screen.layout.map((it) =>
+          it.id === item.id && it.data.type === 'stack'
+            ? { ...it, data: { ...it.data, items: nextItems } }
+            : it
+        );
+        store.commitGridLayout(screen.id, nextLayout);
+        return {
+          ok: true,
+          undoData: {
+            type: 'revert_update_clock_widget',
+            screenId: screen.id,
+            itemId: item.id,
+            stackIndex: p.stackIndex,
+            previous,
+          },
+        };
+      }
+      if (item.data.type !== 'clock' || !store.updateScreenItem) {
+        return { ok: false, error: '目标时钟小组件不存在' };
+      }
+      const previous = {
+        viewType: item.data.viewType,
+        cityLabel: item.data.cityLabel,
+        timeZone: item.data.timeZone,
+        cities: item.data.cities ? item.data.cities.map((c) => ({ ...c })) : undefined,
+      };
+      store.updateScreenItem(screen.id, item.id, patch);
+      return {
+        ok: true,
+        undoData: {
+          type: 'revert_update_clock_widget',
+          screenId: screen.id,
+          itemId: item.id,
+          previous,
+        },
+      };
+    }
+
+    case 'focus_world_clock': {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('tabos:open-clock'));
+      }
+      return { ok: true };
+    }
+
     case 'request_browser_permission':
       return { ok: false, error: '请在授权卡片中点击授予权限' };
 
@@ -3250,6 +3413,63 @@ export function revertProposedAction(
         return { ok: true };
       }
       return { ok: false, error: '目标文件夹不存在，无法恢复该书签' };
+    }
+
+    case 'remove_created_world_clock_city':
+      if (!store.removeWorldClockCity) {
+        return { ok: false, error: '当前环境不支持撤销世界时钟城市添加' };
+      }
+      store.removeWorldClockCity(undoData.cityId);
+      return { ok: true };
+
+    case 'restore_deleted_world_clock_city': {
+      if (!store.setWorldClockCities) {
+        return { ok: false, error: '当前环境不支持恢复世界时钟城市' };
+      }
+      const current = (store.worldClockCities ?? []).map((c) => ({ ...c }));
+      if (!current.some((c) => c.cityId === undoData.previousItem.cityId)) {
+        const idx = Math.max(0, Math.min(undoData.originalIndex, current.length));
+        current.splice(idx, 0, { ...undoData.previousItem });
+        store.setWorldClockCities(current);
+      }
+      return { ok: true };
+    }
+
+    case 'restore_world_clock_cities':
+      if (!store.setWorldClockCities) {
+        return { ok: false, error: '当前环境不支持撤销世界时钟列表变更' };
+      }
+      store.setWorldClockCities(undoData.previousCities.map((c) => ({ ...c })));
+      return { ok: true };
+
+    case 'revert_update_clock_widget': {
+      const screen = (store.screens ?? []).find((sc) => sc.id === undoData.screenId);
+      const item = screen?.layout.find((it) => it.id === undoData.itemId);
+      if (!screen || !item) {
+        return { ok: false, error: '目标时钟小组件不存在' };
+      }
+      if (typeof undoData.stackIndex === 'number') {
+        if (item.data.type !== 'stack' || !store.commitGridLayout) {
+          return { ok: false, error: '无法撤销堆叠中的时钟小组件修改' };
+        }
+        const nextItems = item.data.items.map((child, idx) =>
+          idx === undoData.stackIndex && child.type === 'clock'
+            ? { ...child, ...undoData.previous }
+            : child
+        );
+        const nextLayout = screen.layout.map((it) =>
+          it.id === item.id && it.data.type === 'stack'
+            ? { ...it, data: { ...it.data, items: nextItems } }
+            : it
+        );
+        store.commitGridLayout(screen.id, nextLayout);
+        return { ok: true };
+      }
+      if (item.data.type !== 'clock' || !store.updateScreenItem) {
+        return { ok: false, error: '无法撤销时钟小组件修改' };
+      }
+      store.updateScreenItem(screen.id, item.id, undoData.previous);
+      return { ok: true };
     }
 
     case 'restore_trashed_email':

@@ -58,31 +58,31 @@ const NOTEPAD_PREVIEW_TEXT = '记录今日待办、临时灵感与常用片段�
 
 export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
   calendar: [
-    { w: 1, h: 1, data: { type: 'calendar', weekStartsOn: 1 } },
-    { w: 1, h: 1, data: { type: 'calendar', weekStartsOn: 1, viewType: 'month' } },
-    { w: 1, h: 1, data: { type: 'calendar', weekStartsOn: 1, viewType: 'schedule' } },
-    { w: 2, h: 1, data: { type: 'calendar', weekStartsOn: 1 } },
-    { w: 2, h: 1, data: { type: 'calendar', weekStartsOn: 1, viewType: 'schedule' } },
     { w: 2, h: 2, data: { type: 'calendar', weekStartsOn: 1 } },
-    { w: 2, h: 2, data: { type: 'calendar', weekStartsOn: 1, viewType: 'timeline' } },
-    { w: 2, h: 2, data: { type: 'calendar', weekStartsOn: 1, viewType: 'list' } },
+    { w: 2, h: 2, data: { type: 'calendar', weekStartsOn: 1, viewType: 'month' } },
+    { w: 2, h: 2, data: { type: 'calendar', weekStartsOn: 1, viewType: 'schedule' } },
+    { w: 4, h: 2, data: { type: 'calendar', weekStartsOn: 1 } },
+    { w: 4, h: 2, data: { type: 'calendar', weekStartsOn: 1, viewType: 'schedule' } },
+    { w: 4, h: 4, data: { type: 'calendar', weekStartsOn: 1 } },
+    { w: 4, h: 4, data: { type: 'calendar', weekStartsOn: 1, viewType: 'timeline' } },
+    { w: 4, h: 4, data: { type: 'calendar', weekStartsOn: 1, viewType: 'list' } },
   ],
   clock: [
-    { w: 1, h: 1, data: { type: 'clock', viewType: 'digital' } },
-    { w: 1, h: 1, data: { type: 'clock', viewType: 'clock-1' } },
-    { w: 1, h: 1, data: { type: 'clock', viewType: 'clock-2' } },
-    { w: 1, h: 1, data: { type: 'clock', viewType: 'clock-3' } },
-    { w: 1, h: 1, data: { type: 'clock', viewType: 'city-digital' } },
-    { w: 1, h: 1, data: { type: 'clock', viewType: 'city-1' } },
-    { w: 1, h: 1, data: { type: 'clock', viewType: 'city-2' } },
-    { w: 1, h: 1, data: { type: 'clock', viewType: 'city-3' } },
-    { w: 1, h: 1, data: { type: 'clock', viewType: 'world-clock' } },
-    { w: 2, h: 1, data: { type: 'clock', viewType: 'world-clock' } },
+    { w: 2, h: 2, data: { type: 'clock', viewType: 'digital' } },
+    { w: 2, h: 2, data: { type: 'clock', viewType: 'clock-1' } },
+    { w: 2, h: 2, data: { type: 'clock', viewType: 'clock-2' } },
+    { w: 2, h: 2, data: { type: 'clock', viewType: 'clock-3' } },
+    { w: 2, h: 2, data: { type: 'clock', viewType: 'city-digital' } },
+    { w: 2, h: 2, data: { type: 'clock', viewType: 'city-1' } },
+    { w: 2, h: 2, data: { type: 'clock', viewType: 'city-2' } },
+    { w: 2, h: 2, data: { type: 'clock', viewType: 'city-3' } },
+    { w: 2, h: 2, data: { type: 'clock', viewType: 'world-clock' } },
+    { w: 4, h: 2, data: { type: 'clock', viewType: 'world-clock' } },
   ],
   search: [
     {
-      w: 2,
-      h: 1,
+      w: 4,
+      h: 2,
       data: {
         type: 'search',
         searchEngine: 'baidu',
@@ -91,8 +91,8 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       },
     },
     {
-      w: 2,
-      h: 1,
+      w: 4,
+      h: 2,
       data: {
         type: 'search',
         searchEngine: 'baidu',
@@ -101,8 +101,8 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       },
     },
     {
-      w: 2,
-      h: 1,
+      w: 4,
+      h: 2,
       data: {
         type: 'search',
         searchEngine: 'baidu',
@@ -112,25 +112,36 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
     },
   ],
   notepad: [
-    { w: 1, h: 1, data: { type: 'notepad', viewType: 'open', previewData: NOTEPAD_PREVIEW_TEXT } },
-    { w: 2, h: 1, data: { type: 'notepad', viewType: 'open', previewData: NOTEPAD_PREVIEW_TEXT } },
     { w: 2, h: 2, data: { type: 'notepad', viewType: 'open', previewData: NOTEPAD_PREVIEW_TEXT } },
-    { w: 2, h: 1, data: { type: 'notepad', viewType: 'closed', previewData: NOTEPAD_PREVIEW_TEXT } },
+    { w: 4, h: 2, data: { type: 'notepad', viewType: 'open', previewData: NOTEPAD_PREVIEW_TEXT } },
+    { w: 4, h: 4, data: { type: 'notepad', viewType: 'open', previewData: NOTEPAD_PREVIEW_TEXT } },
+    { w: 4, h: 2, data: { type: 'notepad', viewType: 'closed', previewData: NOTEPAD_PREVIEW_TEXT } },
   ],
   todo: [
-    { w: 1, h: 1, data: { type: 'todo', filterMode: 'list', listId: DEFAULT_TODO_LIST_ID } },
-    { w: 2, h: 1, data: { type: 'todo', filterMode: 'list', listId: DEFAULT_TODO_LIST_ID } },
     { w: 2, h: 2, data: { type: 'todo', filterMode: 'list', listId: DEFAULT_TODO_LIST_ID } },
+    { w: 4, h: 2, data: { type: 'todo', filterMode: 'list', listId: DEFAULT_TODO_LIST_ID } },
+    { w: 4, h: 4, data: { type: 'todo', filterMode: 'list', listId: DEFAULT_TODO_LIST_ID } },
   ],
   habits: [
-    { w: 1, h: 1, data: { type: 'habits', name: 'list' } },
-    { w: 2, h: 1, data: { type: 'habits', name: 'list' } },
     { w: 2, h: 2, data: { type: 'habits', name: 'list' } },
+    { w: 4, h: 2, data: { type: 'habits', name: 'list' } },
+    { w: 4, h: 4, data: { type: 'habits', name: 'list' } },
   ],
   countdown: [
     {
-      w: 1,
-      h: 1,
+      w: 2,
+      h: 2,
+      data: {
+        type: 'countdown',
+        mode: 'date',
+        title: '目标倒计时',
+        accentColor: '#007aff',
+        targetDate: getOffsetDateString(30),
+      },
+    },
+    {
+      w: 4,
+      h: 2,
       data: {
         type: 'countdown',
         mode: 'date',
@@ -141,18 +152,7 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
     },
     {
       w: 2,
-      h: 1,
-      data: {
-        type: 'countdown',
-        mode: 'date',
-        title: '目标倒计时',
-        accentColor: '#007aff',
-        targetDate: getOffsetDateString(30),
-      },
-    },
-    {
-      w: 1,
-      h: 1,
+      h: 2,
       data: {
         type: 'countdown',
         mode: 'timer',
@@ -165,8 +165,8 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       },
     },
     {
-      w: 2,
-      h: 1,
+      w: 4,
+      h: 2,
       data: {
         type: 'countdown',
         mode: 'timer',
@@ -181,16 +181,16 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
   ],
   weather: [
     {
-      w: 1,
-      h: 1,
+      w: 2,
+      h: 2,
       data: {
         type: 'weather',
         locationMode: 'auto',
       },
     },
     {
-      w: 1,
-      h: 1,
+      w: 2,
+      h: 2,
       data: {
         type: 'weather',
         detailSlot: 'metrics',
@@ -198,8 +198,8 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       },
     },
     {
-      w: 1,
-      h: 1,
+      w: 2,
+      h: 2,
       data: {
         type: 'weather',
         viewMode: 'sunset',
@@ -207,34 +207,34 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       },
     },
     {
-      w: 1,
-      h: 1,
-      data: {
-        type: 'weather',
-        viewMode: 'precip',
-        locationMode: 'auto',
-      },
-    },
-    {
-      w: 2,
-      h: 1,
-      data: {
-        type: 'weather',
-        locationMode: 'auto',
-      },
-    },
-    {
-      w: 2,
-      h: 1,
-      data: {
-        type: 'weather',
-        viewMode: 'precip',
-        locationMode: 'auto',
-      },
-    },
-    {
       w: 2,
       h: 2,
+      data: {
+        type: 'weather',
+        viewMode: 'precip',
+        locationMode: 'auto',
+      },
+    },
+    {
+      w: 4,
+      h: 2,
+      data: {
+        type: 'weather',
+        locationMode: 'auto',
+      },
+    },
+    {
+      w: 4,
+      h: 2,
+      data: {
+        type: 'weather',
+        viewMode: 'precip',
+        locationMode: 'auto',
+      },
+    },
+    {
+      w: 4,
+      h: 4,
       data: {
         type: 'weather',
         locationMode: 'auto',
@@ -243,24 +243,24 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
   ],
   shortcuts: [
     {
-      w: 1,
-      h: 1,
-      data: {
-        type: 'shortcuts',
-        items: createDefaultShortcutItems(),
-      },
-    },
-    {
-      w: 2,
-      h: 1,
-      data: {
-        type: 'shortcuts',
-        items: createDefaultShortcutItems(),
-      },
-    },
-    {
       w: 2,
       h: 2,
+      data: {
+        type: 'shortcuts',
+        items: createDefaultShortcutItems(),
+      },
+    },
+    {
+      w: 4,
+      h: 2,
+      data: {
+        type: 'shortcuts',
+        items: createDefaultShortcutItems(),
+      },
+    },
+    {
+      w: 4,
+      h: 4,
       data: {
         type: 'shortcuts',
         items: createDefaultShortcutItems(),
@@ -268,10 +268,10 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
     },
   ],
   calculator: [
-    { w: 2, h: 2, data: { type: 'calculator', mode: 'calc' } },
+    { w: 4, h: 4, data: { type: 'calculator', mode: 'calc' } },
     {
-      w: 2,
-      h: 2,
+      w: 4,
+      h: 4,
       data: {
         type: 'calculator',
         mode: 'currency',
@@ -282,8 +282,8 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
   ],
   rss: [
     {
-      w: 2,
-      h: 1,
+      w: 4,
+      h: 2,
       data: {
         type: 'rss',
         title: PRESET_RSS_FEEDS[0].titleZh,
@@ -291,8 +291,8 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       },
     },
     {
-      w: 2,
-      h: 2,
+      w: 4,
+      h: 4,
       data: {
         type: 'rss',
         title: PRESET_RSS_FEEDS[0].titleZh,
@@ -301,45 +301,45 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
     },
   ],
   history: [
-    { w: 2, h: 1, data: { type: 'history', sortBy: 'recent', range: 'week' } },
-    { w: 2, h: 2, data: { type: 'history', sortBy: 'frequent', range: 'week' } },
+    { w: 4, h: 2, data: { type: 'history', sortBy: 'recent', range: 'week' } },
+    { w: 4, h: 4, data: { type: 'history', sortBy: 'frequent', range: 'week' } },
   ],
   'bookmarks-folder': [
-    { w: 2, h: 1, data: { type: 'bookmarks-folder' } },
-    { w: 2, h: 2, data: { type: 'bookmarks-folder' } },
+    { w: 4, h: 2, data: { type: 'bookmarks-folder' } },
+    { w: 4, h: 4, data: { type: 'bookmarks-folder' } },
   ],
   'screen-time': [
-    { w: 1, h: 1, data: { type: 'screen-time' } },
-    { w: 2, h: 1, data: { type: 'screen-time' } },
     { w: 2, h: 2, data: { type: 'screen-time' } },
+    { w: 4, h: 2, data: { type: 'screen-time' } },
+    { w: 4, h: 4, data: { type: 'screen-time' } },
   ],
   'system-monitor': [
-    { w: 1, h: 1, data: { type: 'system-monitor' } },
-    { w: 2, h: 1, data: { type: 'system-monitor' } },
     { w: 2, h: 2, data: { type: 'system-monitor' } },
+    { w: 4, h: 2, data: { type: 'system-monitor' } },
+    { w: 4, h: 4, data: { type: 'system-monitor' } },
   ],
   downloads: [
-    { w: 2, h: 1, data: { type: 'downloads' } },
-    { w: 2, h: 2, data: { type: 'downloads' } },
+    { w: 4, h: 2, data: { type: 'downloads' } },
+    { w: 4, h: 4, data: { type: 'downloads' } },
   ],
   translate: [
-    { w: 1, h: 1, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
-    { w: 2, h: 1, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
     { w: 2, h: 2, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
+    { w: 4, h: 2, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
+    { w: 4, h: 4, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
   ],
   mail: [
-    { w: 2, h: 1, data: { type: 'mail', provider: 'all', filter: 'all' } },
-    { w: 2, h: 2, data: { type: 'mail', provider: 'all', filter: 'all' } },
+    { w: 4, h: 2, data: { type: 'mail', provider: 'all', filter: 'all' } },
+    { w: 4, h: 4, data: { type: 'mail', provider: 'all', filter: 'all' } },
   ],
   ai: [
-    { w: 1, h: 1, data: { type: 'ai' } },
-    { w: 2, h: 1, data: { type: 'ai' } },
     { w: 2, h: 2, data: { type: 'ai' } },
+    { w: 4, h: 2, data: { type: 'ai' } },
+    { w: 4, h: 4, data: { type: 'ai' } },
   ],
   stack: [
     {
-      w: 1,
-      h: 1,
+      w: 2,
+      h: 2,
       data: {
         type: 'stack',
         activeIndex: 0,
@@ -352,8 +352,8 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       },
     },
     {
-      w: 2,
-      h: 1,
+      w: 4,
+      h: 2,
       data: {
         type: 'stack',
         activeIndex: 0,
@@ -366,8 +366,8 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       },
     },
     {
-      w: 2,
-      h: 2,
+      w: 4,
+      h: 4,
       data: {
         type: 'stack',
         activeIndex: 0,

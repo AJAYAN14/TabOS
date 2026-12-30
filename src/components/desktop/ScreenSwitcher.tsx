@@ -253,7 +253,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
             </div>
           )}
 
-          <div className="flex items-center gap-[1.1vmin]">
+          <div className="flex items-center gap-2">
             {onOpenSearch && (
               <button
                 type="button"
@@ -301,7 +301,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
             )}
 
             {screens.length > 1 && (
-              <div className="flex items-center gap-[1.2vmin] rounded-full px-1.5 py-1">
+              <div className="flex items-center gap-2 rounded-full px-1.5 py-1">
                 {screens.map((sc) => {
                   const isActive = sc.id === activeScreenId;
                   return (
@@ -325,10 +325,10 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
                         setHoveredScreenId(null);
                         setContextMenu({ screenId: sc.id, x: e.clientX, y: e.clientY });
                       }}
-                      className={`rounded-full border-0 p-0 cursor-pointer transition-transform duration-200 ${
+                      className={`h-[7px] w-[7px] rounded-full border-0 p-0 cursor-pointer transition-transform duration-200 ${
                         isActive
-                          ? 'h-[0.9vmin] w-[0.9vmin] min-h-[7px] min-w-[7px] bg-white scale-[1.25] opacity-100 shadow-[0_1px_4px_rgba(0,0,0,0.35)]'
-                          : 'h-[0.9vmin] w-[0.9vmin] min-h-[7px] min-w-[7px] bg-white/65 opacity-70 hover:opacity-100 hover:scale-110'
+                          ? 'bg-white scale-[1.25] opacity-100 shadow-[0_1px_4px_rgba(0,0,0,0.35)]'
+                          : 'bg-white/65 opacity-70 hover:opacity-100 hover:scale-110'
                       }`}
                     />
                   );

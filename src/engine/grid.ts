@@ -1,8 +1,23 @@
 import type { GridPosition, ScreenItem } from '../types';
 
-export const GRID_COLS = 6;
-export const GRID_ROWS = 3;
+export const GRID_COLS = 12;
+export const GRID_ROWS = 6;
 export const MAX_STACK_ITEMS = 8;
+
+export const ICON_SPAN = { w: 1, h: 1 } as const;
+export const SMALL_WIDGET_SPAN = { w: 2, h: 2 } as const;
+export const MEDIUM_WIDGET_SPAN = { w: 4, h: 2 } as const;
+export const LARGE_WIDGET_SPAN = { w: 4, h: 4 } as const;
+
+export function toLogicalWidgetSpan(
+  w: number,
+  h: number
+): { widthCells: 1 | 2; heightCells: 1 | 2 } {
+  return {
+    widthCells: w >= 4 ? 2 : 1,
+    heightCells: h >= 4 ? 2 : 1,
+  };
+}
 
 export function getStackItemCount(data: ScreenItem['data']): number {
   if (data.type === 'stack') {

@@ -1,6 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  History,
   MessageSquarePlus,
   PanelLeft,
   Settings,
@@ -280,7 +279,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       hiddenForGenie={hiddenForGenie}
       skipEnterAnimation={skipEnterAnimation}
       title={session.currentSessionTitle}
-      maxWidthClass={session.isFullscreen ? 'max-w-none' : 'max-w-[920px]'}
+      useAppWindowSize
       allowFullscreen
       onFullscreenChange={(fs) => {
         session.setIsFullscreen(fs);
@@ -300,28 +299,27 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           ? 'border-b border-white/[0.08] bg-[#161618]'
           : 'border-b border-black/[0.06] bg-white'
       }
-      bodyClassName={
-        session.isFullscreen
-          ? '!p-0 flex flex-col flex-1 min-h-0'
-          : '!p-0 flex flex-col !flex-none h-[min(calc(86vh-50px),780px)]'
-      }
+      bodyClassName="!p-0 flex flex-col flex-1 min-h-0"
       headerLeftExtra={
-        session.isFullscreen ? (
-          <button
-            type="button"
-            onClick={() => session.setSidebarOpen((v) => !v)}
-            title={t.aiAssistantHistory}
-            className={`ml-1 flex h-7 w-7 items-center justify-center rounded-lg transition active:scale-95 cursor-pointer ${
-              session.sidebarOpen
-                ? isDark
-                  ? 'bg-white/[0.1] text-white'
-                  : 'bg-black/[0.06] text-[#1d1d1f]'
-                : iconBtnClass
-            }`}
-          >
-            <PanelLeft className="h-3.5 w-3.5" />
-          </button>
-        ) : undefined
+        <button
+          type="button"
+          onClick={() =>
+            session.isFullscreen
+              ? session.setSidebarOpen((v) => !v)
+              : session.setHistoryOpen((v) => !v)
+          }
+          aria-label={t.aiAssistantHistory}
+          title={t.aiAssistantHistory}
+          className={`ml-1 flex h-7 w-7 items-center justify-center rounded-lg transition active:scale-95 cursor-pointer ${
+            showSidebar
+              ? isDark
+                ? 'bg-white/[0.1] text-white'
+                : 'bg-black/[0.06] text-[#1d1d1f]'
+              : iconBtnClass
+          }`}
+        >
+          <PanelLeft className="h-3.5 w-3.5" />
+        </button>
       }
       headerCenter={
         <div
@@ -348,33 +346,6 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           style={{ animationDelay: '60ms' }}
           className="ai-assistant-fade flex shrink-0 items-center gap-0.5 whitespace-nowrap"
         >
-          {!session.isFullscreen && (
-            <button
-              type="button"
-              onClick={() => session.setHistoryOpen((v) => !v)}
-              title={t.aiAssistantHistory}
-              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${
-                session.historyOpen
-                  ? isDark
-                    ? 'bg-white/[0.12] text-white'
-                    : 'bg-black/[0.07] text-[#1d1d1f]'
-                  : iconBtnClass
-              }`}
-            >
-              <History className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden sm:inline">{t.aiAssistantHistory}</span>
-              {session.sessions.length > 0 && (
-                <span
-                  className={`shrink-0 rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${
-                    isDark ? 'bg-white/12 text-white/85' : 'bg-black/[0.06] text-[#1d1d1f]'
-                  }`}
-                >
-                  {session.sessions.length}
-                </span>
-              )}
-            </button>
-          )}
-
           <button
             type="button"
             onClick={session.handleNewChat}
@@ -419,7 +390,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
 
         <div className="flex flex-1 min-w-0 flex-col">
           <div className="flex-1 overflow-y-auto px-5 py-5">
-            <div className="mx-auto flex min-h-full w-full max-w-[740px] flex-col">
+            <div className="mx-auto flex min-h-full w-full max-w-[1060px] flex-col">
               {messages.length === 0 ? (
                 <AiWelcomeView
                   isFreshWelcome={isFreshWelcome}

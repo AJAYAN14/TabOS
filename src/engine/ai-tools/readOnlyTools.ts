@@ -61,9 +61,23 @@ import type {
   AiWorkspaceSnapshot,
 } from './types';
 import {
+  WORLD_CLOCK_CITIES,
+  convertTimeBetweenZones,
+  estimateSunriseSunset,
+  findWorldClockCity,
+  formatHourDiffText,
+  formatUtcOffsetLabel,
+  getLocalTimeZone,
+  getZoneUtcOffsetMinutes,
+  getZonedClockParts,
+  isNightBySun,
+  resolveWorldClockCityInput,
+} from '../worldClock';
+import {
   expandCountdownEntries,
   formatDateOffset,
   normalizeDateString,
+  normalizeTimeString,
   safeParseArgs,
 } from './shared';
 import {
@@ -2185,6 +2199,228 @@ export function executeReadOnlyTool(
         uniqueDomains: st.uniqueDomains,
         deltaPercent: st.deltaPercent,
         topDomains: st.topDomains.slice(0, 10),
+      });
+    }
+
+    case 'query_world_clocks': {
+      const lang = snapshot.lang;
+      const saved = snapshot.worldClockCities ?? [];
+      const localTz = getLocalTimeZone();
+      const localParts = getZonedClockParts(now, localTz);
+      const localUtcOffset = getZoneUtcOffsetMinutes(now, localTz);
+      const formatSlotEntry = (slot: { cityId: string; cityLabel: string; timeZone: string }) => {
+        const matched = findWorldClockCity(slot);
+        const parts = getZonedClockParts(now, slot.timeZone);
+        const sun = matched
+          ? estimateSunriseSunset(matched.lat, matched.lon, now, slot.timeZone)
+          : null;
+        const nowMin = parts.hour24 * 60 + parts.minute;
+        const utcOffsetMinutes = getZoneUtcOffsetMinutes(now, slot.timeZone);
+        const dateStr = `${String(parts.year).padStart(4, '0')}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+        const timeStr = `${String(parts.hour24).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}`;
+        const dayText =
+          parts.dayDiff > 0
+            ? lang === 'en'
+              ? 'Tomorrow'
+              : '明天'
+            : parts.dayDiff < 0
+            ? lang === 'en'
+              ? 'Yesterday'
+              : '昨天'
+            : lang === 'en'
+            ? 'Today'
+            : '今天';
+        return {
+          cityId: slot.cityId,
+          cityLabel: matched ? (lang === 'en' ? matched.enName : matched.zhName) : slot.cityLabel,
+          ...(matched ? { enName: matched.enName, zhName: matched.zhName, region: lang === 'en' ? matched.enRegion : matched.zhRegion, code: matched.code } : { isCustom: true }),
+          timeZone: slot.timeZone,
+          date: dateStr,
+          time: timeStr,
+          dayDiff: parts.dayDiff,
+          offsetMinutesFromLocal: parts.offsetMinutes,
+          offsetLabel:
+            parts.offsetMinutes === 0
+              ? lang === 'en'
+                ? 'Same as local'
+                : '与本地相同'
+              : `${dayText} ${formatHourDiffText(parts.offsetMinutes, lang)}`,
+          utcOffsetLabel: formatUtcOffsetLabel(utcOffsetMinutes),
+          isNight: isNightBySun(nowMin, sun, parts.isNight),
+          sunrise: sun?.sunrise ?? null,
+          sunset: sun?.sunset ?? null,
+        };
+      };
+
+      const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
+      const queryCityRaw = typeof args.city === 'string' ? args.city.trim() : '';
+      const queryTzRaw = typeof args.timeZone === 'string' ? args.timeZone.trim() : '';
+
+      let instantLookup: ReturnType<typeof formatSlotEntry> | null = null;
+      if (queryCityRaw || queryTzRaw) {
+        const resolved = resolveWorldClockCityInput(
+          { city: queryCityRaw, timeZone: queryTzRaw },
+          lang
+        );
+        if (resolved) {
+          instantLookup = formatSlotEntry(resolved.slot);
+        }
+      }
+
+      const presetMatches = keyword
+        ? WORLD_CLOCK_CITIES.filter(
+            (c) =>
+              c.id.toLowerCase().includes(keyword) ||
+              c.zhName.toLowerCase().includes(keyword) ||
+              c.enName.toLowerCase().includes(keyword) ||
+              c.zhRegion.toLowerCase().includes(keyword) ||
+              c.enRegion.toLowerCase().includes(keyword) ||
+              c.code.toLowerCase().includes(keyword) ||
+              c.timeZone.toLowerCase().includes(keyword)
+          ).map((c) => ({
+            cityId: c.id,
+            zhName: c.zhName,
+            enName: c.enName,
+            region: lang === 'en' ? c.enRegion : c.zhRegion,
+            code: c.code,
+            timeZone: c.timeZone,
+            alreadySaved: saved.some((s) => s.cityId === c.id),
+          }))
+        : undefined;
+
+      const widgets = (snapshot.clockWidgets ?? []).map((w) => ({
+        refId: w.refId,
+        viewType: w.viewType,
+        inStack: typeof w.stackIndex === 'number',
+        ...(w.cityLabel ? { cityLabel: w.cityLabel } : {}),
+        ...(w.timeZone ? { timeZone: w.timeZone } : {}),
+        ...(w.cities ? { cities: w.cities } : {}),
+      }));
+
+      return JSON.stringify({
+        ok: true,
+        localTime: {
+          timeZone: localTz,
+          date: `${String(localParts.year).padStart(4, '0')}-${String(localParts.month).padStart(2, '0')}-${String(localParts.day).padStart(2, '0')}`,
+          time: `${String(localParts.hour24).padStart(2, '0')}:${String(localParts.minute).padStart(2, '0')}`,
+          utcOffsetLabel: formatUtcOffsetLabel(localUtcOffset),
+          timeFormat: snapshot.timeFormat ?? 24,
+        },
+        count: saved.length,
+        cities: saved.map(formatSlotEntry),
+        clockWidgets: widgets,
+        ...(instantLookup ? { lookup: instantLookup } : {}),
+        ...((queryCityRaw || queryTzRaw) && !instantLookup
+          ? { lookupError: '未能识别该城市或 IANA 时区，请确认名称或传标准时区（如 Asia/Tokyo）' }
+          : {}),
+        ...(presetMatches ? { presetMatches } : {}),
+      });
+    }
+
+    case 'convert_world_time': {
+      const lang = snapshot.lang;
+      const localTz = getLocalTimeZone();
+      const rawSource = typeof args.source === 'string' ? args.source.trim() : 'local';
+      let source: { cityId: string; label: string; timeZone: string };
+      if (!rawSource || rawSource.toLowerCase() === 'local' || rawSource === '本地') {
+        source = {
+          cityId: 'local',
+          label: lang === 'en' ? 'Local' : '本地时间',
+          timeZone: localTz,
+        };
+      } else {
+        const resolvedSource = resolveWorldClockCityInput({ city: rawSource }, lang);
+        if (!resolvedSource) {
+          return JSON.stringify({
+            ok: false,
+            error: `未能识别源城市或时区「${rawSource}」`,
+          });
+        }
+        source = {
+          cityId: resolvedSource.slot.cityId,
+          label: resolvedSource.slot.cityLabel,
+          timeZone: resolvedSource.slot.timeZone,
+        };
+      }
+
+      const defaultDate = getLocalDateKey(now);
+      const defaultTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const dateStr = normalizeDateString(args.date, defaultDate);
+      const timeStr = normalizeTimeString(args.time, defaultTime);
+
+      const rawTargets = Array.isArray(args.targets)
+        ? args.targets.filter((it): it is string => typeof it === 'string' && Boolean(it.trim()))
+        : [];
+      const unresolvedTargets: string[] = [];
+      const resolvedTargets: Array<{
+        cityId: string;
+        label: string;
+        timeZone: string;
+        matched?: ReturnType<typeof findWorldClockCity>;
+      }> = [];
+
+      if (rawTargets.length > 0) {
+        const seen = new Set<string>();
+        for (const raw of rawTargets) {
+          const t = raw.trim();
+          if (t.toLowerCase() === 'local' || t === '本地') {
+            if (!seen.has('local')) {
+              seen.add('local');
+              resolvedTargets.push({
+                cityId: 'local',
+                label: lang === 'en' ? 'Local' : '本地时间',
+                timeZone: localTz,
+              });
+            }
+            continue;
+          }
+          const hit = resolveWorldClockCityInput({ city: t }, lang);
+          if (!hit) {
+            unresolvedTargets.push(t);
+            continue;
+          }
+          if (seen.has(hit.slot.cityId)) continue;
+          seen.add(hit.slot.cityId);
+          resolvedTargets.push({
+            cityId: hit.slot.cityId,
+            label: hit.slot.cityLabel,
+            timeZone: hit.slot.timeZone,
+            matched: hit.matched,
+          });
+        }
+      } else {
+        for (const slot of snapshot.worldClockCities ?? []) {
+          resolvedTargets.push({
+            cityId: slot.cityId,
+            label: slot.cityLabel,
+            timeZone: slot.timeZone,
+            matched: findWorldClockCity(slot),
+          });
+        }
+      }
+
+      if (resolvedTargets.length === 0) {
+        return JSON.stringify({
+          ok: false,
+          error:
+            unresolvedTargets.length > 0
+              ? `未能识别目标城市或时区：${unresolvedTargets.join('、')}`
+              : '世界时钟列表为空且未指定目标城市',
+        });
+      }
+
+      const converted = convertTimeBetweenZones({
+        source,
+        dateStr,
+        timeStr,
+        targets: resolvedTargets,
+        lang,
+      });
+
+      return JSON.stringify({
+        ok: true,
+        ...converted,
+        ...(unresolvedTargets.length > 0 ? { unresolvedTargets } : {}),
       });
     }
 

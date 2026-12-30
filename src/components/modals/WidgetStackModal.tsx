@@ -102,7 +102,7 @@ function computeEditorGeometry(
   const cardH = heightCells * cellSize + (heightCells - 1) * gap;
   const padX = Math.max(44, Math.round(cardW * 0.22));
   const padY =
-    heightCells === 1
+    heightCells <= 2
       ? Math.max(66, Math.round(cardH * 0.52))
       : Math.max(54, Math.round(cardH * 0.26));
   const containerW = cardW + padX * 2;

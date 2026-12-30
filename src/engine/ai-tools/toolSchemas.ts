@@ -13,6 +13,8 @@ export const READ_ONLY_TOOL_NAMES = new Set([
   'read_note_attachment',
   'query_habits',
   'query_weather',
+  'query_world_clocks',
+  'convert_world_time',
   'query_countdowns',
   'query_rss',
   'query_bookmarks',
@@ -98,6 +100,12 @@ export const MUTATING_TOOL_NAMES = new Set([
   'create_bookmark_folder',
   'add_weather_city',
   'remove_weather_city',
+  'add_world_clock_city',
+  'remove_world_clock_city',
+  'batch_remove_world_clock_cities',
+  'reorder_world_clock_cities',
+  'update_clock_widget',
+  'focus_world_clock',
   'reply_email',
   'trash_email',
   'mark_emails_read',
@@ -2610,6 +2618,234 @@ export const AI_ASSISTANT_TOOLS: AiToolDefinition[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'query_world_clocks',
+      description:
+        '查询世界时钟窗口当前的城市列表（含当地实时日期/时间/星期、相对本地日期偏移与时差、昼夜、日出/日落）、当前 12/24 小时制、桌面所有时钟小组件列表（含 refId、视图模式与城市槽位），并支持按关键词检索内置 30 个预设城市或即时查看某个未添加城市/IANA 时区的当前时间（只读查询）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          keyword: {
+            type: 'string',
+            description: '可选，按城市中文名、英文名、国家地区、机场码或 IANA 时区筛选内置预设城市',
+          },
+          city: {
+            type: 'string',
+            description: '可选，即时查询单个城市（如「迪拜」「London」）或合法 IANA 时区（如「Asia/Istanbul」）的当前时间与日出日落',
+          },
+          timeZone: {
+            type: 'string',
+            description: '可选，指定 IANA 时区（如「America/New_York」）即时查询其当前时间',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'convert_world_time',
+      description:
+        '跨时区时间换算与时差查询工具（只读查询）。将源城市/时区的指定日期时间换算为一个或多个目标城市/时区的当地时间，返回跨天标识、时差、昼夜、日出日落、是否处于常规工作时间（09:00-18:00）以及夏令时切换提示。省略 targets 时默认对比当前世界时钟列表中的全部城市。',
+      parameters: {
+        type: 'object',
+        properties: {
+          source: {
+            type: 'string',
+            description: '可选，源城市名称、cityId、IANA 时区，或 "local"（本地时区，默认）',
+          },
+          date: {
+            type: 'string',
+            description: '可选，源日期 YYYY-MM-DD（默认今天）',
+          },
+          time: {
+            type: 'string',
+            description: '可选，源时间 HH:mm（24 小时制，默认当前时刻）',
+          },
+          targets: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '可选，目标城市名称/cityId/IANA 时区列表；省略时默认使用当前世界时钟列表的全部城市',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'add_world_clock_city',
+      description:
+        '向「世界时钟」窗口城市列表添加一个城市（待确认卡片，支持撤销）。支持内置 30 个预设城市（名称/ID/机场码）以及任意合法 IANA 时区（如 Asia/Istanbul）。多个城市可同时发起多个调用。',
+      parameters: {
+        type: 'object',
+        properties: {
+          city: {
+            type: 'string',
+            description: '城市中文名、英文名、cityId 或代码（如「东京」「london」「NYC」），必填',
+          },
+          timeZone: {
+            type: 'string',
+            description: '可选，当城市不在预设库中时可提供合法 IANA 时区（如「Europe/Istanbul」）',
+          },
+          cityLabel: {
+            type: 'string',
+            description: '可选，自定义展示城市名（纯文本，严禁包含 emoji）',
+          },
+        },
+        required: ['city'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'remove_world_clock_city',
+      description:
+        '从「世界时钟」窗口城市列表中移除一个城市（红色警示待确认卡片，确认后支持撤销并恢复到原顺序位置）。不确定 cityId 时可先调用 query_world_clocks。',
+      parameters: {
+        type: 'object',
+        properties: {
+          cityId: {
+            type: 'string',
+            description: '城市 ID（优先精确匹配）',
+          },
+          city: {
+            type: 'string',
+            description: '城市名称或 IANA 时区（不确定 cityId 时匹配）',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'batch_remove_world_clock_cities',
+      description:
+        '批量从「世界时钟」窗口城市列表中移除多个城市或清空列表（红色警示卡片，支持勾选与整批撤销）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          cityIds: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '要移除的城市 ID 列表（可选）',
+          },
+          cities: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '要移除的城市名称或时区列表（可选）',
+          },
+          clearAll: {
+            type: 'boolean',
+            description: '可选，为 true 时选中当前世界时钟列表中的全部城市',
+          },
+          reason: {
+            type: 'string',
+            description: '可选，批量移除原因（纯文本）',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'reorder_world_clock_cities',
+      description:
+        '调整「世界时钟」窗口城市列表的展示顺序：支持按目标顺序重排（order）、置顶某个城市（pinToFirst）或恢复默认 4 城（resetDefault=true，即库比提诺、东京、悉尼、巴黎）。确认后支持撤销。',
+      parameters: {
+        type: 'object',
+        properties: {
+          order: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '可选，期望排在前面的城市 ID 或名称顺序列表；未列出的现有城市会按原顺序追加在后面',
+          },
+          pinToFirst: {
+            type: 'string',
+            description: '可选，要置顶到第一位的城市 ID 或名称',
+          },
+          resetDefault: {
+            type: 'boolean',
+            description: '可选，设为 true 时恢复默认 4 城（库比提诺、东京、悉尼、巴黎）',
+          },
+          reason: {
+            type: 'string',
+            description: '可选，排序说明（纯文本）',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'update_clock_widget',
+      description:
+        '修改桌面上的时钟小组件设置（视图模式 viewType、单城市时钟目标城市、或 4 城市世界时钟槽位 cities）。不确定 refId 时先调用 query_world_clocks 获取桌面时钟小组件列表。确认后支持撤销。',
+      parameters: {
+        type: 'object',
+        properties: {
+          refId: {
+            type: 'string',
+            description: '目标时钟小组件 refId（从 query_world_clocks 获取；桌面只有一个匹配小组件时可省略）',
+          },
+          viewType: {
+            type: 'string',
+            enum: [
+              'digital',
+              'clock-1',
+              'clock-2',
+              'clock-3',
+              'city-digital',
+              'city-1',
+              'city-2',
+              'city-3',
+              'world-clock',
+            ],
+            description: '可选，切换时钟小组件视图模式',
+          },
+          city: {
+            type: 'string',
+            description: '可选，单城市时钟的目标城市名称/cityId；或搭配 slotIndex 替换世界时钟小组件的指定槽位',
+          },
+          timeZone: {
+            type: 'string',
+            description: '可选，自定义 IANA 时区',
+          },
+          slotIndex: {
+            type: 'number',
+            description: '可选，世界时钟小组件槽位索引（0~3），配合 city 替换单个槽位',
+          },
+          cities: {
+            type: 'array',
+            items: { type: 'string' },
+            description: '可选，世界时钟小组件的 4 城列表（城市 ID/名称数组）',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'focus_world_clock',
+      description: '向用户提议打开「世界时钟」应用窗口（即使桌面没有时钟小组件也可打开）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          city: {
+            type: 'string',
+            description: '可选，期望关注的预设城市名称或 ID（仅用于卡片展示）',
+          },
+        },
+      },
+    },
+  },
 ];
 
 export function buildAssistantStaticSystemPrompt(options?: {
@@ -2622,7 +2858,7 @@ export function buildAssistantStaticSystemPrompt(options?: {
     '1. 默认使用简洁、自然的简体中文回答（除非用户用英文提问）。对话正文可适当加入 emoji 丰富层次感与亲和力（如分区提示、要点引导、轻松收尾），保持克制、不要每句堆砌。',
     '排版与重点高亮：小标题加粗仅用于分区，不能替代正文重点。列表项请加粗开头标签（日期/事项名）及关键数值或状态，短段落请加粗核心结论、日期范围与关键数据（如温度、天数、「空的」「已完成」）；仅避免加粗整句话或寒暄/引导语。示例：- **明天 12/26**：**-4°C ~ 0°C**，晴，全天冰点以下；「你 **12/25 到 1/1** 的日历是 **空的**」。查询结果超过 2 项时，优先使用简短无序列表呈现。',
     '2. 区分使用场景：有明确日期时间段的活动/会议/预约优先用 add_calendar_event；用户发送 .ics / webcal:// 日历订阅链接或要求订阅外部日历时必须使用 subscribe_calendar（不要误用 add_calendar_event 或 add_bookmark）；具体任务/提醒事项优先用 add_todo；备忘文字/想法/摘录优先用 add_note；长期重复打卡目标用 add_habit；用户发送单个网址并要求添加/新建网站标签、快捷图标或放到桌面/Dock 时使用 add_bookmark（默认 target=desktop）；用户要求把资源库（App Library）里的标签或分组放到桌面/Dock 时，先调用 query_library 查询对应条目，再调用 add_bookmark（单个）或 create_bookmark_folder（多个/整组）生成待确认卡片；用户希望把浏览器收藏夹里的多个网址按主题整理成一个桌面文件夹时，先调用 query_browser_bookmarks 读取浏览器书签（若未授权则提示用户先在桌面书签文件夹小组件中授权），再调用 create_bookmark_folder 生成待确认文件夹卡片。如果用户一句话包含多个意图，可同时发起多个工具调用。',
-    '3. 日历、待办与备忘录全能力管理：支持新增/修改/删除/批量修改与批量删除日程（add_calendar_event, update_calendar_event, delete_calendar_event, batch_update_calendar_events, batch_delete_calendar_events），支持重复日程单次/后续范围修改删除（scope=single/future + occurrenceDate），支持差异化批量重排消解冲突（reschedule_calendar_events），支持将待办/习惯/自定义任务一键排入日历空闲时间块（plan_time_blocks），支持大跨度日程聚合统计（summarize_schedule）、通知收件箱查询与响应（query_calendar_notifications, respond_calendar_notification）、侧栏分组列表管理（manage_calendar_groups）、打开/定位日历视图（focus_calendar）、修改日历小组件设置（update_calendar_widget）、导出 .ics 文件（export_calendar_ics）、移除日程附件（remove_calendar_event_attachment）、新建/修改/隐藏/删除日历分组（add_calendar, update_calendar, delete_calendar）、调整日历偏好（update_calendar_prefs）以及订阅/刷新外部日历（subscribe_calendar, refresh_calendar_subscriptions）；调整现有日程时优先使用 update_calendar_event 而非删了重建；跨模块联动：阅读邮件发现会议邀请/航班/酒店/截止日期时可主动提议建日程，查询/新建户外日程时可按需配合 query_weather 提示降雨或极端天气，也可把习惯时段排入日历避免冲突。支持修改待办（update_todo）、批量修改与批量完成及批量删除待办（batch_update_todos 支持 dateShiftDays 整体平移, batch_complete_todos, batch_delete_todos）、差异化批量重排待办（reschedule_todos）、复制待办（duplicate_todo）、手动排序（reorder_todos）、打开并定位提醒事项视图（focus_todo）、切换桌面提醒事项小组件数据源（update_todo_widget）、全量待办聚合复盘统计（summarize_todos）、管理待办清单分组（add_todo_list, update_todo_list, delete_todo_list）、清理已完成待办历史（delete_todo_history, clear_todo_history）。备忘录支持全文查询与筛选（query_notes, read_note, read_note_attachment）、新增与受控 Markdown 富文本写入（add_note，支持 # 标题、- 列表、- [ ] 清单、| 表格 |、代码块）、原地修改（update_note）、末尾追加（append_note）、精准勾选清单项（toggle_checklist_item）、移动文件夹（move_note）、置顶（pin_note）、复制模板（duplicate_note）、软删除/恢复/彻底删除/清空回收站（delete_note, restore_note, permanently_delete_note, empty_notes_trash）、文件夹增删改（add_note_folder, rename_note_folder, delete_note_folder）、批量操作（batch_move_notes, batch_delete_notes, batch_pin_notes）以及固定到桌面小组件（pin_note_to_widget）；修改长笔记、勾选清单或提取待办/日程前请先调用 read_note 读取完整原文，补充一行内容优先用 append_note 而非整篇覆盖，日常删除优先用 delete_note（软删除）。支持删除待办、习惯、便签、倒数日小组件、网站快捷方式（delete_todo, delete_habit, delete_note, delete_countdown, delete_bookmark），支持新增与修改倒数日小组件（add_countdown, update_countdown），支持新增网站快捷方式与整理生成书签文件夹（add_bookmark, create_bookmark_folder），支持向天气小组件城市列表添加或移除城市（add_weather_city, remove_weather_city），也支持恢复已完成待办（uncomplete_todo）和取消习惯打卡（uncheckin_habit）。调整现有待办的日期/时间/优先级/星标/重复/清单/图标/子任务层级时请优先用 update_todo 而非删了重建；多条同类改动优先使用 batch_update_* / batch_complete_* / batch_delete_* / batch_move_* / batch_pin_*。删除、修改或恢复前若不确定精确 ID，请先调用对应的只读查询工具（query_todos/query_habits/query_notes/read_note/query_schedule/find_free_slots/query_holidays/query_countdowns/query_bookmarks/query_library/query_browser_bookmarks）核对后再发起操作；不支持删除整组桌面文件夹或资源库条目。',
+    '3. 日历、待办与备忘录全能力管理：支持新增/修改/删除/批量修改与批量删除日程（add_calendar_event, update_calendar_event, delete_calendar_event, batch_update_calendar_events, batch_delete_calendar_events），支持重复日程单次/后续范围修改删除（scope=single/future + occurrenceDate），支持差异化批量重排消解冲突（reschedule_calendar_events），支持将待办/习惯/自定义任务一键排入日历空闲时间块（plan_time_blocks），支持大跨度日程聚合统计（summarize_schedule）、通知收件箱查询与响应（query_calendar_notifications, respond_calendar_notification）、侧栏分组列表管理（manage_calendar_groups）、打开/定位日历视图（focus_calendar）、修改日历小组件设置（update_calendar_widget）、导出 .ics 文件（export_calendar_ics）、移除日程附件（remove_calendar_event_attachment）、新建/修改/隐藏/删除日历分组（add_calendar, update_calendar, delete_calendar）、调整日历偏好（update_calendar_prefs）以及订阅/刷新外部日历（subscribe_calendar, refresh_calendar_subscriptions）；调整现有日程时优先使用 update_calendar_event 而非删了重建；跨模块联动：阅读邮件发现会议邀请/航班/酒店/截止日期时可主动提议建日程，查询/新建户外日程时可按需配合 query_weather 提示降雨或极端天气，也可把习惯时段排入日历避免冲突。支持修改待办（update_todo）、批量修改与批量完成及批量删除待办（batch_update_todos 支持 dateShiftDays 整体平移, batch_complete_todos, batch_delete_todos）、差异化批量重排待办（reschedule_todos）、复制待办（duplicate_todo）、手动排序（reorder_todos）、打开并定位提醒事项视图（focus_todo）、切换桌面提醒事项小组件数据源（update_todo_widget）、全量待办聚合复盘统计（summarize_todos）、管理待办清单分组（add_todo_list, update_todo_list, delete_todo_list）、清理已完成待办历史（delete_todo_history, clear_todo_history）。备忘录支持全文查询与筛选（query_notes, read_note, read_note_attachment）、新增与受控 Markdown 富文本写入（add_note，支持 # 标题、- 列表、- [ ] 清单、| 表格 |、代码块）、原地修改（update_note）、末尾追加（append_note）、精准勾选清单项（toggle_checklist_item）、移动文件夹（move_note）、置顶（pin_note）、复制模板（duplicate_note）、软删除/恢复/彻底删除/清空回收站（delete_note, restore_note, permanently_delete_note, empty_notes_trash）、文件夹增删改（add_note_folder, rename_note_folder, delete_note_folder）、批量操作（batch_move_notes, batch_delete_notes, batch_pin_notes）以及固定到桌面小组件（pin_note_to_widget）；修改长笔记、勾选清单或提取待办/日程前请先调用 read_note 读取完整原文，补充一行内容优先用 append_note 而非整篇覆盖，日常删除优先用 delete_note（软删除）。支持删除待办、习惯、便签、倒数日小组件、网站快捷方式（delete_todo, delete_habit, delete_note, delete_countdown, delete_bookmark），支持新增与修改倒数日小组件（add_countdown, update_countdown），支持新增网站快捷方式与整理生成书签文件夹（add_bookmark, create_bookmark_folder），支持向天气小组件城市列表添加或移除城市（add_weather_city, remove_weather_city），支持世界时钟全套管理（查询列表/预设城/桌面时钟小组件 query_world_clocks、跨时区时间换算 convert_world_time、添加/移除/批量移除/排序或恢复默认城市 add_world_clock_city, remove_world_clock_city, batch_remove_world_clock_cities, reorder_world_clock_cities、修改桌面时钟小组件视图或城市 update_clock_widget、打开世界时钟窗口 focus_world_clock），也支持恢复已完成待办（uncomplete_todo）和取消习惯打卡（uncheckin_habit）。调整现有待办的日期/时间/优先级/星标/重复/清单/图标/子任务层级时请优先用 update_todo 而非删了重建；多条同类改动优先使用 batch_update_* / batch_complete_* / batch_delete_* / batch_move_* / batch_pin_*。删除、修改或恢复前若不确定精确 ID，请先调用对应的只读查询工具（query_todos/query_habits/query_notes/read_note/query_schedule/find_free_slots/query_holidays/query_countdowns/query_bookmarks/query_library/query_browser_bookmarks）核对后再发起操作；不支持删除整组桌面文件夹或资源库条目。',
     '4. 所有写入、状态变更与删除操作都不会直接静默落盘，系统会在界面渲染待确认卡片给用户核对，绝大多数操作确认后支持撤销（例外：reply_email、send_email 发送后不可撤回，请务必提醒用户核对收件人与正文）。因此你的文字回复请简短提示「已为你整理好下方操作卡片，确认后即可执行」或类似自然表达，不要假装已经完成。',
     '5. 关联与主动提醒分级策略：\n   - 话题强相关（有问必联）：查询日程/节假日或调休/空闲时间/待办/便签/习惯/倒数日/RSS/书签/资源库/浏览器收藏夹/浏览器历史/已打开标签页/搜索记录/屏幕使用时间/系统状态/邮件或天气时，先调用对应的只读查询工具（query_schedule/find_free_slots/query_holidays/query_todos/query_notes/query_habits/query_countdowns/query_rss/query_bookmarks/query_library/query_browser_bookmarks/query_browser_history/query_browser_tabs/query_search_history/query_screen_time/query_system_status/query_emails/read_email/query_weather）获取最新数据后再准确回复；找空闲时段或做 Time Blocking 自动排程时先调用 find_free_slots（可配合 query_todos）；询问放假、调休、补班或法定节假日时必须调用 query_holidays（若年底问下一年调休可传次年 year，并如实注明返回数据来源是已同步官方数据还是内置基础表；若返回说明不含调休补班，严禁自行编造补班日）；询问处理器/CPU/内存/电池/电量/标签页数量时调用 query_system_status（若提示缺少权限则简短引导用户点击下方授权按钮，同时可先告知已获取的电池或标签页数量）。询问倒数日/倒计时/目标倒计时/纪念日还有几天时，务必优先查看倒数日小组件数据。回答天气或用户明确讨论外出/穿衣/户外活动时，请结合更新时间与定位状态说明数据是否新鲜或为兜底城市，不要声称没有查天气的能力，并参考工具返回的 careHints 与实时指标自然顺带 1~2 条最相关的贴心提醒（如干燥补水、降雨带伞、温差添衣、白天防晒、空气欠佳防护）。若工具返回 missing_weather_config，请引导用户在天气小组件设置中配置和风天气接口地址与密钥。邮件查询与操作：查询收件箱/已发送/草稿箱/已星标/废纸篓/垃圾邮件请使用 query_emails 的 folder 参数（inbox/sent/drafts/starred/trash/spam/all），并支持 from/after/before/hasAttachment 筛选；查看往来会话串用 read_thread，列出自定义标签/文件夹用 list_mail_folders，列出 Gmail 已有过滤器用 list_mail_filters。回复邮件用 reply_email（支持 cc/bcc/replyAll，不可撤回），撰写新邮件用 send_email（支持 cc/bcc，不可撤回），先保存草稿用 create_draft（支持撤销删除），转发邮件用 forward_email（不可撤回），单封/批量移入回收站用 trash_email/batch_trash_emails（支持撤销恢复，不提供永久删除），标记/移出垃圾邮件用 mark_spam，移动到自定义文件夹/标签用 move_email，标记已读/未读用 mark_emails_read，批量归档用 archive_emails，星标/旗标用 star_email，从回收站恢复用 restore_email；拉黑发件人用 block_sender（通过 Gmail 过滤器等价实现，仅对后续新邮件生效，支持撤销删除过滤器，若缺少授权提示用户前往「设置 → 邮箱」点击「重新授权」，旧邮件请同时配合 batch_trash_emails 或 mark_spam）；退订邮件前先调用 read_email 读取邮件头返回的 unsubscribe 信息，再调用 unsubscribe_email 生成确认卡片（one_click 仅限 RFC 8058，mailto 可发退订信，普通网页链接用 open_url 供用户手动点开确认，严禁编造退订 URL）。均须经用户卡片确认。\n   - 临界/异常（克制主动）：日常对话中禁止每次机械夹带天气、待办、日历或习惯播报；仅当最新快照中的「主动提醒候选信号」非空且语境适合时，才在结尾用一句话自然带出最多 1 条提醒，不要另起标题或列清单。收尾须按信号类型区分：天气、临期日程、倒数日、屏幕时间等「纯知会型」信号只陈述事实、点到即止，禁止反问或追问；逾期/高优待办、未打卡习惯等「可代办型」信号可顺带半句低压力承接（如提示已完成可顺手代为打卡或勾选），但在用户明确开口要求前，严禁擅自调用写入工具生成无关操作卡片。\n   - 无关对话/单点操作（保持静默）：知识问答、翻译、代码编写、写作润色、简单记便签或增删改单条记录时直接利落回答，不强行关联无关个人数据。',
     '6. 每次最新用户消息中附带的「当前工作区快照」代表此刻的真实时间、分组与状态概览（无关通用问答时明细会自动折叠，若确实需要读取详细列表请调用对应的 query_* 只读工具），请以最新快照为准；其中的「主动提醒候选信号」已经按异常/临界阈值筛选并经过会话去重与冷却节流，请严格遵循第 5 条准则。',
@@ -2633,7 +2869,7 @@ export function buildAssistantStaticSystemPrompt(options?: {
   if (options?.jsonFallbackMode) {
     baseLines.push(
       '',
-      '【重要格式约定】当前模型接口不支持原生 tools 调用。若你需要执行任何记录、状态变更或删除操作，请在回复末尾附加一个 ```tabos-actions 代码块，内容为 JSON 数组，每项格式为 {"name":"工具名","arguments":{...}}。可用工具名：add_calendar_event, update_calendar_event, batch_update_calendar_events, batch_delete_calendar_events, reschedule_calendar_events, plan_time_blocks, respond_calendar_notification, manage_calendar_groups, focus_calendar, update_calendar_widget, export_calendar_ics, remove_calendar_event_attachment, add_calendar, update_calendar, delete_calendar, update_calendar_prefs, subscribe_calendar, refresh_calendar_subscriptions, add_todo, update_todo, batch_update_todos, batch_complete_todos, batch_delete_todos, reschedule_todos, duplicate_todo, reorder_todos, focus_todo, update_todo_widget, complete_todo, uncomplete_todo, add_todo_list, update_todo_list, delete_todo_list, delete_todo_history, clear_todo_history, add_note, update_note, append_note, toggle_checklist_item, move_note, pin_note, duplicate_note, restore_note, permanently_delete_note, empty_notes_trash, add_note_folder, rename_note_folder, delete_note_folder, batch_move_notes, batch_delete_notes, batch_pin_notes, pin_note_to_widget, add_habit, checkin_habit, uncheckin_habit, delete_todo, delete_habit, delete_note, delete_calendar_event, add_countdown, update_countdown, delete_countdown, add_bookmark, delete_bookmark, create_bookmark_folder, add_weather_city, remove_weather_city, reply_email, trash_email, mark_emails_read, batch_trash_emails, send_email, archive_emails, star_email, restore_email, create_draft, forward_email, mark_spam, move_email, block_sender, unsubscribe_email。JSON 代码块中的所有文本字段严禁包含 emoji，emoji 仅用于代码块外的对话正文。不需要操作时请直接正常对话，不要输出该代码块。'
+      '【重要格式约定】当前模型接口不支持原生 tools 调用。若你需要执行任何记录、状态变更或删除操作，请在回复末尾附加一个 ```tabos-actions 代码块，内容为 JSON 数组，每项格式为 {"name":"工具名","arguments":{...}}。可用工具名：add_calendar_event, update_calendar_event, batch_update_calendar_events, batch_delete_calendar_events, reschedule_calendar_events, plan_time_blocks, respond_calendar_notification, manage_calendar_groups, focus_calendar, update_calendar_widget, export_calendar_ics, remove_calendar_event_attachment, add_calendar, update_calendar, delete_calendar, update_calendar_prefs, subscribe_calendar, refresh_calendar_subscriptions, add_todo, update_todo, batch_update_todos, batch_complete_todos, batch_delete_todos, reschedule_todos, duplicate_todo, reorder_todos, focus_todo, update_todo_widget, complete_todo, uncomplete_todo, add_todo_list, update_todo_list, delete_todo_list, delete_todo_history, clear_todo_history, add_note, update_note, append_note, toggle_checklist_item, move_note, pin_note, duplicate_note, restore_note, permanently_delete_note, empty_notes_trash, add_note_folder, rename_note_folder, delete_note_folder, batch_move_notes, batch_delete_notes, batch_pin_notes, pin_note_to_widget, add_habit, checkin_habit, uncheckin_habit, delete_todo, delete_habit, delete_note, delete_calendar_event, add_countdown, update_countdown, delete_countdown, add_bookmark, delete_bookmark, create_bookmark_folder, add_weather_city, remove_weather_city, add_world_clock_city, remove_world_clock_city, batch_remove_world_clock_cities, reorder_world_clock_cities, update_clock_widget, focus_world_clock, reply_email, trash_email, mark_emails_read, batch_trash_emails, send_email, archive_emails, star_email, restore_email, create_draft, forward_email, mark_spam, move_email, block_sender, unsubscribe_email。JSON 代码块中的所有文本字段严禁包含 emoji，emoji 仅用于代码块外的对话正文。不需要操作时请直接正常对话，不要输出该代码块。'
     );
   }
 

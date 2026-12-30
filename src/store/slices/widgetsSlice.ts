@@ -1026,5 +1026,57 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         next.splice(toIdx, 0, moved);
         return { weatherCities: next };
       }),
+
+    addWorldClockCity: (slot) => {
+      const cityId = slot.cityId.trim();
+      const timeZone = slot.timeZone.trim();
+      const cityLabel = slot.cityLabel.trim();
+      if (!cityId || !timeZone || !cityLabel) return false;
+      let added = false;
+      commit((s) => {
+        if (s.worldClockCities.some((c) => c.cityId === cityId)) {
+          return {};
+        }
+        added = true;
+        return {
+          worldClockCities: [...s.worldClockCities, { cityId, timeZone, cityLabel }],
+        };
+      });
+      return added;
+    },
+
+    removeWorldClockCity: (cityId) =>
+      commit((s) => ({
+        worldClockCities: s.worldClockCities.filter((c) => c.cityId !== cityId),
+      })),
+
+    removeWorldClockCities: (cityIds) =>
+      commit((s) => {
+        const removeSet = new Set(cityIds);
+        return {
+          worldClockCities: s.worldClockCities.filter((c) => !removeSet.has(c.cityId)),
+        };
+      }),
+
+    setWorldClockCities: (cities) =>
+      commit(() => ({
+        worldClockCities: cities.map((c) => ({
+          cityId: c.cityId.trim(),
+          timeZone: c.timeZone.trim(),
+          cityLabel: c.cityLabel.trim(),
+        })),
+      })),
+
+    reorderWorldClockCities: (fromCityId, toCityId) =>
+      commit((s) => {
+        if (fromCityId === toCityId) return {};
+        const fromIdx = s.worldClockCities.findIndex((c) => c.cityId === fromCityId);
+        const toIdx = s.worldClockCities.findIndex((c) => c.cityId === toCityId);
+        if (fromIdx === -1 || toIdx === -1) return {};
+        const next = [...s.worldClockCities];
+        const [moved] = next.splice(fromIdx, 1);
+        next.splice(toIdx, 0, moved);
+        return { worldClockCities: next };
+      }),
   };
 }

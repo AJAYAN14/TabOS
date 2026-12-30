@@ -43,7 +43,7 @@ import {
   searchWeatherCities,
   type WeatherCityOption,
 } from '../../platform/weather';
-import { MacWindowCornerControls } from '../ui/Modal';
+import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
@@ -984,7 +984,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
         className={`flex will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen'
-            : 'w-[min(126vmin,94vw)] h-[min(84vmin,88vh)] min-w-[min(680px,94vw)] min-h-[min(500px,88vh)] max-w-[94vw] max-h-[88vh] drop-shadow-[0_28px_68px_rgba(0,0,0,0.44)]'
+            : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_28px_68px_rgba(0,0,0,0.44)]`
         }`}
       >
         <div

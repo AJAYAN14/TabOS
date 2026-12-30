@@ -261,7 +261,7 @@ export const AiMessageItem: React.FC<AiMessageItemProps> = ({
         />
       )}
 
-      <div className={`min-w-0 ${isUser ? 'max-w-[82%]' : 'flex-1'}`}>
+      <div className={`min-w-0 ${isUser ? 'max-w-[82%] sm:max-w-[72%]' : 'flex-1 max-w-[86%] sm:max-w-[72%]'}`}>
         <>
           {isUser && memAttachments.length > 0 && (
             <div className="mb-1.5 flex flex-wrap justify-end gap-2">

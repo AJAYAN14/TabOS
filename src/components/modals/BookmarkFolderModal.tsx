@@ -297,9 +297,9 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
       open={open}
       onClose={onClose}
       allowFullscreen
+      useAppWindowSize
       onFullscreenChange={setFullscreen}
       showDoneFooter
-      maxWidthClass="max-w-[780px]"
       bodyClassName="p-0 overflow-hidden flex flex-col"
       headerCenter={
         <div
@@ -336,11 +336,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
           </div>
         </div>
       ) : (
-        <div
-          className={`flex min-h-0 flex-1 flex-col sm:flex-row ${
-            fullscreen ? 'h-full' : 'h-[520px] max-h-[70vh]'
-          }`}
-        >
+        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
           <aside
             className={`flex w-full shrink-0 flex-col border-b sm:w-[252px] sm:border-r sm:border-b-0 ${borderClass} ${
               systemDark ? 'bg-white/[0.025]' : 'bg-black/[0.018]'

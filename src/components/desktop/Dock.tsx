@@ -5,7 +5,7 @@ import { DOCK_MAX_LENGTH, useAppStore } from '../../store/useAppStore';
 import type { DockItem } from '../../types';
 import { useT } from '../../i18n';
 import { useAccountDisplay } from '../../hooks/useAccountDisplay';
-import { useGridMetrics } from '../../hooks/useGridMetrics';
+import { getDockSpacingTokens, useGridMetrics } from '../../hooks/useGridMetrics';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useViewportMode } from '../../hooks/useViewportMode';
 import { getAppleIconRadiusPx, useSquircle } from '../../hooks/useSquircle';
@@ -18,8 +18,6 @@ import { getIconTileAppearance, MAC_ROUNDED_FONT } from '../widgets/widgetTheme'
 import { getElementOriginRect, type OriginRect } from '../../utils/originRect';
 import { prefersReducedMotion, solveAnalyticSpring } from '../../utils/spring';
 import { removeDockItemWithUndo } from '../../utils/undoableDesktop';
-
-const DOCK_BOTTOM_OFFSET_VMIN = 1;
 
 const DockInsertSlot: React.FC<{ style: React.CSSProperties }> = ({ style }) => {
   const slotRef = useSquircle<HTMLDivElement>(null, {
@@ -119,11 +117,11 @@ export function computeDockFitMetrics({
       restingWidth: 0,
     };
   }
-  const vminPx = Math.min(viewportWidth, viewportHeight) / 100;
-  const padPx = 1.4 * vminPx;
-  const sectionGapPx = 3.6 * vminPx;
-  const mainGapPx = 2 * vminPx;
-  const sysGapPx = 1.5 * vminPx;
+  const spacing = getDockSpacingTokens(dockItemSize);
+  const padPx = spacing.pad;
+  const sectionGapPx = spacing.sectionGap;
+  const mainGapPx = spacing.gap;
+  const sysGapPx = spacing.sysGap;
   const mainWidth = hasMainSection
     ? mainCount * dockItemSize + Math.max(0, mainCount - 1) * mainGapPx
     : 0;
@@ -220,27 +218,16 @@ function applyDockContainerFitVars(
   effectiveItemSize: number,
   fitScale: number
 ): void {
+  const base = getDockSpacingTokens(effectiveItemSize / Math.max(fitScale, 0.01));
+  const scaled = (v: number) => `${(v * fitScale).toFixed(2)}px`;
+  const radius = Math.round(effectiveItemSize * 0.256 + base.pad * fitScale);
   containerEl.style.setProperty('--dock-item-size', `${effectiveItemSize}px`);
-  containerEl.style.setProperty(
-    '--dock-gap',
-    fitScale < 1 ? `calc(2vmin * ${fitScale})` : '2vmin'
-  );
-  containerEl.style.setProperty(
-    '--dock-sys-gap',
-    fitScale < 1 ? `calc(1.5vmin * ${fitScale})` : '1.5vmin'
-  );
-  containerEl.style.setProperty(
-    '--dock-section-gap',
-    fitScale < 1 ? `calc(3.6vmin * ${fitScale})` : '3.6vmin'
-  );
-  containerEl.style.setProperty(
-    '--dock-pad',
-    fitScale < 1 ? `calc(1.4vmin * ${fitScale})` : '1.4vmin'
-  );
-  containerEl.style.setProperty(
-    '--dock-divider-offset',
-    fitScale < 1 ? `calc(-1.8vmin * ${fitScale})` : '-1.8vmin'
-  );
+  containerEl.style.setProperty('--dock-gap', scaled(base.gap));
+  containerEl.style.setProperty('--dock-sys-gap', scaled(base.sysGap));
+  containerEl.style.setProperty('--dock-section-gap', scaled(base.sectionGap));
+  containerEl.style.setProperty('--dock-pad', scaled(base.pad));
+  containerEl.style.setProperty('--dock-divider-offset', scaled(-base.sectionGap * 0.5));
+  containerEl.style.setProperty('--dock-radius', `${radius}px`);
 }
 
 export interface MinimizedDockWindow {
@@ -518,7 +505,7 @@ export const Dock: React.FC<DockProps> = ({
   const iconAppearance = getIconTileAppearance(iconStyle);
   const systemButtonAppearance = iconAppearance.getSystemButtonAppearance(isDark);
   const t = useT();
-  const { dockItemSize } = useGridMetrics();
+  const { dockItemSize, dockBottomOffset } = useGridMetrics();
   const isMobile = useViewportMode() === 'mobile';
 
   const settingsButtonStyle: React.CSSProperties = {
@@ -674,8 +661,8 @@ export const Dock: React.FC<DockProps> = ({
         fitScale = metrics.fitScale;
         dockItemSizeRef.current = baseSize;
         effectiveMaxScaleRef.current = metrics.effectiveMaxScale;
-        const vminPx = Math.min(ctx.viewportWidth, ctx.viewportHeight) / 100;
-        sysGapPx = 1.5 * vminPx * fitScale;
+        const baseSpacing = getDockSpacingTokens(ctx.rawDockItemSize);
+        sysGapPx = baseSpacing.sysGap * fitScale;
         if (dockContainerRef.current) {
           applyDockContainerFitVars(dockContainerRef.current, baseSize, fitScale);
         }
@@ -1127,8 +1114,8 @@ export const Dock: React.FC<DockProps> = ({
         });
         finalItemSize = finalMetrics.effectiveItemSize;
         finalFitScale = finalMetrics.fitScale;
-        const vminPx = Math.min(ctx.viewportWidth, ctx.viewportHeight) / 100;
-        finalSysGapPx = 1.5 * vminPx * finalFitScale;
+        const baseSpacing = getDockSpacingTokens(ctx.rawDockItemSize);
+        finalSysGapPx = baseSpacing.sysGap * finalFitScale;
       }
 
       const restoreFns: Array<() => void> = [];
@@ -1382,10 +1369,15 @@ export const Dock: React.FC<DockProps> = ({
 
   const shouldHideDock = forceHidden;
 
+  const baseDockSpacing = getDockSpacingTokens(dockItemSize);
+  const effectiveDockRadius = Math.round(
+    effectiveDockItemSize * 0.256 + baseDockSpacing.pad * dockFitScale
+  );
+
   return (
     <div
       style={{
-        bottom: `${DOCK_BOTTOM_OFFSET_VMIN}vmin`,
+        bottom: `${dockBottomOffset}px`,
       }}
       className="pointer-events-none fixed inset-x-0 z-30 flex justify-center"
     >
@@ -1396,15 +1388,14 @@ export const Dock: React.FC<DockProps> = ({
         style={
           {
             '--dock-item-size': `${effectiveDockItemSize}px`,
-            '--dock-gap': dockFitScale < 1 ? `calc(2vmin * ${dockFitScale})` : '2vmin',
-            '--dock-sys-gap': dockFitScale < 1 ? `calc(1.5vmin * ${dockFitScale})` : '1.5vmin',
-            '--dock-section-gap':
-              dockFitScale < 1 ? `calc(3.6vmin * ${dockFitScale})` : '3.6vmin',
-            '--dock-pad': dockFitScale < 1 ? `calc(1.4vmin * ${dockFitScale})` : '1.4vmin',
-            '--dock-divider-offset':
-              dockFitScale < 1 ? `calc(-1.8vmin * ${dockFitScale})` : '-1.8vmin',
+            '--dock-gap': `${(baseDockSpacing.gap * dockFitScale).toFixed(2)}px`,
+            '--dock-sys-gap': `${(baseDockSpacing.sysGap * dockFitScale).toFixed(2)}px`,
+            '--dock-section-gap': `${(baseDockSpacing.sectionGap * dockFitScale).toFixed(2)}px`,
+            '--dock-pad': `${(baseDockSpacing.pad * dockFitScale).toFixed(2)}px`,
+            '--dock-divider-offset': `${(-baseDockSpacing.sectionGap * 0.5 * dockFitScale).toFixed(2)}px`,
+            '--dock-radius': `${effectiveDockRadius}px`,
             transform: shouldHideDock
-              ? `translateY(calc(100% + ${DOCK_BOTTOM_OFFSET_VMIN + 2}vmin))`
+              ? `translateY(calc(100% + ${dockBottomOffset + 24}px))`
               : 'none',
             opacity: shouldHideDock ? 0 : 1,
             transition:
@@ -1439,13 +1430,13 @@ export const Dock: React.FC<DockProps> = ({
                 isDark
                   ? 'shadow-[0_14px_34px_rgba(0,0,0,0.34)]'
                   : 'shadow-[0_10px_28px_rgba(15,23,42,0.14)]'
-              } ${isMobile ? 'rounded-2xl' : 'rounded-[3.2vmin]'}`}
+              } ${isMobile ? 'rounded-2xl' : 'rounded-[var(--dock-radius,20px)]'}`}
             />
             <div
               ref={dockSurfaceRef}
               aria-hidden="true"
               className={`glass-dock pointer-events-none absolute inset-0 z-0 ${
-                isMobile ? 'rounded-2xl' : 'rounded-[3.2vmin]'
+                isMobile ? 'rounded-2xl' : 'rounded-[var(--dock-radius,20px)]'
               }`}
               style={{
                 background: isDark

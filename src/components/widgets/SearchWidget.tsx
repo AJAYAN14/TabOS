@@ -172,7 +172,7 @@ export function resolveSearchEngine(
 
 export const EngineSvg: React.FC<{ engine: SearchEngine; className?: string }> = ({
   engine,
-  className = 'h-[3.2vmin] w-[3.2vmin]',
+  className = 'h-[28px] w-[28px]',
 }) => (
   <img
     src={SEARCH_ENGINE_META[engine].icon}

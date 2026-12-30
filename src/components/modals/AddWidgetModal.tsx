@@ -68,8 +68,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
 }) => {
   const t = useT();
   const isDark = useSystemDark();
-  const { cellSize } = useGridMetrics();
-  const desktopIconSize = Math.round(cellSize * 0.4);
+  const { iconSize: desktopIconSize } = useGridMetrics();
   const lang = useAppStore((s) => s.settings.lang);
   const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
   const openCase = useAppStore((s) => s.settings.openCase);

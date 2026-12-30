@@ -34,6 +34,7 @@ import {
   resolveSearchWidgetStyle,
 } from '../widgets/SearchWidget';
 import { getWidgetSupportedSizes, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+import { toLogicalWidgetSpan } from '../../engine/grid';
 import {
   findWorldClockCity,
   isCityClockView,
@@ -486,6 +487,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
       : t.widgetShortLarge;
   };
   const currentSizeKey = `${item.position.w}x${item.position.h}`;
+  const logicalSpan = toLogicalWidgetSpan(item.position.w, item.position.h);
 
   const appIconKey: WidgetKey | null =
     item.data.type !== 'bookmark' && item.data.type !== 'folder'
@@ -708,7 +710,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
 
         {calendarData && onUpdateData && (
           <div className={`${groupCardClass} divide-y ${systemDark ? 'divide-white/[0.07]' : 'divide-black/[0.055]'}`}>
-            {item.position.w === 1 && item.position.h === 1 && (
+            {logicalSpan.widthCells === 1 && logicalSpan.heightCells === 1 && (
               <div className="px-3 py-2.5 space-y-1.5">
                 <div className={`text-[11.5px] font-medium ${labelClass}`}>
                   {t.calendarWidgetModeLabel}
@@ -729,7 +731,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                 />
               </div>
             )}
-            {item.position.w >= 2 && item.position.h === 1 && (
+            {logicalSpan.widthCells >= 2 && logicalSpan.heightCells === 1 && (
               <div className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className={`text-[12.5px] font-medium shrink-0 ${rowTitleClass}`}>
                   {t.calendarWidgetModeLabel}
@@ -746,7 +748,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                 />
               </div>
             )}
-            {item.position.w >= 2 && item.position.h >= 2 && (
+            {logicalSpan.widthCells >= 2 && logicalSpan.heightCells >= 2 && (
               <div className="px-3 py-2.5 space-y-1.5">
                 <div className={`text-[11.5px] font-medium ${labelClass}`}>
                   {t.calendarWidgetModeLabel}
@@ -807,8 +809,8 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                 />
               </div>
 
-              {item.position.w === 1 &&
-                item.position.h === 1 &&
+              {logicalSpan.widthCells === 1 &&
+                logicalSpan.heightCells === 1 &&
                 (weatherData.viewMode === undefined || weatherData.viewMode === 'forecast') && (
                   <div className="px-3 py-2 space-y-1.5">
                     <div className={`text-[11.5px] font-medium ${labelClass}`}>

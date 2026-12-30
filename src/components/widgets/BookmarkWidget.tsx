@@ -123,7 +123,15 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
     >
       <div
         data-icon-hitbox="true"
-        className={`relative shrink-0 ${compact ? 'h-full w-full' : 'w-[40%] aspect-square'}`}
+        className={`relative shrink-0 ${compact ? 'h-full w-full' : 'aspect-square'}`}
+        style={
+          compact
+            ? undefined
+            : {
+                width: 'var(--icon-size, 56px)',
+                height: 'var(--icon-size, 56px)',
+              }
+        }
       >
         <a
           ref={tileSquircleRef}
@@ -206,8 +214,10 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
 
       {!compact && (
         <span
-          className="pointer-events-none mt-[1.3vmin] w-full px-[12px] min-h-[2.333vmin] truncate text-center text-[1.6vmin] font-medium leading-tight"
+          className="pointer-events-none w-full px-1 truncate text-center font-medium leading-[16px] h-[16px]"
           style={{
+            marginTop: 'var(--icon-label-gap, 5px)',
+            fontSize: 'var(--icon-label-size, 12px)',
             color: titleColor ?? fontColor,
             textShadow: getAdaptiveLabelTextShadow(titleColor ?? fontColor),
           }}

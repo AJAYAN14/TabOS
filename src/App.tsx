@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import { Calendar, CloudSun, Flame, Settings } from 'lucide-react';
+import { Calendar, Clock, CloudSun, Flame, Settings } from 'lucide-react';
 import { useAppStore } from './store/useAppStore';
 import { initSyncBridge } from './services/sync/storeBridge';
 import { useNextWallpaper } from './hooks/useNextWallpaper';
@@ -51,6 +51,7 @@ import {
   removeScreenWithUndo,
   unstackWidgetWithUndo,
 } from './utils/undoableDesktop';
+import { toLogicalWidgetSpan } from './engine/grid';
 import { MAC_WIDGET_RADIUS_CLASS } from './components/widgets/widgetTheme';
 import { BookmarkWidget } from './components/widgets/BookmarkWidget';
 import { FolderWidget } from './components/widgets/FolderWidget';
@@ -150,6 +151,11 @@ function isSameWidgetTarget(
 const STANDALONE_WEATHER_DATA: WeatherWidgetData = {
   type: 'weather',
   locationMode: 'auto',
+};
+
+const STANDALONE_CLOCK_DATA: ClockData = {
+  type: 'clock',
+  viewType: 'world-clock',
 };
 
 export const App: React.FC = () => {
@@ -269,6 +275,8 @@ export const App: React.FC = () => {
   activeWeatherModalRef.current = activeWeatherModal;
   const activeCalendarModalRef = useRef(activeCalendarModal);
   activeCalendarModalRef.current = activeCalendarModal;
+  const activeClockModalRef = useRef(activeClockModal);
+  activeClockModalRef.current = activeClockModal;
 
   const genie = useGenieWindowManager({ dockItemSize });
   const {
@@ -398,6 +406,24 @@ export const App: React.FC = () => {
     [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]
   );
 
+  const openClock = useCallback(
+    (targetRef: WidgetTargetRef | null) => {
+      if (isGenieBusy()) return;
+      const sameTarget = isSameWidgetTarget(activeClockModalRef.current, targetRef);
+      setActiveClockModal(targetRef);
+      if (getGeniePhase('clock') === 'minimized') {
+        restoreGenieWindow(
+          'clock',
+          null,
+          !sameTarget ? { forceRecapture: true } : undefined
+        );
+        return;
+      }
+      openGenieWindow('clock');
+    },
+    [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]
+  );
+
   const openHabits = useCallback(() => {
     if (isGenieBusy()) return;
     if (getGeniePhase('habits') === 'minimized') {
@@ -412,17 +438,20 @@ export const App: React.FC = () => {
     const handleOpenRemindersApp = () => openTodo(null);
     const handleOpenCalendarApp = () => openCalendar(null);
     const handleOpenWeatherApp = () => openWeather(null);
+    const handleOpenClockApp = () => openClock(null);
     window.addEventListener('tabos:open-notes', handleOpenNotesApp);
     window.addEventListener('tabos:open-reminders', handleOpenRemindersApp);
     window.addEventListener('tabos:open-calendar', handleOpenCalendarApp);
     window.addEventListener('tabos:open-weather', handleOpenWeatherApp);
+    window.addEventListener('tabos:open-clock', handleOpenClockApp);
     return () => {
       window.removeEventListener('tabos:open-notes', handleOpenNotesApp);
       window.removeEventListener('tabos:open-reminders', handleOpenRemindersApp);
       window.removeEventListener('tabos:open-calendar', handleOpenCalendarApp);
       window.removeEventListener('tabos:open-weather', handleOpenWeatherApp);
+      window.removeEventListener('tabos:open-clock', handleOpenClockApp);
     };
-  }, [openCalendar, openNotepad, openTodo, openWeather]);
+  }, [openCalendar, openClock, openNotepad, openTodo, openWeather]);
 
   const petColor = normalizeAiPetColor(settings.aiPetColor);
 
@@ -456,6 +485,19 @@ export const App: React.FC = () => {
             <span className="flex flex-1 items-center justify-center">
               <Calendar className="h-[54%] w-[54%] text-[#1d1d1f]" strokeWidth={2} />
             </span>
+          </span>
+        ),
+      },
+      clock: {
+        label: t.clockTabWorld,
+        badgeIcon: (
+          <span className="flex h-full w-full items-center justify-center bg-[#1c1c1e] text-[#ff9f0a]">
+            <Clock className="h-[66%] w-[66%]" strokeWidth={2.2} />
+          </span>
+        ),
+        fallbackIcon: (
+          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] bg-[#1c1c1e] text-[#ff9f0a]">
+            <Clock className="h-[54%] w-[54%]" strokeWidth={2} />
           </span>
         ),
       },
@@ -865,11 +907,12 @@ export const App: React.FC = () => {
     (
       widgetData: WidgetData,
       itemId: string,
-      widthCells: number,
-      heightCells: number,
+      rawWidthCells: number,
+      rawHeightCells: number,
       stackChildIndex?: number,
       isOverlay = false
     ): React.ReactNode => {
+      const { widthCells, heightCells } = toLogicalWidgetSpan(rawWidthCells, rawHeightCells);
       const targetRef: WidgetTargetRef = {
         screenId: activeScreen.id,
         itemId,
@@ -923,7 +966,7 @@ export const App: React.FC = () => {
               widthCells={widthCells}
               heightCells={heightCells}
               onOpenModal={() => {
-                if (!editMode) setActiveClockModal(targetRef);
+                if (!editMode) openClock(targetRef);
               }}
             />
           );
@@ -1169,8 +1212,8 @@ export const App: React.FC = () => {
                 renderWidgetDataNode(
                   childData,
                   itemId,
-                  widthCells,
-                  heightCells,
+                  rawWidthCells,
+                  rawHeightCells,
                   childIdx,
                   isOverlay
                 )
@@ -1276,6 +1319,7 @@ export const App: React.FC = () => {
   );
 
   const calendarGenie = getGenieWindowProps('calendar');
+  const clockGenie = getGenieWindowProps('clock');
   const notepadGenie = getGenieWindowProps('notepad');
   const todoGenie = getGenieWindowProps('todo');
   const weatherGenie = getGenieWindowProps('weather');
@@ -1287,6 +1331,10 @@ export const App: React.FC = () => {
     if (calendarGenie.mounted && activeCalendarModal && !liveCalendarData) {
       closeGenieWindow('calendar');
       setActiveCalendarModal(null);
+    }
+    if (clockGenie.mounted && activeClockModal && !liveClockData) {
+      closeGenieWindow('clock');
+      setActiveClockModal(null);
     }
     if (weatherGenie.mounted && activeWeatherModal && !liveWeatherData) {
       closeGenieWindow('weather');
@@ -1300,12 +1348,15 @@ export const App: React.FC = () => {
     }
   }, [
     activeCalendarModal,
+    activeClockModal,
     activeNotepadWidgetId,
     activeTodoModal,
     activeWeatherModal,
     calendarGenie.mounted,
+    clockGenie.mounted,
     closeGenieWindow,
     liveCalendarData,
+    liveClockData,
     liveNotepadData,
     liveTodoData,
     liveWeatherData,
@@ -1853,12 +1904,25 @@ export const App: React.FC = () => {
           }}
         />
       )}
-      {liveClockData && activeClockModal && (
+      {clockGenie.mounted && (
         <ClockWidgetModal
-          open
-          data={liveClockData}
-          onUpdate={(patch) => updateWidgetTarget(activeClockModal, patch)}
-          onClose={() => setActiveClockModal(null)}
+          open={clockGenie.open}
+          minimized={clockGenie.minimized}
+          onMinimizeWindow={clockGenie.onMinimizeWindow}
+          dialogElementRef={clockGenie.dialogElementRef}
+          backdropElementRef={clockGenie.backdropElementRef}
+          hiddenForGenie={clockGenie.hiddenForGenie}
+          skipEnterAnimation={clockGenie.skipEnterAnimation}
+          data={liveClockData ?? STANDALONE_CLOCK_DATA}
+          onUpdate={(patch) => {
+            if (activeClockModal) {
+              updateWidgetTarget(activeClockModal, patch);
+            }
+          }}
+          onClose={() => {
+            setActiveClockModal(null);
+            clockGenie.onClose();
+          }}
         />
       )}
       {liveShortcutsData && activeShortcutsModal && (

@@ -8,7 +8,7 @@ export const DEFAULT_SCREENS: Screen[] = [
     layout: [
       {
         id: '8U9Rj7B41sCv1f',
-        position: { x: 0, y: 0, w: 2, h: 1 },
+        position: { x: 0, y: 0, w: 4, h: 2 },
         data: {
           type: 'search',
           searchEngine: 'baidu',
@@ -17,7 +17,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'wE8aThEr2x1Dft',
-        position: { x: 2, y: 0, w: 2, h: 1 },
+        position: { x: 4, y: 0, w: 4, h: 2 },
         data: {
           type: 'stack',
           activeIndex: 0,
@@ -42,7 +42,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'cA1eNdAr1x1Dft',
-        position: { x: 4, y: 0, w: 1, h: 1 },
+        position: { x: 8, y: 0, w: 2, h: 2 },
         data: {
           type: 'stack',
           activeIndex: 0,
@@ -72,7 +72,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: '5f6fT3cGx7MsD8',
-        position: { x: 5, y: 0, w: 1, h: 1 },
+        position: { x: 10, y: 0, w: 2, h: 2 },
         data: {
           type: 'stack',
           activeIndex: 0,
@@ -94,7 +94,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'gOoGlE01x1Dft88',
-        position: { x: 0, y: 1, w: 1, h: 1 },
+        position: { x: 0, y: 2, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: 'Google',
@@ -107,7 +107,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'bAiDu01x1Dft88',
-        position: { x: 1, y: 1, w: 1, h: 1 },
+        position: { x: 1, y: 2, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '百度',
@@ -120,7 +120,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'UaB8O4kgs7ooAC',
-        position: { x: 2, y: 1, w: 1, h: 1 },
+        position: { x: 2, y: 2, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '哔哩哔哩',
@@ -133,7 +133,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'aD601t5Uk7nvqQ',
-        position: { x: 3, y: 1, w: 1, h: 1 },
+        position: { x: 3, y: 2, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '小红书',
@@ -146,7 +146,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'zHiHu01x1Dft99',
-        position: { x: 4, y: 1, w: 1, h: 1 },
+        position: { x: 4, y: 2, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '知乎',
@@ -159,7 +159,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'wEiBo01x1Dft77',
-        position: { x: 5, y: 1, w: 1, h: 1 },
+        position: { x: 5, y: 2, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '微博',
@@ -172,7 +172,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'zXk4V8Nz67X9tE',
-        position: { x: 0, y: 2, w: 1, h: 1 },
+        position: { x: 11, y: 2, w: 1, h: 1 },
         data: {
           type: 'folder',
           title: '购物',
@@ -278,7 +278,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'gDrIvE01x1Dft1',
-        position: { x: 1, y: 2, w: 1, h: 1 },
+        position: { x: 6, y: 2, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: 'Google Drive',
@@ -291,7 +291,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'nOtIoN01x1Dft2',
-        position: { x: 2, y: 2, w: 1, h: 1 },
+        position: { x: 7, y: 2, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: 'Notion',
@@ -304,7 +304,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'rEdDiT01x1Dft3',
-        position: { x: 3, y: 2, w: 1, h: 1 },
+        position: { x: 8, y: 2, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: 'Reddit',
@@ -317,7 +317,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'nEtFlIx1x1Dft4',
-        position: { x: 4, y: 2, w: 1, h: 1 },
+        position: { x: 9, y: 2, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: 'Netflix',
@@ -330,7 +330,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'mUsIc163x1Dft6',
-        position: { x: 5, y: 2, w: 1, h: 1 },
+        position: { x: 10, y: 2, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '网易云音乐',
@@ -341,15 +341,9 @@ export const DEFAULT_SCREENS: Screen[] = [
           previewType: 'icon',
         },
       },
-    ],
-  },
-  {
-    id: '6qjCX7zMX7P6lr',
-    name: 'Screen 2',
-    layout: [
       {
         id: 'wIkIpEdIa00001',
-        position: { x: 0, y: 0, w: 1, h: 1 },
+        position: { x: 0, y: 3, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: 'Wikipedia',
@@ -362,7 +356,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'dIsCoRd0000002',
-        position: { x: 1, y: 0, w: 1, h: 1 },
+        position: { x: 1, y: 3, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: 'Discord',
@@ -375,7 +369,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'fIgMa000000003',
-        position: { x: 2, y: 0, w: 1, h: 1 },
+        position: { x: 2, y: 3, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: 'Figma',
@@ -388,7 +382,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'sPoTiFy0000004',
-        position: { x: 3, y: 0, w: 1, h: 1 },
+        position: { x: 3, y: 3, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: 'Spotify',
@@ -401,7 +395,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'aPpLeCn0000005',
-        position: { x: 4, y: 0, w: 1, h: 1 },
+        position: { x: 4, y: 3, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: 'Apple 官网',
@@ -414,7 +408,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'iClOuD00000006',
-        position: { x: 5, y: 0, w: 1, h: 1 },
+        position: { x: 5, y: 3, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: 'iCloud',
@@ -427,7 +421,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'iQiYi000000007',
-        position: { x: 0, y: 1, w: 1, h: 1 },
+        position: { x: 6, y: 3, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '爱奇艺',
@@ -440,7 +434,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'vQqCoM00000008',
-        position: { x: 1, y: 1, w: 1, h: 1 },
+        position: { x: 7, y: 3, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '腾讯视频',
@@ -453,7 +447,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'f0d2Rcy3k7PmeS',
-        position: { x: 2, y: 1, w: 1, h: 1 },
+        position: { x: 8, y: 3, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '优酷',
@@ -466,7 +460,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'WulWuOR867p4jp',
-        position: { x: 3, y: 1, w: 1, h: 1 },
+        position: { x: 9, y: 3, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: 'QQ音乐',
@@ -479,7 +473,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'kUaiSh0uApp001',
-        position: { x: 4, y: 1, w: 1, h: 1 },
+        position: { x: 10, y: 3, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '快手',
@@ -492,7 +486,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: '47jj4pe047O99g',
-        position: { x: 5, y: 1, w: 1, h: 1 },
+        position: { x: 11, y: 3, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '豆瓣',
@@ -503,9 +497,15 @@ export const DEFAULT_SCREENS: Screen[] = [
           previewType: 'icon',
         },
       },
+    ],
+  },
+  {
+    id: '6qjCX7zMX7P6lr',
+    name: 'Screen 2',
+    layout: [
       {
         id: 's2LtStack00001',
-        position: { x: 0, y: 2, w: 2, h: 1 },
+        position: { x: 0, y: 0, w: 4, h: 2 },
         data: {
           type: 'stack',
           activeIndex: 0,
@@ -533,7 +533,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'xS9kors7A7P913',
-        position: { x: 2, y: 2, w: 1, h: 1 },
+        position: { x: 4, y: 0, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '语雀',
@@ -546,7 +546,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'WdNh3U0827OH5M',
-        position: { x: 3, y: 2, w: 1, h: 1 },
+        position: { x: 5, y: 0, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '阿里云盘',
@@ -559,7 +559,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: '41WO71ZX07R3ST',
-        position: { x: 4, y: 2, w: 1, h: 1 },
+        position: { x: 6, y: 0, w: 1, h: 1 },
         data: {
           type: 'bookmark',
           title: '大众点评',
@@ -572,7 +572,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 'E837iWrSe7YMeX',
-        position: { x: 5, y: 2, w: 1, h: 1 },
+        position: { x: 7, y: 0, w: 1, h: 1 },
         data: {
           type: 'folder',
           title: '出行',
@@ -720,7 +720,7 @@ export const DEFAULT_SCREENS: Screen[] = [
     layout: [
       {
         id: 's3WeAtHeR00001',
-        position: { x: 0, y: 0, w: 2, h: 2 },
+        position: { x: 0, y: 0, w: 4, h: 4 },
         data: {
           type: 'weather',
           locationMode: 'auto',
@@ -728,7 +728,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 's3MaIlWidget02',
-        position: { x: 2, y: 0, w: 2, h: 2 },
+        position: { x: 4, y: 0, w: 4, h: 4 },
         data: {
           type: 'mail',
           provider: 'all',
@@ -737,7 +737,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 's3HiStOrY00003',
-        position: { x: 4, y: 0, w: 2, h: 2 },
+        position: { x: 8, y: 0, w: 4, h: 4 },
         data: {
           type: 'history',
           sortBy: 'frequent',
@@ -745,7 +745,7 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 's3CaLeNdAr0004',
-        position: { x: 0, y: 2, w: 2, h: 1 },
+        position: { x: 0, y: 4, w: 4, h: 2 },
         data: {
           type: 'calendar',
           weekStartsOn: 1,
@@ -754,14 +754,14 @@ export const DEFAULT_SCREENS: Screen[] = [
       },
       {
         id: 's3HaBiTs000005',
-        position: { x: 2, y: 2, w: 2, h: 1 },
+        position: { x: 4, y: 4, w: 4, h: 2 },
         data: {
           type: 'habits',
         },
       },
       {
         id: 's3ScReEnTiMe06',
-        position: { x: 4, y: 2, w: 2, h: 1 },
+        position: { x: 8, y: 4, w: 4, h: 2 },
         data: {
           type: 'screen-time',
         },

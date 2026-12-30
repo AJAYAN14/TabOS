@@ -113,6 +113,8 @@ export function isDeleteProposedAction(action: AiProposedAction): boolean {
     action.kind === 'delete_countdown' ||
     action.kind === 'delete_bookmark' ||
     action.kind === 'remove_weather_city' ||
+    action.kind === 'remove_world_clock_city' ||
+    action.kind === 'batch_remove_world_clock_cities' ||
     action.kind === 'trash_email' ||
     action.kind === 'batch_trash_emails'
   );

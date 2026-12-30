@@ -21,8 +21,21 @@ export function getViewportVminPx(value: number): number {
   return (Math.min(window.innerWidth, window.innerHeight) * value) / 100;
 }
 
-export function getMacWidgetRadiusPx(): number {
-  return Math.max(20, Math.min(28, getViewportVminPx(2.75)));
+export function getMacWidgetRadiusPx(width?: number, height?: number): number {
+  if (
+    typeof width === 'number' &&
+    typeof height === 'number' &&
+    width > 0 &&
+    height > 0
+  ) {
+    return Math.max(18, Math.min(26, Math.round(Math.min(width, height) * 0.125)));
+  }
+  if (typeof document !== 'undefined') {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue('--widget-radius');
+    const parsed = parseFloat(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return 22;
 }
 
 export function getAppleIconRadiusPx(width: number, height: number): number {

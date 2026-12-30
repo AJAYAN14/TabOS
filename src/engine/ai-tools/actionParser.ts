@@ -4,6 +4,7 @@ import type {
   CalendarNotificationStatus,
   CalendarRepeat,
   CalendarWidgetViewType,
+  ClockViewType,
   HabitTimeframe,
   HolidayRegion,
   NoteFolder,
@@ -14,7 +15,15 @@ import type {
   TodoPriority,
   TodoRepeat,
   TodoSmartView,
+  WorldClockSlot,
 } from '../../types';
+import {
+  findWorldClockCity,
+  formatHourDiffText,
+  getDefaultWorldClockCities,
+  getZonedClockParts,
+  resolveWorldClockCityInput,
+} from '../worldClock';
 import {
   CALENDAR_COLORS,
   DEFAULT_CALENDAR_ID,
@@ -3085,6 +3094,351 @@ export function parseToolCallToProposedAction(
           name: matched.name,
           ...(matched.adm1 ? { adm1: matched.adm1 } : {}),
           ...(matched.adm2 ? { adm2: matched.adm2 } : {}),
+        },
+      };
+    }
+
+    case 'add_world_clock_city': {
+      const rawCity = typeof args.city === 'string' ? stripEmojiFromText(args.city).trim() : '';
+      const rawTz = typeof args.timeZone === 'string' ? args.timeZone.trim() : '';
+      const rawLabel =
+        typeof args.cityLabel === 'string' ? stripEmojiFromText(args.cityLabel).trim() : '';
+      if (!rawCity && !rawTz) return null;
+      const resolved = resolveWorldClockCityInput(
+        { city: rawCity, timeZone: rawTz, cityLabel: rawLabel || undefined },
+        snapshot.lang
+      );
+      if (!resolved) return null;
+      const cityLabel = rawLabel || resolved.slot.cityLabel;
+      const alreadySaved = (snapshot.worldClockCities ?? []).some(
+        (c) => c.cityId === resolved.slot.cityId
+      );
+      const parts = getZonedClockParts(now, resolved.slot.timeZone);
+      const currentTimeText = `${String(parts.hour24).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}`;
+      const dayText =
+        parts.dayDiff > 0
+          ? snapshot.lang === 'en'
+            ? 'Tomorrow'
+            : '明天'
+          : parts.dayDiff < 0
+          ? snapshot.lang === 'en'
+            ? 'Yesterday'
+            : '昨天'
+          : snapshot.lang === 'en'
+          ? 'Today'
+          : '今天';
+      const offsetLabel =
+        parts.offsetMinutes === 0
+          ? snapshot.lang === 'en'
+            ? 'Same as local'
+            : '与本地相同'
+          : `${dayText} ${formatHourDiffText(parts.offsetMinutes, snapshot.lang)}`;
+      const region = resolved.matched
+        ? snapshot.lang === 'en'
+          ? resolved.matched.enRegion
+          : resolved.matched.zhRegion
+        : undefined;
+      return {
+        id: makeActionId('act_wc_add'),
+        kind: 'add_world_clock_city',
+        status: 'pending',
+        payload: {
+          cityId: resolved.slot.cityId,
+          cityLabel,
+          timeZone: resolved.slot.timeZone,
+          ...(region ? { region } : {}),
+          ...(resolved.isCustom ? { isCustom: true } : {}),
+          ...(alreadySaved ? { alreadySaved: true } : {}),
+          currentTimeText,
+          offsetLabel,
+        },
+      };
+    }
+
+    case 'remove_world_clock_city': {
+      const rawCityId = typeof args.cityId === 'string' ? args.cityId.trim() : '';
+      const rawCity = typeof args.city === 'string' ? args.city.trim() : '';
+      const saved = snapshot.worldClockCities ?? [];
+      if (saved.length === 0) return null;
+      let target = rawCityId ? saved.find((c) => c.cityId === rawCityId) : undefined;
+      if (!target && rawCity) {
+        const lower = rawCity.toLowerCase();
+        target = saved.find(
+          (c) =>
+            c.cityId.toLowerCase() === lower ||
+            c.cityLabel.toLowerCase() === lower ||
+            c.timeZone.toLowerCase() === lower
+        );
+        if (!target) {
+          const resolved = resolveWorldClockCityInput({ city: rawCity }, snapshot.lang);
+          if (resolved) {
+            target = saved.find((c) => c.cityId === resolved.slot.cityId);
+          }
+        }
+      }
+      if (!target) return null;
+      const matched = findWorldClockCity(target);
+      return {
+        id: makeActionId('act_wc_del'),
+        kind: 'remove_world_clock_city',
+        status: 'pending',
+        payload: {
+          cityId: target.cityId,
+          cityLabel: target.cityLabel,
+          timeZone: target.timeZone,
+          ...(matched ? { region: snapshot.lang === 'en' ? matched.enRegion : matched.zhRegion } : {}),
+        },
+      };
+    }
+
+    case 'batch_remove_world_clock_cities': {
+      const saved = snapshot.worldClockCities ?? [];
+      if (saved.length === 0) return null;
+      const clearAll = Boolean(args.clearAll);
+      const seen = new Set<string>();
+      const targets: WorldClockSlot[] = [];
+
+      if (clearAll) {
+        for (const s of saved) {
+          if (seen.has(s.cityId)) continue;
+          seen.add(s.cityId);
+          targets.push(s);
+        }
+      } else {
+        const tokens = [
+          ...(Array.isArray(args.cityIds) ? args.cityIds : []),
+          ...(Array.isArray(args.cities) ? args.cities : []),
+        ].filter((v): v is string => typeof v === 'string' && Boolean(v.trim()));
+        for (const raw of tokens) {
+          const lower = raw.trim().toLowerCase();
+          let hit = saved.find(
+            (c) =>
+              c.cityId.toLowerCase() === lower ||
+              c.cityLabel.toLowerCase() === lower ||
+              c.timeZone.toLowerCase() === lower
+          );
+          if (!hit) {
+            const resolved = resolveWorldClockCityInput({ city: raw.trim() }, snapshot.lang);
+            if (resolved) {
+              hit = saved.find((c) => c.cityId === resolved.slot.cityId);
+            }
+          }
+          if (hit && !seen.has(hit.cityId)) {
+            seen.add(hit.cityId);
+            targets.push(hit);
+          }
+        }
+      }
+      if (targets.length === 0) return null;
+      return {
+        id: makeActionId('act_wc_bdel'),
+        kind: 'batch_remove_world_clock_cities',
+        status: 'pending',
+        payload: {
+          items: targets.map((s) => {
+            const matched = findWorldClockCity(s);
+            return {
+              cityId: s.cityId,
+              cityLabel: s.cityLabel,
+              timeZone: s.timeZone,
+              ...(matched ? { region: snapshot.lang === 'en' ? matched.enRegion : matched.zhRegion } : {}),
+              selected: true,
+            };
+          }),
+          ...(typeof args.reason === 'string' && args.reason.trim()
+            ? { reason: stripEmojiFromText(args.reason).trim() }
+            : {}),
+        },
+      };
+    }
+
+    case 'reorder_world_clock_cities': {
+      const saved = snapshot.worldClockCities ?? [];
+      const resetDefault = Boolean(args.resetDefault);
+      let nextCities: WorldClockSlot[] = [];
+
+      if (resetDefault) {
+        nextCities = getDefaultWorldClockCities(snapshot.lang);
+      } else {
+        if (saved.length < 2) return null;
+        const matchSaved = (raw: string): WorldClockSlot | undefined => {
+          const lower = raw.trim().toLowerCase();
+          const direct = saved.find(
+            (c) =>
+              c.cityId.toLowerCase() === lower ||
+              c.cityLabel.toLowerCase() === lower ||
+              c.timeZone.toLowerCase() === lower
+          );
+          if (direct) return direct;
+          const resolved = resolveWorldClockCityInput({ city: raw.trim() }, snapshot.lang);
+          return resolved ? saved.find((c) => c.cityId === resolved.slot.cityId) : undefined;
+        };
+
+        const ordered: WorldClockSlot[] = [];
+        const usedIds = new Set<string>();
+
+        if (typeof args.pinToFirst === 'string' && args.pinToFirst.trim()) {
+          const pin = matchSaved(args.pinToFirst);
+          if (pin) {
+            ordered.push(pin);
+            usedIds.add(pin.cityId);
+          }
+        }
+        if (Array.isArray(args.order)) {
+          for (const raw of args.order) {
+            if (typeof raw !== 'string' || !raw.trim()) continue;
+            const hit = matchSaved(raw);
+            if (hit && !usedIds.has(hit.cityId)) {
+              ordered.push(hit);
+              usedIds.add(hit.cityId);
+            }
+          }
+        }
+        if (ordered.length === 0) return null;
+        for (const s of saved) {
+          if (!usedIds.has(s.cityId)) {
+            ordered.push(s);
+          }
+        }
+        nextCities = ordered;
+      }
+
+      const unchanged =
+        nextCities.length === saved.length &&
+        nextCities.every((c, idx) => c.cityId === saved[idx]?.cityId);
+      if (unchanged) return null;
+
+      return {
+        id: makeActionId('act_wc_ord'),
+        kind: 'reorder_world_clock_cities',
+        status: 'pending',
+        payload: {
+          nextCities,
+          previousCities: saved.map((c) => ({ ...c })),
+          ...(resetDefault ? { resetDefault: true } : {}),
+          ...(typeof args.reason === 'string' && args.reason.trim()
+            ? { reason: stripEmojiFromText(args.reason).trim() }
+            : {}),
+        },
+      };
+    }
+
+    case 'update_clock_widget': {
+      const widgets = snapshot.clockWidgets ?? [];
+      if (widgets.length === 0) return null;
+      const rawRefId = typeof args.refId === 'string' ? args.refId.trim() : '';
+      const target =
+        (rawRefId ? widgets.find((w) => w.refId === rawRefId || w.itemId === rawRefId) : undefined) ??
+        (widgets.length === 1 ? widgets[0] : undefined);
+      if (!target) return null;
+
+      const validViews = new Set<ClockViewType>([
+        'digital',
+        'clock-1',
+        'clock-2',
+        'clock-3',
+        'city-digital',
+        'city-1',
+        'city-2',
+        'city-3',
+        'world-clock',
+      ]);
+      const nextViewType =
+        typeof args.viewType === 'string' && validViews.has(args.viewType as ClockViewType)
+          ? (args.viewType as ClockViewType)
+          : undefined;
+      const effectiveView = nextViewType ?? target.viewType;
+      const isWorldTarget = effectiveView === 'world-clock';
+
+      let nextCityLabel: string | undefined;
+      let nextTimeZone: string | undefined;
+      let nextCities: WorldClockSlot[] | undefined;
+
+      if (Array.isArray(args.cities) && args.cities.length > 0) {
+        const resolvedList: WorldClockSlot[] = [];
+        for (const entry of args.cities) {
+          if (typeof entry !== 'string' || !entry.trim()) continue;
+          const hit = resolveWorldClockCityInput({ city: entry.trim() }, snapshot.lang);
+          if (hit) resolvedList.push(hit.slot);
+        }
+        if (resolvedList.length > 0) {
+          nextCities = resolvedList.slice(0, 4);
+        }
+      } else if (
+        typeof args.slotIndex === 'number' &&
+        Number.isInteger(args.slotIndex) &&
+        args.slotIndex >= 0 &&
+        args.slotIndex <= 3 &&
+        (typeof args.city === 'string' || typeof args.timeZone === 'string')
+      ) {
+        const hit = resolveWorldClockCityInput(
+          {
+            city: typeof args.city === 'string' ? args.city.trim() : undefined,
+            timeZone: typeof args.timeZone === 'string' ? args.timeZone.trim() : undefined,
+          },
+          snapshot.lang
+        );
+        if (hit) {
+          const base =
+            target.cities && target.cities.length > 0
+              ? target.cities.map((c) => ({ ...c }))
+              : getDefaultWorldClockCities(snapshot.lang);
+          while (base.length < 4) {
+            base.push(getDefaultWorldClockCities(snapshot.lang)[base.length]);
+          }
+          base[args.slotIndex] = hit.slot;
+          nextCities = base.slice(0, 4);
+        }
+      } else if (typeof args.city === 'string' || typeof args.timeZone === 'string') {
+        const hit = resolveWorldClockCityInput(
+          {
+            city: typeof args.city === 'string' ? args.city.trim() : undefined,
+            timeZone: typeof args.timeZone === 'string' ? args.timeZone.trim() : undefined,
+          },
+          snapshot.lang
+        );
+        if (hit) {
+          if (isWorldTarget && !target.cities?.length) {
+            nextCityLabel = hit.slot.cityLabel;
+            nextTimeZone = hit.slot.timeZone;
+          } else {
+            nextCityLabel = hit.slot.cityLabel;
+            nextTimeZone = hit.slot.timeZone;
+          }
+        }
+      }
+
+      if (!nextViewType && !nextCityLabel && !nextTimeZone && !nextCities) return null;
+
+      return {
+        id: makeActionId('act_clkupd'),
+        kind: 'update_clock_widget',
+        status: 'pending',
+        payload: {
+          refId: target.refId,
+          screenId: target.screenId,
+          itemId: target.itemId,
+          ...(typeof target.stackIndex === 'number' ? { stackIndex: target.stackIndex } : {}),
+          ...(nextViewType ? { viewType: nextViewType } : {}),
+          ...(nextCityLabel ? { cityLabel: nextCityLabel } : {}),
+          ...(nextTimeZone ? { timeZone: nextTimeZone } : {}),
+          ...(nextCities ? { cities: nextCities } : {}),
+          previousViewType: target.viewType,
+        },
+      };
+    }
+
+    case 'focus_world_clock': {
+      const rawCity = typeof args.city === 'string' ? stripEmojiFromText(args.city).trim() : '';
+      const resolved = rawCity
+        ? resolveWorldClockCityInput({ city: rawCity }, snapshot.lang)
+        : null;
+      return {
+        id: makeActionId('act_wc_focus'),
+        kind: 'focus_world_clock',
+        status: 'pending',
+        payload: {
+          ...(resolved ? { cityId: resolved.slot.cityId, cityLabel: resolved.slot.cityLabel } : rawCity ? { cityLabel: rawCity } : {}),
         },
       };
     }

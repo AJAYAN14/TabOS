@@ -28,7 +28,7 @@ import { MAC_ROUNDED_FONT, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import { getAccountAvatarInitialStyle } from '../../services/supabase/accountPreview';
 import { AccountAvatar, AccountAvatarSkeleton } from '../ui/AccountAvatar';
 import { GlassSurface } from '../ui/GlassSurface';
-import { MacTrafficLights } from '../ui/Modal';
+import { MAC_APP_WINDOW_SIZE_CLASS, MacTrafficLights } from '../ui/Modal';
 import { AppearancePane } from './settings/AppearancePane';
 import { WallpaperPane } from './settings/WallpaperPane';
 import { GeneralPane } from './settings/GeneralPane';
@@ -496,7 +496,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         className={`flex flex-col will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none'
-            : 'w-[min(940px,94vw)] h-[min(736px,88vh)] min-h-[min(520px,88vh)]'
+            : MAC_APP_WINDOW_SIZE_CLASS
         }`}
       >
         <GlassSurface

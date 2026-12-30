@@ -295,8 +295,8 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
       open={open}
       onClose={onClose}
       onFullscreenChange={handleFullscreenChange}
-      maxWidthClass="max-w-[960px]"
-      bodyClassName="flex flex-col p-0"
+      useAppWindowSize
+      bodyClassName="flex flex-1 min-h-0 flex-col p-0"
       surfaceClassName={
         systemDark
           ? 'bg-[#1c1c1e] text-[#f5f5f7] ring-1 ring-inset ring-white/[0.12]'
