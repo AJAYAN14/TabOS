@@ -23,6 +23,7 @@ import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { MacWindowCornerControls, macFieldClass } from '../ui/Modal';
+import { CollapsibleSidebar } from '../ui/CollapsibleSidebar';
 import { MacDatePicker, MacSelect } from '../ui/MacPickers';
 import { MAC_ROUNDED_FONT, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import {
@@ -453,12 +454,11 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
             fullscreen={fullscreen}
           />
 
-          <aside
-            className={`shrink-0 overflow-hidden transition-[width,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${sidebarBgClass} ${
-              sidebarOpen ? `w-[248px] opacity-100 border-r ${borderClass}` : 'w-0 opacity-0 border-r-0 pointer-events-none'
-            }`}
+          <CollapsibleSidebar
+            open={sidebarOpen}
+            widthClass="w-[248px]"
+            className={`${sidebarBgClass} ${sidebarOpen ? borderClass : ''}`}
           >
-            <div className="flex h-full w-[248px] shrink-0 flex-col">
               <div className="flex h-[56px] shrink-0 items-center justify-end px-3 pt-1 select-none">
                 <button
                   type="button"
@@ -689,8 +689,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                   </div>
                 )}
               </div>
-            </div>
-          </aside>
+          </CollapsibleSidebar>
 
           <div className="relative flex min-w-0 flex-1 flex-col">
             <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-[14px] pb-1 shrink-0 select-none">

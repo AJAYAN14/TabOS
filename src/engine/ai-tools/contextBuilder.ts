@@ -22,7 +22,7 @@ import { buildWeatherSummaryLine } from './weatherHelpers';
 import { buildProactiveContextSignals } from './proactiveSignals';
 
 const WORKSPACE_RELEVANT_QUERY_RE =
-  /(?:日程|日历|会议|例会|约会|活动|安排|计划|排期|时间块|冲突|撞车|改期|今天|今日|明天|明日|后天|大后天|昨天|昨日|周[一二三四五六日天末]|星期|本周|这周|下周|本月|下月|早安|早上好|中午好|下午好|晚上好|晚安|待办|任务|事项|提醒|清单|逾期|过期|截止|到期|旗标|高优|习惯|打卡|坚持|倒数|倒计时|纪念日|生日|节日|节假日|放假|假期|调休|补班|法定|还有几天|计时器|番茄钟|工作时间|默认时长|天气|气温|温度|降温|升温|下雨|有雨|降雪|下雪|大风|台风|雾霾|沙尘|湿度|干燥|紫外线|防晒|穿衣|穿什么|带伞|出门|外出|出行|户外|便签|笔记|备忘|备忘录|随手记|记一下|帮我记|记个|加个|建个|设个|定个|新增|创建|添加|删掉|删除|移除|取消|修改|更新|改到|推迟|顺延|隐藏|刷新|同步|完成|搞定|打勾|勾选|恢复|撤回|补打|文件夹|归档|置顶|回收站|最近删除|废纸篓|清空|表格|附件|摘要|润色|提取|书签|收藏|资源库|网址|网站|链接|订阅|新闻|资讯|头条|屏幕|使用时间|访问量|统计|复盘|周报|概览|忙不忙|有空|空闲|邮件|邮箱|收件箱|未读邮件|回复邮件|发邮件|gmail|outlook|处理器|内存|电池|电量|充电|标签页|系统状态|系统监控)|\b(?:todo|todos|task|tasks|remind|reminder|reminders|list|calendar|schedule|event|events|meeting|conflict|reschedule|free\s*slot|time\s*block|habit|habits|checkin|check-in|countdown|timer|anniversary|birthday|holiday|holidays|workday|makeup|weather|temperature|forecast|rain|snow|umbrella|uv|aqi|note|notes|memo|notepad|folder|trash|pin|checklist|table|attachment|bookmark|bookmarks|library|rss|feed|feeds|news|screen\s*time|mail|email|emails|inbox|unread|reply|gmail|outlook|today|tomorrow|yesterday|weekend|week|morning|afternoon|evening|tonight|plan|busy|free|summary|add|create|delete|remove|complete|undo|cpu|memory|ram|battery|charging|tabs|system\s*status)\b/iu;
+  /(?:日程|日历|会议|例会|约会|活动|安排|计划|排期|时间块|冲突|撞车|改期|今天|今日|明天|明日|后天|大后天|昨天|昨日|周[一二三四五六日天末]|星期|本周|这周|下周|本月|下月|早安|早上好|中午好|下午好|晚上好|晚安|待办|任务|事项|提醒|清单|逾期|过期|截止|到期|旗标|高优|习惯|打卡|坚持|倒数|倒计时|纪念日|生日|节日|节假日|放假|假期|调休|补班|法定|还有几天|计时器|番茄钟|工作时间|默认时长|天气|气温|温度|降温|升温|下雨|有雨|降雪|下雪|大风|台风|雾霾|沙尘|湿度|干燥|紫外线|防晒|穿衣|穿什么|带伞|出门|外出|出行|户外|便签|笔记|备忘|备忘录|随手记|记一下|帮我记|记个|加个|建个|设个|定个|新增|创建|添加|删掉|删除|移除|取消|修改|更新|改到|推迟|顺延|隐藏|刷新|同步|完成|搞定|打勾|勾选|恢复|撤回|补打|文件夹|归档|置顶|回收站|最近删除|废纸篓|清空|表格|附件|摘要|润色|提取|书签|收藏|资源库|网址|网站|链接|搜索|搜过|搜索记录|搜索历史|浏览器历史|访问历史|网页历史|历史记录|浏览过|看过|订阅|新闻|资讯|头条|屏幕|使用时间|访问量|统计|复盘|周报|概览|忙不忙|有空|空闲|邮件|邮箱|收件箱|未读邮件|回复邮件|发邮件|gmail|outlook|处理器|内存|电池|电量|充电|标签页|系统状态|系统监控)|\b(?:todo|todos|task|tasks|remind|reminder|reminders|list|calendar|schedule|event|events|meeting|conflict|reschedule|free\s*slot|time\s*block|habit|habits|checkin|check-in|countdown|timer|anniversary|birthday|holiday|holidays|workday|makeup|weather|temperature|forecast|rain|snow|umbrella|uv|aqi|note|notes|memo|notepad|folder|trash|pin|checklist|table|attachment|bookmark|bookmarks|library|search\s*history|browsing\s*history|history|rss|feed|feeds|news|screen\s*time|mail|email|emails|inbox|unread|reply|gmail|outlook|today|tomorrow|yesterday|weekend|week|morning|afternoon|evening|tonight|plan|busy|free|summary|add|create|delete|remove|complete|undo|cpu|memory|ram|battery|charging|tabs|open\s*tabs|system\s*status)\b/iu;
 
 const SHORT_FOLLOWUP_CONFIRM_RE =
   /^(?:好的|好呀|好滴|行|可以|嗯|嗯嗯|是的|对|没问题|帮我|顺手|打上|补上|勾上|加上|完成吧|打卡吧|改一下|处理吧|yes|sure|ok|okay|please|do it|go ahead)/iu;
@@ -264,6 +264,11 @@ export function buildAssistantContextSnapshot(
     snapshot.libraryEntries !== undefined
       ? `资源库（App Library）概览：共 ${libraryEntries.length} 个标签、${libraryCategoryCount} 个分类（可通过 query_library 查询并复用 add_bookmark/create_bookmark_folder 放到桌面或 Dock）`
       : null;
+  const searchHistoryCount = snapshot.searchHistory?.length ?? 0;
+  const searchHistorySummaryLine =
+    snapshot.searchHistory !== undefined
+      ? `桌面搜索小组件历史记录：共 ${searchHistoryCount} 条（可通过 query_search_history 按关键词检索）`
+      : null;
   const screenTimeLine = snapshot.screenTime?.hasPerm
     ? `今日屏幕使用统计：共访问 ${snapshot.screenTime.totalVisits} 次，涉及 ${snapshot.screenTime.uniqueDomains} 个站点${
         typeof snapshot.screenTime.deltaPercent === 'number'
@@ -336,6 +341,7 @@ export function buildAssistantContextSnapshot(
     ...(rssSummaryLine ? [rssSummaryLine] : []),
     ...(bookmarkSummaryLine ? [bookmarkSummaryLine] : []),
     ...(librarySummaryLine ? [librarySummaryLine] : []),
+    ...(searchHistorySummaryLine ? [searchHistorySummaryLine] : []),
     ...(screenTimeLine ? [screenTimeLine] : []),
     ...(mailStatusLine ? [mailStatusLine] : []),
     `可用日历分组：${calSummary}`,

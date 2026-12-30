@@ -9,6 +9,7 @@ import type {
   TodoWidgetData,
 } from '../../types';
 import { CALENDAR_COLORS, DEFAULT_CALENDAR_ID } from '../../engine/calendar';
+import { buildNextUsageStats } from '../../utils/spotlightRecommendations';
 import {
   advanceTodoDueDate,
   DEFAULT_TODO_LIST_ID,
@@ -745,6 +746,13 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
       commit(() => ({
         searchHistory: [],
       })),
+
+    recordUsage: (key) => {
+      if (!key || !key.trim()) return;
+      commit((s) => ({
+        usageStats: buildNextUsageStats(s.usageStats, key),
+      }));
+    },
 
     addCalendar: (name, color) => {
       const trimmed = name.trim();

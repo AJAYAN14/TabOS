@@ -5,6 +5,7 @@ import {
   Check,
   Monitor,
   Pencil,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
@@ -16,9 +17,13 @@ import { GlassSurface } from '../ui/GlassSurface';
 import { useT } from '../../i18n';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import { removeScreenWithUndo } from '../../utils/undoableDesktop';
+import { getElementOriginRect, type OriginRect } from '../../utils/originRect';
 
 interface ScreenSwitcherProps {
   renameRequest?: { screenId: string; nonce: number } | null;
+  onOpenSearch?: (originRect: OriginRect | null) => void;
+  searchHidden?: boolean;
+  searchAmbientHidden?: boolean;
 }
 
 interface ScreenContextMenuState {
@@ -29,7 +34,12 @@ interface ScreenContextMenuState {
 
 const MENU_VIEWPORT_PADDING = 8;
 
-export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({ renameRequest }) => {
+export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
+  renameRequest,
+  onOpenSearch,
+  searchHidden = false,
+  searchAmbientHidden = false,
+}) => {
   const screens = useAppStore((s) => s.screens);
   const activeScreenId = useAppStore((s) => s.activeScreenId);
   const setActiveScreen = useAppStore((s) => s.setActiveScreen);
@@ -127,7 +137,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({ renameRequest })
     setRenamingScreenId(null);
   };
 
-  if (screens.length <= 1 && !renamingScreenId) return null;
+  if (screens.length <= 1 && !renamingScreenId && !onOpenSearch) return null;
 
   const bottomOffset = `calc(7.4vmin + ${dockItemSize}px)`;
   const hoveredScreen = hoveredScreenId
@@ -215,7 +225,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({ renameRequest })
         </div>
       )}
 
-      {screens.length > 1 && (
+      {(screens.length > 1 || onOpenSearch) && (
         <div
           data-screen-switcher-menu="true"
           className="fixed left-1/2 z-20 -translate-x-1/2 flex flex-col items-center"
@@ -243,38 +253,88 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({ renameRequest })
             </div>
           )}
 
-          <div className="flex items-center gap-[1.2vmin] rounded-full px-2 py-1">
-            {screens.map((sc) => {
-              const isActive = sc.id === activeScreenId;
-              return (
-                <button
-                  key={sc.id}
-                  type="button"
-                  aria-label={sc.name}
-                  title={sc.name}
-                  onMouseEnter={() => setHoveredScreenId(sc.id)}
-                  onMouseLeave={() =>
-                    setHoveredScreenId((cur) => (cur === sc.id ? null : cur))
+          <div className="flex items-center gap-[1.1vmin]">
+            {onOpenSearch && (
+              <button
+                type="button"
+                data-desktop-search-trigger="true"
+                aria-label={t.desktopSearchButton}
+                aria-hidden={searchHidden || searchAmbientHidden ? 'true' : undefined}
+                tabIndex={searchHidden || searchAmbientHidden ? -1 : 0}
+                title={`${t.desktopSearchButton} (/)`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (searchHidden || searchAmbientHidden) return;
+                  const rect = getElementOriginRect(e.currentTarget);
+                  if (rect) {
+                    const parsedRadius = parseFloat(
+                      window.getComputedStyle(e.currentTarget).borderTopLeftRadius
+                    );
+                    if (Number.isFinite(parsedRadius) && parsedRadius >= 0) {
+                      rect.radiusPx = parsedRadius;
+                    }
                   }
-                  onClick={() => setActiveScreen(sc.id)}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    startRenaming(sc.id);
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setHoveredScreenId(null);
-                    setContextMenu({ screenId: sc.id, x: e.clientX, y: e.clientY });
-                  }}
-                  className={`rounded-full border-0 p-0 cursor-pointer transition-transform duration-200 ${
-                    isActive
-                      ? 'h-[0.9vmin] w-[0.9vmin] min-h-[7px] min-w-[7px] bg-white scale-[1.25] opacity-100 shadow-[0_1px_4px_rgba(0,0,0,0.35)]'
-                      : 'h-[0.9vmin] w-[0.9vmin] min-h-[7px] min-w-[7px] bg-white/65 opacity-70 hover:opacity-100 hover:scale-110'
-                  }`}
-                />
-              );
-            })}
+                  onOpenSearch(rect);
+                }}
+                style={{
+                  backgroundColor: systemDark
+                    ? 'rgba(28, 28, 34, 0.56)'
+                    : 'rgba(255, 255, 255, 0.34)',
+                  backdropFilter: 'blur(20px) saturate(180%)',
+                  WebkitBackdropFilter: 'blur(20px) saturate(180%)',
+                  visibility: searchHidden ? 'hidden' : 'visible',
+                  pointerEvents: searchHidden || searchAmbientHidden ? 'none' : undefined,
+                }}
+                className={`flex items-center gap-1 rounded-full border px-2.5 py-[3px] text-[11.5px] font-medium text-white shadow-[0_4px_14px_rgba(0,0,0,0.18)] transition-[opacity,transform,background-color] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  searchAmbientHidden
+                    ? 'opacity-0 scale-[0.92] pointer-events-none'
+                    : 'opacity-100 scale-100 hover:scale-[1.04] active:scale-[0.97] cursor-pointer'
+                } ${
+                  systemDark
+                    ? 'border-white/20 hover:bg-white/22'
+                    : 'border-white/35 hover:bg-white/45'
+                }`}
+              >
+                <Search className="h-3 w-3 shrink-0 opacity-95" />
+                <span>{t.desktopSearchButton}</span>
+              </button>
+            )}
+
+            {screens.length > 1 && (
+              <div className="flex items-center gap-[1.2vmin] rounded-full px-1.5 py-1">
+                {screens.map((sc) => {
+                  const isActive = sc.id === activeScreenId;
+                  return (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      aria-label={sc.name}
+                      title={sc.name}
+                      onMouseEnter={() => setHoveredScreenId(sc.id)}
+                      onMouseLeave={() =>
+                        setHoveredScreenId((cur) => (cur === sc.id ? null : cur))
+                      }
+                      onClick={() => setActiveScreen(sc.id)}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        startRenaming(sc.id);
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setHoveredScreenId(null);
+                        setContextMenu({ screenId: sc.id, x: e.clientX, y: e.clientY });
+                      }}
+                      className={`rounded-full border-0 p-0 cursor-pointer transition-transform duration-200 ${
+                        isActive
+                          ? 'h-[0.9vmin] w-[0.9vmin] min-h-[7px] min-w-[7px] bg-white scale-[1.25] opacity-100 shadow-[0_1px_4px_rgba(0,0,0,0.35)]'
+                          : 'h-[0.9vmin] w-[0.9vmin] min-h-[7px] min-w-[7px] bg-white/65 opacity-70 hover:opacity-100 hover:scale-110'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}

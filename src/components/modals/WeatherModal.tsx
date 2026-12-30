@@ -28,6 +28,7 @@ import {
 import type { SavedWeatherCity, WeatherSnapshot, WeatherWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
+import { CollapsibleSidebar } from '../ui/CollapsibleSidebar';
 import {
   buildHourlyTimeline,
   computePressureTrend,
@@ -96,11 +97,6 @@ interface WeatherModalProps {
   onUpdate: (patch: Partial<WeatherWidgetData>) => void;
   onClose: () => void;
 }
-
-const SIDEBAR_MOTION_CLASS =
-  'transition-[width,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none';
-const SIDEBAR_INNER_MOTION_CLASS =
-  'transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none';
 
 function formatModalHourlyLabel(fxTime: string, lang: 'zh-CN' | 'en'): string {
   if (lang === 'zh-CN') {
@@ -1016,21 +1012,13 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
             fullscreen={fullscreen}
           />
 
-          {/* 左侧常驻滑轨式毛玻璃城市侧边栏 */}
-          <aside
-            aria-hidden={!sidebarOpen}
-            inert={!sidebarOpen}
-            className={`relative z-20 shrink-0 overflow-hidden ${SIDEBAR_MOTION_CLASS} ${
-              sidebarOpen
-                ? `${sidebarWidthExpanded} opacity-100 border-r border-white/[0.12]`
-                : 'w-0 opacity-0 pointer-events-none border-r border-transparent'
-            }`}
+          <CollapsibleSidebar
+            open={sidebarOpen}
+            widthClass={sidebarWidthExpanded}
+            innerWidthClass={sidebarInnerWidth}
+            className={`relative z-20 ${sidebarOpen ? 'border-white/[0.12]' : 'border-transparent'}`}
+            innerClassName="bg-[#081220]/34 backdrop-blur-2xl select-none"
           >
-            <div
-              className={`flex h-full flex-col bg-[#081220]/34 backdrop-blur-2xl select-none ${sidebarInnerWidth} ${SIDEBAR_INNER_MOTION_CLASS} ${
-                sidebarOpen ? 'translate-x-0 opacity-100' : '-translate-x-5 opacity-0'
-              }`}
-            >
               <header className="flex h-[50px] shrink-0 items-center justify-end px-3">
                 <button
                   type="button"
@@ -1313,8 +1301,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
                   </>
                 )}
               </div>
-            </div>
-          </aside>
+          </CollapsibleSidebar>
 
           {/* 右侧全铺满天空主舞台 */}
           <main className="relative z-10 flex min-w-0 flex-1 flex-col">

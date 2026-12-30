@@ -318,8 +318,8 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
     <aside
       className={`hidden md:flex w-[268px] shrink-0 flex-col border-l overflow-y-auto px-3 pt-[14px] pb-3 select-none ${
         systemDark
-          ? 'border-white/[0.08] bg-[#2a2a2d]/50'
-          : 'border-[#e6e6ea] bg-[#f7f7f9]/85'
+          ? 'border-white/[0.08] bg-[#262629]'
+          : 'border-black/[0.07] bg-[#f2f2f7]'
       }`}
     >
       <div ref={searchBoxRef} className="relative flex items-center justify-end pb-2.5 shrink-0">

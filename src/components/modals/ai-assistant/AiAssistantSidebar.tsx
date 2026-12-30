@@ -2,6 +2,7 @@ import React from 'react';
 import { History, MessageSquare, Search, Settings, Trash2 } from 'lucide-react';
 import type { AiChatSession } from '../../../platform/aiSessions';
 import type { useT } from '../../../i18n';
+import { CollapsibleSidebar } from '../../ui/CollapsibleSidebar';
 
 interface AiAssistantSidebarProps {
   showSidebar: boolean;
@@ -43,19 +44,11 @@ export const AiAssistantSidebar: React.FC<AiAssistantSidebarProps> = ({
   onOpenAiSettings,
 }) => {
   return (
-    <div
-      aria-hidden={!showSidebar}
-      className={`shrink-0 overflow-hidden transition-[width,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-        showSidebar
-          ? `w-[248px] opacity-100 border-r ${borderClass}`
-          : 'w-0 opacity-0 border-r-0 pointer-events-none'
-      }`}
+    <CollapsibleSidebar
+      open={showSidebar}
+      widthClass="w-[248px]"
+      className={`${borderClass} ${isDark ? 'bg-[#1c1c1f]' : 'bg-[#f7f7f8]'}`}
     >
-      <aside
-        className={`flex h-full w-[248px] flex-col transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-          showSidebar ? 'translate-x-0' : '-translate-x-2'
-        } ${isDark ? 'bg-[#1c1c1f]' : 'bg-[#f7f7f8]'}`}
-      >
         <div className="p-3 pb-2">
           <div className="relative">
             <Search
@@ -166,7 +159,6 @@ export const AiAssistantSidebar: React.FC<AiAssistantSidebarProps> = ({
             <Settings className="h-3.5 w-3.5" />
           </button>
         </div>
-      </aside>
-    </div>
+    </CollapsibleSidebar>
   );
 };

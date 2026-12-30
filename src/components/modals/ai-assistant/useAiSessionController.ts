@@ -56,6 +56,8 @@ interface UseAiSessionControllerParams {
   initialPrompt?: string;
   initialDraftOnly: boolean;
   onConsumeInitialPrompt?: () => void;
+  initialSessionId?: string;
+  onConsumeInitialSessionId?: () => void;
   aiSettings: AiSettings | undefined;
   aiReady: boolean;
   lang: 'zh-CN' | 'en';
@@ -82,6 +84,8 @@ export function useAiSessionController({
   initialPrompt,
   initialDraftOnly,
   onConsumeInitialPrompt,
+  initialSessionId,
+  onConsumeInitialSessionId,
   aiSettings,
   aiReady,
   lang,
@@ -345,6 +349,7 @@ export function useAiSessionController({
           rssWidgets,
           bookmarks,
           libraryEntries,
+          searchHistory: storeState.searchHistory,
           screenTime,
           mailSettings: storeState.settings.mail,
           mailStatus: {
@@ -706,7 +711,7 @@ export function useAiSessionController({
     inputRef.current?.focus();
   };
 
-  const handleSelectSession = (sess: AiChatSession) => {
+  const handleSelectSession = useCallback((sess: AiChatSession) => {
     abortRef.current?.abort();
     abortRef.current = null;
     setSending(false);
@@ -759,7 +764,30 @@ export function useAiSessionController({
         }
       })();
     }
-  };
+  }, [setHaloBurstKey, setIsFreshWelcome, setMessages, setSessionAttachmentsByMsgId]);
+
+  useEffect(() => {
+    if (!open || !openSessionReady || !initialSessionId) return;
+    let cancelled = false;
+    const targetId = initialSessionId;
+    onConsumeInitialSessionId?.();
+    const existing = sessions.find((s) => s.id === targetId);
+    if (existing) {
+      handleSelectSession(existing);
+      return;
+    }
+    void loadAiSessions().then((loaded) => {
+      if (cancelled) return;
+      setSessions(loaded);
+      const found = loaded.find((s) => s.id === targetId);
+      if (found) {
+        handleSelectSession(found);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialSessionId, onConsumeInitialSessionId, open, openSessionReady, sessions, handleSelectSession]);
 
   const handleDeleteSession = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();

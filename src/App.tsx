@@ -16,6 +16,7 @@ import { useT } from './i18n';
 import { useSystemDark } from './hooks/useSystemDark';
 import { BackgroundLayer } from './components/desktop/BackgroundLayer';
 import { ScreenSwitcher } from './components/desktop/ScreenSwitcher';
+import { DesktopSearchOverlay } from './components/desktop/DesktopSearchOverlay';
 import { ScreenGrid } from './components/desktop/ScreenGrid';
 import { MobileScreenFlow } from './components/desktop/MobileScreenFlow';
 import { Dock, type MinimizedDockWindow } from './components/desktop/Dock';
@@ -54,6 +55,7 @@ import { MAC_WIDGET_RADIUS_CLASS } from './components/widgets/widgetTheme';
 import { BookmarkWidget } from './components/widgets/BookmarkWidget';
 import { FolderWidget } from './components/widgets/FolderWidget';
 import {
+  getElementOriginRect,
   getUnscaledElementOriginRect,
   primeRecentOriginRect,
   type OriginRect,
@@ -257,6 +259,7 @@ export const App: React.FC = () => {
   const [activeTranslateModal, setActiveTranslateModal] = useState<WidgetTargetRef | null>(null);
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string>('');
   const [aiInitialDraftOnly, setAiInitialDraftOnly] = useState(false);
+  const [aiInitialSessionId, setAiInitialSessionId] = useState<string>('');
 
   const activeTodoModalRef = useRef(activeTodoModal);
   activeTodoModalRef.current = activeTodoModal;
@@ -554,20 +557,26 @@ export const App: React.FC = () => {
   }, [minimizedDockItems, petColor, t]);
 
   const openAiAssistant = useCallback(
-    (prompt?: string, options?: { draftOnly?: boolean }) => {
+    (prompt?: string, options?: { draftOnly?: boolean; sessionId?: string }) => {
       if (isGenieBusy()) return;
       if (prompt) {
         setAiInitialPrompt(prompt);
         setAiInitialDraftOnly(Boolean(options?.draftOnly));
+        setAiInitialSessionId('');
+      } else if (options?.sessionId) {
+        setAiInitialPrompt('');
+        setAiInitialDraftOnly(false);
+        setAiInitialSessionId(options.sessionId);
       } else {
         setAiInitialPrompt('');
         setAiInitialDraftOnly(false);
+        setAiInitialSessionId('');
       }
       if (getGeniePhase('ai-assistant') === 'minimized') {
         restoreGenieWindow(
           'ai-assistant',
           null,
-          prompt ? { forceRecapture: true } : undefined
+          prompt || options?.sessionId ? { forceRecapture: true } : undefined
         );
         return;
       }
@@ -588,11 +597,29 @@ export const App: React.FC = () => {
     };
   }, [openAiAssistant]);
 
+  const [desktopSearchOpen, setDesktopSearchOpen] = useState(false);
+  const [desktopSearchClosing, setDesktopSearchClosing] = useState(false);
+  const [desktopSearchOrigin, setDesktopSearchOrigin] = useState<OriginRect | null>(null);
+
+  const resolveDesktopSearchTriggerRect = useCallback((): OriginRect | null => {
+    if (typeof document === 'undefined') return null;
+    const btn = document.querySelector<HTMLElement>('[data-desktop-search-trigger="true"]');
+    if (!btn) return null;
+    const rect = getElementOriginRect(btn);
+    if (!rect) return null;
+    const parsedRadius = parseFloat(window.getComputedStyle(btn).borderTopLeftRadius);
+    if (Number.isFinite(parsedRadius) && parsedRadius >= 0) {
+      rect.radiusPx = parsedRadius;
+    }
+    return rect;
+  }, []);
+
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
         if (isGenieBusy()) return;
         e.preventDefault();
+        setDesktopSearchOpen(false);
         const phase = getGeniePhase('ai-assistant');
         if (phase === 'open') {
           closeGenieWindow('ai-assistant');
@@ -601,17 +628,51 @@ export const App: React.FC = () => {
         } else if (openModalCount === 0) {
           openGenieWindow('ai-assistant');
         }
+        return;
+      }
+
+      if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.isComposing &&
+        e.key === '/' &&
+        openModalCount === 0 &&
+        !editMode &&
+        !widgetGalleryOpen &&
+        !desktopSearchOpen
+      ) {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target?.isContentEditable
+        ) {
+          return;
+        }
+        e.preventDefault();
+        setContextMenuPos(null);
+        setWidgetContextMenu(null);
+        setDesktopSearchOrigin(resolveDesktopSearchTriggerRect());
+        setDesktopSearchClosing(false);
+        setDesktopSearchOpen(true);
       }
     };
     window.addEventListener('keydown', onGlobalKeyDown);
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
   }, [
     closeGenieWindow,
+    desktopSearchOpen,
+    editMode,
     getGeniePhase,
     isGenieBusy,
     openGenieWindow,
     openModalCount,
+    resolveDesktopSearchTriggerRect,
     restoreGenieWindow,
+    widgetGalleryOpen,
   ]);
 
   const [activeCalculatorModal, setActiveCalculatorModal] = useState<WidgetTargetRef | null>(null);
@@ -1372,7 +1433,27 @@ export const App: React.FC = () => {
       className={`app-root ${systemDark ? 'dark' : 'light'} relative h-screen w-screen overflow-hidden`}
     >
       <BackgroundLayer />
-      <ScreenSwitcher renameRequest={screenRenameRequest} />
+      <ScreenSwitcher
+        renameRequest={screenRenameRequest}
+        searchHidden={desktopSearchOpen && openModalCount === 0}
+        searchAmbientHidden={
+          editMode ||
+          widgetGalleryOpen ||
+          (openModalCount > 0 &&
+            !(
+              openModalCount === 1 &&
+              ((openFolderData && folderClosing) || (addModalOpen && addModalClosing))
+            ))
+        }
+        onOpenSearch={(originRect) => {
+          if (editMode || openModalCount > 0 || widgetGalleryOpen) return;
+          setContextMenuPos(null);
+          setWidgetContextMenu(null);
+          setDesktopSearchOrigin(originRect ?? resolveDesktopSearchTriggerRect());
+          setDesktopSearchClosing(false);
+          setDesktopSearchOpen(true);
+        }}
+      />
 
       {editMode && openModalCount === 0 && (
         <EditModeBar
@@ -1408,7 +1489,9 @@ export const App: React.FC = () => {
           onPointerUp={handleViewportPointerUp}
           onPointerCancel={handleViewportPointerCancel}
           className={`folder-depth-layer h-full w-full overflow-hidden ${
-            (openFolderData && !folderClosing) || (addModalOpen && !addModalClosing)
+            (openFolderData && !folderClosing) ||
+            (addModalOpen && !addModalClosing) ||
+            (desktopSearchOpen && !desktopSearchClosing && openModalCount === 0)
               ? 'folder-depth-active'
               : ''
           }`}
@@ -1813,6 +1896,8 @@ export const App: React.FC = () => {
             setAiInitialPrompt('');
             setAiInitialDraftOnly(false);
           }}
+          initialSessionId={aiInitialSessionId}
+          onConsumeInitialSessionId={() => setAiInitialSessionId('')}
           onOpenAiSettings={() => {
             closeGenieWindow('ai-assistant');
             openSettings('ai');
@@ -2047,7 +2132,7 @@ export const App: React.FC = () => {
 
       {settings.aiPetEnabled !== false && (
         <AiPetCompanion
-          visible={!editMode && openModalCount === 0 && !widgetGalleryOpen}
+          visible={!editMode && openModalCount === 0 && !widgetGalleryOpen && !desktopSearchOpen}
           isDark={systemDark}
           interactionSuppressed={Boolean(activeDrag || contextMenuPos || widgetContextMenu)}
           onOpenAssistant={openAiAssistant}
@@ -2056,6 +2141,35 @@ export const App: React.FC = () => {
           }}
         />
       )}
+
+      <DesktopSearchOverlay
+        open={desktopSearchOpen && openModalCount === 0}
+        originRect={desktopSearchOrigin}
+        resolveOriginRect={resolveDesktopSearchTriggerRect}
+        onExitStart={() => setDesktopSearchClosing(true)}
+        onOpenFolder={(location, folderId, screenId) => {
+          if (location === 'grid' && screenId) {
+            setActiveScreen(screenId);
+          }
+          setFolderClosing(false);
+          setOpenFolderState({
+            location,
+            id: folderId,
+            originKey: `${location}:${folderId}`,
+            originRect: null,
+          });
+        }}
+        onOpenNote={() => openNotepad(null)}
+        onOpenTodo={() => openTodo(null)}
+        onOpenCalendar={() => openCalendar(null)}
+        onOpenHabits={() => openHabits()}
+        onOpenAiChat={(sessionId) => openAiAssistant(undefined, { sessionId })}
+        onOpenWeather={() => openWeather(null)}
+        onClose={() => {
+          setDesktopSearchClosing(false);
+          setDesktopSearchOpen(false);
+        }}
+      />
 
       <MacGenieEffect
         payload={geniePayload}

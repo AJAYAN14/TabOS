@@ -3,6 +3,7 @@ import { Bookmark, FolderOpen } from 'lucide-react';
 import { ALL_BOOKMARKS_FOLDER_ID, type BookmarkFolderWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
+import { buildUrlUsageKey } from '../../utils/spotlightRecommendations';
 import {
   flattenBookmarkTree,
   getBrowserBookmarkTree,
@@ -283,7 +284,10 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
-                if (!preview) openLink(bm.url, openCase);
+                if (!preview) {
+                  useAppStore.getState().recordUsage(buildUrlUsageKey(bm.url));
+                  openLink(bm.url, openCase);
+                }
               }}
               className={`relative flex items-center gap-[0.65vmin] rounded-xl px-[0.8vmin] py-[0.55vmin] text-left cursor-pointer origin-center transition-[transform,background-color] duration-200 ease-out hover:z-10 hover:scale-[1.03] active:scale-[0.985] motion-reduce:hover:scale-100 motion-reduce:active:scale-100 ${
                 isDark ? 'bg-white/8 hover:bg-white/14' : 'bg-black/4 hover:bg-black/8'

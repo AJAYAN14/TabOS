@@ -1005,8 +1005,8 @@ export interface CreateBookmarkFolderPayload {
 }
 
 export interface RequestBrowserPermissionPayload {
-  permission: 'bookmarks' | 'system.cpu' | 'system.memory';
-  permissions?: Array<'bookmarks' | 'system.cpu' | 'system.memory'>;
+  permission: 'bookmarks' | 'history' | 'system.cpu' | 'system.memory';
+  permissions?: Array<'bookmarks' | 'history' | 'system.cpu' | 'system.memory'>;
   label: string;
   description: string;
 }
@@ -1906,6 +1906,7 @@ export interface AiWorkspaceSnapshot {
   rssWidgets?: RssWidgetRef[];
   bookmarks?: BookmarkSummary[];
   libraryEntries?: LibraryEntrySummary[];
+  searchHistory?: string[];
   screenTime?: ScreenTimeSummary | null;
   mailSettings?: MailSettings;
   mailStatus?: MailAccountsSummary;

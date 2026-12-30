@@ -419,6 +419,38 @@ export async function runAiAssistantTurn(params: {
             // 忽略非法 JSON
           }
         }
+        if (rc.function.name === 'query_browser_history') {
+          try {
+            const parsed = JSON.parse(toolResult) as { reason?: string };
+            if (
+              parsed.reason === 'permission_required' &&
+              !collectedActions.some(
+                (a) =>
+                  a.kind === 'request_browser_permission' &&
+                  a.payload.permission === 'history'
+              )
+            ) {
+              collectedActions.push({
+                id: makeActionId('act_perm'),
+                kind: 'request_browser_permission',
+                status: 'pending',
+                payload: {
+                  permission: 'history',
+                  label:
+                    params.snapshot.lang === 'en'
+                      ? 'Allow Browser History Access'
+                      : '读取浏览器访问历史',
+                  description:
+                    params.snapshot.lang === 'en'
+                      ? 'Grant read-only access to Chrome browsing history so the assistant can immediately continue.'
+                      : '授权后可只读检索 Chrome 访问历史，AI 将立即自动继续刚才的请求。',
+                },
+              });
+            }
+          } catch {
+            // 忽略非法 JSON
+          }
+        }
         if (rc.function.name === 'query_system_status') {
           try {
             const parsed = JSON.parse(toolResult) as { cpuMemoryPermissionRequired?: boolean };

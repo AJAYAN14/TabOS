@@ -29,6 +29,8 @@ import type {
   LibraryCategoryOption,
   LibraryDisplayEntry,
 } from './ManualAndPresetPane';
+import { useAppStore } from '../../../store/useAppStore';
+import { buildUrlUsageKey } from '../../../utils/spotlightRecommendations';
 
 export interface UseAppLibraryDataOptions {
   librarySearch: string;
@@ -384,6 +386,7 @@ export function useAppLibraryData({
         }
         return;
       }
+      useAppStore.getState().recordUsage(buildUrlUsageKey(targetUrl));
       openLink(targetUrl, mode === 'newTab' ? 'newTab' : openCase);
     },
     [

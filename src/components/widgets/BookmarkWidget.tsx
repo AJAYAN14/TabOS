@@ -5,6 +5,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useStoredImage } from '../../hooks/useStoredImage';
 import { getAppleIconRadiusPx, useSquircle } from '../../hooks/useSquircle';
 import { getAdaptiveLabelTextShadow } from '../../utils/wallpaperLuminance';
+import { buildUrlUsageKey } from '../../utils/spotlightRecommendations';
 import { getIconTileAppearance, MAC_ICON_RADIUS_CLASS, MAC_ROUNDED_FONT } from './widgetTheme';
 
 const WEBP_BOOKMARK_ICONS = new Set([
@@ -48,6 +49,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
   const fontColor = useAppStore((s) => s.settings.fontColor);
   const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
   const setEditMode = useAppStore((s) => s.setEditMode);
+  const recordUsage = useAppStore((s) => s.recordUsage);
   const [imgFailed, setImgFailed] = useState(false);
   const tileSquircleRef = useSquircle<HTMLAnchorElement>(null, {
     radius: getAppleIconRadiusPx,
@@ -102,12 +104,14 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
       setEditMode(false);
       return;
     }
+    recordUsage(buildUrlUsageKey(data.url));
     openLink(data.url, openCase);
   };
 
   const handleAuxClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.button === 1 && !editMode) {
       e.preventDefault();
+      recordUsage(buildUrlUsageKey(data.url));
       openLink(data.url, 'newTab');
     }
   };

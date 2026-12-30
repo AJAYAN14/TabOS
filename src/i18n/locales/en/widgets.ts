@@ -96,7 +96,7 @@ export const enWidgets: typeof zhWidgets = {
   stackSizeMismatchHint: 'Different size — cannot stack',
   stackLimitHint: 'Max 8 cards per stack',
   widgetSizeLabel: 'Widget Size',
-  editWidgetsEllipsis: 'Edit Widgets…',
+  editWidgetsEllipsis: 'Add Widgets…',
   addShortcutEllipsis: 'Add Bookmark or Shortcut…',
   widgetGallerySearchPlaceholder: 'Search Widgets',
   widgetGalleryHint: 'Click or drag a widget to add it to your desktop',

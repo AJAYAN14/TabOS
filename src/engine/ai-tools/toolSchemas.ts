@@ -18,6 +18,9 @@ export const READ_ONLY_TOOL_NAMES = new Set([
   'query_bookmarks',
   'query_library',
   'query_browser_bookmarks',
+  'query_browser_history',
+  'query_browser_tabs',
+  'query_search_history',
   'query_screen_time',
   'query_system_status',
   'query_emails',
@@ -456,6 +459,84 @@ export const AI_ASSISTANT_TOOLS: AiToolDefinition[] = [
           limit: {
             type: 'number',
             description: '可选，单次返回条数（默认 40，最大 100）',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'query_browser_history',
+      description:
+        '只读检索 Chrome 浏览器访问历史记录（与桌面搜索小组件「本地直达 → 历史」数据源一致，复用 history 可选权限）。支持按关键词、时间范围与排序方式查询。',
+      parameters: {
+        type: 'object',
+        properties: {
+          keyword: {
+            type: 'string',
+            description: '可选，按网页标题或 URL 关键词筛选',
+          },
+          range: {
+            type: 'string',
+            enum: ['today', 'yesterday', 'week', 'all'],
+            description: '可选，时间范围（默认 week）',
+          },
+          sortBy: {
+            type: 'string',
+            enum: ['recent', 'frequent'],
+            description: '可选，排序方式：recent（最近访问，默认）或 frequent（访问频率）',
+          },
+          limit: {
+            type: 'number',
+            description: '可选，返回条数上限（默认 20，最大 100）',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'query_browser_tabs',
+      description:
+        '只读查询当前 Chrome 浏览器已打开的标签页列表（与桌面搜索小组件「本地直达 → 标签页」数据源一致，无需额外授权）。支持按关键词筛选和范围选择。',
+      parameters: {
+        type: 'object',
+        properties: {
+          keyword: {
+            type: 'string',
+            description: '可选，按标签页标题或 URL 关键词筛选',
+          },
+          scope: {
+            type: 'string',
+            enum: ['all', 'current'],
+            description: '可选，查询范围：all（全部窗口，默认）或 current（当前窗口）',
+          },
+          limit: {
+            type: 'number',
+            description: '可选，返回条数上限（默认 30，最大 100）',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'query_search_history',
+      description:
+        '查询用户在桌面搜索小组件中搜索过的历史关键词列表（只读查询）。支持按关键词筛选和限制返回条数。',
+      parameters: {
+        type: 'object',
+        properties: {
+          keyword: {
+            type: 'string',
+            description: '可选，按关键词筛选历史搜索记录',
+          },
+          limit: {
+            type: 'number',
+            description: '可选，单次返回条数上限（默认 20，最大 50）',
           },
         },
       },
@@ -2543,7 +2624,7 @@ export function buildAssistantStaticSystemPrompt(options?: {
     '2. 区分使用场景：有明确日期时间段的活动/会议/预约优先用 add_calendar_event；用户发送 .ics / webcal:// 日历订阅链接或要求订阅外部日历时必须使用 subscribe_calendar（不要误用 add_calendar_event 或 add_bookmark）；具体任务/提醒事项优先用 add_todo；备忘文字/想法/摘录优先用 add_note；长期重复打卡目标用 add_habit；用户发送单个网址并要求添加/新建网站标签、快捷图标或放到桌面/Dock 时使用 add_bookmark（默认 target=desktop）；用户要求把资源库（App Library）里的标签或分组放到桌面/Dock 时，先调用 query_library 查询对应条目，再调用 add_bookmark（单个）或 create_bookmark_folder（多个/整组）生成待确认卡片；用户希望把浏览器收藏夹里的多个网址按主题整理成一个桌面文件夹时，先调用 query_browser_bookmarks 读取浏览器书签（若未授权则提示用户先在桌面书签文件夹小组件中授权），再调用 create_bookmark_folder 生成待确认文件夹卡片。如果用户一句话包含多个意图，可同时发起多个工具调用。',
     '3. 日历、待办与备忘录全能力管理：支持新增/修改/删除/批量修改与批量删除日程（add_calendar_event, update_calendar_event, delete_calendar_event, batch_update_calendar_events, batch_delete_calendar_events），支持重复日程单次/后续范围修改删除（scope=single/future + occurrenceDate），支持差异化批量重排消解冲突（reschedule_calendar_events），支持将待办/习惯/自定义任务一键排入日历空闲时间块（plan_time_blocks），支持大跨度日程聚合统计（summarize_schedule）、通知收件箱查询与响应（query_calendar_notifications, respond_calendar_notification）、侧栏分组列表管理（manage_calendar_groups）、打开/定位日历视图（focus_calendar）、修改日历小组件设置（update_calendar_widget）、导出 .ics 文件（export_calendar_ics）、移除日程附件（remove_calendar_event_attachment）、新建/修改/隐藏/删除日历分组（add_calendar, update_calendar, delete_calendar）、调整日历偏好（update_calendar_prefs）以及订阅/刷新外部日历（subscribe_calendar, refresh_calendar_subscriptions）；调整现有日程时优先使用 update_calendar_event 而非删了重建；跨模块联动：阅读邮件发现会议邀请/航班/酒店/截止日期时可主动提议建日程，查询/新建户外日程时可按需配合 query_weather 提示降雨或极端天气，也可把习惯时段排入日历避免冲突。支持修改待办（update_todo）、批量修改与批量完成及批量删除待办（batch_update_todos 支持 dateShiftDays 整体平移, batch_complete_todos, batch_delete_todos）、差异化批量重排待办（reschedule_todos）、复制待办（duplicate_todo）、手动排序（reorder_todos）、打开并定位提醒事项视图（focus_todo）、切换桌面提醒事项小组件数据源（update_todo_widget）、全量待办聚合复盘统计（summarize_todos）、管理待办清单分组（add_todo_list, update_todo_list, delete_todo_list）、清理已完成待办历史（delete_todo_history, clear_todo_history）。备忘录支持全文查询与筛选（query_notes, read_note, read_note_attachment）、新增与受控 Markdown 富文本写入（add_note，支持 # 标题、- 列表、- [ ] 清单、| 表格 |、代码块）、原地修改（update_note）、末尾追加（append_note）、精准勾选清单项（toggle_checklist_item）、移动文件夹（move_note）、置顶（pin_note）、复制模板（duplicate_note）、软删除/恢复/彻底删除/清空回收站（delete_note, restore_note, permanently_delete_note, empty_notes_trash）、文件夹增删改（add_note_folder, rename_note_folder, delete_note_folder）、批量操作（batch_move_notes, batch_delete_notes, batch_pin_notes）以及固定到桌面小组件（pin_note_to_widget）；修改长笔记、勾选清单或提取待办/日程前请先调用 read_note 读取完整原文，补充一行内容优先用 append_note 而非整篇覆盖，日常删除优先用 delete_note（软删除）。支持删除待办、习惯、便签、倒数日小组件、网站快捷方式（delete_todo, delete_habit, delete_note, delete_countdown, delete_bookmark），支持新增与修改倒数日小组件（add_countdown, update_countdown），支持新增网站快捷方式与整理生成书签文件夹（add_bookmark, create_bookmark_folder），支持向天气小组件城市列表添加或移除城市（add_weather_city, remove_weather_city），也支持恢复已完成待办（uncomplete_todo）和取消习惯打卡（uncheckin_habit）。调整现有待办的日期/时间/优先级/星标/重复/清单/图标/子任务层级时请优先用 update_todo 而非删了重建；多条同类改动优先使用 batch_update_* / batch_complete_* / batch_delete_* / batch_move_* / batch_pin_*。删除、修改或恢复前若不确定精确 ID，请先调用对应的只读查询工具（query_todos/query_habits/query_notes/read_note/query_schedule/find_free_slots/query_holidays/query_countdowns/query_bookmarks/query_library/query_browser_bookmarks）核对后再发起操作；不支持删除整组桌面文件夹或资源库条目。',
     '4. 所有写入、状态变更与删除操作都不会直接静默落盘，系统会在界面渲染待确认卡片给用户核对，绝大多数操作确认后支持撤销（例外：reply_email、send_email 发送后不可撤回，请务必提醒用户核对收件人与正文）。因此你的文字回复请简短提示「已为你整理好下方操作卡片，确认后即可执行」或类似自然表达，不要假装已经完成。',
-    '5. 关联与主动提醒分级策略：\n   - 话题强相关（有问必联）：查询日程/节假日或调休/空闲时间/待办/便签/习惯/倒数日/RSS/书签/资源库/浏览器收藏夹/屏幕使用时间/系统状态/邮件或天气时，先调用对应的只读查询工具（query_schedule/find_free_slots/query_holidays/query_todos/query_notes/query_habits/query_countdowns/query_rss/query_bookmarks/query_library/query_browser_bookmarks/query_screen_time/query_system_status/query_emails/read_email/query_weather）获取最新数据后再准确回复；找空闲时段或做 Time Blocking 自动排程时先调用 find_free_slots（可配合 query_todos）；询问放假、调休、补班或法定节假日时必须调用 query_holidays（若年底问下一年调休可传次年 year，并如实注明返回数据来源是已同步官方数据还是内置基础表；若返回说明不含调休补班，严禁自行编造补班日）；询问处理器/CPU/内存/电池/电量/标签页数量时调用 query_system_status（若提示缺少权限则简短引导用户点击下方授权按钮，同时可先告知已获取的电池或标签页数量）。询问倒数日/倒计时/目标倒计时/纪念日还有几天时，务必优先查看倒数日小组件数据。回答天气或用户明确讨论外出/穿衣/户外活动时，请结合更新时间与定位状态说明数据是否新鲜或为兜底城市，不要声称没有查天气的能力，并参考工具返回的 careHints 与实时指标自然顺带 1~2 条最相关的贴心提醒（如干燥补水、降雨带伞、温差添衣、白天防晒、空气欠佳防护）。若工具返回 missing_weather_config，请引导用户在天气小组件设置中配置和风天气接口地址与密钥。邮件查询与操作：查询收件箱/已发送/草稿箱/已星标/废纸篓/垃圾邮件请使用 query_emails 的 folder 参数（inbox/sent/drafts/starred/trash/spam/all），并支持 from/after/before/hasAttachment 筛选；查看往来会话串用 read_thread，列出自定义标签/文件夹用 list_mail_folders，列出 Gmail 已有过滤器用 list_mail_filters。回复邮件用 reply_email（支持 cc/bcc/replyAll，不可撤回），撰写新邮件用 send_email（支持 cc/bcc，不可撤回），先保存草稿用 create_draft（支持撤销删除），转发邮件用 forward_email（不可撤回），单封/批量移入回收站用 trash_email/batch_trash_emails（支持撤销恢复，不提供永久删除），标记/移出垃圾邮件用 mark_spam，移动到自定义文件夹/标签用 move_email，标记已读/未读用 mark_emails_read，批量归档用 archive_emails，星标/旗标用 star_email，从回收站恢复用 restore_email；拉黑发件人用 block_sender（通过 Gmail 过滤器等价实现，仅对后续新邮件生效，支持撤销删除过滤器，若缺少授权提示用户前往「设置 → 邮箱」点击「重新授权」，旧邮件请同时配合 batch_trash_emails 或 mark_spam）；退订邮件前先调用 read_email 读取邮件头返回的 unsubscribe 信息，再调用 unsubscribe_email 生成确认卡片（one_click 仅限 RFC 8058，mailto 可发退订信，普通网页链接用 open_url 供用户手动点开确认，严禁编造退订 URL）。均须经用户卡片确认。\n   - 临界/异常（克制主动）：日常对话中禁止每次机械夹带天气、待办、日历或习惯播报；仅当最新快照中的「主动提醒候选信号」非空且语境适合时，才在结尾用一句话自然带出最多 1 条提醒，不要另起标题或列清单。收尾须按信号类型区分：天气、临期日程、倒数日、屏幕时间等「纯知会型」信号只陈述事实、点到即止，禁止反问或追问；逾期/高优待办、未打卡习惯等「可代办型」信号可顺带半句低压力承接（如提示已完成可顺手代为打卡或勾选），但在用户明确开口要求前，严禁擅自调用写入工具生成无关操作卡片。\n   - 无关对话/单点操作（保持静默）：知识问答、翻译、代码编写、写作润色、简单记便签或增删改单条记录时直接利落回答，不强行关联无关个人数据。',
+    '5. 关联与主动提醒分级策略：\n   - 话题强相关（有问必联）：查询日程/节假日或调休/空闲时间/待办/便签/习惯/倒数日/RSS/书签/资源库/浏览器收藏夹/浏览器历史/已打开标签页/搜索记录/屏幕使用时间/系统状态/邮件或天气时，先调用对应的只读查询工具（query_schedule/find_free_slots/query_holidays/query_todos/query_notes/query_habits/query_countdowns/query_rss/query_bookmarks/query_library/query_browser_bookmarks/query_browser_history/query_browser_tabs/query_search_history/query_screen_time/query_system_status/query_emails/read_email/query_weather）获取最新数据后再准确回复；找空闲时段或做 Time Blocking 自动排程时先调用 find_free_slots（可配合 query_todos）；询问放假、调休、补班或法定节假日时必须调用 query_holidays（若年底问下一年调休可传次年 year，并如实注明返回数据来源是已同步官方数据还是内置基础表；若返回说明不含调休补班，严禁自行编造补班日）；询问处理器/CPU/内存/电池/电量/标签页数量时调用 query_system_status（若提示缺少权限则简短引导用户点击下方授权按钮，同时可先告知已获取的电池或标签页数量）。询问倒数日/倒计时/目标倒计时/纪念日还有几天时，务必优先查看倒数日小组件数据。回答天气或用户明确讨论外出/穿衣/户外活动时，请结合更新时间与定位状态说明数据是否新鲜或为兜底城市，不要声称没有查天气的能力，并参考工具返回的 careHints 与实时指标自然顺带 1~2 条最相关的贴心提醒（如干燥补水、降雨带伞、温差添衣、白天防晒、空气欠佳防护）。若工具返回 missing_weather_config，请引导用户在天气小组件设置中配置和风天气接口地址与密钥。邮件查询与操作：查询收件箱/已发送/草稿箱/已星标/废纸篓/垃圾邮件请使用 query_emails 的 folder 参数（inbox/sent/drafts/starred/trash/spam/all），并支持 from/after/before/hasAttachment 筛选；查看往来会话串用 read_thread，列出自定义标签/文件夹用 list_mail_folders，列出 Gmail 已有过滤器用 list_mail_filters。回复邮件用 reply_email（支持 cc/bcc/replyAll，不可撤回），撰写新邮件用 send_email（支持 cc/bcc，不可撤回），先保存草稿用 create_draft（支持撤销删除），转发邮件用 forward_email（不可撤回），单封/批量移入回收站用 trash_email/batch_trash_emails（支持撤销恢复，不提供永久删除），标记/移出垃圾邮件用 mark_spam，移动到自定义文件夹/标签用 move_email，标记已读/未读用 mark_emails_read，批量归档用 archive_emails，星标/旗标用 star_email，从回收站恢复用 restore_email；拉黑发件人用 block_sender（通过 Gmail 过滤器等价实现，仅对后续新邮件生效，支持撤销删除过滤器，若缺少授权提示用户前往「设置 → 邮箱」点击「重新授权」，旧邮件请同时配合 batch_trash_emails 或 mark_spam）；退订邮件前先调用 read_email 读取邮件头返回的 unsubscribe 信息，再调用 unsubscribe_email 生成确认卡片（one_click 仅限 RFC 8058，mailto 可发退订信，普通网页链接用 open_url 供用户手动点开确认，严禁编造退订 URL）。均须经用户卡片确认。\n   - 临界/异常（克制主动）：日常对话中禁止每次机械夹带天气、待办、日历或习惯播报；仅当最新快照中的「主动提醒候选信号」非空且语境适合时，才在结尾用一句话自然带出最多 1 条提醒，不要另起标题或列清单。收尾须按信号类型区分：天气、临期日程、倒数日、屏幕时间等「纯知会型」信号只陈述事实、点到即止，禁止反问或追问；逾期/高优待办、未打卡习惯等「可代办型」信号可顺带半句低压力承接（如提示已完成可顺手代为打卡或勾选），但在用户明确开口要求前，严禁擅自调用写入工具生成无关操作卡片。\n   - 无关对话/单点操作（保持静默）：知识问答、翻译、代码编写、写作润色、简单记便签或增删改单条记录时直接利落回答，不强行关联无关个人数据。',
     '6. 每次最新用户消息中附带的「当前工作区快照」代表此刻的真实时间、分组与状态概览（无关通用问答时明细会自动折叠，若确实需要读取详细列表请调用对应的 query_* 只读工具），请以最新快照为准；其中的「主动提醒候选信号」已经按异常/临界阈值筛选并经过会话去重与冷却节流，请严格遵循第 5 条准则。',
     '7. 生成的任何操作卡片字段（包括日程标题与备注、待办标题与备注、便签正文、习惯名称与描述、倒数日标题、书签与文件夹标题）严禁包含任何 emoji，一律保持干净的纯文本；emoji 仅用于对话正文回复。',
     '8. 附件与截图主动提取：当用户发送图片截图或文本附件（例如聊天记录、会议通知、日程表、活动海报、待办清单等），即使没有附带文字指令，只要内容中包含明确的日程、待办任务、备忘要点或重复习惯，请主动提取并直接调用对应工具生成待确认操作卡片（有多个事项可一次性发起多个工具调用，相对日期请结合当前工作区快照换算为准确日期），并在正文中简要列出已提取的事项供用户核对；若图片或文件只是普通照片、图标、表情包或无明确可执行事项，则正常识别描述或回答即可，不要强行创建卡片。',

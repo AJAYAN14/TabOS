@@ -94,7 +94,7 @@ export const zhWidgets = {
   stackSizeMismatchHint: '尺寸不同，无法叠放',
   stackLimitHint: '叠放已达 8 张上限',
   widgetSizeLabel: '小组件尺寸',
-  editWidgetsEllipsis: '编辑小组件…',
+  editWidgetsEllipsis: '添加小组件…',
   addShortcutEllipsis: '添加书签与快捷方式…',
   widgetGallerySearchPlaceholder: '搜索小组件',
   widgetGalleryHint: '点击或拖放小组件以添加到桌面',

@@ -12,6 +12,7 @@ import {
 import type { NoteFolder } from '../../../types';
 import { useT } from '../../../i18n';
 import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../../hooks/motion/useGenieWindowManager';
+import { CollapsibleSidebar } from '../../ui/CollapsibleSidebar';
 import {
   ALL_NOTES_FOLDER_ID,
   DEFAULT_NOTE_FOLDER_ID,
@@ -250,25 +251,16 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = ({
   const sidebarWidth = fullscreen ? '228px' : '212px';
 
   return (
-    <div
-      style={{
-        width: open ? sidebarWidth : '0px',
-      }}
-      className={`shrink-0 overflow-hidden transition-[width,opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-        open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-      }`}
-      aria-hidden={!open}
+    <CollapsibleSidebar
+      open={open}
+      widthStyle={sidebarWidth}
+      className={
+        systemDark
+          ? 'border-white/[0.08] bg-[#262629]'
+          : 'border-black/[0.07] bg-[#f2f2f7]'
+      }
+      innerClassName="relative select-none"
     >
-      <aside
-        style={{ width: sidebarWidth }}
-        className={`relative flex h-full shrink-0 flex-col select-none border-r transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          open ? 'translate-x-0' : '-translate-x-3'
-        } ${
-          systemDark
-            ? 'border-white/[0.07] bg-[#252629]'
-            : 'border-black/[0.055] bg-[#f5f5f7]'
-        }`}
-      >
       <header className="flex h-[52px] shrink-0 items-center justify-end gap-2 px-3">
         <div className="flex items-center gap-0.5">
           <button
@@ -511,7 +503,6 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = ({
         </div>,
         document.body
       )}
-      </aside>
-    </div>
+    </CollapsibleSidebar>
   );
 };

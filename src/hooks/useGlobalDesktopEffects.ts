@@ -161,6 +161,7 @@ export function useGlobalDesktopEffects(options: GlobalDesktopEffectsOptions = {
       }
 
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        if (document.querySelector('[data-desktop-search-overlay="true"]')) return;
         const idx = screens.findIndex((s) => s.id === activeScreenId);
         if (idx === -1) return;
         if (e.key === 'ArrowRight' && idx < screens.length - 1) {
@@ -195,6 +196,7 @@ export function useGlobalDesktopEffects(options: GlobalDesktopEffectsOptions = {
         el?.closest('[data-widget-appearance-popover="true"]') ||
         el?.closest('[data-widget-context-menu="true"]') ||
         el?.closest('[data-desktop-context-menu="true"]') ||
+        el?.closest('[data-desktop-search-overlay="true"]') ||
         el?.closest('[data-screen-switcher-menu="true"]') ||
         el?.closest('[data-edit-mode-bar="true"]') ||
         el?.closest('[data-dock-container="true"]') ||

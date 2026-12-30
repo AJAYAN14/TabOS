@@ -840,6 +840,14 @@ export interface AppSettings {
   todoAiAutoApproveSafe?: boolean;
 }
 
+export interface UsageStatEntry {
+  count: number;
+  lastUsedAt: number;
+  hourBuckets?: Record<string, number>;
+}
+
+export type UsageStatsMap = Record<string, UsageStatEntry>;
+
 export interface PersistedState {
   version: number;
   screens: Screen[];
@@ -855,6 +863,7 @@ export interface PersistedState {
   calendarEvents?: CalendarEvent[];
   calendarPrefs?: CalendarPrefs;
   searchHistory?: string[];
+  usageStats?: UsageStatsMap;
   weatherCities?: SavedWeatherCity[];
   libraryItems?: AppLibraryItem[];
   libraryGroups?: AppLibraryGroup[];

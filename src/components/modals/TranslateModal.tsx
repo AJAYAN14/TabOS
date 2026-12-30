@@ -20,6 +20,7 @@ import type {
 } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
+import { CollapsibleSidebar } from '../ui/CollapsibleSidebar';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import {
   getTranslateLanguageOption,
@@ -389,22 +390,17 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
       }
     >
       <div className="flex flex-1 min-h-0 flex-row overflow-hidden">
-        {/* 可开关的左侧实体侧边栏（Apple 弹簧推拉动画） */}
-        <aside
-          aria-hidden={!sidebarOpen}
-          className={`shrink-0 overflow-hidden transition-[width,opacity,border-color] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        <CollapsibleSidebar
+          open={sidebarOpen}
+          widthClass="w-[270px] sm:w-[290px]"
+          className={`${
             sidebarOpen
-              ? `w-[270px] sm:w-[290px] opacity-100 border-r ${
-                  systemDark ? 'border-white/[0.08]' : 'border-black/[0.06]'
-                }`
-              : 'w-0 opacity-0 border-r-0 pointer-events-none'
+              ? systemDark
+                ? 'border-white/[0.08]'
+                : 'border-black/[0.06]'
+              : ''
           } ${systemDark ? 'bg-[#242426]' : 'bg-[#f7f7f9]'}`}
         >
-          <div
-            className={`flex h-full w-[270px] sm:w-[290px] flex-col transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-              sidebarOpen ? 'translate-x-0' : '-translate-x-3'
-            }`}
-          >
             <div
               className={`p-4 space-y-3 border-b ${
                 systemDark ? 'border-white/[0.07]' : 'border-black/[0.06]'
@@ -544,8 +540,7 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
                 })
               )}
             </div>
-          </div>
-        </aside>
+        </CollapsibleSidebar>
 
         {/* 右侧主画布 */}
         <div className="flex flex-1 min-w-0 flex-col">

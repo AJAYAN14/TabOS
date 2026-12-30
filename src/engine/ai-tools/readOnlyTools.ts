@@ -42,6 +42,7 @@ import {
   getSystemMemoryInfo,
   hasOptionalPermissions,
   isExtensionEnv,
+  queryBrowserHistory,
   queryBrowserTabs,
   type SystemCpuUsageSnapshot,
 } from '../../platform/browser';
@@ -446,6 +447,105 @@ async function executeQueryBrowserBookmarksTool(
   });
 }
 
+async function executeQueryBrowserHistoryTool(
+  args: Record<string, unknown>
+): Promise<string> {
+  if (!isExtensionEnv()) {
+    return JSON.stringify({
+      ok: false,
+      reason: 'not_extension',
+      message: '当前为 Web 预览环境，无法读取浏览器访问历史（请在 Chrome 扩展中使用）',
+    });
+  }
+  const canRead = await hasOptionalPermissions(['history']);
+  if (!canRead) {
+    return JSON.stringify({
+      ok: false,
+      reason: 'permission_required',
+      message:
+        '尚未授予浏览器历史记录读取权限，界面已自动在回复下方弹出授权按钮卡片。请简短引导用户直接点击下方按钮授权即可自动继续。',
+    });
+  }
+
+  const keyword = typeof args.keyword === 'string' ? args.keyword.trim() : '';
+  const rawRange = typeof args.range === 'string' ? args.range : 'week';
+  const range =
+    rawRange === 'today' || rawRange === 'yesterday' || rawRange === 'week' || rawRange === 'all'
+      ? rawRange
+      : 'week';
+  const sortBy = args.sortBy === 'frequent' ? 'frequent' : 'recent';
+  const rawLimit =
+    typeof args.limit === 'number' && Number.isFinite(args.limit) && args.limit > 0
+      ? Math.floor(args.limit)
+      : 20;
+  const limit = Math.min(100, Math.max(1, rawLimit));
+
+  const entries = await queryBrowserHistory({
+    query: keyword,
+    range,
+    sortBy,
+    maxResults: Math.max(limit, 50),
+  });
+
+  const items = entries.slice(0, limit).map((entry) => ({
+    title: entry.title,
+    url: entry.url,
+    lastVisitTime: entry.lastVisitTime,
+    visitCount: entry.visitCount,
+  }));
+
+  return JSON.stringify({
+    ok: true,
+    range,
+    sortBy,
+    matchedCount: entries.length,
+    items,
+  });
+}
+
+async function executeQueryBrowserTabsTool(
+  args: Record<string, unknown>
+): Promise<string> {
+  if (!isExtensionEnv()) {
+    return JSON.stringify({
+      ok: false,
+      reason: 'not_extension',
+      message: '当前为 Web 预览环境，无法读取已打开的标签页（请在 Chrome 扩展中使用）',
+    });
+  }
+
+  const scope = args.scope === 'current' ? 'current' : 'all';
+  const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
+  const rawLimit =
+    typeof args.limit === 'number' && Number.isFinite(args.limit) && args.limit > 0
+      ? Math.floor(args.limit)
+      : 30;
+  const limit = Math.min(100, Math.max(1, rawLimit));
+
+  const tabs = await queryBrowserTabs(scope);
+  const filtered = keyword
+    ? tabs.filter(
+        (t) =>
+          t.title.toLowerCase().includes(keyword) ||
+          t.url.toLowerCase().includes(keyword)
+      )
+    : tabs;
+
+  return JSON.stringify({
+    ok: true,
+    scope,
+    total: tabs.length,
+    matchedCount: filtered.length,
+    items: filtered.slice(0, limit).map((t) => ({
+      id: t.id,
+      windowId: t.windowId,
+      title: t.title,
+      url: t.url,
+      active: t.active,
+    })),
+  });
+}
+
 async function executeQuerySystemStatusTool(): Promise<string> {
   const inExtension = isExtensionEnv();
   const batteryPromise = getSystemBatteryInfo();
@@ -722,6 +822,12 @@ export async function executeReadOnlyToolAsync(
   }
   if (call.function.name === 'query_browser_bookmarks') {
     return executeQueryBrowserBookmarksTool(safeParseArgs(call.function.arguments));
+  }
+  if (call.function.name === 'query_browser_history') {
+    return executeQueryBrowserHistoryTool(safeParseArgs(call.function.arguments));
+  }
+  if (call.function.name === 'query_browser_tabs') {
+    return executeQueryBrowserTabsTool(safeParseArgs(call.function.arguments));
   }
   if (call.function.name === 'query_system_status') {
     return executeQuerySystemStatusTool();
@@ -2035,6 +2141,25 @@ export function executeReadOnlyTool(
           categoryTitle: e.categoryTitle,
           source: e.source,
         })),
+      });
+    }
+
+    case 'query_search_history': {
+      const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
+      const rawLimit =
+        typeof args.limit === 'number' && Number.isFinite(args.limit) && args.limit > 0
+          ? Math.floor(args.limit)
+          : 20;
+      const limit = Math.min(50, Math.max(1, rawLimit));
+      const allHistory = Array.isArray(snapshot.searchHistory) ? snapshot.searchHistory : [];
+      const filtered = keyword
+        ? allHistory.filter((item) => item.toLowerCase().includes(keyword))
+        : allHistory;
+      return JSON.stringify({
+        ok: true,
+        total: allHistory.length,
+        matchedCount: filtered.length,
+        items: filtered.slice(0, limit),
       });
     }
 

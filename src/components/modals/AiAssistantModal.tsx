@@ -45,6 +45,8 @@ interface AiAssistantModalProps {
   initialPrompt?: string;
   initialDraftOnly?: boolean;
   onConsumeInitialPrompt?: () => void;
+  initialSessionId?: string;
+  onConsumeInitialSessionId?: () => void;
   onOpenAiSettings: () => void;
   onOpenNote?: (noteId: string) => void;
   onMinimizeWindow?: (
@@ -64,6 +66,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   initialPrompt,
   initialDraftOnly = false,
   onConsumeInitialPrompt,
+  initialSessionId,
+  onConsumeInitialSessionId,
   onOpenAiSettings,
   onOpenNote,
   onMinimizeWindow,
@@ -167,6 +171,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     initialPrompt,
     initialDraftOnly,
     onConsumeInitialPrompt,
+    initialSessionId,
+    onConsumeInitialSessionId,
     aiSettings,
     aiReady,
     lang,

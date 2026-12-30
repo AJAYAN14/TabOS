@@ -1,6 +1,6 @@
 ---
 trigger: model_decision
-description: "TabOS 项目专用开发约束：React 19 + TypeScript + Vite + Tailwind CSS v4 + Zustand + Chrome MV3 双端构建红线、持久化安全、本地资产规范与测试规范"
+description: "TabOS 项目专用开发约束：React 19 + TypeScript + Vite + Tailwind CSS v4 + Zustand + Chrome MV3 双端构建红线、G3/Squircle 圆角规范、持久化安全、本地资产规范与测试规范"
 ---
 
 # TabOS 工程专属开发硬约束规则（Antigravity 专用）
@@ -81,3 +81,8 @@ description: "TabOS 项目专用开发约束：React 19 + TypeScript + Vite + Ta
 6. **右键菜单与定位浮层统一规范（防 `position: fixed` 偏移红线）**：
    - 新增右键菜单必须优先复用公共组件 `src/components/ui/ContextMenu.tsx`；
    - 所有基于 `e.clientX / e.clientY` 或 `getBoundingClientRect()` 定位的 `position: fixed` 右键菜单与 Popover 浮层**必须使用 `createPortal(..., document.body)` 挂载**，严禁直接渲染在带 `transform`、`will-change-transform`、`filter` 或 `perspective` 的弹窗/卡片容器内部，避免 CSS 包含块劫持导致菜单脱离鼠标位置跑偏。
+7. **G3（Squircle）超椭圆圆角强制接入规范**：
+   - **默认强制接入**：凡新增或改造涉及非纯正圆（`rounded-full` / `50%`）圆角的界面元素（包括卡片、小组件容器、弹窗、浮层、菜单、胶囊形变组件与非圆形大按钮等），**必须优先接入项目 G3 超椭圆实现**（静态/响应式组件使用 `useSquircle`，逐帧几何形变动效使用 `applyLiveSquircle`，统一曲率常量 `APPLE_SQUIRCLE_SMOOTHING = 0.6`），严禁仅写普通 CSS `rounded-*` / `border-radius` 交差；
+   - **与毛玻璃/阴影/渐变并存时的分层要求**：严格遵守第 5.5 条红线——严禁在同一节点混用 `useSquircle` / `applyLiveSquircle` 与 `backdrop-filter`、`box-shadow` 或 `linear-gradient`；需要同时拥有毛玻璃、外阴影与 G3 圆角时，必须拆分为独立的平级兄弟层（外阴影层 / 纯 `backdrop-filter` 毛玻璃层 / 仅负责底色或描边的 G3 超椭圆层 / 独立内容裁剪层），防止 `clip-path` 形成 Backdrop Root 截断毛玻璃或抹空阴影；
+   - **形变动效清理要求**：使用 `applyLiveSquircle` 驱动逐帧形变（如胶囊 → G3 圆角矩形）的组件，必须在关闭完成与卸载清理阶段调用 `removeLiveSquircle`，避免残留内联 `clip-path` 或 SVG；
+   - **例外说明**：极小装饰点/纯圆形头像（`50%`）、滚动条、或受限无法安全分层的纯第三方节点可保留普通 CSS 圆角，但若未接入 G3 必须在交付说明中显式标注原因。

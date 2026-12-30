@@ -598,6 +598,12 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
     return t.widgetSizeBadgeSmall;
   };
 
+  const sizeRank = (w: number, h: number) => {
+    if (w >= 2 && h >= 2) return 2;
+    if (w >= 2) return 1;
+    return 0;
+  };
+
   const step = cellSize + gap;
   const ghostStyle: React.CSSProperties | null =
     dragState?.active && dragState.targetCell && dragState.gridRect
@@ -808,14 +814,14 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
             </aside>
 
             <section className="flex flex-1 min-w-0 flex-col overflow-hidden">
-              <header className="flex items-center justify-between gap-3 px-6 pt-4 pb-2 shrink-0">
+              <header className="flex items-center justify-between gap-3 px-4 pt-3 pb-2 shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
                   {focusedWidget && !searchQuery.trim() && (
                     <button
                       type="button"
                       onClick={() => setFocusedWidget(null)}
                       aria-label={t.widgetGalleryAll}
-                      className={`-ml-1.5 flex h-6 w-6 items-center justify-center rounded-md transition-colors cursor-pointer ${
+                      className={`-ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors cursor-pointer ${
                         systemDark
                           ? 'text-white/60 hover:bg-white/[0.10] hover:text-white'
                           : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
@@ -824,34 +830,58 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                       <ChevronLeft className="h-4 w-4" />
                     </button>
                   )}
-                  <h2 className="text-[15px] font-semibold tracking-[-0.015em] truncate">
+                  <h2 className="text-[14.5px] font-semibold tracking-[-0.015em] shrink-0">
                     {headingTitle}
                   </h2>
+                  {(displayReplaceTarget || addedHint) && (
+                    <span
+                      className={`hidden sm:inline truncate text-[11.5px] ${
+                        systemDark ? 'text-white/48' : 'text-[#8e8e93]'
+                      }`}
+                    >
+                      {displayReplaceTarget
+                        ? t.widgetReplaceHint.replace('{size}', replaceSizeText)
+                        : addedHint}
+                    </span>
+                  )}
                 </div>
 
-                <div className="sm:hidden relative w-[48%] max-w-[180px]">
-                  <Search
-                    className={`pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 ${
-                      systemDark ? 'text-white/40' : 'text-black/38'
-                    }`}
-                  />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={t.widgetGallerySearchPlaceholder}
-                    className={`w-full rounded-[8px] pl-7 pr-3 py-1 text-[12px] outline-none ${
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="sm:hidden relative w-[140px]">
+                    <Search
+                      className={`pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 ${
+                        systemDark ? 'text-white/40' : 'text-black/38'
+                      }`}
+                    />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={t.widgetGallerySearchPlaceholder}
+                      className={`w-full rounded-[8px] pl-7 pr-2.5 py-1 text-[12px] outline-none ${
+                        systemDark
+                          ? 'bg-white/[0.09] text-white placeholder:text-white/40'
+                          : 'bg-black/[0.055] text-[#1d1d1f] placeholder:text-black/40'
+                      }`}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className={`shrink-0 rounded-full px-3.5 h-[26px] text-[12px] font-medium text-white active:scale-[0.96] transition-colors cursor-pointer ${
                       systemDark
-                        ? 'bg-white/[0.09] text-white placeholder:text-white/40'
-                        : 'bg-black/[0.055] text-[#1d1d1f] placeholder:text-black/40'
+                        ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
+                        : 'bg-[#007aff] hover:bg-[#0066d6]'
                     }`}
-                  />
+                  >
+                    {t.done}
+                  </button>
                 </div>
               </header>
 
               <div
                 ref={scrollAreaRef}
-                className="flex-1 overflow-y-auto px-6 pb-4 space-y-6"
+                className="flex-1 overflow-y-auto px-4 pb-3 pt-1"
               >
                 {filteredWidgets.length === 0 ? (
                   <div
@@ -864,69 +894,40 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                       : t.widgetGalleryEmpty}
                   </div>
                 ) : (
-                  filteredWidgets.map((meta) => {
-                    const allVariants = WIDGET_VARIANTS[meta.key]
-                      .filter(
-                        (v) =>
-                          !displayReplaceTarget ||
-                          (v.w === displayReplaceTarget.w && v.h === displayReplaceTarget.h)
-                      )
-                      .map((v) => resolveWidgetVariantForLang(v, lang));
-                    const showAllVariants =
-                      Boolean(displayReplaceTarget) ||
-                      Boolean(focusedWidget && !searchQuery.trim());
-                    const variants = showAllVariants
-                      ? allVariants
-                      : pickDistinctSizeVariants(allVariants);
-                    const title = widgetTitleMap[meta.key];
-                    const showSectionHeader =
-                      Boolean(displayReplaceTarget) || !showAllVariants;
+                  <div className="space-y-4">
+                    {([0, 1, 2] as const).map((rank) => {
+                      const items = filteredWidgets
+                        .flatMap((meta) => {
+                          const allVariants = WIDGET_VARIANTS[meta.key]
+                            .filter(
+                              (v) =>
+                                !displayReplaceTarget ||
+                                (v.w === displayReplaceTarget.w && v.h === displayReplaceTarget.h)
+                            )
+                            .map((v) => resolveWidgetVariantForLang(v, lang));
+                          const isFocusedSingle = Boolean(focusedWidget && !searchQuery.trim());
+                          const showAllVariants = Boolean(displayReplaceTarget) || isFocusedSingle;
+                          const variants = showAllVariants
+                            ? allVariants
+                            : pickDistinctSizeVariants(allVariants);
+                          const title = widgetTitleMap[meta.key];
 
-                    return (
-                      <div key={meta.key} className="space-y-3">
-                        {showSectionHeader && (
-                          <div className="flex items-center justify-between">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFocusedWidget(meta.key);
-                                setSearchQuery('');
-                              }}
-                              className={`inline-flex items-center gap-2 text-[13px] font-semibold cursor-pointer transition-colors ${
-                                systemDark
-                                  ? 'text-white/88 hover:text-white'
-                                  : 'text-[#1d1d1f]/88 hover:text-[#1d1d1f]'
-                              }`}
-                            >
-                              <span className="h-[18px] w-[18px] shrink-0 overflow-hidden rounded-[5px] shadow-2xs">
-                                <WidgetAppIcon widgetKey={meta.key} lang={lang} compact />
-                              </span>
-                              <span>{title}</span>
-                            </button>
-                            {allVariants.length > variants.length && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setFocusedWidget(meta.key);
-                                  setSearchQuery('');
-                                }}
-                                className={`text-[11.5px] tabular-nums cursor-pointer transition-colors ${
-                                  systemDark
-                                    ? 'text-white/48 hover:text-white/80'
-                                    : 'text-[#8e8e93] hover:text-[#3a3a3c]'
-                                }`}
-                              >
-                                {t.widgetGalleryStylesCount.replace(
-                                  '{count}',
-                                  String(allVariants.length)
-                                )}
-                              </button>
-                            )}
-                          </div>
-                        )}
+                          return variants.map((variant, idx) => ({
+                            meta,
+                            variant,
+                            idx,
+                            title,
+                            isFocusedSingle,
+                            showAllVariants,
+                          }));
+                        })
+                        .filter(({ variant }) => sizeRank(variant.w, variant.h) === rank);
 
-                        <div className="flex flex-wrap items-end gap-5">
-                          {variants.map((variant, idx) => {
+                      if (items.length === 0) return null;
+
+                      return (
+                        <div key={rank} className="flex flex-wrap items-end gap-x-3.5 gap-y-4">
+                          {items.map(({ meta, variant, idx, title, isFocusedSingle, showAllVariants }) => {
                             const { boxW, boxH } = getPreviewDimensions(variant.w, variant.h);
                             const naturalW =
                               variant.w * cellSize + (variant.w - 1) * gap;
@@ -936,16 +937,22 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                             const variantStyleName = showAllVariants
                               ? resolveWidgetVariantStyleLabel(variant, t)
                               : null;
-                            const badgeCaption = variantStyleName
-                              ? `${variantStyleName} · ${sizeLabel(variant.w, variant.h)}`
-                              : sizeLabel(variant.w, variant.h);
+                            const cardCaption = isFocusedSingle
+                              ? variantStyleName || sizeLabel(variant.w, variant.h)
+                              : variantStyleName
+                              ? `${title} · ${variantStyleName}`
+                              : `${title} · ${sizeLabel(variant.w, variant.h)}`;
+                            const ariaCaption = variantStyleName
+                              ? `${title} · ${variantStyleName} · ${sizeLabel(variant.w, variant.h)}`
+                              : `${title} · ${sizeLabel(variant.w, variant.h)}`;
 
                             return (
                               <div
                                 key={`${meta.key}-${variant.w}x${variant.h}-${idx}`}
                                 role="button"
                                 tabIndex={0}
-                                aria-label={`${title} · ${badgeCaption}`}
+                                title={ariaCaption}
+                                aria-label={ariaCaption}
                                 onPointerDown={(e) => handleCardPointerDown(e, variant, title)}
                                 onClick={() => handleCardAdd(variant, title)}
                                 onKeyDown={(e) => {
@@ -954,7 +961,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                                     handleCardAdd(variant, title);
                                   }
                                 }}
-                                className={`group flex flex-col items-center gap-2 focus:outline-none active:scale-[0.98] transition-transform select-none ${
+                                className={`group flex flex-col items-center gap-1.5 focus:outline-none active:scale-[0.98] transition-transform select-none ${
                                   displayReplaceTarget
                                     ? 'cursor-pointer'
                                     : 'cursor-grab active:cursor-grabbing'
@@ -993,46 +1000,22 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                                   </span>
                                 </div>
                                 <span
-                                  className={`max-w-[164px] truncate text-[11.5px] font-medium leading-none ${
+                                  style={{ maxWidth: `${boxW}px` }}
+                                  className={`truncate text-[11px] font-medium leading-tight ${
                                     systemDark ? 'text-white/58' : 'text-[#6e6e73]'
                                   }`}
                                 >
-                                  {badgeCaption}
+                                  {cardCaption}
                                 </span>
                               </div>
                             );
                           })}
                         </div>
-                      </div>
-                    );
-                  })
+                      );
+                    })}
+                  </div>
                 )}
               </div>
-
-              <footer
-                className={`flex h-[46px] shrink-0 items-center justify-between border-t px-6 ${dividerColor}`}
-              >
-                <span
-                  className={`truncate text-[12px] ${
-                    systemDark ? 'text-white/55' : 'text-[#6e6e73]'
-                  }`}
-                >
-                  {displayReplaceTarget
-                    ? t.widgetReplaceHint.replace('{size}', replaceSizeText)
-                    : addedHint}
-                </span>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className={`shrink-0 rounded-full px-4 h-[28px] text-[12.5px] font-medium text-white active:scale-[0.96] transition-colors cursor-pointer ${
-                    systemDark
-                      ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-                      : 'bg-[#007aff] hover:bg-[#0066d6]'
-                  }`}
-                >
-                  {t.done}
-                </button>
-              </footer>
             </section>
         </GlassSurface>
       </div>

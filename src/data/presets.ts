@@ -236,6 +236,7 @@ export const PRESET_SITES: PresetSite[] = [
   { title: '花瓣网', url: 'https://huaban.com', background: '#F04E51', iconBg: '#f04e51', icon: './static/images/bookmarks/huaban.png', category: 'graphic' },
   { title: '站酷', url: 'https://www.zcool.com.cn', background: '#FFE300', iconBg: '#ffffff', icon: './static/images/bookmarks/zcool.png', category: 'graphic' },
   { title: 'Figma', url: 'https://www.figma.com', background: '#1E1E1E', iconBg: '#1e1e1e', icon: './static/images/bookmarks/figma.svg', category: 'graphic' },
+  { title: 'Google Stitch', url: 'https://stitch.withgoogle.com/', background: '#0A0D14', iconBg: '#0a0d14', icon: './static/images/bookmarks/google-stitch.png', category: 'graphic' },
   { title: 'Dribbble', url: 'https://dribbble.com', background: '#34E7E4', iconBg: '#ea4a87', icon: './static/images/bookmarks/dribbble.png', category: 'graphic' },
   { title: '即时设计', url: 'https://js.design', background: '#262933', iconBg: '#262933', icon: './static/images/bookmarks/jsdesign.png', category: 'graphic' },
   { title: '蓝湖', url: 'https://lanhuapp.com', background: '#2878FF', iconBg: '#ffffff', icon: './static/images/bookmarks/lanhu.png', category: 'graphic' },

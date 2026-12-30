@@ -378,8 +378,8 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08]';
 
   const floatingSidebarClass = systemDark
-    ? 'bg-[#2a2a2d]/96 ring-1 ring-inset ring-white/[0.1] shadow-[0_6px_18px_rgba(0,0,0,0.34)]'
-    : 'bg-[#ebebed] ring-1 ring-inset ring-black/[0.06] shadow-[0_2px_10px_rgba(0,0,0,0.055)]';
+    ? 'bg-[#262629] border-white/[0.08]'
+    : 'bg-[#f2f2f7] border-black/[0.07]';
 
   const flatControlPillClass = systemDark
     ? 'bg-white/[0.08] hover:bg-white/[0.14] text-white/92 ring-1 ring-inset ring-white/[0.12] shadow-[0_1px_3px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-md'
@@ -390,8 +390,6 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     : 'bg-white/90 text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07] shadow-[0_1px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md';
 
   const gridLineClass = systemDark ? 'border-white/[0.08]' : 'border-[#e6e6ea]';
-  const sidebarMotionClass =
-    'transition-[width,max-height,padding,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none';
 
   const nowMinutesOfDay = nowTick.getHours() * 60 + nowTick.getMinutes();
 
@@ -829,7 +827,6 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             inboxMode={inboxOpen}
             agendaUpcomingItems={derived.agendaUpcomingItems}
             agendaPastItems={derived.agendaPastItems}
-            sidebarMotionClass={sidebarMotionClass}
             floatingSidebarClass={floatingSidebarClass}
             systemDark={systemDark}
             lang={lang}

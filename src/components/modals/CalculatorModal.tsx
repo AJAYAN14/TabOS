@@ -17,6 +17,7 @@ import type {
 } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
+import { CollapsibleSidebar } from '../ui/CollapsibleSidebar';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import {
   convertUnit,
@@ -484,22 +485,17 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
       }
     >
       <div className="flex flex-1 min-h-0 flex-row overflow-hidden">
-        {/* 左侧可折叠历史记录侧边栏 */}
-        <aside
-          aria-hidden={!sidebarOpen}
-          className={`shrink-0 overflow-hidden transition-[width,opacity,border-color] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        <CollapsibleSidebar
+          open={sidebarOpen}
+          widthClass="w-[240px] sm:w-[260px]"
+          className={`${
             sidebarOpen
-              ? `w-[240px] sm:w-[260px] opacity-100 border-r ${
-                  systemDark ? 'border-white/[0.08]' : 'border-black/[0.06]'
-                }`
-              : 'w-0 opacity-0 border-r-0 pointer-events-none'
+              ? systemDark
+                ? 'border-white/[0.08]'
+                : 'border-black/[0.06]'
+              : ''
           } ${systemDark ? 'bg-[#242426]' : 'bg-[#f7f7f9]'}`}
         >
-          <div
-            className={`flex h-full w-[240px] sm:w-[260px] flex-col transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-              sidebarOpen ? 'translate-x-0' : '-translate-x-3'
-            }`}
-          >
             <div
               className={`flex items-center justify-between px-4 py-3 border-b ${
                 systemDark ? 'border-white/[0.07]' : 'border-black/[0.06]'
@@ -560,8 +556,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                 ))
               )}
             </div>
-          </div>
-        </aside>
+        </CollapsibleSidebar>
 
         {/* 主工作区 */}
         <div className="flex flex-1 min-w-0 flex-col justify-between p-5 gap-4 overflow-y-auto">

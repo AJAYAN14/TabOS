@@ -13,6 +13,7 @@ import {
 import { ALL_BOOKMARKS_FOLDER_ID, type BookmarkFolderWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
+import { buildUrlUsageKey } from '../../utils/spotlightRecommendations';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { Modal } from '../ui/Modal';
 import { SiteTinyFavicon } from '../widgets/BrowserWidgetShared';
@@ -669,7 +670,10 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                     <button
                       key={bm.id}
                       type="button"
-                      onClick={() => openLink(bm.url, openCase)}
+                      onClick={() => {
+                        useAppStore.getState().recordUsage(buildUrlUsageKey(bm.url));
+                        openLink(bm.url, openCase);
+                      }}
                       title={bm.url}
                       className={`group flex min-w-0 items-center gap-2.5 rounded-[10px] border px-2.5 py-2 text-left transition cursor-pointer ${
                         systemDark

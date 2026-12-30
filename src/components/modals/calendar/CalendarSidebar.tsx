@@ -20,6 +20,7 @@ import {
   type CalendarCell,
 } from '../../../engine/calendar';
 import type { LocaleMessages } from '../../../i18n';
+import { CollapsibleSidebar } from '../../ui/CollapsibleSidebar';
 import {
   SubscriptionWavesIcon,
   type CalendarContextMenuState,
@@ -34,7 +35,6 @@ interface CalendarSidebarProps {
   agendaPastItems?: readonly CalendarAgendaItem[];
   inboxPendingItems?: readonly CalendarNotification[];
   inboxRepliedItems?: readonly CalendarNotification[];
-  sidebarMotionClass: string;
   floatingSidebarClass: string;
   systemDark: boolean;
   lang: 'zh-CN' | 'en';
@@ -82,7 +82,6 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
   inboxMode = false,
   agendaUpcomingItems = [],
   agendaPastItems = [],
-  sidebarMotionClass,
   floatingSidebarClass,
   systemDark,
   lang,
@@ -142,22 +141,14 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
   }, [calendars, calendarPrefs.calendarGroups, t.calendarCalendarsSection]);
 
   return (
-  <aside
-    aria-hidden={!sidebarOpen}
-    inert={!sidebarOpen}
-    className={`shrink-0 overflow-hidden ${sidebarMotionClass} ${
-      sidebarOpen
-        ? 'w-full max-h-[44%] p-2 pb-1 opacity-100 sm:max-h-none sm:w-[234px] sm:p-2.5 sm:pr-1'
-        : 'w-full max-h-0 p-0 opacity-0 pointer-events-none sm:max-h-none sm:w-0'
-    }`}
+  <CollapsibleSidebar
+    open={sidebarOpen}
+    mobileCollapse
+    widthClass="sm:w-[234px]"
+    innerWidthClass="w-full sm:w-[234px]"
+    className={floatingSidebarClass}
+    innerClassName="justify-between pt-[52px] overflow-hidden"
   >
-    <div
-      className={`flex h-full w-full sm:w-[220px] flex-col justify-between rounded-[16px] pt-[42px] overflow-hidden transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${floatingSidebarClass} ${
-        sidebarOpen
-          ? 'translate-y-0 sm:translate-x-0 opacity-100'
-          : '-translate-y-2 sm:translate-y-0 sm:-translate-x-5 opacity-0'
-      }`}
-    >
       <div
         onContextMenu={(e) => {
           if (inboxMode) return;
@@ -667,7 +658,6 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
           })}
         </div>
       </div>
-    </div>
-  </aside>
+  </CollapsibleSidebar>
   );
 };

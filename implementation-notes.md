@@ -1,3 +1,25 @@
+# 桌面搜索（Spotlight）胶囊形变打开/关闭动画重构实现记录
+
+## 目标范围
+将 `DesktopSearchOverlay` 的打开与关闭动画重构为对齐 iOS / iPadOS 主屏幕点击底部「搜索」胶囊唤醒 Spotlight 的原生连续形变效果，并联动底部 `ScreenSwitcher` 搜索按钮交接与桌面 `.folder-depth-active` 微退景深。
+
+## 关键设计与取舍
+- **双通道耦合弹簧（`flightSpring` + `drawerSpring`）**：将水平舒展/顶边飞升/搜索栏胶囊变厚（`flightSpring`：`response = 0.36, damping = 0.94, v0 = 0.42`）与结果列表抽屉下拉（`drawerSpring`：在飞升进度达 `0.28` 后解锁，`response = 0.38, damping = 0.96`，以顶边为锚向下展开）物理拆解；关闭时抽屉以 `0.18s` 先行收拢回宽胶囊，再以 `0.30s` 落回底部搜索按钮。
+- **物理胶囊圆角锁定与动态 G3 超椭圆曲率**：扁胶囊阶段锁定半圆半径且 `smoothing = 0`（贴合原按钮 `rounded-full` 标准半圆弧），随抽屉高度拉开平滑收束至 `24px` 并连续插值曲率至 `APPLE_SQUIRCLE_SMOOTHING (0.6)`，关闭与卸载时统一执行 `removeLiveSquircle`。
+- **首帧零断层材质与四层毛玻璃隔离**：保留外阴影、纯 `backdrop-filter` 毛玻璃（全程 `opacity: 1` 且无 `clip-path`）、底色超椭圆、内描边四层平级兄弟隔离；第 0 帧底色 RGBA、阴影、内描边与毛玻璃参数（`blur(20px) saturate(180%) -> blur(24px) saturate(190%)`）精确对齐底部搜索按钮，配合居中纯白「放大镜 + 搜索」胶囊代理层与真实搜索栏交叉接力。
+
+## 偏离与新增边界情况
+- **搜索关闭落回末帧原按钮闪烁修复**：初始用 `opacity: 0` + 条件内联 `transition: 'none'` 隐藏原按钮时，在 `searchHidden` 恢复为 `false` 移除 `transition: 'none'` 的那一帧，按钮类名的 `transition-all` 会反向接管 `opacity: 0 -> 1` 产生 `150ms` 透明淡入空窗。已改为无过渡的 `visibility: hidden/visible` 负责 Spotlight 替身 `0ms` 同帧交接，并将关闭收敛精度收紧至 `0.0003`（亚像素级重合）。
+- **鼠标移入结果列表触发微跳动修复**：原组件对 `activeIndex` 变化无差别调用 `node.scrollIntoView({ block: 'nearest' })`，导致鼠标悬停（尤其是贴近列表上下边缘的条目或动画收敛尾声外层 `overflow: hidden` 的 `panelRef`）触发自动滚动。已区分 `keyboard` 与 `pointer` 选择来源：悬停改用 `onMouseMove` 且绝不触发滚动；仅在 `ArrowUp / ArrowDown` 键盘导航时局部计算调整 `listRef.scrollTop`，并为输入框聚焦加上 `focus({ preventScroll: true })`。
+- **打开/关闭桌面文件夹时搜索按钮生硬显隐修复**：原 `App.tsx` 在 `openModalCount > 0` 时将 `onOpenSearch` 置为 `undefined`，导致搜索按钮直接从 DOM 卸载并在文件夹彻底关闭后无过渡硬挂载（同时挤动分页圆点）。现改为搜索按钮常驻挂载（分页圆点 `0px` 位移），并在按钮自身（无外层 `opacity < 1` 祖先，避免创建 Backdrop Root 截断毛玻璃）通过 `searchAmbientHidden` 控制 `240ms` 的 `opacity + scale(0.92 <-> 1)` 柔和退隐；当文件夹或应用资源库进入关闭回缩阶段（`folderClosing` / `addModalClosing`）时立即同步柔和浮现回桌面。
+
+## 最终验证结果
+- `npm run build`（`tsc --noEmit && vite build && vite build --config vite.background.config.ts`）：零错误通过，Web 与 Chrome MV3 双端构建产物完整。
+- `npx vitest run src/utils src/engine/grid.test.ts`：19/19 单元测试全部通过。
+- 本地浏览器实测验证：点击搜索胶囊、按 `/` 快捷键、`Esc` 关闭、半途打字过滤、鼠标移入列表底部项、打开与关闭桌面文件夹均表现丝滑无闪烁、控制台无新增运行时错误。
+
+---
+
 # 备忘录 All in AI 实现记录
 
 ## 目标范围

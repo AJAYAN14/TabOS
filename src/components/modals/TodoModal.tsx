@@ -32,6 +32,7 @@ import type {
 } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
+import { CollapsibleSidebar } from '../ui/CollapsibleSidebar';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { MacWindowCornerControls } from '../ui/Modal';
 import { MacDatePicker, MacSelect, MacTimePicker } from '../ui/MacPickers';
@@ -1802,20 +1803,11 @@ export const TodoModal: React.FC<TodoModalProps> = ({
           fullscreen={fullscreen}
         />
 
-        <aside
-          aria-hidden={!sidebarOpen}
-          inert={!sidebarOpen}
-          className={`shrink-0 overflow-hidden transition-[width,opacity,border-color] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${sidebarClass} ${
-            sidebarOpen
-              ? `${fullscreen ? 'w-[280px]' : 'w-[248px]'} border-r opacity-100`
-              : 'w-0 border-r-0 opacity-0 pointer-events-none'
-          }`}
+        <CollapsibleSidebar
+          open={sidebarOpen}
+          widthClass={fullscreen ? 'w-[280px]' : 'w-[248px]'}
+          className={sidebarClass}
         >
-          <div
-            className={`flex h-full flex-col transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-              fullscreen ? 'w-[280px]' : 'w-[248px]'
-            } ${sidebarOpen ? 'translate-x-0' : '-translate-x-4'}`}
-          >
             <div className="flex items-center justify-end gap-2 px-4 pt-4 pb-3 shrink-0">
               <div className="flex items-center gap-1 shrink-0">
                 <button
@@ -2082,8 +2074,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 </div>
               </div>
             </div>
-          </div>
-        </aside>
+        </CollapsibleSidebar>
 
         <main className="relative flex min-w-0 flex-1 flex-col">
           <div className="flex items-center justify-between gap-3 px-6 pt-3.5 pb-1 shrink-0">

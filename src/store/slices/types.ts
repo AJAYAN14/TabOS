@@ -23,6 +23,7 @@ import type {
   TodoList,
   TodoListIcon,
   TodoWidgetData,
+  UsageStatsMap,
   WeatherSnapshot,
   WeatherWidgetData,
   WidgetData,
@@ -217,6 +218,7 @@ export interface WidgetsSlice {
   addSearchHistory: (query: string) => void;
   removeSearchHistory: (query: string) => void;
   clearSearchHistory: () => void;
+  recordUsage: (key: string) => void;
 
   addCalendar: (name: string, color?: CalendarColorId) => string;
   updateCalendar: (
@@ -284,6 +286,7 @@ export type AppStore = Omit<
   PersistedState,
   | 'todoLists'
   | 'searchHistory'
+  | 'usageStats'
   | 'calendars'
   | 'calendarEvents'
   | 'calendarPrefs'
@@ -294,6 +297,7 @@ export type AppStore = Omit<
 > & {
   todoLists: TodoList[];
   searchHistory: string[];
+  usageStats: UsageStatsMap;
   calendars: CalendarGroup[];
   calendarEvents: CalendarEvent[];
   calendarPrefs: CalendarPrefs;

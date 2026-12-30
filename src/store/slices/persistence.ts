@@ -14,6 +14,7 @@ import type {
   SavedWeatherCity,
   Screen,
   TodoList,
+  UsageStatsMap,
   WidgetData,
 } from '../../types';
 import { PRESET_SITE_CATEGORIES } from '../../data/presets';
@@ -149,6 +150,45 @@ export function normalizeSearchHistory(raw: unknown): string[] {
     if (result.length >= MAX_SEARCH_HISTORY) break;
   }
   return result;
+}
+
+export function normalizeUsageStats(raw: unknown): UsageStatsMap {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: UsageStatsMap = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const trimmedKey = key.trim();
+    if (!trimmedKey || !value || typeof value !== 'object') continue;
+    const entry = value as {
+      count?: unknown;
+      lastUsedAt?: unknown;
+      hourBuckets?: unknown;
+    };
+    const count =
+      typeof entry.count === 'number' && Number.isFinite(entry.count) && entry.count > 0
+        ? Math.floor(entry.count)
+        : 0;
+    const lastUsedAt =
+      typeof entry.lastUsedAt === 'number' && Number.isFinite(entry.lastUsedAt) && entry.lastUsedAt > 0
+        ? Math.floor(entry.lastUsedAt)
+        : 0;
+    if (count <= 0 || lastUsedAt <= 0) continue;
+    const hourBuckets: Record<string, number> = {};
+    if (entry.hourBuckets && typeof entry.hourBuckets === 'object' && !Array.isArray(entry.hourBuckets)) {
+      for (const [hKey, hVal] of Object.entries(entry.hourBuckets as Record<string, unknown>)) {
+        const h = Number(hKey);
+        const hits = typeof hVal === 'number' && Number.isFinite(hVal) ? Math.floor(hVal) : 0;
+        if (Number.isInteger(h) && h >= 0 && h <= 23 && hits > 0) {
+          hourBuckets[String(h)] = hits;
+        }
+      }
+    }
+    out[trimmedKey] = {
+      count,
+      lastUsedAt,
+      ...(Object.keys(hourBuckets).length > 0 ? { hourBuckets } : {}),
+    };
+  }
+  return out;
 }
 
 export function normalizeWeatherCities(raw: unknown): SavedWeatherCity[] {
@@ -324,6 +364,7 @@ export function uid(prefix = 'id'): string {
 export function createDefaultState(): PersistedState & {
   todoLists: TodoList[];
   searchHistory: string[];
+  usageStats: UsageStatsMap;
   calendars: CalendarGroup[];
   calendarEvents: CalendarEvent[];
   calendarPrefs: CalendarPrefs;
@@ -347,6 +388,7 @@ export function createDefaultState(): PersistedState & {
     calendarEvents: [],
     calendarPrefs: { showHolidays: true, showReminders: true },
     searchHistory: [],
+    usageStats: {},
     weatherCities: [],
     libraryItems: [],
     libraryGroups: [],
@@ -513,6 +555,7 @@ function buildPersistPayload(state: AppStore): PersistedState {
     calendarEvents: state.calendarEvents,
     calendarPrefs: state.calendarPrefs,
     searchHistory: state.searchHistory,
+    usageStats: state.usageStats,
     weatherCities: state.weatherCities,
     libraryItems: state.libraryItems,
     libraryGroups: state.libraryGroups,
@@ -634,6 +677,7 @@ export function migrateAndNormalizePersistedState(
 ): (PersistedState & {
   todoLists: TodoList[];
   searchHistory: string[];
+  usageStats: UsageStatsMap;
   calendars: CalendarGroup[];
   calendarEvents: CalendarEvent[];
   calendarPrefs: CalendarPrefs;
@@ -713,6 +757,7 @@ export function migrateAndNormalizePersistedState(
     calendarEvents: normalizedCalendarEvents,
     calendarPrefs: normalizedCalendarPrefs,
     searchHistory: normalizeSearchHistory(migrated.searchHistory),
+    usageStats: normalizeUsageStats(migrated.usageStats),
     weatherCities: normalizeWeatherCities(migrated.weatherCities),
     libraryItems: normalizedLibraryItems,
     libraryGroups: normalizedLibraryGroups,
@@ -776,6 +821,7 @@ export function normalizePersistedState(
 ): PersistedState & {
   todoLists: TodoList[];
   searchHistory: string[];
+  usageStats: UsageStatsMap;
   calendars: CalendarGroup[];
   calendarEvents: CalendarEvent[];
   calendarPrefs: CalendarPrefs;
