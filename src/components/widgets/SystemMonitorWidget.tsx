@@ -397,7 +397,7 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
     return list;
   }, [iconColor, isDark, isLarge, stats, t]);
 
-  const surfaceStyle: React.CSSProperties = isGlass
+  const glassBackdropStyle: React.CSSProperties | null = isGlass
     ? isDark
       ? {
           backgroundColor: 'rgba(28, 28, 30, 0.56)',
@@ -405,6 +405,7 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
           WebkitBackdropFilter: 'blur(28px) saturate(180%)',
           boxShadow:
             '0 14px 36px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.12)',
+          transform: 'translateZ(0)',
         }
       : {
           backgroundColor: 'rgba(255, 255, 255, 0.62)',
@@ -412,23 +413,33 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
           WebkitBackdropFilter: 'blur(28px) saturate(180%)',
           boxShadow:
             '0 12px 32px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.45)',
+          transform: 'translateZ(0)',
         }
-    : getWidgetSurfaceStyle(surface);
+    : null;
 
   const shellStyle: React.CSSProperties = {
-    ...surfaceStyle,
+    ...(isGlass ? undefined : getWidgetSurfaceStyle(surface)),
     fontFamily: MAC_SYSTEM_FONT,
     containerType: 'size',
     color: isDark ? '#ffffff' : '#1d1d1f',
   };
 
+  const glassLayer = glassBackdropStyle ? (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-0 rounded-[inherit]"
+      style={glassBackdropStyle}
+    />
+  ) : null;
+
   if (!inExtension) {
     return (
       <div
-        className={`h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} select-none`}
+        className={`relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} select-none`}
         style={shellStyle}
       >
-        <div className="flex h-full w-full flex-col p-[10cqh]">
+        {glassLayer}
+        <div className="relative z-10 flex h-full w-full flex-col p-[10cqh]">
           <ExtensionPermissionCard
             title={t.systemMonitorWidget}
             desc={t.systemMonitorWebTip}
@@ -443,10 +454,11 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
   if (checkedPerm && !hasPerm) {
     return (
       <div
-        className={`h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} select-none`}
+        className={`relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} select-none`}
         style={shellStyle}
       >
-        <div className="flex h-full w-full flex-col p-[10cqh]">
+        {glassLayer}
+        <div className="relative z-10 flex h-full w-full flex-col p-[10cqh]">
           <ExtensionPermissionCard
             title={t.systemMonitorAuthTitle}
             desc={t.systemMonitorAuthDesc}
@@ -466,10 +478,11 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
     const cpuColor = getUsageColor(stats.cpuPercent, isDark);
     return (
       <div
-        className={`h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} select-none`}
+        className={`relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} select-none`}
         style={shellStyle}
       >
-        <div className="flex h-full w-full flex-col justify-between p-[12cqh]">
+        {glassLayer}
+        <div className="relative z-10 flex h-full w-full flex-col justify-between p-[12cqh]">
           <div className="flex items-start justify-between">
             <MetricRing
               percent={stats.cpuPercent}
@@ -499,11 +512,12 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
     const isFewRows = items.length <= 3;
     return (
       <div
-        className={`h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} select-none`}
+        className={`relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} select-none`}
         style={shellStyle}
       >
+        {glassLayer}
         <div
-          className={`flex h-full w-full flex-col justify-between px-[6.5cqw] ${
+          className={`relative z-10 flex h-full w-full flex-col justify-between px-[6.5cqw] ${
             isFewRows ? 'py-[5.5cqh]' : 'py-[4cqh]'
           }`}
         >
@@ -591,10 +605,11 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
 
   return (
     <div
-      className={`h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} select-none`}
+      className={`relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} select-none`}
       style={shellStyle}
     >
-      <div className="flex h-full w-full items-center px-[5.5cqw]">
+      {glassLayer}
+      <div className="relative z-10 flex h-full w-full items-center px-[5.5cqw]">
         <div className={`grid w-full items-center ${gridColsClass}`}>
           {items.map((item) => (
             <div key={item.key} className="flex min-w-0 flex-col items-center gap-[6.5cqh]">

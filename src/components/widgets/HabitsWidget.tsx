@@ -323,30 +323,236 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
   };
 
   if (displayHabits.length === 0) {
+    const auroraStyle: React.CSSProperties = {
+      background: isDark
+        ? 'radial-gradient(65% 95% at 12% 20%, rgba(255, 55, 95, 0.22), transparent 62%), radial-gradient(60% 90% at 88% 82%, rgba(100, 210, 255, 0.18), transparent 60%), radial-gradient(55% 75% at 52% 95%, rgba(48, 209, 88, 0.14), transparent 60%)'
+        : 'radial-gradient(65% 95% at 12% 20%, rgba(255, 45, 85, 0.12), transparent 62%), radial-gradient(60% 90% at 88% 82%, rgba(50, 173, 230, 0.14), transparent 60%), radial-gradient(55% 75% at 52% 95%, rgba(52, 199, 89, 0.10), transparent 60%)',
+    };
+    const ctaStyle: React.CSSProperties = {
+      backgroundImage: 'linear-gradient(135deg, #ff2d55, #ff6b4a)',
+      boxShadow: '0 8px 20px rgba(255, 45, 85, 0.30)',
+    };
+    const weekdays = t.habitEmptyWeekdays.split(',');
+    const dotInactive = isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.08)';
+    const dotActive = palette.done;
+
+    if (is2x1) {
+      return (
+        <div
+          onClick={handleOpen}
+          style={outerStyle}
+          className={`relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none ${textPrimary}`}
+        >
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={auroraStyle} />
+          <div
+            className="relative z-10 flex h-full w-full items-center justify-between"
+            style={{ padding: '10cqh 6cqw', gap: '4cqw' }}
+          >
+            <div className="flex h-full min-w-0 flex-1 flex-col justify-between" style={{ paddingBlock: '1cqh' }}>
+              <div className="min-w-0">
+                <div
+                  className="truncate font-bold tracking-[-0.02em] leading-snug"
+                  style={{ fontSize: 'clamp(13px, 11.2cqh, 18px)' }}
+                >
+                  {t.habitEmptyTitle}
+                </div>
+                <div
+                  className={`truncate ${textSecondary}`}
+                  style={{ fontSize: 'clamp(11px, 8cqh, 13px)', marginTop: '1.5cqh' }}
+                >
+                  {t.habitEmptySubtitleCompact}
+                </div>
+              </div>
+              <div className="flex items-center" style={{ gap: '2.2cqw' }}>
+                <div className="flex items-center" style={{ gap: '1.6cqw' }}>
+                  {weekdays.map((day, idx) => (
+                    <span
+                      key={`${day}-${idx}`}
+                      className="rounded-full shrink-0"
+                      style={{
+                        width: 'clamp(6px, 6.2cqh, 10px)',
+                        height: 'clamp(6px, 6.2cqh, 10px)',
+                        backgroundColor: idx === 0 ? dotActive : dotInactive,
+                      }}
+                    />
+                  ))}
+                </div>
+                <span
+                  className={`shrink-0 font-medium ${textTertiary}`}
+                  style={{ fontSize: 'clamp(10px, 7.6cqh, 12px)' }}
+                >
+                  {t.habitEmptyDayOne}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleOpen();
+              }}
+              aria-label={t.newHabit}
+              style={{
+                ...ctaStyle,
+                width: 'clamp(36px, 31cqh, 52px)',
+                height: 'clamp(36px, 31cqh, 52px)',
+              }}
+              className="flex shrink-0 items-center justify-center rounded-full text-white transition-transform duration-150 active:scale-90 cursor-pointer"
+            >
+              <Plus className="h-[46%] w-[46%] stroke-[2.6]" />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (is2x2) {
+      return (
+        <div
+          onClick={handleOpen}
+          style={outerStyle}
+          className={`relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none ${textPrimary}`}
+        >
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={auroraStyle} />
+          <div
+            className="relative z-10 flex h-full w-full flex-col justify-between"
+            style={{ padding: '7.5cqmin' }}
+          >
+            <div className="flex items-center justify-between">
+              <span
+                className="rounded-full font-medium"
+                style={{
+                  fontSize: 'clamp(11px, 3.8cqmin, 13px)',
+                  padding: '1.4cqmin 3.2cqmin',
+                  backgroundColor: isDark ? 'rgba(255, 55, 95, 0.20)' : 'rgba(255, 45, 85, 0.10)',
+                  color: palette.doneText,
+                }}
+              >
+                {t.habitEmptyBadge}
+              </span>
+              <span
+                className={`font-medium ${textTertiary}`}
+                style={{ fontSize: 'clamp(11px, 3.6cqmin, 12px)' }}
+              >
+                {t.habitEmptyCycle}
+              </span>
+            </div>
+
+            <div>
+              <div
+                className="font-bold tracking-[-0.025em] leading-[1.16]"
+                style={{ fontSize: 'clamp(20px, 8.6cqmin, 28px)' }}
+              >
+                {t.habitEmptyTitleShortLine1}
+                <br />
+                {t.habitEmptyTitleShortLine2}
+              </div>
+              <div
+                className={`leading-relaxed ${textSecondary}`}
+                style={{ fontSize: 'clamp(11px, 3.9cqmin, 13px)', marginTop: '2.8cqmin' }}
+              >
+                {t.habitEmptySubtitle}
+              </div>
+            </div>
+
+            <div className="flex flex-col" style={{ gap: '4.6cqmin' }}>
+              <div className="flex items-center justify-between" style={{ paddingInline: '0.8cqmin' }}>
+                {weekdays.map((day, idx) => (
+                  <span
+                    key={`${day}-${idx}`}
+                    className={`flex flex-col items-center ${textTertiary}`}
+                    style={{ gap: '1.4cqmin', fontSize: 'clamp(10px, 3.4cqmin, 12px)' }}
+                  >
+                    <span
+                      className="rounded-full"
+                      style={{
+                        width: 'clamp(7px, 3.2cqmin, 10px)',
+                        height: 'clamp(7px, 3.2cqmin, 10px)',
+                        backgroundColor: idx === 0 ? dotActive : dotInactive,
+                      }}
+                    />
+                    <span>{day}</span>
+                  </span>
+                ))}
+              </div>
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpen();
+                }}
+                style={{
+                  ...ctaStyle,
+                  paddingBlock: '3.2cqmin',
+                  fontSize: 'clamp(12px, 4cqmin, 14px)',
+                  gap: '1.8cqmin',
+                }}
+                className="flex w-full items-center justify-center rounded-2xl font-semibold text-white transition-transform duration-150 active:scale-[0.97] cursor-pointer"
+              >
+                <Plus style={{ width: '4.6cqmin', height: '4.6cqmin', minWidth: 14, minHeight: 14 }} className="stroke-[2.6]" />
+                <span>{t.habitEmptyCreateFirst}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div
         onClick={handleOpen}
         style={outerStyle}
-        className={`h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none ${textPrimary}`}
+        className={`relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none ${textPrimary}`}
       >
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={auroraStyle} />
         <div
-          className="flex h-full w-full flex-col items-center justify-center"
-          style={{ padding: '10cqmin', gap: '6cqmin' }}
+          className="relative z-10 flex h-full w-full flex-col justify-between"
+          style={{ padding: '10.5cqmin' }}
         >
           <div
-            className={`flex items-center justify-center rounded-full ${
-              isDark ? 'bg-white/12 text-white/80' : 'bg-black/[0.06] text-[#1d1d1f]/75'
-            }`}
-            style={{ width: '28cqmin', height: '28cqmin' }}
+            className="font-bold tracking-[-0.02em] leading-[1.28]"
+            style={{ fontSize: 'clamp(12px, 9.2cqmin, 15px)' }}
           >
-            <Plus className="h-[48%] w-[48%] stroke-[2.2]" />
+            {t.habitEmptyTitleShortLine1}
+            <br />
+            {t.habitEmptyTitleShortLine2}
           </div>
-          <span
-            className={`font-medium ${textSecondary}`}
-            style={{ fontSize: 'clamp(11px, 8.2cqmin, 14px)' }}
-          >
-            {t.newHabit}
-          </span>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center" style={{ gap: '3.2cqmin' }}>
+              <span
+                className="rounded-full"
+                style={{ width: '4.4cqmin', height: '4.4cqmin', minWidth: 6, minHeight: 6, backgroundColor: palette.done }}
+              />
+              <span
+                className="rounded-full"
+                style={{ width: '4.4cqmin', height: '4.4cqmin', minWidth: 6, minHeight: 6, backgroundColor: palette.week, opacity: 0.45 }}
+              />
+              <span
+                className="rounded-full"
+                style={{ width: '4.4cqmin', height: '4.4cqmin', minWidth: 6, minHeight: 6, backgroundColor: palette.streak, opacity: 0.45 }}
+              />
+            </div>
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleOpen();
+              }}
+              aria-label={t.newHabit}
+              style={{
+                ...ctaStyle,
+                width: 'clamp(28px, 23cqmin, 38px)',
+                height: 'clamp(28px, 23cqmin, 38px)',
+              }}
+              className="flex shrink-0 items-center justify-center rounded-full text-white transition-transform duration-150 active:scale-90 cursor-pointer"
+            >
+              <Plus className="h-[48%] w-[48%] stroke-[2.6]" />
+            </button>
+          </div>
         </div>
       </div>
     );

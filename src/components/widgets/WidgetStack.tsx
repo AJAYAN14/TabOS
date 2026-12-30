@@ -136,9 +136,13 @@ const StackDrumCard: React.FC<StackDrumCardProps> = React.memo(
     const cardRef = useRef<HTMLDivElement | null>(null);
     const scrimRef = useRef<HTMLDivElement | null>(null);
 
+    const isGlassChild =
+      childData.type === 'system-monitor' && childData.surfaceStyle !== 'solid';
+
     const contentSquircleRef = useSquircle<HTMLDivElement>(null, {
       radius: getMacWidgetRadiusPx,
       target: 'first-child',
+      enabled: !isGlassChild,
       syncKey: `${childData.type}-${childIndex}`,
     });
 
@@ -166,6 +170,7 @@ const StackDrumCard: React.FC<StackDrumCardProps> = React.memo(
       <div
         ref={cardRef}
         style={{
+          transform: 'translate3d(0, 0, 0)',
           backfaceVisibility: 'hidden',
           WebkitBackfaceVisibility: 'hidden',
         }}
@@ -292,8 +297,13 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
 
       const scale = 1 - Math.min(1, absClamped) * (0.085 * Math.max(peekVal, motionFactor));
       const scrimOp = Math.min(0.54, absClamped * (0.28 * peekVal + 0.22 * motionFactor + 0.14));
-      const cardOp =
+      const baseCardOp =
         absU <= 0.96 ? 1 : Math.max(0, 1 - (absU - 0.96) / 0.28);
+      const isNeighborCard = absU > 0.5;
+      const neighborFade = isNeighborCard
+        ? smoothstep(0.004, 0.45, Math.max(peekVal, motionFactor))
+        : 1;
+      const cardOp = baseCardOp * neighborFade;
       const zOrder = Math.round(100 - absU * 45);
       const isTopInteractive = absU < 0.45 && Math.abs(frac) < 0.18;
 
@@ -305,7 +315,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
         Math.abs(rotateXDeg) < 0.03 &&
         Math.abs(scale - 1) < 0.0006
       ) {
-        handle.cardEl.style.transform = 'none';
+        handle.cardEl.style.transform = 'translate3d(0, 0, 0)';
       } else {
         handle.cardEl.style.transform = `translate3d(0, ${translateYPct.toFixed(2)}%, 0) scale(${scale.toFixed(4)}) rotateX(${rotateXDeg.toFixed(2)}deg)`;
       }
