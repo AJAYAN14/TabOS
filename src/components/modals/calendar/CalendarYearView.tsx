@@ -1,12 +1,15 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { CalendarEvent, CalendarGroup } from '../../../types';
+import type { CalendarEvent, CalendarGroup, CnHolidayYearCache } from '../../../types';
 import {
-  collectHolidaySpansForCells,
   resolveCalendarColorHex,
   type CalendarCell,
   type CalendarEventOccurrence,
 } from '../../../engine/calendar';
+import {
+  collectRegionalHolidaySpans,
+  type ResolvedHolidayRegion,
+} from '../../../engine/holidays';
 import { PurpleStarIcon, type ProjectedReminder } from './calendarModalUtils';
 
 export interface CalendarYearMonthItem {
@@ -45,6 +48,8 @@ interface CalendarYearViewProps {
   remindersByDate: Map<string, ProjectedReminder[]>;
   lang: 'zh-CN' | 'en';
   showHolidays: boolean;
+  holidayRegion?: ResolvedHolidayRegion;
+  cachedCnHolidays?: Record<string, CnHolidayYearCache>;
   systemDark: boolean;
   accentRed: string;
   allDayLabel: string;
@@ -115,6 +120,8 @@ export const CalendarYearView: React.FC<CalendarYearViewProps> = ({
   remindersByDate,
   lang,
   showHolidays,
+  holidayRegion,
+  cachedCnHolidays,
   systemDark,
   accentRed,
   allDayLabel,
@@ -169,17 +176,30 @@ export const CalendarYearView: React.FC<CalendarYearViewProps> = ({
     const items: YearPopoverEntry[] = [];
     const seenHolidayTitles = new Set<string>();
 
-    if (showHolidays && lang === 'zh-CN') {
-      const holidayColor = systemDark ? '#bf5af2' : '#af52de';
-      const spans = collectHolidaySpansForCells([popover.cell]);
+    const effectiveRegion: ResolvedHolidayRegion =
+      holidayRegion ?? (lang === 'zh-CN' ? 'cn' : 'us');
+    if (showHolidays) {
+      const spans = collectRegionalHolidaySpans(
+        [popover.cell],
+        effectiveRegion,
+        lang,
+        cachedCnHolidays
+      );
       for (const sp of spans) {
         if (seenHolidayTitles.has(sp.title)) continue;
         seenHolidayTitles.add(sp.title);
+        const isWorkday = sp.holidayKind === 'work';
         items.push({
           key: `hol-${sp.id}`,
           title: sp.title,
           timeText: allDayLabel,
-          colorHex: holidayColor,
+          colorHex: isWorkday
+            ? systemDark
+              ? '#8e8e93'
+              : '#636366'
+            : systemDark
+            ? '#bf5af2'
+            : '#af52de',
           kind: 'holiday',
         });
       }
@@ -211,7 +231,18 @@ export const CalendarYearView: React.FC<CalendarYearViewProps> = ({
     }
 
     return items;
-  }, [allDayLabel, calendars, getCellOccurrences, lang, popover, remindersByDate, showHolidays, systemDark]);
+  }, [
+    allDayLabel,
+    cachedCnHolidays,
+    calendars,
+    getCellOccurrences,
+    holidayRegion,
+    lang,
+    popover,
+    remindersByDate,
+    showHolidays,
+    systemDark,
+  ]);
 
   useLayoutEffect(() => {
     if (!popover || !contentRef.current) {
@@ -299,7 +330,10 @@ export const CalendarYearView: React.FC<CalendarYearViewProps> = ({
               {month.weeks.map((row, rIdx) => (
                 <div key={rIdx} className="grid grid-cols-7 items-center">
                   {row.map((cell) => {
+                    const effectiveRegion: ResolvedHolidayRegion =
+                      holidayRegion ?? (lang === 'zh-CN' ? 'cn' : 'us');
                     const isLunarFirstDay =
+                      effectiveRegion === 'cn' &&
                       lang === 'zh-CN' &&
                       showHolidays &&
                       cell.isCurrentMonth &&

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '../../../store/useAppStore';
+import { useToastStore } from '../../../store/useToastStore';
 import type { useT } from '../../../i18n';
 import type { AiSettings } from '../../../types';
 import {
@@ -13,12 +14,21 @@ import {
 } from '../../../platform/aiAttachments';
 import {
   collectBookmarkSummaries,
+  collectCalendarWidgets,
+  collectTodoWidgets,
   collectCountdownWidgets,
   collectLibrarySummaries,
+  collectNotepadWidgets,
   collectRssWidgets,
   collectWeatherWidgets,
+  executeProposedAction,
+  isSafeAutoApproveCalendarAction,
+  isSafeAutoApproveTodoAction,
   readScreenTimeSummary,
+  revertProposedAction,
   runAiAssistantTurn,
+  type AiActionUndoData,
+  type AiProposedAction,
 } from '../../../engine/aiTools';
 import { getAllMailAccountStatuses } from '../../../platform/mail/service';
 import {
@@ -296,7 +306,10 @@ export function useAiSessionController({
       const storeState = useAppStore.getState();
       const weatherWidgets = collectWeatherWidgets(storeState.screens);
       const countdownWidgets = collectCountdownWidgets(storeState.screens);
+      const calendarWidgets = collectCalendarWidgets(storeState.screens);
+      const todoWidgets = collectTodoWidgets(storeState.screens);
       const rssWidgets = collectRssWidgets(storeState.screens);
+      const notepadWidgets = collectNotepadWidgets(storeState.screens);
       const bookmarks = collectBookmarkSummaries(storeState.screens, storeState.dock);
       const libraryEntries = collectLibrarySummaries(
         storeState.libraryItems,
@@ -316,14 +329,19 @@ export function useAiSessionController({
         snapshot: {
           calendars: storeState.calendars,
           calendarEvents: storeState.calendarEvents,
+          calendarPrefs: storeState.calendarPrefs,
           todoLists: storeState.todoLists,
           todos: storeState.todos,
           todosHistory: storeState.todosHistory,
           notes: storeState.notes,
+          noteFolders: storeState.noteFolders,
+          notepadWidgets,
           habits: storeState.habits,
           weatherWidgets,
           weatherCities: storeState.weatherCities,
           countdownWidgets,
+          calendarWidgets,
+          todoWidgets,
           rssWidgets,
           bookmarks,
           libraryEntries,
@@ -387,6 +405,16 @@ export function useAiSessionController({
             });
           }
         },
+        onHolidaysUpdated: (event) => {
+          const latestStore = useAppStore.getState();
+          const prevCache = latestStore.calendarPrefs.cachedCnHolidays ?? {};
+          latestStore.updateCalendarPrefs({
+            cachedCnHolidays: {
+              ...prevCache,
+              [String(event.year)]: event.cache,
+            },
+          });
+        },
       });
 
       if (abortRef.current !== controller) return;
@@ -399,12 +427,93 @@ export function useAiSessionController({
         return;
       }
 
+      let finalActions = res.actions;
+      const allowCalendarAuto = Boolean(useAppStore.getState().settings.calendarAiAutoApproveSafe);
+      const allowTodoAuto = Boolean(useAppStore.getState().settings.todoAiAutoApproveSafe);
+      if (res.ok && res.actions.length > 0 && (allowCalendarAuto || allowTodoAuto)) {
+        const autoUndoEntries: Array<{ actionId: string; undoData: AiActionUndoData }> = [];
+        let autoExecutedCount = 0;
+        finalActions = res.actions.map((act): AiProposedAction => {
+          const canAuto =
+            (allowCalendarAuto && isSafeAutoApproveCalendarAction(act)) ||
+            (allowTodoAuto && isSafeAutoApproveTodoAction(act));
+          if (act.status !== 'pending' || !canAuto) {
+            return act;
+          }
+          const execRes = executeProposedAction(
+            act,
+            useAppStore.getState(),
+            useAppStore.getState
+          );
+          if (execRes.ok) {
+            autoExecutedCount += 1;
+            if (execRes.undoData) {
+              autoUndoEntries.push({ actionId: act.id, undoData: execRes.undoData });
+            }
+            return {
+              ...act,
+              status: 'confirmed',
+              undoData: execRes.undoData,
+              errorMessage: undefined,
+            };
+          }
+          return { ...act, status: 'failed', errorMessage: execRes.error };
+        });
+
+        if (autoExecutedCount > 0) {
+          useToastStore.getState().showToast({
+            message: (allowTodoAuto && !allowCalendarAuto
+              ? t.aiAssistantTodoAutoApplied
+              : t.aiAssistantCalendarAutoApplied
+            ).replace('{count}', String(autoExecutedCount)),
+            variant: 'success',
+            undoLabel: autoUndoEntries.length > 0 ? t.aiAssistantUndo : undefined,
+            onUndo:
+              autoUndoEntries.length > 0
+                ? () => {
+                    const revertedIds = new Set<string>();
+                    for (let i = autoUndoEntries.length - 1; i >= 0; i -= 1) {
+                      const entry = autoUndoEntries[i];
+                      const rev = revertProposedAction(
+                        entry.undoData,
+                        useAppStore.getState(),
+                        useAppStore.getState
+                      );
+                      if (rev.ok) revertedIds.add(entry.actionId);
+                    }
+                    if (revertedIds.size > 0) {
+                      setMessages((prev) => {
+                        const next = prev.map((m) =>
+                          m.id !== assistantMsgId
+                            ? m
+                            : {
+                                ...m,
+                                actions: m.actions?.map((a) =>
+                                  revertedIds.has(a.id)
+                                    ? { ...a, status: 'reverted' as const, undoData: undefined }
+                                    : a
+                                ),
+                              }
+                        );
+                        void persistSession(sessionId, next);
+                        return next;
+                      });
+                      useToastStore
+                        .getState()
+                        .showToast({ message: t.aiAssistantToastReverted, variant: 'default' });
+                    }
+                  }
+                : undefined,
+          });
+        }
+      }
+
       const finalAssistant: AiUiMessage = res.ok
         ? {
             id: assistantMsgId,
             role: 'assistant',
             content: res.text,
-            actions: res.actions.length > 0 ? res.actions : undefined,
+            actions: finalActions.length > 0 ? finalActions : undefined,
             createdAt: Date.now(),
           }
         : {
@@ -456,7 +565,7 @@ export function useAiSessionController({
         });
       }
     },
-    [aiSettings, lang, mapError, persistSession, sessionId, setIsFreshWelcome, setMessages]
+    [aiSettings, lang, mapError, persistSession, sessionId, setIsFreshWelcome, setMessages, t.aiAssistantCalendarAutoApplied, t.aiAssistantToastReverted, t.aiAssistantUndo]
   );
 
   const handleSend = useCallback(

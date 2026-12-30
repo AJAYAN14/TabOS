@@ -1,4 +1,5 @@
 import React from 'react';
+import { Palette } from 'lucide-react';
 import type { IconStyle, ThemeMode } from '../../../types';
 import { useAppStore } from '../../../store/useAppStore';
 import { FONT_COLOR_SWATCHES } from '../../../data/presets';
@@ -6,7 +7,9 @@ import { useT } from '../../../i18n';
 import {
   ColorSwatches,
   IconStyleCard,
+  SETTINGS_NAV_ICON_STYLES,
   SettingsGroup,
+  SettingsPageHero,
   SettingsRow,
 } from './settingsPrimitives';
 
@@ -48,7 +51,7 @@ const MiniWindowScene: React.FC<{ variant: 'light' | 'dark' }> = ({ variant }) =
                 : 'border-white/[0.06] bg-[#1f2127]'
             }`}
           >
-            <div className="h-[3px] w-full rounded-full bg-[#007aff]/80" />
+            <div className="h-[3px] w-full rounded-full bg-[#0064dc]/85" />
             <div
               className={`h-[3px] w-[75%] rounded-full ${
                 light ? 'bg-black/15' : 'bg-white/20'
@@ -91,8 +94,16 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
 
   return (
     <div className="min-w-0 space-y-5">
+      <SettingsPageHero
+        icon={<Palette className="h-[26px] w-[26px] text-white" strokeWidth={2} />}
+        iconStyle={SETTINGS_NAV_ICON_STYLES.appearance}
+        title={t.settingsNavAppearance}
+        description={t.settingsSectionAppearance}
+        dark={isDark}
+      />
+
       <SettingsGroup title={t.settingsSectionAppearance} dark={isDark}>
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-4 px-3.5 py-3">
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-4 px-4 py-3.5">
           <div
             className={`pt-1 text-[13px] ${
               isDark ? 'text-white/92' : 'text-[#1d1d1f]'
@@ -112,11 +123,11 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
                   className="group flex w-[84px] flex-col items-center gap-1.5 text-center cursor-pointer"
                 >
                   <div
-                    className={`relative h-[54px] w-full overflow-hidden rounded-[8px] transition ${
+                    className={`relative h-[56px] w-full overflow-hidden rounded-[11px] transition ${
                       active
                         ? isDark
-                          ? 'ring-2 ring-[#0a84ff] ring-offset-1 ring-offset-[#222328]'
-                          : 'ring-2 ring-[#007aff] ring-offset-1 ring-offset-white'
+                          ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#222328]'
+                          : 'ring-2 ring-[#0064dc] ring-offset-2 ring-offset-white'
                         : isDark
                         ? 'ring-1 ring-inset ring-white/14 group-hover:ring-white/26'
                         : 'ring-1 ring-inset ring-black/10 group-hover:ring-black/20'
@@ -146,7 +157,7 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
                       active
                         ? isDark
                           ? 'text-[#0a84ff]'
-                          : 'text-[#007aff]'
+                          : 'text-[#0064dc]'
                         : isDark
                         ? 'text-white/70 group-hover:text-white/92'
                         : 'text-[#48484a] group-hover:text-[#1d1d1f]'
@@ -161,8 +172,8 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
         </div>
 
         <div
-          className={`relative flex min-w-0 flex-wrap items-start justify-between gap-4 px-3.5 py-3 before:pointer-events-none before:absolute before:top-0 before:left-3.5 before:right-3.5 before:h-px ${
-            isDark ? 'before:bg-white/[0.075]' : 'before:bg-black/[0.06]'
+          className={`relative flex min-w-0 flex-wrap items-start justify-between gap-4 px-4 py-3.5 before:pointer-events-none before:absolute before:top-0 before:left-4 before:right-4 before:h-px ${
+            isDark ? 'before:bg-white/[0.07]' : 'before:bg-black/[0.055]'
           }`}
         >
           <div

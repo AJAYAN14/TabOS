@@ -1,4 +1,4 @@
-import { sanitizeMailBody } from './gmail';
+import { fetchMailApi, sanitizeMailBody } from './gmail';
 import {
   MailServiceError,
   type MailAttachmentInput,
@@ -94,23 +94,18 @@ async function graphFetch<T>(
   path: string,
   init?: RequestInit
 ): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(`${GRAPH_API_BASE}${path}`, {
+  const response = await fetchMailApi(
+    `${GRAPH_API_BASE}${path}`,
+    {
       ...init,
       headers: {
         Authorization: `Bearer ${accessToken}`,
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
         ...(init?.headers ?? {}),
       },
-    });
-  } catch (err) {
-    throw new MailServiceError(
-      'NETWORK_ERROR',
-      err instanceof Error ? err.message : 'Network error',
-      { provider: 'outlook' }
-    );
-  }
+    },
+    'outlook'
+  );
 
   if (response.status === 401) {
     throw new MailServiceError('TOKEN_EXPIRED', 'Outlook access token expired', {
@@ -338,22 +333,42 @@ function toGraphAttachments(attachments?: MailAttachmentInput[]) {
   }));
 }
 
+const GRAPH_ATTACHMENT_CONCURRENCY = 3;
+
 async function addGraphDraftAttachments(
   accessToken: string,
   messageId: string,
   attachments?: MailAttachmentInput[]
 ): Promise<void> {
   const graphAttachments = toGraphAttachments(attachments);
-  for (const att of graphAttachments) {
-    await graphFetch<Record<string, never>>(
-      accessToken,
-      `/messages/${encodeURIComponent(messageId)}/attachments`,
-      {
-        method: 'POST',
-        body: JSON.stringify(att),
+  if (graphAttachments.length === 0) return;
+  let nextIdx = 0;
+  const workerCount = Math.min(GRAPH_ATTACHMENT_CONCURRENCY, graphAttachments.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIdx < graphAttachments.length) {
+        const current = graphAttachments[nextIdx];
+        nextIdx += 1;
+        const path = `/messages/${encodeURIComponent(messageId)}/attachments`;
+        try {
+          await graphFetch<Record<string, never>>(accessToken, path, {
+            method: 'POST',
+            body: JSON.stringify(current),
+          });
+        } catch (err) {
+          if (err instanceof MailServiceError && err.status === 409) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            await graphFetch<Record<string, never>>(accessToken, path, {
+              method: 'POST',
+              body: JSON.stringify(current),
+            });
+          } else {
+            throw err;
+          }
+        }
       }
-    );
-  }
+    })
+  );
 }
 
 export async function replyOutlookMessage(
@@ -429,12 +444,17 @@ export async function replyOutlookMessage(
 
 export async function trashOutlookMessage(
   accessToken: string,
-  messageId: string
+  messageId: string,
+  knownPreviousFolderId?: string
 ): Promise<MailTrashResult> {
-  const existing = await graphFetch<GraphMessage>(
-    accessToken,
-    `/messages/${encodeURIComponent(messageId)}?$select=id,parentFolderId`
-  );
+  let previousFolderId = knownPreviousFolderId;
+  if (!previousFolderId) {
+    const existing = await graphFetch<GraphMessage>(
+      accessToken,
+      `/messages/${encodeURIComponent(messageId)}?$select=id,parentFolderId`
+    );
+    previousFolderId = existing.parentFolderId;
+  }
   const moved = await graphFetch<GraphMessage>(
     accessToken,
     `/messages/${encodeURIComponent(messageId)}/move`,
@@ -446,7 +466,7 @@ export async function trashOutlookMessage(
   return {
     provider: 'outlook',
     messageId: moved.id || messageId,
-    ...(existing.parentFolderId ? { previousFolderId: existing.parentFolderId } : {}),
+    ...(previousFolderId ? { previousFolderId } : {}),
     trashedAt: Date.now(),
   };
 }
@@ -704,19 +724,22 @@ export async function markOutlookMessageRead(
 
 export async function archiveOutlookMessage(
   accessToken: string,
-  messageId: string
+  messageId: string,
+  knownPreviousFolderId?: string
 ): Promise<{ messageId: string; previousFolderId?: string }> {
-  let previousFolderId: string | undefined;
-  try {
-    const existing = await graphFetch<GraphMessage>(
-      accessToken,
-      `/messages/${encodeURIComponent(messageId)}?$select=id,parentFolderId`
-    );
-    if (existing.parentFolderId) {
-      previousFolderId = existing.parentFolderId;
+  let previousFolderId: string | undefined = knownPreviousFolderId;
+  if (!previousFolderId) {
+    try {
+      const existing = await graphFetch<GraphMessage>(
+        accessToken,
+        `/messages/${encodeURIComponent(messageId)}?$select=id,parentFolderId`
+      );
+      if (existing.parentFolderId) {
+        previousFolderId = existing.parentFolderId;
+      }
+    } catch {
+      previousFolderId = 'inbox';
     }
-  } catch {
-    previousFolderId = 'inbox';
   }
 
   const moved = await graphFetch<GraphMessage>(

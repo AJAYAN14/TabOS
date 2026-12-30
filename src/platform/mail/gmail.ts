@@ -1,5 +1,7 @@
 import {
   MailServiceError,
+  type GmailFilterActionMode,
+  type GmailSenderFilter,
   type MailAttachmentInput,
   type MailAttachmentMeta,
   type MailDraftPayload,
@@ -21,10 +23,82 @@ import {
   type MailStarResult,
   type MailThreadDetail,
   type MailTrashResult,
+  type MailUnsubscribeInfo,
 } from './types';
 
 const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const MAX_BODY_CHARS = 4000;
+const MAIL_FETCH_TIMEOUT_MS = 20_000;
+const MAX_RETRY_ATTEMPTS = 2;
+const RETRY_BASE_DELAY_MS = 350;
+const MAX_RETRY_AFTER_MS = 5_000;
+const BASE64_CHUNK_SIZE = 0x8000;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += BASE64_CHUNK_SIZE) {
+    const slice = bytes.subarray(i, i + BASE64_CHUNK_SIZE);
+    chunks.push(String.fromCharCode(...slice));
+  }
+  return btoa(chunks.join(''));
+}
+
+export async function fetchMailApi(
+  url: string,
+  init: RequestInit,
+  provider: 'gmail' | 'outlook',
+  timeoutMs = MAIL_FETCH_TIMEOUT_MS
+): Promise<Response> {
+  const method = (init.method ?? 'GET').toUpperCase();
+  const isIdempotent = method === 'GET' || method === 'HEAD' || method === 'PUT' || method === 'DELETE';
+
+  for (let attempt = 0; attempt <= MAX_RETRY_ATTEMPTS; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: Response;
+    try {
+      response = await fetch(url, { ...init, signal: controller.signal });
+    } catch (err) {
+      clearTimeout(timer);
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new MailServiceError('NETWORK_ERROR', `${provider} request timed out`, {
+          provider,
+        });
+      }
+      if (isIdempotent && attempt < MAX_RETRY_ATTEMPTS) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, RETRY_BASE_DELAY_MS * 2 ** attempt)
+        );
+        continue;
+      }
+      throw new MailServiceError(
+        'NETWORK_ERROR',
+        err instanceof Error ? err.message : 'Network error',
+        { provider }
+      );
+    }
+    clearTimeout(timer);
+
+    const shouldRetryStatus =
+      response.status === 429 ||
+      (isIdempotent &&
+        (response.status === 502 || response.status === 503 || response.status === 504));
+    if (shouldRetryStatus && attempt < MAX_RETRY_ATTEMPTS) {
+      const retryAfterRaw = response.headers.get('Retry-After');
+      const retryAfterSec = retryAfterRaw ? Number(retryAfterRaw) : NaN;
+      const delayMs =
+        Number.isFinite(retryAfterSec) && retryAfterSec > 0
+          ? Math.min(retryAfterSec * 1000, MAX_RETRY_AFTER_MS)
+          : RETRY_BASE_DELAY_MS * 2 ** attempt;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      continue;
+    }
+
+    return response;
+  }
+
+  throw new MailServiceError('NETWORK_ERROR', 'Request retry limit exceeded', { provider });
+}
 
 interface GmailHeader {
   name?: string;
@@ -95,11 +169,7 @@ function decodeBase64Url(input: string): string {
 
 function encodeBase64Url(input: string): string {
   const bytes = new TextEncoder().encode(input);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
 function stripHtmlTags(html: string): string {
@@ -192,23 +262,18 @@ async function gmailFetch<T>(
   path: string,
   init?: RequestInit
 ): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(`${GMAIL_API_BASE}${path}`, {
+  const response = await fetchMailApi(
+    `${GMAIL_API_BASE}${path}`,
+    {
       ...init,
       headers: {
         Authorization: `Bearer ${accessToken}`,
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
         ...(init?.headers ?? {}),
       },
-    });
-  } catch (err) {
-    throw new MailServiceError(
-      'NETWORK_ERROR',
-      err instanceof Error ? err.message : 'Network error',
-      { provider: 'gmail' }
-    );
-  }
+    },
+    'gmail'
+  );
 
   if (response.status === 401) {
     throw new MailServiceError('TOKEN_EXPIRED', 'Gmail access token expired', {
@@ -218,6 +283,18 @@ async function gmailFetch<T>(
   }
   if (!response.ok) {
     const errText = await response.text().catch(() => '');
+    const isScopeMissing =
+      response.status === 403 &&
+      /ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient authentication scopes|insufficient permission/i.test(
+        errText
+      );
+    if (isScopeMissing) {
+      throw new MailServiceError(
+        'SCOPE_MISSING',
+        'Gmail 授权缺少过滤器设置权限，请前往「设置 → 邮箱」重新授权后再试',
+        { provider: 'gmail', status: 403 }
+      );
+    }
     throw new MailServiceError(
       'API_ERROR',
       errText || `Gmail API HTTP ${response.status}`,
@@ -357,6 +434,78 @@ export async function listGmailMessages(
     .sort((a, b) => b.timestamp - a.timestamp);
 }
 
+export function parseListUnsubscribeHeaders(
+  headers: GmailHeader[] | undefined
+): MailUnsubscribeInfo | undefined {
+  const rawList = getHeader(headers, 'List-Unsubscribe');
+  if (!rawList) return undefined;
+  const rawPost = getHeader(headers, 'List-Unsubscribe-Post');
+
+  const bracketMatches = Array.from(rawList.matchAll(/<([^>]+)>/g)).map((m) => m[1].trim());
+  const candidates =
+    bracketMatches.length > 0
+      ? bracketMatches
+      : rawList
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean);
+
+  let httpsUrl: string | undefined;
+  let mailtoAddress: string | undefined;
+  let mailtoSubject: string | undefined;
+  let mailtoBody: string | undefined;
+
+  for (const entry of candidates) {
+    if (/^https:\/\//i.test(entry) && !httpsUrl) {
+      try {
+        const parsed = new URL(entry);
+        if (parsed.protocol === 'https:') {
+          httpsUrl = parsed.toString();
+        }
+      } catch {
+        // 忽略非法退订 URL
+      }
+      continue;
+    }
+
+    if (/^mailto:/i.test(entry) && !mailtoAddress) {
+      const withoutScheme = entry.slice('mailto:'.length);
+      const qIdx = withoutScheme.indexOf('?');
+      const rawAddr = (qIdx >= 0 ? withoutScheme.slice(0, qIdx) : withoutScheme).trim();
+      const addr = decodeURIComponentSafe(rawAddr).trim();
+      if (addr && addr.includes('@')) {
+        mailtoAddress = addr;
+        if (qIdx >= 0) {
+          const params = new URLSearchParams(withoutScheme.slice(qIdx + 1));
+          const subj = params.get('subject')?.trim();
+          const body = params.get('body')?.trim();
+          if (subj) mailtoSubject = subj;
+          if (body) mailtoBody = body;
+        }
+      }
+    }
+  }
+
+  if (!httpsUrl && !mailtoAddress) return undefined;
+  const oneClick = Boolean(httpsUrl) && /list-unsubscribe\s*=\s*one-click/i.test(rawPost);
+
+  return {
+    ...(httpsUrl ? { httpsUrl } : {}),
+    ...(mailtoAddress ? { mailtoAddress } : {}),
+    ...(mailtoSubject ? { mailtoSubject } : {}),
+    ...(mailtoBody ? { mailtoBody } : {}),
+    oneClick,
+  };
+}
+
+function decodeURIComponentSafe(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 function mapGmailDetail(resource: GmailMessageResource): MailMessageDetail | null {
   const summary = mapGmailSummary(resource);
   if (!summary) return null;
@@ -365,6 +514,7 @@ function mapGmailDetail(resource: GmailMessageResource): MailMessageDetail | nul
   const rawBody = extractBodyText(resource.payload) || summary.snippet;
   const { bodyText, truncated } = sanitizeMailBody(rawBody);
   const attachments = extractAttachments(resource.payload);
+  const unsubscribe = parseListUnsubscribeHeaders(resource.payload?.headers);
   return {
     ...summary,
     ...(to ? { to } : {}),
@@ -372,6 +522,7 @@ function mapGmailDetail(resource: GmailMessageResource): MailMessageDetail | nul
     bodyText,
     truncated,
     ...(attachments.length > 0 ? { attachments } : {}),
+    ...(unsubscribe ? { unsubscribe } : {}),
   };
 }
 
@@ -438,11 +589,7 @@ export async function listGmailLabels(accessToken: string): Promise<MailFolderIn
 
 function encodeUtf8HeaderBase64(value: string): string {
   const bytes = new TextEncoder().encode(value);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return `=?UTF-8?B?${btoa(binary)}?=`;
+  return `=?UTF-8?B?${bytesToBase64(bytes)}?=`;
 }
 
 function wrapBase64(b64: string, width = 76): string {
@@ -923,4 +1070,82 @@ export async function setGmailMessageStar(
     ...(previousStarred !== undefined ? { previousStarred } : {}),
     updatedAt: Date.now(),
   };
+}
+
+interface GmailFilterResource {
+  id?: string;
+  criteria?: {
+    from?: string;
+    query?: string;
+  };
+  action?: {
+    addLabelIds?: string[];
+    removeLabelIds?: string[];
+  };
+}
+
+export async function listGmailFilters(accessToken: string): Promise<GmailSenderFilter[]> {
+  const data = await gmailFetch<{ filter?: GmailFilterResource[] }>(
+    accessToken,
+    '/settings/filters'
+  );
+  return (data.filter ?? [])
+    .filter((f): f is GmailFilterResource & { id: string } => typeof f.id === 'string' && f.id.length > 0)
+    .map((f) => ({
+      id: f.id,
+      from: (f.criteria?.from ?? '').trim(),
+      ...(f.criteria?.query ? { query: f.criteria.query } : {}),
+      ...(f.action?.addLabelIds?.length ? { addLabelIds: f.action.addLabelIds } : {}),
+      ...(f.action?.removeLabelIds?.length ? { removeLabelIds: f.action.removeLabelIds } : {}),
+    }));
+}
+
+export function buildGmailFilterActionPayload(mode: GmailFilterActionMode): {
+  addLabelIds?: string[];
+  removeLabelIds: string[];
+} {
+  if (mode === 'spam') {
+    return { addLabelIds: ['SPAM'], removeLabelIds: ['INBOX'] };
+  }
+  if (mode === 'archive') {
+    return { removeLabelIds: ['INBOX'] };
+  }
+  return { addLabelIds: ['TRASH'], removeLabelIds: ['INBOX'] };
+}
+
+export async function createGmailFilter(
+  accessToken: string,
+  from: string,
+  mode: GmailFilterActionMode = 'trash'
+): Promise<GmailSenderFilter> {
+  const normalizedFrom = from.trim();
+  if (!normalizedFrom) {
+    throw new MailServiceError('API_ERROR', 'Missing filter sender address', {
+      provider: 'gmail',
+    });
+  }
+  const created = await gmailFetch<GmailFilterResource>(accessToken, '/settings/filters', {
+    method: 'POST',
+    body: JSON.stringify({
+      criteria: { from: normalizedFrom },
+      action: buildGmailFilterActionPayload(mode),
+    }),
+  });
+  if (!created.id) {
+    throw new MailServiceError('API_ERROR', 'Failed to create Gmail filter', {
+      provider: 'gmail',
+    });
+  }
+  return {
+    id: created.id,
+    from: created.criteria?.from?.trim() || normalizedFrom,
+    ...(created.action?.addLabelIds?.length ? { addLabelIds: created.action.addLabelIds } : {}),
+    ...(created.action?.removeLabelIds?.length ? { removeLabelIds: created.action.removeLabelIds } : {}),
+  };
+}
+
+export async function deleteGmailFilter(accessToken: string, filterId: string): Promise<void> {
+  await gmailFetch<void>(accessToken, `/settings/filters/${encodeURIComponent(filterId)}`, {
+    method: 'DELETE',
+  });
 }

@@ -309,7 +309,7 @@ const ModelComboBox: React.FC<ModelComboBoxProps> = ({
                     selected
                       ? isDark
                         ? 'bg-[#0a84ff]/22 font-medium text-[#64d2ff]'
-                        : 'bg-[#007aff]/10 font-medium text-[#007aff]'
+                        : 'bg-[#0064dc]/10 font-medium text-[#0064dc]'
                       : isDark
                       ? 'text-white/88 hover:bg-white/[0.08]'
                       : 'text-[#1d1d1f] hover:bg-black/[0.045]'
@@ -745,21 +745,21 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
   const fieldClass = getSettingsFieldClass(isDark);
 
   const surfaceCardClass = isDark
-    ? 'rounded-[20px] bg-white/[0.065] backdrop-blur-xl shadow-[0_6px_24px_rgba(0,0,0,0.22),inset_0_0.5px_0_rgba(255,255,255,0.12)] ring-1 ring-inset ring-white/[0.08]'
-    : 'rounded-[20px] bg-white/82 backdrop-blur-xl shadow-[0_2px_10px_rgba(15,23,42,0.045),0_1px_2px_rgba(15,23,42,0.03),inset_0_1px_0_rgba(255,255,255,0.92)] ring-1 ring-inset ring-black/[0.05]';
+    ? 'rounded-[18px] bg-white/[0.055] shadow-[0_1px_2px_rgba(0,0,0,0.18)] ring-1 ring-inset ring-white/[0.09]'
+    : 'rounded-[18px] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] ring-1 ring-inset ring-black/[0.045]';
 
   const pillPrimaryClass = isDark
-    ? 'inline-flex h-[36px] items-center justify-center gap-1.5 rounded-full bg-[#0a84ff] px-5 text-[13px] font-medium text-white shadow-[0_2px_10px_rgba(10,132,255,0.34),inset_0_0.5px_0_rgba(255,255,255,0.32)] transition-[transform,background-color] duration-100 hover:bg-[#1a8eff] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer'
-    : 'inline-flex h-[36px] items-center justify-center gap-1.5 rounded-full bg-[#007aff] px-5 text-[13px] font-medium text-white shadow-[0_2px_10px_rgba(0,122,255,0.28),inset_0_1px_0_rgba(255,255,255,0.35)] transition-[transform,background-color] duration-100 hover:bg-[#006ee6] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer';
+    ? 'inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full bg-[#0a84ff] px-4.5 text-[12.5px] font-medium text-white shadow-[0_2px_8px_rgba(10,132,255,0.32),inset_0_0.5px_0_rgba(255,255,255,0.32)] transition-[transform,background-color] duration-100 hover:bg-[#1f8eff] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer'
+    : 'inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full bg-[#0064dc] px-4.5 text-[12.5px] font-medium text-white shadow-[0_2px_8px_rgba(0,100,220,0.24),inset_0_1px_0_rgba(255,255,255,0.3)] transition-[transform,background-color] duration-100 hover:bg-[#0058c4] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer';
 
   const pillSecondaryClass = isDark
-    ? 'inline-flex h-[36px] items-center justify-center gap-1.5 rounded-full bg-white/[0.11] px-4 text-[13px] font-medium text-white/92 shadow-[inset_0_0.5px_0_rgba(255,255,255,0.14)] transition-[transform,background-color] duration-100 hover:bg-white/[0.17] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer'
-    : 'inline-flex h-[36px] items-center justify-center gap-1.5 rounded-full bg-black/[0.055] px-4 text-[13px] font-medium text-[#1d1d1f] transition-[transform,background-color] duration-100 hover:bg-black/[0.095] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer';
+    ? 'inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full bg-white/[0.11] px-4 text-[12.5px] font-medium text-white/92 shadow-[inset_0_0.5px_0_rgba(255,255,255,0.14)] transition-[transform,background-color] duration-100 hover:bg-white/[0.17] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer'
+    : 'inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full bg-black/[0.05] px-4 text-[12.5px] font-medium text-[#1d1d1f] transition-[transform,background-color] duration-100 hover:bg-black/[0.09] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer';
 
   const mutedTextClass = isDark ? 'text-white/50' : 'text-[#86868b]';
   const accentTextClass = isDark
     ? 'text-[#0a84ff] hover:text-[#409cff]'
-    : 'text-[#007aff] hover:text-[#0062cc]';
+    : 'text-[#0064dc] hover:text-[#0052b5]';
 
   const isEditingExisting = Boolean(
     editingConfig && configs.some((c) => c.id === editingConfig.id)
@@ -777,10 +777,10 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
   return (
     <div className="min-w-0 space-y-5">
       <section
-        className={`relative flex flex-col items-center justify-center rounded-[24px] px-5 py-6 transition-colors ${
+        className={`relative flex flex-col items-center justify-center rounded-[18px] px-5 py-6 transition-colors ${
           isDark
-            ? 'bg-[radial-gradient(circle_at_50%_34%,rgba(255,255,255,0.11),rgba(255,255,255,0.025))] shadow-[0_8px_28px_rgba(0,0,0,0.26),inset_0_0.5px_0_rgba(255,255,255,0.14)] ring-1 ring-inset ring-white/[0.08]'
-            : 'bg-[radial-gradient(circle_at_50%_34%,#ffffff,#eef0f4)] shadow-[0_4px_16px_rgba(15,23,42,0.045),inset_0_1px_0_rgba(255,255,255,0.95)] ring-1 ring-inset ring-black/[0.05]'
+            ? 'bg-white/[0.055] shadow-[0_1px_3px_rgba(0,0,0,0.2)] ring-1 ring-inset ring-white/[0.09]'
+            : 'bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] ring-1 ring-inset ring-black/[0.045]'
         }`}
       >
         <div className="absolute right-3.5 top-3.5 flex items-center gap-2">
@@ -978,6 +978,41 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
         </section>
       </div>
 
+      <section className={`${surfaceCardClass} divide-y ${isDark ? 'divide-white/[0.08]' : 'divide-black/[0.06]'}`}>
+        <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+          <div className="min-w-0">
+            <div className={`text-[13px] font-medium ${isDark ? 'text-white/90' : 'text-[#1d1d1f]'}`}>
+              {t.aiCalendarAutoApproveLabel}
+            </div>
+            <div className={`mt-0.5 text-[11.5px] ${mutedTextClass}`}>
+              {t.aiCalendarAutoApproveDesc}
+            </div>
+          </div>
+          <LiquidSwitch
+            checked={Boolean(settings.calendarAiAutoApproveSafe)}
+            onChange={(enabled) => updateSettings({ calendarAiAutoApproveSafe: enabled })}
+            ariaLabel={t.aiCalendarAutoApproveLabel}
+            dark={isDark}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+          <div className="min-w-0">
+            <div className={`text-[13px] font-medium ${isDark ? 'text-white/90' : 'text-[#1d1d1f]'}`}>
+              {t.aiTodoAutoApproveLabel}
+            </div>
+            <div className={`mt-0.5 text-[11.5px] ${mutedTextClass}`}>
+              {t.aiTodoAutoApproveDesc}
+            </div>
+          </div>
+          <LiquidSwitch
+            checked={Boolean(settings.todoAiAutoApproveSafe)}
+            onChange={(enabled) => updateSettings({ todoAiAutoApproveSafe: enabled })}
+            ariaLabel={t.aiTodoAutoApproveLabel}
+            dark={isDark}
+          />
+        </div>
+      </section>
+
       <section className="space-y-1.5">
         <div className="flex items-center justify-between gap-2 px-1">
           <h3
@@ -1066,7 +1101,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                               isAct
                                 ? isDark
                                   ? 'bg-[#0a84ff]/16'
-                                  : 'bg-[#007aff]/[0.08]'
+                                  : 'bg-[#0064dc]/[0.08]'
                                 : isDark
                                 ? 'hover:bg-white/[0.06]'
                                 : 'hover:bg-black/[0.04]'
@@ -1090,7 +1125,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                             {isAct && (
                               <Check
                                 className={`h-3.5 w-3.5 shrink-0 ${
-                                  isDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
+                                  isDark ? 'text-[#0a84ff]' : 'text-[#0064dc]'
                                 }`}
                               />
                             )}
@@ -1109,7 +1144,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                       className={`flex w-full items-center gap-2 px-3 py-2 text-[12px] font-medium transition-colors cursor-pointer ${
                         isDark
                           ? 'text-[#0a84ff] hover:bg-[#0a84ff]/12'
-                          : 'text-[#007aff] hover:bg-[#007aff]/[0.07]'
+                          : 'text-[#0064dc] hover:bg-[#0064dc]/[0.07]'
                       }`}
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -1238,7 +1273,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                           selected
                             ? isDark
                               ? 'bg-[#0a84ff]/20 text-[#64d2ff] shadow-[0_0_0_1.5px_rgba(10,132,255,0.65),inset_0_0.5px_0_rgba(255,255,255,0.16)]'
-                              : 'bg-[#007aff]/[0.1] text-[#007aff] shadow-[0_0_0_1.5px_rgba(0,122,255,0.45),inset_0_1px_0_rgba(255,255,255,0.75)]'
+                              : 'bg-[#0064dc]/[0.1] text-[#0064dc] shadow-[0_0_0_1.5px_rgba(0,100,220,0.45),inset_0_1px_0_rgba(255,255,255,0.75)]'
                             : isDark
                             ? 'bg-white/[0.06] text-white/82 hover:bg-white/[0.11]'
                             : 'bg-black/[0.04] text-[#3a3a3c] hover:bg-black/[0.075]'

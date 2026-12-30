@@ -76,12 +76,12 @@ export const SyncConflictCard: React.FC<SyncConflictCardProps> = ({ conflict, is
       .replace('{events}', String(stats.events));
 
   const boxClass = isDark
-    ? 'min-w-0 rounded-[8px] bg-black/22 px-3 py-2 text-[11.5px] leading-relaxed ring-1 ring-inset ring-white/[0.08]'
-    : 'min-w-0 rounded-[8px] bg-white/80 px-3 py-2 text-[11.5px] leading-relaxed ring-1 ring-inset ring-black/[0.06]';
+    ? 'min-w-0 rounded-[12px] bg-black/22 px-3 py-2.5 text-[11.5px] leading-relaxed ring-1 ring-inset ring-white/[0.08]'
+    : 'min-w-0 rounded-[12px] bg-white/90 px-3 py-2.5 text-[11.5px] leading-relaxed ring-1 ring-inset ring-black/[0.05]';
 
   return (
     <div
-      className={`min-w-0 rounded-[11px] p-3.5 space-y-3 ${
+      className={`min-w-0 rounded-[16px] p-4 space-y-3 ${
         isDark
           ? 'bg-[#ff9f0a]/10 ring-1 ring-inset ring-[#ff9f0a]/26 text-white/92'
           : 'bg-[#ff9500]/[0.07] ring-1 ring-inset ring-[#ff9500]/24 text-[#1d1d1f]'

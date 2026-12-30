@@ -7,6 +7,7 @@ import {
   type AiTokenUsage,
 } from '../../platform/ai';
 import type {
+  AiHolidayCacheUpdateEvent,
   AiProposedAction,
   AiRssUpdateEvent,
   AiWeatherUpdateEvent,
@@ -26,6 +27,7 @@ import { makeActionId, stripEmojiFromText } from './shared';
 import { fetchSiteMetadata, isDomainLikeTitle } from '../../platform/browser';
 import { searchWeatherCities } from '../../platform/weather';
 import { formatWeatherCoord, pickWeatherCredentials } from './weatherHelpers';
+import { loadImageFromDB } from '../../platform/storage';
 
 async function enrichBookmarkProposedActions(
   actions: AiProposedAction[]
@@ -176,6 +178,7 @@ export async function runAiAssistantTurn(params: {
   onStatusHint?: (hint: string) => void;
   onWeatherUpdated?: (event: AiWeatherUpdateEvent) => void;
   onRssUpdated?: (event: AiRssUpdateEvent) => void;
+  onHolidaysUpdated?: (event: AiHolidayCacheUpdateEvent) => void;
 }): Promise<AssistantTurnResult> {
   const now = new Date();
   let useFallback = false;
@@ -208,6 +211,24 @@ export async function runAiAssistantTurn(params: {
         ),
       };
     }
+  };
+
+  const applyHolidaysUpdate = (event: AiHolidayCacheUpdateEvent) => {
+    params.onHolidaysUpdated?.(event);
+    const prevPrefs = workingSnapshot.calendarPrefs ?? {
+      showHolidays: true,
+      showReminders: true,
+    };
+    workingSnapshot = {
+      ...workingSnapshot,
+      calendarPrefs: {
+        ...prevPrefs,
+        cachedCnHolidays: {
+          ...(prevPrefs.cachedCnHolidays ?? {}),
+          [String(event.year)]: event.cache,
+        },
+      },
+    };
   };
 
   const applyWeatherUpdate = (event: AiWeatherUpdateEvent) => {
@@ -271,7 +292,7 @@ export async function runAiAssistantTurn(params: {
   let finalText = '';
   let totalUsage: AiTokenUsage | undefined;
 
-  for (let round = 0; round < 3; round += 1) {
+  for (let round = 0; round < 5; round += 1) {
     const res = await streamChatCompletion({
       ai: params.ai,
       messages,
@@ -320,7 +341,7 @@ export async function runAiAssistantTurn(params: {
       if (parsed) collectedActions.push(parsed);
     }
 
-    if (readOnlyCalls.length > 0 && round < 2) {
+    if (readOnlyCalls.length > 0 && round < 4) {
       const hasWeatherOnly = readOnlyCalls.every((tc) => tc.function.name === 'query_weather');
       params.onStatusHint?.(
         hasWeatherOnly
@@ -337,14 +358,35 @@ export async function runAiAssistantTurn(params: {
         tool_calls: readOnlyCalls,
         ...(res.reasoningContent !== undefined ? { reasoning_content: res.reasoningContent } : {}),
       });
+      const injectedImages: AiImageAttachment[] = [];
       for (const rc of readOnlyCalls) {
         const toolResult = await executeReadOnlyToolAsync(
           rc,
           workingSnapshot,
           now,
           applyWeatherUpdate,
-          applyRssUpdate
+          applyRssUpdate,
+          applyHolidaysUpdate
         );
+        if (rc.function.name === 'read_note_attachment') {
+          try {
+            const parsed = JSON.parse(toolResult) as {
+              ok?: boolean;
+              kind?: string;
+              noteId?: string;
+              attachment?: { id?: string; mimeType?: string };
+            };
+            if (parsed.ok && parsed.kind === 'image' && parsed.attachment?.id) {
+              const dataUrl = await loadImageFromDB(parsed.attachment.id);
+              const match = dataUrl?.match(/^data:([^;]+);base64,(.+)$/);
+              if (match) {
+                injectedImages.push({ mimeType: match[1], dataBase64: match[2] });
+              }
+            }
+          } catch {
+            // 忽略解析异常
+          }
+        }
         if (rc.function.name === 'query_browser_bookmarks') {
           try {
             const parsed = JSON.parse(toolResult) as { reason?: string };
@@ -416,6 +458,13 @@ export async function runAiAssistantTurn(params: {
           tool_call_id: rc.id,
           name: rc.function.name,
           content: toolResult,
+        });
+      }
+      if (injectedImages.length > 0) {
+        messages.push({
+          role: 'user',
+          content: '以下是刚刚读取到的备忘录图片附件，请结合你的工具结果进行分析回答。',
+          images: injectedImages,
         });
       }
       params.onStreamText?.('');

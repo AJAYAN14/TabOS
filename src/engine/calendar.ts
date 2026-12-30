@@ -7,6 +7,9 @@ import type {
   CalendarNotificationStatus,
   CalendarPrefs,
   CalendarRepeat,
+  CnHolidayDayEntry,
+  CnHolidayYearCache,
+  HolidayRegion,
 } from '../types';
 
 export interface LunarDateInfo {
@@ -60,6 +63,7 @@ export interface AllDaySpanInput {
   startDate: string;
   endDate: string;
   kind: 'holiday' | 'event';
+  holidayKind?: 'off' | 'work' | 'festival';
   color?: CalendarColorId;
   event?: CalendarEvent;
 }
@@ -275,6 +279,37 @@ export function normalizeCalendarPrefs(raw: unknown): CalendarPrefs {
         );
       })
     : undefined;
+  const VALID_REGIONS = new Set<HolidayRegion>(['auto', 'cn', 'us', 'uk', 'global']);
+  const holidayRegion =
+    typeof obj.holidayRegion === 'string' && VALID_REGIONS.has(obj.holidayRegion as HolidayRegion)
+      ? (obj.holidayRegion as HolidayRegion)
+      : undefined;
+
+  let cachedCnHolidays: Record<string, CnHolidayYearCache> | undefined;
+  if (obj.cachedCnHolidays && typeof obj.cachedCnHolidays === 'object') {
+    const out: Record<string, CnHolidayYearCache> = {};
+    for (const [yearKey, val] of Object.entries(obj.cachedCnHolidays)) {
+      if (!/^\d{4}$/.test(yearKey) || !val || typeof val !== 'object') continue;
+      const entry = val as Partial<CnHolidayYearCache>;
+      if (typeof entry.fetchedAt !== 'number' || !Array.isArray(entry.days)) continue;
+      const validDays = entry.days.filter(
+        (d): d is CnHolidayDayEntry =>
+          Boolean(d) &&
+          typeof d === 'object' &&
+          typeof d.name === 'string' &&
+          typeof d.date === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(d.date) &&
+          typeof d.isOffDay === 'boolean'
+      );
+      if (validDays.length > 0) {
+        out[yearKey] = { days: validDays, fetchedAt: entry.fetchedAt };
+      }
+    }
+    if (Object.keys(out).length > 0) {
+      cachedCnHolidays = out;
+    }
+  }
+
   return {
     showHolidays: typeof obj.showHolidays === 'boolean' ? obj.showHolidays : true,
     showReminders: typeof obj.showReminders === 'boolean' ? obj.showReminders : true,
@@ -288,6 +323,8 @@ export function normalizeCalendarPrefs(raw: unknown): CalendarPrefs {
     dayEndHour,
     ...(calendarGroups && calendarGroups.length > 0 ? { calendarGroups } : {}),
     ...(notifications && notifications.length > 0 ? { notifications } : {}),
+    ...(holidayRegion ? { holidayRegion } : {}),
+    ...(cachedCnHolidays ? { cachedCnHolidays } : {}),
   };
 }
 
@@ -812,6 +849,28 @@ export function normalizeCalendarEvents(
 
     const repeat: CalendarRepeat =
       obj.repeat && VALID_REPEATS.has(obj.repeat) ? obj.repeat : 'none';
+    const repeatUntil =
+      repeat !== 'none' &&
+      typeof obj.repeatUntil === 'string' &&
+      parseCalendarDateKey(obj.repeatUntil) &&
+      obj.repeatUntil >= obj.startDate
+        ? obj.repeatUntil
+        : undefined;
+    const excludedDates =
+      repeat !== 'none' && Array.isArray(obj.excludedDates)
+        ? Array.from(
+            new Set(
+              obj.excludedDates.filter(
+                (d): d is string =>
+                  typeof d === 'string' && Boolean(parseCalendarDateKey(d))
+              )
+            )
+          ).sort()
+        : [];
+    const sourceTodoId =
+      typeof obj.sourceTodoId === 'string' && obj.sourceTodoId.trim()
+        ? obj.sourceTodoId.trim()
+        : undefined;
 
     result.push({
       id: obj.id,
@@ -826,6 +885,9 @@ export function normalizeCalendarEvents(
       startTime: allDay ? undefined : formatMinutesToHHMM(resolvedStartMin),
       endTime: allDay ? undefined : formatMinutesToHHMM(resolvedEndMin),
       repeat,
+      ...(repeatUntil ? { repeatUntil } : {}),
+      ...(excludedDates.length > 0 ? { excludedDates } : {}),
+      ...(sourceTodoId ? { sourceTodoId } : {}),
       ...(typeof obj.location === 'string' && obj.location.trim()
         ? { location: obj.location.trim() }
         : {}),
@@ -893,18 +955,27 @@ export function getEventOccurrenceSpanOffset(
   const diffDays = getDaysOffsetFromToday(target, start);
   if (diffDays < 0) return -1;
 
+  const isValidOccurrence = (occStartKey: string): boolean => {
+    if (event.repeatUntil && occStartKey > event.repeatUntil) return false;
+    if (event.excludedDates?.includes(occStartKey)) return false;
+    return true;
+  };
+
   if (repeat === 'daily') {
-    return 0;
+    return isValidOccurrence(targetDateKey) ? 0 : -1;
   }
 
   if (repeat === 'weekdays') {
     const wd = target.getDay();
-    return wd >= 1 && wd <= 5 ? 0 : -1;
+    if (wd < 1 || wd > 5) return -1;
+    return isValidOccurrence(targetDateKey) ? 0 : -1;
   }
 
   if (repeat === 'weekly') {
     const rem = diffDays % 7;
-    return rem <= spanDays ? rem : -1;
+    if (rem > spanDays) return -1;
+    const occStartKey = toDateKey(addDaysToDate(target, -rem));
+    return isValidOccurrence(occStartKey) ? rem : -1;
   }
 
   if (repeat === 'monthly') {
@@ -918,7 +989,7 @@ export function getEventOccurrenceSpanOffset(
       if (occStart < start) continue;
       const offset = getDaysOffsetFromToday(target, occStart);
       if (offset >= 0 && offset <= spanDays) {
-        return offset;
+        return isValidOccurrence(toDateKey(occStart)) ? offset : -1;
       }
     }
     return -1;
@@ -935,7 +1006,7 @@ export function getEventOccurrenceSpanOffset(
       if (occStart < start) continue;
       const offset = getDaysOffsetFromToday(target, occStart);
       if (offset >= 0 && offset <= spanDays) {
-        return offset;
+        return isValidOccurrence(toDateKey(occStart)) ? offset : -1;
       }
     }
     return -1;
@@ -1325,18 +1396,18 @@ function parseICSDurationMinutes(rawVal: string): { days: number; minutes: numbe
   return { days, minutes: Math.round(seconds / 60) };
 }
 
-function parseICSRRule(rawVal: string): CalendarRepeat {
+function parseICSRRule(rawVal: string): { repeat: CalendarRepeat; until?: string } {
   const upper = rawVal.toUpperCase();
-  if (upper.includes('FREQ=DAILY')) return 'daily';
-  if (upper.includes('FREQ=WEEKLY')) {
-    if (/BYDAY=MO,TU,WE,TH,FR(?![,A-Z])/.test(upper)) {
-      return 'weekdays';
-    }
-    return 'weekly';
-  }
-  if (upper.includes('FREQ=MONTHLY')) return 'monthly';
-  if (upper.includes('FREQ=YEARLY')) return 'yearly';
-  return 'none';
+  let repeat: CalendarRepeat = 'none';
+  if (upper.includes('FREQ=DAILY')) repeat = 'daily';
+  else if (upper.includes('FREQ=WEEKLY')) {
+    repeat = /BYDAY=MO,TU,WE,TH,FR(?![,A-Z])/.test(upper) ? 'weekdays' : 'weekly';
+  } else if (upper.includes('FREQ=MONTHLY')) repeat = 'monthly';
+  else if (upper.includes('FREQ=YEARLY')) repeat = 'yearly';
+
+  const untilMatch = /UNTIL=(\d{4})(\d{2})(\d{2})/.exec(upper);
+  const until = untilMatch ? `${untilMatch[1]}-${untilMatch[2]}-${untilMatch[3]}` : undefined;
+  return { repeat, until };
 }
 
 /**
@@ -1364,6 +1435,8 @@ export function parseICSContent(
   let dtEnd: { date: Date; allDay: boolean } | null = null;
   let duration: { days: number; minutes: number } | null = null;
   let repeat: CalendarRepeat = 'none';
+  let repeatUntil: string | undefined;
+  let excludedDates: string[] = [];
 
   for (const line of unfolded) {
     const trimmed = line.trim();
@@ -1375,6 +1448,8 @@ export function parseICSContent(
       dtEnd = null;
       duration = null;
       repeat = 'none';
+      repeatUntil = undefined;
+      excludedDates = [];
       continue;
     }
 
@@ -1424,6 +1499,12 @@ export function parseICSContent(
           startTime: allDay ? undefined : startHHMM,
           endTime: allDay ? undefined : formatMinutesToHHMM(endMinutes),
           repeat,
+          ...(repeat !== 'none' && repeatUntil && repeatUntil >= startDateKey
+            ? { repeatUntil }
+            : {}),
+          ...(repeat !== 'none' && excludedDates.length > 0
+            ? { excludedDates: Array.from(new Set(excludedDates)).sort() }
+            : {}),
           notes: description,
         });
       }
@@ -1452,7 +1533,16 @@ export function parseICSContent(
     } else if (keyName === 'DURATION') {
       duration = parseICSDurationMinutes(val);
     } else if (keyName === 'RRULE') {
-      repeat = parseICSRRule(val);
+      const parsedRule = parseICSRRule(val);
+      repeat = parsedRule.repeat;
+      repeatUntil = parsedRule.until;
+    } else if (keyName === 'EXDATE') {
+      for (const token of val.split(',')) {
+        const parsedEx = parseICSDateTime(params, token.trim());
+        if (parsedEx) {
+          excludedDates.push(toDateKey(parsedEx.date));
+        }
+      }
     }
   }
 
@@ -1576,7 +1666,7 @@ export function serializeEventsToICS(
       );
     }
     if (ev.repeat && ev.repeat !== 'none') {
-      const rrule =
+      const baseRrule =
         ev.repeat === 'daily'
           ? 'FREQ=DAILY'
           : ev.repeat === 'weekdays'
@@ -1586,7 +1676,18 @@ export function serializeEventsToICS(
           : ev.repeat === 'monthly'
           ? 'FREQ=MONTHLY'
           : 'FREQ=YEARLY';
-      lines.push(`RRULE:${rrule}`);
+      const untilSuffix = ev.repeatUntil
+        ? `;UNTIL=${formatDateKeyCompact(ev.repeatUntil)}T235959Z`
+        : '';
+      lines.push(`RRULE:${baseRrule}${untilSuffix}`);
+      if (ev.excludedDates && ev.excludedDates.length > 0) {
+        const formatted = ev.excludedDates
+          .filter((d) => Boolean(parseCalendarDateKey(d)))
+          .map((d) => formatDateKeyCompact(d));
+        if (formatted.length > 0) {
+          lines.push(`EXDATE;VALUE=DATE:${formatted.join(',')}`);
+        }
+      }
     }
     lines.push(`SUMMARY:${escapeICSText(ev.title)}`);
     if (ev.notes?.trim()) {

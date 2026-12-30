@@ -29,7 +29,6 @@ import {
 } from './hooks/motion/useGenieWindowManager';
 import { DesktopContextMenu } from './components/desktop/DesktopContextMenu';
 import { WidgetContextMenu } from './components/desktop/WidgetContextMenu';
-import { ScreenSaverOverlay } from './components/desktop/ScreenSaverOverlay';
 import { AiPetCompanion, normalizeAiPetColor } from './components/desktop/AiPetCompanion';
 import { GrokBotDockIcon } from './components/modals/ai-assistant/GrokBotAvatar';
 import { ToastContainer } from './components/ui/ToastContainer';
@@ -106,6 +105,10 @@ import { NotepadModal } from './components/modals/NotepadModal';
 import { HabitsModal } from './components/modals/HabitsModal';
 import { CountdownModal } from './components/modals/CountdownModal';
 import { WeatherModal } from './components/modals/WeatherModal';
+import {
+  OPEN_AI_ASSISTANT_EVENT,
+  type OpenAiAssistantDetail,
+} from './engine/calendarCommands';
 import { CalendarModal } from './components/modals/CalendarModal';
 import { ClockWidgetModal } from './components/modals/ClockWidgetModal';
 import { ShortcutsModal } from './components/modals/ShortcutsModal';
@@ -161,8 +164,6 @@ export const App: React.FC = () => {
   const setEditMode = useAppStore((s) => s.setEditMode);
   const systemDark = useSystemDark();
   const openModalCount = useAppStore((s) => s.openModalCount);
-  const screensaverActive = useAppStore((s) => s.screensaverActive);
-  const setScreensaverActive = useAppStore((s) => s.setScreensaverActive);
   const commitGridLayout = useAppStore((s) => s.commitGridLayout);
   const mergeBookmarkIntoTarget = useAppStore((s) => s.mergeBookmarkIntoTarget);
   const mergeWidgetsIntoStack = useAppStore((s) => s.mergeWidgetsIntoStack);
@@ -576,9 +577,21 @@ export const App: React.FC = () => {
   );
 
   useEffect(() => {
+    const handleOpenAiApp = (e: Event) => {
+      const detail = (e as CustomEvent<OpenAiAssistantDetail>).detail;
+      if (!detail?.prompt) return;
+      openAiAssistant(detail.prompt, { draftOnly: Boolean(detail.draftOnly) });
+    };
+    window.addEventListener(OPEN_AI_ASSISTANT_EVENT, handleOpenAiApp);
+    return () => {
+      window.removeEventListener(OPEN_AI_ASSISTANT_EVENT, handleOpenAiApp);
+    };
+  }, [openAiAssistant]);
+
+  useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
-        if (screensaverActive || isGenieBusy()) return;
+        if (isGenieBusy()) return;
         e.preventDefault();
         const phase = getGeniePhase('ai-assistant');
         if (phase === 'open') {
@@ -599,7 +612,6 @@ export const App: React.FC = () => {
     openGenieWindow,
     openModalCount,
     restoreGenieWindow,
-    screensaverActive,
   ]);
 
   const [activeCalculatorModal, setActiveCalculatorModal] = useState<WidgetTargetRef | null>(null);
@@ -643,7 +655,6 @@ export const App: React.FC = () => {
     viewportMode,
     editMode,
     openModalCount,
-    screensaverActive,
     isDraggingRef,
     isContextMenuOpen,
   });
@@ -1308,11 +1319,11 @@ export const App: React.FC = () => {
 
   const handleOpenWidgetMenu = useCallback(
     (screenId: string) => (item: ScreenItem, x: number, y: number) => {
-      if (openModalCount > 0 || screensaverActive || activeDrag) return;
+      if (openModalCount > 0 || activeDrag) return;
       setContextMenuPos(null);
       setWidgetContextMenu({ screenId, itemId: item.id, x, y });
     },
-    [openModalCount, screensaverActive, activeDrag]
+    [openModalCount, activeDrag]
   );
 
   const handleDesktopContextMenu = useCallback(
@@ -1331,7 +1342,7 @@ export const App: React.FC = () => {
 
       e.preventDefault();
 
-      if (openModalCount > 0 || screensaverActive || activeDrag) {
+      if (openModalCount > 0 || activeDrag) {
         setContextMenuPos(null);
         setWidgetContextMenu(null);
         return;
@@ -1348,7 +1359,7 @@ export const App: React.FC = () => {
       setWidgetContextMenu(null);
       setContextMenuPos({ x: e.clientX, y: e.clientY });
     },
-    [openModalCount, screensaverActive, activeDrag]
+    [openModalCount, activeDrag]
   );
 
   if (!hydrated) {
@@ -1363,7 +1374,7 @@ export const App: React.FC = () => {
       <BackgroundLayer />
       <ScreenSwitcher renameRequest={screenRenameRequest} />
 
-      {editMode && openModalCount === 0 && !screensaverActive && (
+      {editMode && openModalCount === 0 && (
         <EditModeBar
           systemDark={systemDark}
           widgetGalleryOpen={widgetGalleryOpen}
@@ -1573,7 +1584,7 @@ export const App: React.FC = () => {
         />
       )}
       <WidgetGalleryPanel
-        open={widgetGalleryOpen && openModalCount === 0 && !screensaverActive}
+        open={widgetGalleryOpen && openModalCount === 0}
         replaceTarget={replaceWidgetTarget}
         onClose={() => {
           setWidgetGalleryOpen(false);
@@ -1670,6 +1681,16 @@ export const App: React.FC = () => {
               ? (patch) => updateWidgetTarget(activeNotepadWidgetId, patch)
               : undefined
           }
+          onOpenAiSettings={() => openSettings('ai')}
+          onSendToAiAssistant={(prompt) => {
+            setAiInitialDraftOnly(false);
+            setAiInitialPrompt(prompt);
+            if (getGeniePhase('ai-assistant') === 'minimized') {
+              restoreGenieWindow('ai-assistant', null, { forceRecapture: true });
+            } else {
+              openGenieWindow('ai-assistant');
+            }
+          }}
           onClose={() => {
             setActiveNotepadWidgetId(null);
             setNotepadPendingNoteId(null);
@@ -1796,6 +1817,15 @@ export const App: React.FC = () => {
             closeGenieWindow('ai-assistant');
             openSettings('ai');
           }}
+          onOpenNote={(noteId) => {
+            setActiveNotepadWidgetId(null);
+            setNotepadPendingNoteId(noteId);
+            if (getGeniePhase('notepad') === 'minimized') {
+              restoreGenieWindow('notepad', null, { forceRecapture: true });
+            } else {
+              openGenieWindow('notepad');
+            }
+          }}
           onMinimizeWindow={aiGenie.onMinimizeWindow}
           dialogElementRef={aiGenie.dialogElementRef}
           backdropElementRef={aiGenie.backdropElementRef}
@@ -1901,8 +1931,7 @@ export const App: React.FC = () => {
         open={
           !!widgetContextMenu &&
           !!activeContextWidget &&
-          openModalCount === 0 &&
-          !screensaverActive
+          openModalCount === 0
         }
         position={
           widgetContextMenu ? { x: widgetContextMenu.x, y: widgetContextMenu.y } : null
@@ -1969,7 +1998,7 @@ export const App: React.FC = () => {
       />
 
       <DesktopContextMenu
-        open={!!contextMenuPos && openModalCount === 0 && !screensaverActive}
+        open={!!contextMenuPos && openModalCount === 0}
         position={contextMenuPos}
         editMode={editMode}
         canDeleteScreen={screens.length > 1}
@@ -2010,10 +2039,6 @@ export const App: React.FC = () => {
           setContextMenuPos(null);
           removeScreenWithUndo(activeScreen.id);
         }}
-        onStartScreensaver={() => {
-          setContextMenuPos(null);
-          setScreensaverActive(true);
-        }}
         onOpenSettings={() => {
           setContextMenuPos(null);
           openSettings();
@@ -2022,7 +2047,7 @@ export const App: React.FC = () => {
 
       {settings.aiPetEnabled !== false && (
         <AiPetCompanion
-          visible={!editMode && !screensaverActive && openModalCount === 0 && !widgetGalleryOpen}
+          visible={!editMode && openModalCount === 0 && !widgetGalleryOpen}
           isDark={systemDark}
           interactionSuppressed={Boolean(activeDrag || contextMenuPos || widgetContextMenu)}
           onOpenAssistant={openAiAssistant}
@@ -2038,7 +2063,6 @@ export const App: React.FC = () => {
         onComplete={handleGenieComplete}
       />
       <ToastContainer />
-      <ScreenSaverOverlay />
     </div>
   );
 };

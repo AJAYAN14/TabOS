@@ -13,6 +13,7 @@ import {
   Plus,
   Repeat,
   ShoppingCart,
+  Sparkles,
   Star,
 } from 'lucide-react';
 import type {
@@ -39,6 +40,7 @@ import {
   resolveTodoFilter,
   SMART_VIEW_META,
 } from '../../engine/todo';
+import { dispatchOpenAiAssistant } from '../../engine/calendarCommands';
 
 interface TodoWidgetProps {
   data: TodoWidgetData;
@@ -254,6 +256,21 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
       setCompletingIds((prev) => prev.filter((item) => item !== id));
     }, COMPLETE_DELAY_MS);
     pendingTimersRef.current.set(id, timerId);
+  };
+
+  const dispatchQuickAiParse = () => {
+    const trimmed = quickText.trim();
+    if (!trimmed || preview || editMode) return;
+    const scopeHint =
+      filter.mode === 'list'
+        ? `清单「${filter.list.name}」（listId=${filter.list.id}）`
+        : `智能视图「${titleText}」`;
+    dispatchOpenAiAssistant(
+      `请解析并帮我新建提醒事项（默认归属${scopeHint}，今天是 ${todayKey}）：\n${trimmed}`,
+      false
+    );
+    setQuickText('');
+    setQuickOpen(false);
   };
 
   const handleQuickSubmit = (e: React.FormEvent) => {
@@ -617,7 +634,11 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
                 if (!quickText.trim()) setQuickOpen(false);
               }}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') {
+                if (e.key === 'Enter' && e.shiftKey) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  dispatchQuickAiParse();
+                } else if (e.key === 'Escape') {
                   e.stopPropagation();
                   setQuickOpen(false);
                   setQuickText('');
@@ -630,6 +651,25 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
                   : 'placeholder:text-[#8e8e93]'
               }`}
             />
+            {quickText.trim() && (
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  dispatchQuickAiParse();
+                }}
+                title={t.todoAiParseInline}
+                aria-label={t.todoAiParseInline}
+                className={`flex h-[6.2cqh] w-[6.2cqh] shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
+                  isDark
+                    ? 'bg-[#0a84ff]/20 text-[#66b2ff] hover:bg-[#0a84ff]/30'
+                    : 'bg-[#007aff]/12 text-[#007aff] hover:bg-[#007aff]/20'
+                }`}
+              >
+                <Sparkles className="h-[3.4cqh] w-[3.4cqh]" />
+              </button>
+            )}
           </form>
         )}
 

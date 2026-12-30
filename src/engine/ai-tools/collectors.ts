@@ -11,8 +11,10 @@ import type {
   BookmarkSummary,
   CountdownWidgetRef,
   LibraryEntrySummary,
+  NoteWidgetRef,
   RssWidgetRef,
   ScreenTimeSummary,
+  TodoWidgetRef,
 } from './types';
 
 export function collectWeatherWidgets(screens: readonly Screen[]): WeatherWidgetData[] {
@@ -62,6 +64,84 @@ export function collectCountdownWidgets(screens: readonly Screen[]): CountdownWi
   return result;
 }
 
+export function collectCalendarWidgets(screens: readonly Screen[]): Array<{
+  refId: string;
+  screenId: string;
+  itemId: string;
+  stackIndex?: number;
+  weekStartsOn?: 0 | 1;
+  viewType?: 'date' | 'month' | 'schedule' | 'timeline' | 'list';
+}> {
+  const result: Array<{
+    refId: string;
+    screenId: string;
+    itemId: string;
+    stackIndex?: number;
+    weekStartsOn?: 0 | 1;
+    viewType?: 'date' | 'month' | 'schedule' | 'timeline' | 'list';
+  }> = [];
+  for (const screen of screens) {
+    for (const item of screen.layout) {
+      if (item.data.type === 'calendar') {
+        result.push({
+          refId: `${screen.id}:${item.id}`,
+          screenId: screen.id,
+          itemId: item.id,
+          weekStartsOn: item.data.weekStartsOn,
+          viewType: item.data.viewType,
+        });
+      } else if (item.data.type === 'stack') {
+        item.data.items.forEach((child, idx) => {
+          if (child.type === 'calendar') {
+            result.push({
+              refId: `${screen.id}:${item.id}:${idx}`,
+              screenId: screen.id,
+              itemId: item.id,
+              stackIndex: idx,
+              weekStartsOn: child.weekStartsOn,
+              viewType: child.viewType,
+            });
+          }
+        });
+      }
+    }
+  }
+  return result;
+}
+
+export function collectTodoWidgets(screens: readonly Screen[]): TodoWidgetRef[] {
+  const result: TodoWidgetRef[] = [];
+  for (const screen of screens) {
+    for (const item of screen.layout) {
+      if (item.data.type === 'todo') {
+        result.push({
+          refId: `${screen.id}:${item.id}`,
+          screenId: screen.id,
+          itemId: item.id,
+          filterMode: item.data.filterMode,
+          smartView: item.data.smartView,
+          listId: item.data.listId,
+        });
+      } else if (item.data.type === 'stack') {
+        item.data.items.forEach((child, idx) => {
+          if (child.type === 'todo') {
+            result.push({
+              refId: `${screen.id}:${item.id}:${idx}`,
+              screenId: screen.id,
+              itemId: item.id,
+              stackIndex: idx,
+              filterMode: child.filterMode,
+              smartView: child.smartView,
+              listId: child.listId,
+            });
+          }
+        });
+      }
+    }
+  }
+  return result;
+}
+
 export function collectRssWidgets(screens: readonly Screen[]): RssWidgetRef[] {
   const result: RssWidgetRef[] = [];
   for (const screen of screens) {
@@ -76,6 +156,35 @@ export function collectRssWidgets(screens: readonly Screen[]): RssWidgetRef[] {
       } else if (item.data.type === 'stack') {
         item.data.items.forEach((child, idx) => {
           if (child.type === 'rss') {
+            result.push({
+              refId: `${screen.id}:${item.id}:${idx}`,
+              screenId: screen.id,
+              itemId: item.id,
+              stackIndex: idx,
+              data: child,
+            });
+          }
+        });
+      }
+    }
+  }
+  return result;
+}
+
+export function collectNotepadWidgets(screens: readonly Screen[]): NoteWidgetRef[] {
+  const result: NoteWidgetRef[] = [];
+  for (const screen of screens) {
+    for (const item of screen.layout) {
+      if (item.data.type === 'notepad') {
+        result.push({
+          refId: `${screen.id}:${item.id}`,
+          screenId: screen.id,
+          itemId: item.id,
+          data: item.data,
+        });
+      } else if (item.data.type === 'stack') {
+        item.data.items.forEach((child, idx) => {
+          if (child.type === 'notepad') {
             result.push({
               refId: `${screen.id}:${item.id}:${idx}`,
               screenId: screen.id,

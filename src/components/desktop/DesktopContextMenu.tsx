@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BookmarkPlus, Check, Image, LayoutGrid, Monitor, Moon, Pencil, RefreshCw, Settings, Trash2 } from 'lucide-react';
+import { BookmarkPlus, Check, Image, LayoutGrid, Monitor, Pencil, RefreshCw, Settings, Trash2 } from 'lucide-react';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacMenuMotion } from '../../hooks/useMacMenuMotion';
@@ -20,7 +20,6 @@ interface DesktopContextMenuProps {
   onAddScreen: () => void;
   onRenameScreen?: () => void;
   onDeleteScreen?: () => void;
-  onStartScreensaver: () => void;
   onOpenSettings: () => void;
 }
 
@@ -40,7 +39,6 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
   onAddScreen,
   onRenameScreen,
   onDeleteScreen,
-  onStartScreensaver,
   onOpenSettings,
 }) => {
   const t = useT();
@@ -101,6 +99,7 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
     label: string;
     icon: React.ReactNode;
     onClick: () => void;
+    dividerBefore?: boolean;
     dividerAfter?: boolean;
     danger?: boolean;
   }> = [
@@ -171,17 +170,11 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
         ]
       : []),
     {
-      key: 'screensaver',
-      label: t.startScreensaver,
-      icon: <Moon className={`h-4 w-4 ${iconColorClass}`} />,
-      onClick: onStartScreensaver,
-      dividerAfter: true,
-    },
-    {
       key: 'settings',
       label: t.settings,
       icon: <Settings className={`h-4 w-4 ${iconColorClass}`} />,
       onClick: onOpenSettings,
+      dividerBefore: true,
     },
   ];
 
@@ -231,6 +224,9 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
     >
         {items.map((item) => (
           <React.Fragment key={item.key}>
+            {item.dividerBefore && (
+              <div className={`my-1 h-px ${systemDark ? 'bg-white/12' : 'bg-black/8'}`} />
+            )}
             <button
               type="button"
               role="menuitem"

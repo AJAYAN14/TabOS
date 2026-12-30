@@ -9,9 +9,9 @@ import type {
 } from '../../../types';
 import {
   DEFAULT_CALENDAR_ID,
+  addDaysToDate,
   buildMonthGrid,
   buildWeekCells,
-  collectHolidaySpansForCells,
   resolveCalendarColorHex,
   getLunarDateInfo,
   getOccurrencesForDate,
@@ -22,6 +22,10 @@ import {
   type CalendarCell,
   type CalendarEventOccurrence,
 } from '../../../engine/calendar';
+import {
+  collectRegionalHolidaySpans,
+  resolveHolidayRegion,
+} from '../../../engine/holidays';
 import type { LocaleMessages } from '../../../i18n';
 import {
   ZH_MONTH_NAMES,
@@ -30,6 +34,27 @@ import {
 } from './calendarModalUtils';
 import type { CalendarSearchResultItem } from './CalendarToolbar';
 import type { CalendarYearMonthItem } from './CalendarYearView';
+
+export interface CalendarAgendaItem {
+  key: string;
+  eventId: string;
+  dateKey: string;
+  title: string;
+  allDay: boolean;
+  timeText: string;
+  colorHex: string;
+  isToday: boolean;
+  isTomorrow: boolean;
+}
+
+const AGENDA_WINDOW_DAYS = 14;
+
+function formatAgendaMinutes(totalMinutes: number): string {
+  const clamped = Math.max(0, Math.min(24 * 60, Math.round(totalMinutes)));
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
 
 interface UseCalendarDerivedDataParams {
   data: CalendarWidgetData | null;
@@ -88,12 +113,22 @@ export function useCalendarDerivedData({
     [monthCells]
   );
 
+  const resolvedHolidayRegion = useMemo(
+    () => resolveHolidayRegion(calendarPrefs.holidayRegion, lang),
+    [calendarPrefs.holidayRegion, lang]
+  );
+
   const monthHolidaySpans = useMemo(
     () =>
-      calendarPrefs.showHolidays && lang === 'zh-CN'
-        ? collectHolidaySpansForCells(monthCells)
+      calendarPrefs.showHolidays
+        ? collectRegionalHolidaySpans(
+            monthCells,
+            resolvedHolidayRegion,
+            lang,
+            calendarPrefs.cachedCnHolidays
+          )
         : [],
-    [calendarPrefs.showHolidays, lang, monthCells]
+    [calendarPrefs.cachedCnHolidays, calendarPrefs.showHolidays, lang, monthCells, resolvedHolidayRegion]
   );
 
   const monthWeekAllDayLayouts = useMemo(
@@ -128,12 +163,24 @@ export function useCalendarDerivedData({
   const activeTimeColumns = viewMode === 'day' ? dayCells : weekCells;
 
   const timeViewAllDayLayout = useMemo(() => {
-    const hols =
-      calendarPrefs.showHolidays && lang === 'zh-CN'
-        ? collectHolidaySpansForCells(activeTimeColumns)
-        : [];
+    const hols = calendarPrefs.showHolidays
+      ? collectRegionalHolidaySpans(
+          activeTimeColumns,
+          resolvedHolidayRegion,
+          lang,
+          calendarPrefs.cachedCnHolidays
+        )
+      : [];
     return layoutWeekAllDaySpans(activeTimeColumns, hols, calendarEvents, calendars);
-  }, [activeTimeColumns, calendarEvents, calendarPrefs.showHolidays, calendars, lang]);
+  }, [
+    activeTimeColumns,
+    calendarEvents,
+    calendarPrefs.cachedCnHolidays,
+    calendarPrefs.showHolidays,
+    calendars,
+    lang,
+    resolvedHolidayRegion,
+  ]);
 
   const miniCells = useMemo(
     () => buildMonthGrid(miniYear, miniMonth, nowTick, weekStartsOn),
@@ -220,6 +267,72 @@ export function useCalendarDerivedData({
       .sort((a, b) => (b.respondedAt ?? b.createdAt) - (a.respondedAt ?? a.createdAt));
   }, [calendarPrefs.notifications]);
 
+  const { agendaUpcomingItems, agendaPastItems } = useMemo<{
+    agendaUpcomingItems: CalendarAgendaItem[];
+    agendaPastItems: CalendarAgendaItem[];
+  }>(() => {
+    const calMap = new Map<string, CalendarGroup>(calendars.map((c) => [c.id, c]));
+    const todayKey = toDateKey(nowTick);
+    const tomorrowKey = toDateKey(addDaysToDate(nowTick, 1));
+    const nowMinutes = nowTick.getHours() * 60 + nowTick.getMinutes();
+
+    const upcoming: Array<{ item: CalendarAgendaItem; sortMinutes: number }> = [];
+    const past: Array<{ item: CalendarAgendaItem; sortMinutes: number }> = [];
+
+    for (let offset = -AGENDA_WINDOW_DAYS; offset <= AGENDA_WINDOW_DAYS; offset += 1) {
+      const targetDate = addDaysToDate(nowTick, offset);
+      const dateKey = toDateKey(targetDate);
+      const occs = getOccurrencesForDate(dateKey, calendarEvents, calendars);
+
+      for (const occ of occs) {
+        const cal = calMap.get(occ.event.calendarId);
+        const timeText = occ.allDay
+          ? t.calendarAllDay
+          : occ.endMinutes > occ.startMinutes
+          ? `${formatAgendaMinutes(occ.startMinutes)}–${formatAgendaMinutes(occ.endMinutes)}`
+          : formatAgendaMinutes(occ.startMinutes);
+
+        const item: CalendarAgendaItem = {
+          key: occ.occurrenceKey,
+          eventId: occ.event.id,
+          dateKey,
+          title: occ.event.title,
+          allDay: occ.allDay,
+          timeText,
+          colorHex: resolveCalendarColorHex(cal, systemDark),
+          isToday: dateKey === todayKey,
+          isTomorrow: dateKey === tomorrowKey,
+        };
+
+        const isPast = offset < 0 || (offset === 0 && !occ.allDay && occ.endMinutes <= nowMinutes);
+        if (isPast) {
+          past.push({ item, sortMinutes: occ.allDay ? -1 : occ.startMinutes });
+        } else {
+          upcoming.push({ item, sortMinutes: occ.allDay ? -1 : occ.startMinutes });
+        }
+      }
+    }
+
+    upcoming.sort((a, b) => {
+      const d = a.item.dateKey.localeCompare(b.item.dateKey);
+      if (d !== 0) return d;
+      if (a.sortMinutes !== b.sortMinutes) return a.sortMinutes - b.sortMinutes;
+      return a.item.title.localeCompare(b.item.title);
+    });
+
+    past.sort((a, b) => {
+      const d = b.item.dateKey.localeCompare(a.item.dateKey);
+      if (d !== 0) return d;
+      if (a.sortMinutes !== b.sortMinutes) return b.sortMinutes - a.sortMinutes;
+      return a.item.title.localeCompare(b.item.title);
+    });
+
+    return {
+      agendaUpcomingItems: upcoming.map((x) => x.item),
+      agendaPastItems: past.map((x) => x.item),
+    };
+  }, [calendarEvents, calendars, nowTick, systemDark, t.calendarAllDay]);
+
   const yearMonths = useMemo<CalendarYearMonthItem[]>(() => {
     return Array.from({ length: 12 }, (_, mIdx) => {
       const cells = buildMonthGrid(viewYear, mIdx, nowTick, weekStartsOn);
@@ -299,6 +412,7 @@ export function useCalendarDerivedData({
 
   return {
     defaultWritableCalendarId,
+    resolvedHolidayRegion,
     weekStartsOn,
     viewYear,
     viewMonth,
@@ -316,6 +430,8 @@ export function useCalendarDerivedData({
     dateHasActivity,
     inboxPendingItems,
     inboxRepliedItems,
+    agendaUpcomingItems,
+    agendaPastItems,
     yearMonths,
     searchResults,
     selectedKey,

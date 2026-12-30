@@ -6,7 +6,6 @@ import {
   Cpu,
   Image as ImageIcon,
   Mail,
-  Monitor,
   Palette,
   Search,
   Settings,
@@ -32,18 +31,21 @@ import { GlassSurface } from '../ui/GlassSurface';
 import { MacTrafficLights } from '../ui/Modal';
 import { AppearancePane } from './settings/AppearancePane';
 import { WallpaperPane } from './settings/WallpaperPane';
-import { ScreenSaverPane } from './settings/ScreenSaverPane';
 import { GeneralPane } from './settings/GeneralPane';
 import { AiSettingsPane } from './settings/AiSettingsPane';
 import { MailSettingsPane } from './settings/MailSettingsPane';
 import { AccountPane } from './settings/AccountPane';
-import type { SettingsStatusMsg } from './settings/settingsPrimitives';
+import {
+  SETTINGS_NAV_ICON_STYLES,
+  SettingsIconBadge,
+  type SettingsIconStyle,
+  type SettingsStatusMsg,
+} from './settings/settingsPrimitives';
 
 export type SettingsTab =
   | 'account'
   | 'appearance'
   | 'background'
-  | 'screensaver'
   | 'general'
   | 'mail'
   | 'ai';
@@ -54,7 +56,6 @@ const SETTINGS_VALID_TABS = new Set<SettingsTab>([
   'account',
   'appearance',
   'background',
-  'screensaver',
   'general',
   'mail',
   'ai',
@@ -102,7 +103,7 @@ interface NavItemDef {
   group: number;
   label: string;
   icon: React.ReactNode;
-  badgeClass: string;
+  iconStyle: SettingsIconStyle;
 }
 
 interface SearchEntry {
@@ -327,8 +328,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       id: 'account',
       group: -1,
       label: t.settingsNavAccount,
-      icon: <Cloud className="h-[12px] w-[12px] text-white" strokeWidth={2} />,
-      badgeClass: 'bg-[#007aff]',
+      icon: <Cloud className="h-[13px] w-[13px] text-white" strokeWidth={2.2} />,
+      iconStyle: SETTINGS_NAV_ICON_STYLES.account,
     }),
     [t]
   );
@@ -339,43 +340,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         id: 'appearance',
         group: 0,
         label: t.settingsNavAppearance,
-        icon: <Palette className="h-[12px] w-[12px] text-white" strokeWidth={2} />,
-        badgeClass: 'bg-[#007aff]',
+        icon: <Palette className="h-[13px] w-[13px] text-white" strokeWidth={2.1} />,
+        iconStyle: SETTINGS_NAV_ICON_STYLES.appearance,
       },
       {
         id: 'background',
         group: 0,
         label: t.settingsNavWallpaper,
-        icon: <ImageIcon className="h-[12px] w-[12px] text-white" strokeWidth={2} />,
-        badgeClass: 'bg-[#30b0c7]',
-      },
-      {
-        id: 'screensaver',
-        group: 0,
-        label: t.settingsNavScreenSaver,
-        icon: <Monitor className="h-[12px] w-[12px] text-white" strokeWidth={2} />,
-        badgeClass: 'bg-[#5856d6]',
+        icon: <ImageIcon className="h-[13px] w-[13px] text-white" strokeWidth={2.1} />,
+        iconStyle: SETTINGS_NAV_ICON_STYLES.background,
       },
       {
         id: 'general',
         group: 1,
         label: t.settingsNavGeneral,
-        icon: <Settings className="h-[12px] w-[12px] text-white" strokeWidth={2} />,
-        badgeClass: 'bg-[#8e8e93]',
+        icon: <Settings className="h-[13px] w-[13px] text-white" strokeWidth={2.1} />,
+        iconStyle: SETTINGS_NAV_ICON_STYLES.general,
       },
       {
         id: 'mail',
         group: 1,
         label: t.settingsNavMail,
-        icon: <Mail className="h-[12px] w-[12px] text-white" strokeWidth={2} />,
-        badgeClass: 'bg-[#007aff]',
+        icon: <Mail className="h-[13px] w-[13px] text-white" strokeWidth={2.1} />,
+        iconStyle: SETTINGS_NAV_ICON_STYLES.mail,
       },
       {
         id: 'ai',
         group: 1,
         label: t.settingsNavAi,
-        icon: <Cpu className="h-[12px] w-[12px] text-white" strokeWidth={2} />,
-        badgeClass: 'bg-[#636366]',
+        icon: <Cpu className="h-[13px] w-[13px] text-white" strokeWidth={2.1} />,
+        iconStyle: SETTINGS_NAV_ICON_STYLES.ai,
       },
     ],
     [t]
@@ -418,12 +412,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         tab: 'background',
         title: t.wallpaperOnlineSectionTitle,
         keywords: `${t.settingsNavWallpaper} ${t.wallpaperOnlineSectionTitle} ${t.unsplashSectionTitle} ${t.bingSectionTitle} ${t.uploadWallpaper} unsplash bing 必应 photo image`,
-      },
-      {
-        id: 'screensaver-basic',
-        tab: 'screensaver',
-        title: t.enableScreenSaver,
-        keywords: `${t.settingsNavScreenSaver} ${t.enableScreenSaver} ${t.idleDelay} ${t.screenSaverStyle} clock flip digital`,
       },
       {
         id: 'time-format',
@@ -480,7 +468,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const live24h = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
   const raw12 = now.getHours() % 12 || 12;
   const live12h = `${String(raw12).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')} ${now.getHours() >= 12 ? 'PM' : 'AM'}`;
-  const liveDigitalPreview = settings.timeFormat === 12 ? live12h : live24h;
 
   const activeNav =
     tab === 'account'
@@ -489,13 +476,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const canGoBack = historyIndex > 0;
   const canGoForward = historyIndex < navHistory.length - 1;
   const accountSelected = tab === 'account';
+  const hasOwnHero = tab === 'ai' || (tab === 'account' && Boolean(syncUser));
+  const showHeaderTitle = hasOwnHero || contentScrolled;
 
   return (
     <div
       ref={backdropRef}
       aria-hidden={isDormantMinimized || undefined}
       inert={isDormantMinimized ? true : undefined}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#121216]/28 backdrop-blur-[8px] ${
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#121216]/26 backdrop-blur-[8px] ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
       onMouseDown={(e) => {
@@ -507,24 +496,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         className={`flex flex-col will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen max-w-none max-h-none'
-            : 'w-[min(920px,94vw)] h-[min(720px,88vh)] min-h-[min(520px,88vh)]'
+            : 'w-[min(940px,94vw)] h-[min(736px,88vh)] min-h-[min(520px,88vh)]'
         }`}
       >
         <GlassSurface
           theme={isDark ? 'dark' : 'light'}
-          radius={fullscreen ? 0 : '2.4vmin'}
+          radius={fullscreen ? 0 : 26}
           blurPx={28}
           saturate={180}
           surfaceBackground={
-            isDark ? 'rgba(29, 30, 34, 0.90)' : 'rgba(244, 244, 246, 0.94)'
+            isDark ? 'rgba(28, 28, 32, 0.92)' : 'rgba(246, 246, 248, 0.95)'
           }
-          shadow={fullscreen ? undefined : '0 26px 58px rgba(0, 0, 0, 0.32)'}
+          shadow={
+            fullscreen
+              ? undefined
+              : isDark
+              ? '0 28px 64px rgba(0, 0, 0, 0.48)'
+              : '0 28px 64px rgba(15, 23, 42, 0.24), 0 4px 16px rgba(15, 23, 42, 0.08)'
+          }
           borderColor={
             fullscreen
               ? undefined
               : isDark
-              ? 'rgba(255, 255, 255, 0.13)'
+              ? 'rgba(255, 255, 255, 0.14)'
               : 'rgba(0, 0, 0, 0.08)'
+          }
+          innerHighlight={
+            fullscreen
+              ? undefined
+              : isDark
+              ? 'inset 0 1px 0 rgba(255, 255, 255, 0.12)'
+              : 'inset 0 1px 0 rgba(255, 255, 255, 0.9)'
           }
           clipContent
           contentClassName="flex h-full min-h-0 min-w-0 w-full flex-1 overflow-hidden"
@@ -534,307 +536,353 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           }`}
         >
           <div className="relative z-10 flex min-h-0 min-w-0 w-full flex-1 overflow-hidden">
-            <aside
-              className={`flex w-[224px] shrink-0 flex-col border-r select-none ${
-                isDark
-                  ? 'border-white/[0.08] bg-black/[0.18]'
-                  : 'border-black/[0.07] bg-[#e9e9ed]/72'
-              }`}
-            >
-              <div className="flex h-[44px] shrink-0 items-center px-3.5">
-                <MacTrafficLights
-                  variant={isDark ? 'dark' : 'light'}
-                  onClose={requestClose}
-                  onMinimize={handleMinimizeClick}
-                  onToggleFullscreen={() => setFullscreen((v) => !v)}
-                  fullscreen={fullscreen}
+            <div className="flex w-[240px] shrink-0 flex-col p-2.5 pr-0 select-none">
+              <aside className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px]">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-[18px]"
+                  style={{
+                    boxShadow: isDark
+                      ? '0 6px 20px rgba(0, 0, 0, 0.34)'
+                      : '0 4px 18px rgba(15, 23, 42, 0.065), 0 1px 3px rgba(15, 23, 42, 0.04)',
+                  }}
                 />
-              </div>
+                <div
+                  aria-hidden="true"
+                  data-theme={isDark ? 'dark' : 'light'}
+                  className="mac-modal-glass pointer-events-none absolute inset-0 rounded-[18px]"
+                  style={{
+                    background: isDark
+                      ? 'rgba(42, 42, 46, 0.68)'
+                      : 'rgba(255, 255, 255, 0.72)',
+                    backdropFilter: 'blur(24px) saturate(180%)',
+                    WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+                  }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-20 rounded-[18px]"
+                  style={{
+                    boxShadow: isDark
+                      ? 'inset 0 0 0 1px rgba(255, 255, 255, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.14)'
+                      : 'inset 0 0 0 1px rgba(0, 0, 0, 0.055), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
+                  }}
+                />
 
-              <div className="px-2.5 pb-2.5">
-                <div className="relative">
-                  <Search
-                    className={`pointer-events-none absolute left-2.5 top-1/2 h-[13px] w-[13px] -translate-y-1/2 ${
-                      isDark ? 'text-white/42' : 'text-[#6e6e73]'
-                    }`}
-                  />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={t.settingsSearchPlaceholder}
-                    aria-label={t.settingsSearchPlaceholder}
-                    className={`h-[28px] w-full rounded-[7px] pl-7 pr-6 text-[12.5px] outline-none transition ${
-                      isDark
-                        ? 'bg-white/[0.08] text-white/92 placeholder:text-white/38 ring-1 ring-inset ring-white/[0.08] focus:bg-white/[0.12] focus:ring-[2px] focus:ring-[#0a84ff]/75'
-                        : 'bg-black/[0.06] text-[#1d1d1f] placeholder:text-[#6e6e73] ring-1 ring-inset ring-black/[0.04] focus:bg-white focus:ring-[2px] focus:ring-[#007aff]/65'
-                    }`}
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      aria-label={t.translateClear}
-                      className={`absolute right-1.5 top-1/2 flex h-4 w-4 -translate-y-1/2 items-center justify-center rounded-full cursor-pointer ${
-                        isDark
-                          ? 'bg-white/20 text-white/85 hover:bg-white/30'
-                          : 'bg-black/16 text-white hover:bg-black/26'
-                      }`}
-                    >
-                      <X className="h-2.5 w-2.5" strokeWidth={2.6} />
-                    </button>
-                  )}
-                </div>
-              </div>
+                <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
+                  <div className="flex h-[42px] shrink-0 items-center px-3.5">
+                    <MacTrafficLights
+                      variant={isDark ? 'dark' : 'light'}
+                      onClose={requestClose}
+                      onMinimize={handleMinimizeClick}
+                      onToggleFullscreen={() => setFullscreen((v) => !v)}
+                      fullscreen={fullscreen}
+                    />
+                  </div>
 
-              {!trimmedQuery && (
-                <div className="px-2.5 pb-3">
-                  <button
-                    type="button"
-                    onClick={() => navigateToTab('account')}
-                    className={`flex w-full items-center gap-2.5 rounded-[9px] px-2 py-1.5 text-left transition-colors duration-100 cursor-pointer ${
-                      accountSelected
-                        ? isDark
-                          ? 'bg-[#0a84ff] text-white'
-                          : 'bg-[#007aff] text-white'
-                        : isDark
-                        ? 'hover:bg-white/[0.065]'
-                        : 'hover:bg-black/[0.05]'
-                    }`}
-                  >
-                    <span
-                      className={`relative flex h-[36px] w-[36px] shrink-0 items-center justify-center overflow-hidden rounded-full text-[14px] font-semibold ${
-                        accountSelected
-                          ? 'ring-1 ring-white/35'
-                          : accountDisplay.mode === 'account'
-                          ? 'ring-1 ring-black/10'
-                          : ''
-                      }`}
-                    >
-                      {accountDisplay.mode === 'account' ? (
-                        <AccountAvatar
-                          src={accountDisplay.avatarUrl}
-                          alt={accountDisplay.displayName || t.settingsNavAccount}
-                          isDark={isDark}
-                          fallback={
-                            <span
-                              style={
-                                accountSelected
-                                  ? { fontFamily: MAC_ROUNDED_FONT }
-                                  : {
-                                      ...getAccountAvatarInitialStyle(
-                                        accountDisplay.userId || accountDisplay.initial,
-                                        isDark
-                                      ),
-                                      fontFamily: MAC_ROUNDED_FONT,
-                                    }
-                              }
-                              className={`flex h-full w-full items-center justify-center text-[15px] font-medium ${
-                                accountSelected ? 'bg-white/22 text-white' : ''
-                              }`}
-                            >
-                              {accountDisplay.initial}
-                            </span>
-                          }
-                        />
-                      ) : accountDisplay.mode === 'pending' ? (
-                        <AccountAvatarSkeleton isDark={isDark || accountSelected} />
-                      ) : (
-                        <span
-                          className={`flex h-full w-full items-center justify-center ${
-                            accountSelected
-                              ? 'bg-white/22 text-white'
-                              : isDark
-                              ? 'bg-white/[0.14] text-white/80'
-                              : 'bg-black/[0.10] text-[#48484a]'
+                  <div className="px-2.5 pb-2.5">
+                    <div className="relative">
+                      <Search
+                        className={`pointer-events-none absolute left-3 top-1/2 h-[13px] w-[13px] -translate-y-1/2 ${
+                          isDark ? 'text-white/44' : 'text-[#86868b]'
+                        }`}
+                      />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={t.settingsSearchPlaceholder}
+                        aria-label={t.settingsSearchPlaceholder}
+                        className={`h-[30px] w-full rounded-full pl-8 pr-7 text-[12.5px] outline-none transition ${
+                          isDark
+                            ? 'bg-white/[0.09] text-white/92 placeholder:text-white/42 ring-1 ring-inset ring-white/[0.07] focus:bg-white/[0.13] focus:ring-[2px] focus:ring-[#0a84ff]/75'
+                            : 'bg-black/[0.05] text-[#1d1d1f] placeholder:text-[#86868b] ring-1 ring-inset ring-black/[0.03] focus:bg-white focus:ring-[2px] focus:ring-[#0064dc]/55'
+                        }`}
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          aria-label={t.translateClear}
+                          className={`absolute right-2 top-1/2 flex h-4 w-4 -translate-y-1/2 items-center justify-center rounded-full cursor-pointer ${
+                            isDark
+                              ? 'bg-white/22 text-white/90 hover:bg-white/32'
+                              : 'bg-black/18 text-white hover:bg-black/28'
                           }`}
                         >
-                          <User className="h-[18px] w-[18px]" strokeWidth={2.1} />
-                        </span>
+                          <X className="h-2.5 w-2.5" strokeWidth={2.6} />
+                        </button>
                       )}
-                    </span>
-                    <div className="min-w-0 flex-1 leading-tight">
-                      <div className="truncate text-[13px] font-semibold">
-                        {accountDisplay.mode === 'account'
-                          ? accountDisplay.displayName || t.settingsNavAccount
-                          : t.settingsNavAccount}
-                      </div>
-                      <div
-                        className={`mt-0.5 truncate text-[11px] ${
-                          accountSelected
-                            ? 'text-white/82'
-                            : syncStatus === 'conflict' || syncStatus === 'error'
-                            ? isDark
-                              ? 'text-[#ffd60a]'
-                              : 'text-[#b25000]'
-                            : isDark
-                            ? 'text-white/46'
-                            : 'text-[#6e6e73]'
-                        }`}
-                      >
-                        {syncUser
-                          ? syncStatus === 'conflict'
-                            ? t.accountSyncStatusConflict
-                            : syncStatus === 'syncing'
-                            ? t.accountSyncStatusSyncing
-                            : syncStatus === 'offline'
-                            ? t.accountSyncStatusOffline
-                            : t.accountProfileSignedInSub
-                          : accountDisplay.mode === 'account' || accountDisplay.mode === 'pending'
-                          ? t.accountInitializing
-                          : t.settingsProfileSubtitle}
-                      </div>
                     </div>
-                  </button>
-                </div>
-              )}
+                  </div>
 
-              <nav className="flex-1 overflow-y-auto px-2.5 pb-3 [scrollbar-width:none]">
-                {trimmedQuery ? (
-                  searchResults.length === 0 ? (
-                    <div
-                      className={`px-3 py-8 text-center text-[12px] ${
-                        isDark ? 'text-white/42' : 'text-[#86868b]'
-                      }`}
-                    >
-                      {t.settingsSearchEmpty}
-                    </div>
-                  ) : (
-                    <div className="space-y-0.5">
-                      {searchResults.map((entry) => {
-                        const targetNav =
-                          entry.tab === 'account'
-                            ? accountNavMeta
-                            : navItems.find((n) => n.id === entry.tab) ?? navItems[0];
-                        return (
-                          <button
-                            key={entry.id}
-                            type="button"
-                            onClick={() => {
-                              navigateToTab(entry.tab);
-                              setSearchQuery('');
-                            }}
-                            className={`flex w-full items-center gap-2.5 rounded-[8px] px-2 py-1.5 text-left transition-colors cursor-pointer ${
-                              isDark ? 'hover:bg-white/[0.08]' : 'hover:bg-black/[0.055]'
-                            }`}
-                          >
-                            <span
-                              className={`flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[5px] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.28)] ${targetNav.badgeClass}`}
-                            >
-                              {targetNav.icon}
-                            </span>
-                            <div className="min-w-0 leading-tight">
-                              <div className="truncate text-[12.5px] font-medium">
-                                {entry.title}
-                              </div>
-                              <div
-                                className={`truncate text-[11px] ${
-                                  isDark ? 'text-white/46' : 'text-[#6e6e73]'
-                                }`}
-                              >
-                                {targetNav.label}
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )
-                ) : (
-                  navItems.map((item, idx) => {
-                    const active = tab === item.id;
-                    const prev = navItems[idx - 1];
-                    const showGroupGap = Boolean(prev && prev.group !== item.group);
-                    return (
+                  {!trimmedQuery && (
+                    <div className="px-2.5 pb-2.5">
                       <button
-                        key={item.id}
                         type="button"
-                        onClick={() => navigateToTab(item.id)}
-                        className={`${
-                          showGroupGap ? 'mt-3' : 'mt-0.5 first:mt-0'
-                        } flex h-[30px] w-full items-center gap-2.5 rounded-[8px] px-2 text-left text-[13px] transition-colors duration-100 cursor-pointer ${
-                          active
+                        onClick={() => navigateToTab('account')}
+                        className={`flex w-full items-center gap-2.5 rounded-[12px] px-2 py-2 text-left transition-colors duration-100 cursor-pointer ${
+                          accountSelected
                             ? isDark
-                              ? 'bg-[#0a84ff] font-medium text-white'
-                              : 'bg-[#007aff] font-medium text-white'
+                              ? 'bg-[#0a66e6] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'
+                              : 'bg-[#0064dc] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
                             : isDark
-                            ? 'text-white/86 hover:bg-white/[0.065]'
-                            : 'text-[#1d1d1f] hover:bg-black/[0.05]'
+                            ? 'hover:bg-white/[0.07]'
+                            : 'hover:bg-black/[0.045]'
                         }`}
                       >
                         <span
-                          className={`flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[5px] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.28)] ${item.badgeClass}`}
+                          className={`relative flex h-[38px] w-[38px] shrink-0 items-center justify-center overflow-hidden rounded-full text-[14px] font-semibold ${
+                            accountSelected
+                              ? 'ring-1 ring-white/35'
+                              : accountDisplay.mode === 'account'
+                              ? isDark
+                                ? 'ring-1 ring-white/15'
+                                : 'ring-1 ring-black/10'
+                              : ''
+                          }`}
                         >
-                          {item.icon}
+                          {accountDisplay.mode === 'account' ? (
+                            <AccountAvatar
+                              src={accountDisplay.avatarUrl}
+                              alt={accountDisplay.displayName || t.settingsNavAccount}
+                              isDark={isDark}
+                              fallback={
+                                <span
+                                  style={
+                                    accountSelected
+                                      ? { fontFamily: MAC_ROUNDED_FONT }
+                                      : {
+                                          ...getAccountAvatarInitialStyle(
+                                            accountDisplay.userId || accountDisplay.initial,
+                                            isDark
+                                          ),
+                                          fontFamily: MAC_ROUNDED_FONT,
+                                        }
+                                  }
+                                  className={`flex h-full w-full items-center justify-center text-[15px] font-medium ${
+                                    accountSelected ? 'bg-white/22 text-white' : ''
+                                  }`}
+                                >
+                                  {accountDisplay.initial}
+                                </span>
+                              }
+                            />
+                          ) : accountDisplay.mode === 'pending' ? (
+                            <AccountAvatarSkeleton isDark={isDark || accountSelected} />
+                          ) : (
+                            <span
+                              className={`flex h-full w-full items-center justify-center ${
+                                accountSelected
+                                  ? 'bg-white/22 text-white'
+                                  : isDark
+                                  ? 'bg-white/[0.15] text-white/82'
+                                  : 'bg-[#d1d1d6] text-white'
+                              }`}
+                            >
+                              <User className="h-[19px] w-[19px]" strokeWidth={2.1} />
+                            </span>
+                          )}
                         </span>
-                        <span className="truncate">{item.label}</span>
+                        <div className="min-w-0 flex-1 leading-tight">
+                          <div className="truncate text-[13px] font-semibold">
+                            {accountDisplay.mode === 'account'
+                              ? accountDisplay.displayName || t.settingsNavAccount
+                              : t.settingsNavAccount}
+                          </div>
+                          <div
+                            className={`mt-0.5 truncate text-[11px] ${
+                              accountSelected
+                                ? 'text-white/82'
+                                : syncStatus === 'conflict' || syncStatus === 'error'
+                                ? isDark
+                                  ? 'text-[#ffd60a]'
+                                  : 'text-[#b25000]'
+                                : isDark
+                                ? 'text-white/48'
+                                : 'text-[#6e6e73]'
+                            }`}
+                          >
+                            {syncUser
+                              ? syncStatus === 'conflict'
+                                ? t.accountSyncStatusConflict
+                                : syncStatus === 'syncing'
+                                ? t.accountSyncStatusSyncing
+                                : syncStatus === 'offline'
+                                ? t.accountSyncStatusOffline
+                                : t.accountProfileSignedInSub
+                              : accountDisplay.mode === 'account' ||
+                                accountDisplay.mode === 'pending'
+                              ? t.accountInitializing
+                              : t.settingsProfileSubtitle}
+                          </div>
+                        </div>
                       </button>
-                    );
-                  })
-                )}
-              </nav>
-            </aside>
+                    </div>
+                  )}
+
+                  <nav className="flex-1 overflow-y-auto px-2.5 pb-3 [scrollbar-width:none]">
+                    {trimmedQuery ? (
+                      searchResults.length === 0 ? (
+                        <div
+                          className={`px-3 py-8 text-center text-[12px] ${
+                            isDark ? 'text-white/42' : 'text-[#86868b]'
+                          }`}
+                        >
+                          {t.settingsSearchEmpty}
+                        </div>
+                      ) : (
+                        <div className="space-y-0.5">
+                          {searchResults.map((entry) => {
+                            const targetNav =
+                              entry.tab === 'account'
+                                ? accountNavMeta
+                                : navItems.find((n) => n.id === entry.tab) ?? navItems[0];
+                            return (
+                              <button
+                                key={entry.id}
+                                type="button"
+                                onClick={() => {
+                                  navigateToTab(entry.tab);
+                                  setSearchQuery('');
+                                }}
+                                className={`flex w-full items-center gap-2.5 rounded-[10px] px-2 py-1.5 text-left transition-colors cursor-pointer ${
+                                  isDark ? 'hover:bg-white/[0.08]' : 'hover:bg-black/[0.05]'
+                                }`}
+                              >
+                                <SettingsIconBadge
+                                  icon={targetNav.icon}
+                                  iconStyle={targetNav.iconStyle}
+                                  size="sm"
+                                />
+                                <div className="min-w-0 leading-tight">
+                                  <div className="truncate text-[12.5px] font-medium">
+                                    {entry.title}
+                                  </div>
+                                  <div
+                                    className={`truncate text-[11px] ${
+                                      isDark ? 'text-white/46' : 'text-[#6e6e73]'
+                                    }`}
+                                  >
+                                    {targetNav.label}
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )
+                    ) : (
+                      navItems.map((item, idx) => {
+                        const active = tab === item.id;
+                        const prev = navItems[idx - 1];
+                        const showGroupGap = Boolean(prev && prev.group !== item.group);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => navigateToTab(item.id)}
+                            className={`${
+                              showGroupGap ? 'mt-3.5' : 'mt-0.5 first:mt-0'
+                            } flex h-[32px] w-full items-center gap-2.5 rounded-[10px] px-2 text-left text-[13px] transition-colors duration-100 cursor-pointer ${
+                              active
+                                ? isDark
+                                  ? 'bg-[#0a66e6] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'
+                                  : 'bg-[#0064dc] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                                : isDark
+                                ? 'text-white/88 hover:bg-white/[0.07]'
+                                : 'text-[#1d1d1f] hover:bg-black/[0.045]'
+                            }`}
+                          >
+                            <SettingsIconBadge
+                              icon={item.icon}
+                              iconStyle={item.iconStyle}
+                              size="sm"
+                            />
+                            <span className="truncate">{item.label}</span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </nav>
+                </div>
+              </aside>
+            </div>
 
             <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
               <header
-                className={`relative z-20 flex h-[50px] shrink-0 items-center gap-2.5 px-6 transition-shadow duration-150 ${
+                className={`relative z-20 flex h-[54px] shrink-0 items-center gap-3 px-6 transition-all duration-150 ${
                   contentScrolled
                     ? isDark
-                      ? 'bg-[#1d1e22]/75 shadow-[0_1px_0_rgba(255,255,255,0.07)]'
-                      : 'bg-[#f4f4f6]/80 shadow-[0_1px_0_rgba(0,0,0,0.06)]'
+                      ? 'bg-[#1c1c20]/84 shadow-[0_1px_0_rgba(255,255,255,0.08)]'
+                      : 'bg-[#f6f6f8]/88 shadow-[0_1px_0_rgba(0,0,0,0.06)]'
                     : ''
                 }`}
               >
-                <div className="inline-flex shrink-0 items-center gap-0.5">
+                <div
+                  className={`inline-flex h-[32px] shrink-0 items-center rounded-full p-0.5 ${
+                    isDark
+                      ? 'bg-white/[0.09] ring-1 ring-inset ring-white/[0.12] shadow-[0_2px_8px_rgba(0,0,0,0.28)]'
+                      : 'bg-white ring-1 ring-inset ring-black/[0.06] shadow-[0_2px_8px_rgba(15,23,42,0.07)]'
+                  }`}
+                >
                   <button
                     type="button"
                     disabled={!canGoBack}
                     onClick={handleHistoryBack}
                     aria-label={t.settingsBack}
                     title={t.settingsBack}
-                    className={`flex h-[26px] w-[26px] items-center justify-center rounded-[6px] transition-colors ${
+                    className={`flex h-[28px] w-[28px] items-center justify-center rounded-full transition-colors ${
                       canGoBack
                         ? isDark
-                          ? 'text-white/82 hover:bg-white/[0.1] cursor-pointer'
-                          : 'text-[#1d1d1f]/80 hover:bg-black/[0.06] cursor-pointer'
+                          ? 'text-white/88 hover:bg-white/[0.1] cursor-pointer'
+                          : 'text-[#1d1d1f]/86 hover:bg-black/[0.05] cursor-pointer'
                         : isDark
-                        ? 'text-white/22 cursor-default'
+                        ? 'text-white/24 cursor-default'
                         : 'text-black/22 cursor-default'
                     }`}
                   >
-                    <ChevronLeft className="h-4 w-4" strokeWidth={2.1} />
+                    <ChevronLeft className="h-[15px] w-[15px]" strokeWidth={2.2} />
                   </button>
+                  <span
+                    aria-hidden="true"
+                    className={`h-[14px] w-px ${isDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'}`}
+                  />
                   <button
                     type="button"
                     disabled={!canGoForward}
                     onClick={handleHistoryForward}
                     aria-label={t.settingsForward}
                     title={t.settingsForward}
-                    className={`flex h-[26px] w-[26px] items-center justify-center rounded-[6px] transition-colors ${
+                    className={`flex h-[28px] w-[28px] items-center justify-center rounded-full transition-colors ${
                       canGoForward
                         ? isDark
-                          ? 'text-white/82 hover:bg-white/[0.1] cursor-pointer'
-                          : 'text-[#1d1d1f]/80 hover:bg-black/[0.06] cursor-pointer'
+                          ? 'text-white/88 hover:bg-white/[0.1] cursor-pointer'
+                          : 'text-[#1d1d1f]/86 hover:bg-black/[0.05] cursor-pointer'
                         : isDark
-                        ? 'text-white/22 cursor-default'
+                        ? 'text-white/24 cursor-default'
                         : 'text-black/22 cursor-default'
                     }`}
                   >
-                    <ChevronRight className="h-4 w-4" strokeWidth={2.1} />
+                    <ChevronRight className="h-[15px] w-[15px]" strokeWidth={2.2} />
                   </button>
                 </div>
 
-                <h2 className="min-w-0 truncate text-[15px] font-semibold tracking-[-0.012em]">
+                <h2
+                  className={`min-w-0 truncate text-[15px] font-semibold tracking-[-0.014em] transition-opacity duration-150 ${
+                    showHeaderTitle ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                  }`}
+                >
                   {activeNav.label}
                 </h2>
               </header>
 
               <div
                 ref={contentScrollRef}
-                onScroll={(e) => setContentScrolled(e.currentTarget.scrollTop > 4)}
-                className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden px-6 pb-6 pt-1.5 [scrollbar-width:thin]"
+                onScroll={(e) => setContentScrolled(e.currentTarget.scrollTop > 12)}
+                className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden px-6 pb-7 pt-1 [scrollbar-width:thin]"
               >
-                <div className="mx-auto w-full max-w-[536px] min-w-0">
+                <div className="mx-auto w-full max-w-[560px] min-w-0">
                   {tab === 'account' && (
                     <AccountPane isDark={isDark} onStatusMsg={handleStatusMsg} />
                   )}
@@ -845,14 +893,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       customBgSrc={customBgSrc}
                       activeBgPreviewUrl={activeBgPreviewUrl}
                       onStatusMsg={handleStatusMsg}
-                    />
-                  )}
-                  {tab === 'screensaver' && (
-                    <ScreenSaverPane
-                      isDark={isDark}
-                      now={now}
-                      liveDigitalPreview={liveDigitalPreview}
-                      activeBgPreviewUrl={activeBgPreviewUrl}
                     />
                   )}
                   {tab === 'general' && (

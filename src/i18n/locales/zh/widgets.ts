@@ -51,7 +51,6 @@ export const zhWidgets = {
   shortcutsActionOpenUrls: '批量打开网页',
   shortcutsActionToggleTheme: '切换深浅外观',
   shortcutsActionOpenSettings: '打开系统设置',
-  shortcutsActionScreensaver: '开启屏保',
   shortcutsUrlsPlaceholder: '每行输入一个网址，例如 https://github.com',
   shortcutsExecuted: '已执行快捷动作',
   calculatorWidget: '计算器与换算',

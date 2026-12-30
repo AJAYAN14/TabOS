@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import type { CalendarWidgetData } from '../../types';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { CalendarWidgetData, HolidayRegion } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
@@ -9,13 +9,23 @@ import { MacWindowCornerControls } from '../ui/Modal';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { MAC_RED, MAC_RED_DARK, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import {
+  CALENDAR_COMMAND_EVENT,
+  consumePendingCalendarUiCommand,
+  dispatchOpenAiAssistant,
+  type CalendarUiCommand,
+} from '../../engine/calendarCommands';
+import {
   addDaysToDate,
   normalizeSubscriptionUrl,
   parseCalendarDateKey,
-  parseICSContent,
   parseQuickEventInput,
   toDateKey,
 } from '../../engine/calendar';
+import {
+  fetchCnHolidaysForYear,
+  shouldFetchCnHolidayYear,
+} from '../../engine/holidays';
+import { fetchAndParseCalendarFeed } from '../../platform/calendarFeed';
 import {
   computeAnchoredPosition,
   getWindowSquircleRadius,
@@ -385,6 +395,102 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
 
   const nowMinutesOfDay = nowTick.getHours() * 60 + nowTick.getMinutes();
 
+  const syncCnHolidays = useCallback(
+    async (years: number[], notify = false) => {
+      const currCache = calendarPrefs.cachedCnHolidays ?? {};
+      const nextCache = { ...currCache };
+      let updatedCount = 0;
+      for (const year of years) {
+        const days = await fetchCnHolidaysForYear(year);
+        if (days && days.length > 0) {
+          nextCache[String(year)] = { days, fetchedAt: Date.now() };
+          updatedCount += 1;
+        }
+      }
+      if (updatedCount > 0) {
+        updateCalendarPrefs({ cachedCnHolidays: nextCache });
+        if (notify) {
+          actions.showNotice(t.calendarHolidaySourceSynced);
+        }
+      } else if (notify) {
+        actions.showNotice(t.calendarHolidaySourceBuiltin);
+      }
+    },
+    [actions, calendarPrefs.cachedCnHolidays, t.calendarHolidaySourceBuiltin, t.calendarHolidaySourceSynced, updateCalendarPrefs]
+  );
+
+  const holidaySyncInFlightRef = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    if (!open || !calendarPrefs.showHolidays || derived.resolvedHolidayRegion !== 'cn') {
+      return;
+    }
+    const candidateYears = Array.from(
+      new Set([derived.viewYear, new Date().getFullYear()])
+    ).filter(
+      (y) =>
+        !holidaySyncInFlightRef.current.has(y) &&
+        shouldFetchCnHolidayYear(y, calendarPrefs.cachedCnHolidays)
+    );
+    if (candidateYears.length === 0) return;
+
+    for (const y of candidateYears) {
+      holidaySyncInFlightRef.current.add(y);
+    }
+    void Promise.all(
+      candidateYears.map(async (y) => {
+        const days = await fetchCnHolidaysForYear(y);
+        return { year: y, days };
+      })
+    )
+      .then((results) => {
+        const updates: Record<string, { days: NonNullable<(typeof results)[number]['days']>; fetchedAt: number }> = {};
+        const nowMs = Date.now();
+        for (const r of results) {
+          if (r.days && r.days.length > 0) {
+            updates[String(r.year)] = { days: r.days, fetchedAt: nowMs };
+          }
+        }
+        if (Object.keys(updates).length > 0) {
+          const latestPrefs = useAppStore.getState().calendarPrefs;
+          updateCalendarPrefs({
+            cachedCnHolidays: {
+              ...(latestPrefs.cachedCnHolidays ?? {}),
+              ...updates,
+            },
+          });
+        }
+      })
+      .finally(() => {
+        for (const y of candidateYears) {
+          holidaySyncInFlightRef.current.delete(y);
+        }
+      });
+  }, [
+    calendarPrefs.cachedCnHolidays,
+    calendarPrefs.showHolidays,
+    derived.resolvedHolidayRegion,
+    derived.viewYear,
+    open,
+    updateCalendarPrefs,
+  ]);
+
+  const holidayLayerLabel =
+    derived.resolvedHolidayRegion === 'cn'
+      ? lang === 'zh-CN'
+        ? '中国大陆节假日'
+        : 'China Holidays'
+      : derived.resolvedHolidayRegion === 'us'
+      ? lang === 'zh-CN'
+        ? '美国联邦假日'
+        : 'US Holidays'
+      : derived.resolvedHolidayRegion === 'uk'
+      ? lang === 'zh-CN'
+        ? '英国银行假日'
+        : 'UK Bank Holidays'
+      : lang === 'zh-CN'
+      ? '国际通用节日'
+      : 'International Holidays';
+
   const handleSubscribeCalendar = async (
     rawUrl: string,
     customName: string
@@ -393,73 +499,143 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     if (!normalizedUrl) {
       return t.calendarSubscriptionInvalidUrl;
     }
-    try {
-      const resp = await fetch(normalizedUrl);
-      if (!resp.ok) {
-        return t.calendarSubscriptionCorsError;
-      }
-      const text = await resp.text();
-      const calName =
-        customName.trim() ||
-        (() => {
-          try {
-            return new URL(normalizedUrl).hostname;
-          } catch {
-            return t.calendarNewSubscription;
-          }
-        })();
-      const newCalId = addCalendar(calName);
-      if (!newCalId) return t.calendarImportEmpty;
-      updateCalendar(newCalId, {
-        isSubscription: true,
-        subscriptionUrl: normalizedUrl,
-        lastSyncedAt: Date.now(),
-      });
-      const parsed = parseICSContent(text, newCalId);
-      if (parsed.length > 0) {
-        importCalendarEvents(parsed);
-        actions.showNotice(`${parsed.length}${t.calendarImportedCountSuffix}`);
-      } else {
-        actions.showNotice(t.calendarSubscriptionAdded);
-      }
-      return null;
-    } catch {
+    const existingDup = calendars.find(
+      (c) => c.isSubscription && c.subscriptionUrl === normalizedUrl
+    );
+    if (existingDup) {
+      return t.calendarSubscriptionDuplicate;
+    }
+    const res = await fetchAndParseCalendarFeed(normalizedUrl, `sub_tmp_${Date.now()}`, {
+      requestPermissionIfNeeded: true,
+    });
+    if (!res.ok) {
+      if (res.errorCode === 'invalid_url') return t.calendarSubscriptionInvalidUrl;
+      if (res.errorCode === 'permission_denied') return t.calendarSubscriptionPermissionDenied;
+      if (res.errorCode === 'not_ics') return t.calendarSubscriptionNotIcs;
       return t.calendarSubscriptionCorsError;
     }
+    const calName = customName.trim() || res.suggestedName || t.calendarNewSubscription;
+    const newCalId = addCalendar(calName);
+    if (!newCalId) return t.calendarImportEmpty;
+    updateCalendar(newCalId, {
+      isSubscription: true,
+      subscriptionUrl: res.url,
+      lastSyncedAt: Date.now(),
+    });
+    if (res.events.length > 0) {
+      const count = importCalendarEvents(
+        res.events.map((ev) => ({ ...ev, calendarId: newCalId }))
+      );
+      actions.showNotice(`${count}${t.calendarImportedCountSuffix}`);
+    } else {
+      actions.showNotice(t.calendarSubscriptionAdded);
+    }
+    return null;
   };
 
-  const handleRefreshSubscriptions = async () => {
+  const handleRefreshSubscriptions = useCallback(async (silent = false) => {
     const subs = calendars.filter((c) => c.isSubscription && c.subscriptionUrl);
     if (subs.length === 0) return;
     let totalImported = 0;
     let failed = false;
     for (const sub of subs) {
-      try {
-        const resp = await fetch(sub.subscriptionUrl!);
-        if (!resp.ok) {
-          failed = true;
-          continue;
-        }
-        const text = await resp.text();
-        const existing = calendarEvents.filter((ev) => ev.calendarId === sub.id);
-        for (const ev of existing) {
-          removeCalendarEvent(ev.id);
-        }
-        const parsed = parseICSContent(text, sub.id);
-        if (parsed.length > 0) {
-          totalImported += importCalendarEvents(parsed);
-        }
-        updateCalendar(sub.id, { lastSyncedAt: Date.now() });
-      } catch {
+      const res = await fetchAndParseCalendarFeed(sub.subscriptionUrl!, sub.id, {
+        requestPermissionIfNeeded: !silent,
+      });
+      if (!res.ok) {
         failed = true;
+        continue;
       }
+      const existing = calendarEvents.filter((ev) => ev.calendarId === sub.id);
+      for (const ev of existing) {
+        removeCalendarEvent(ev.id);
+      }
+      if (res.events.length > 0) {
+        totalImported += importCalendarEvents(res.events);
+      }
+      updateCalendar(sub.id, { lastSyncedAt: Date.now() });
     }
-    actions.showNotice(
-      failed
-        ? t.calendarSubscriptionCorsError
-        : `${t.calendarSubscriptionRefreshed} (${totalImported})`
+    if (!silent) {
+      actions.showNotice(
+        failed
+          ? t.calendarSubscriptionCorsError
+          : `${t.calendarSubscriptionRefreshed} (${totalImported})`
+      );
+    }
+  }, [actions, calendarEvents, calendars, importCalendarEvents, removeCalendarEvent, t.calendarSubscriptionCorsError, t.calendarSubscriptionRefreshed, updateCalendar]);
+
+  const autoRefreshSubsDoneRef = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      autoRefreshSubsDoneRef.current = false;
+      return;
+    }
+    if (autoRefreshSubsDoneRef.current) return;
+    const SIX_HOURS_MS = 6 * 3600_000;
+    const nowMs = Date.now();
+    const hasStaleSub = calendars.some(
+      (c) =>
+        c.isSubscription &&
+        Boolean(c.subscriptionUrl) &&
+        (!c.lastSyncedAt || nowMs - c.lastSyncedAt > SIX_HOURS_MS)
     );
-  };
+    if (!hasStaleSub) return;
+    autoRefreshSubsDoneRef.current = true;
+    void handleRefreshSubscriptions(true);
+  }, [calendars, handleRefreshSubscriptions, open]);
+
+  useEffect(() => {
+    const applyCommand = (cmd: CalendarUiCommand | null) => {
+      if (!cmd) return;
+      if (cmd.dateKey) {
+        const parsed = parseCalendarDateKey(cmd.dateKey);
+        if (parsed) {
+          setAnchorDate(parsed);
+          setSelectedDate(parsed);
+          setMiniYear(parsed.getFullYear());
+          setMiniMonth(parsed.getMonth());
+        }
+      }
+      if (cmd.viewMode) {
+        setViewMode(cmd.viewMode);
+      }
+      if (cmd.eventId) {
+        setSelectedEventId(cmd.eventId);
+      }
+    };
+    if (open) {
+      applyCommand(consumePendingCalendarUiCommand());
+    }
+    const handler = (e: Event) => {
+      const custom = e as CustomEvent<CalendarUiCommand>;
+      applyCommand(custom.detail ?? null);
+    };
+    window.addEventListener(CALENDAR_COMMAND_EVENT, handler);
+    return () => window.removeEventListener(CALENDAR_COMMAND_EVENT, handler);
+  }, [open]);
+
+  const handleAskCalendarAi = useCallback(
+    (instruction: string, options?: { draftOnly?: boolean }) => {
+      const viewLabel =
+        viewMode === 'day'
+          ? '日视图'
+          : viewMode === 'week'
+          ? '周视图'
+          : viewMode === 'year'
+          ? '年视图'
+          : '月视图';
+      const selectedEv = selectedEventId
+        ? calendarEvents.find((ev) => ev.id === selectedEventId)
+        : undefined;
+      const ctxParts = [`当前日历视图：${viewLabel}（聚焦日期 ${toDateKey(selectedDate)}）`];
+      if (selectedEv) {
+        ctxParts.push(`当前选中日程：「${selectedEv.title}」（ID: ${selectedEv.id}，${selectedEv.startDate}）`);
+      }
+      const prompt = `${instruction}\n\n[上下文：${ctxParts.join('；')}]`;
+      dispatchOpenAiAssistant(prompt, Boolean(options?.draftOnly));
+    },
+    [calendarEvents, selectedDate, selectedEventId, viewMode]
+  );
 
   const handleQuickEventSubmit = (rawText: string) => {
     const parsed = parseQuickEventInput(
@@ -629,7 +805,6 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             systemDark={systemDark}
             flatControlPillClass={flatControlPillClass}
             viewMode={viewMode}
-            unreadCount={derived.inboxPendingItems.length}
             t={t}
             onToggleSidebar={() => {
               if (inboxOpen) {
@@ -652,8 +827,8 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
           <CalendarSidebar
             sidebarOpen={sidebarOpen}
             inboxMode={inboxOpen}
-            inboxPendingItems={derived.inboxPendingItems}
-            inboxRepliedItems={derived.inboxRepliedItems}
+            agendaUpcomingItems={derived.agendaUpcomingItems}
+            agendaPastItems={derived.agendaPastItems}
             sidebarMotionClass={sidebarMotionClass}
             floatingSidebarClass={floatingSidebarClass}
             systemDark={systemDark}
@@ -674,6 +849,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             selectedKey={derived.selectedKey}
             highlightedCalendarId={selectedEventObj?.calendarId ?? null}
             highlightHolidaysRow={Boolean(!selectedEventObj && selectedHoliday)}
+            holidayLayerLabel={holidayLayerLabel}
             t={t}
             dateHasActivity={derived.dateHasActivity}
             onSetContextMenu={setContextMenu}
@@ -699,22 +875,9 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             onSelectMiniDate={(date) =>
               actions.selectDateAndSync(date, viewMode === 'year' ? 'month' : undefined)
             }
-            onSelectInboxEvent={(date, eventId) => {
+            onSelectAgendaEvent={(date, eventId) => {
               actions.selectDateAndSync(date, viewMode === 'year' ? 'month' : undefined);
-              if (eventId) setSelectedEventId(eventId);
-            }}
-            onRespondNotification={(id, status) => {
-              const now = Date.now();
-              const next = (calendarPrefs.notifications ?? []).map((n) =>
-                n.id === id ? { ...n, status, respondedAt: now } : n
-              );
-              updateCalendarPrefs({ notifications: next });
-            }}
-            onClearRepliedNotifications={() => {
-              const next = (calendarPrefs.notifications ?? []).filter(
-                (n) => n.status === 'pending'
-              );
-              updateCalendarPrefs({ notifications: next });
+              setSelectedEventId(eventId);
             }}
           />
 
@@ -736,6 +899,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
               t={t}
               onCreateDraft={drafts.openCreateDraft}
               onOpenQuickAdd={(rect) => setQuickAddAnchor(rect)}
+              onAskAi={handleAskCalendarAi}
               onChangeViewMode={setViewMode}
               onOpenSearch={() => setSearchOpen(true)}
               onCloseSearch={() => setSearchOpen(false)}
@@ -755,7 +919,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
               dayViewLunarSubtitle={dayViewLunarSubtitle}
               hideNavControls={viewMode === 'day'}
               lang={lang}
-              showHolidays={calendarPrefs.showHolidays}
+              showHolidays={calendarPrefs.showHolidays && derived.resolvedHolidayRegion === 'cn'}
               yearLegendText={yearLegendText}
               systemDark={systemDark}
               accentRed={accentRed}
@@ -890,6 +1054,8 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                 remindersByDate={derived.remindersByDate}
                 lang={lang}
                 showHolidays={calendarPrefs.showHolidays}
+                holidayRegion={derived.resolvedHolidayRegion}
+                cachedCnHolidays={calendarPrefs.cachedCnHolidays}
                 systemDark={systemDark}
                 accentRed={accentRed}
                 allDayLabel={t.calendarAllDay}
@@ -1003,6 +1169,12 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
                 updateCalendarPrefs({ showHolidays: false });
                 setSelectedHoliday(null);
               }}
+              onAskAiForEvent={(ev) =>
+                handleAskCalendarAi(
+                  `关于日程「${ev.title}」（ID: ${ev.id}，${ev.startDate}），请帮我`,
+                  { draftOnly: true }
+                )
+              }
             />
           )}
         </div>
@@ -1026,6 +1198,11 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
           drafts.openCreateReminderDraft(selectedDate, false, 9 * 60, quickAddAnchor)
         }
         onSubmitQuickEvent={handleQuickEventSubmit}
+        onAskAiParse={(rawText) =>
+          handleAskCalendarAi(
+            `请帮我解析以下日程内容并生成对应操作卡片：${rawText}`
+          )
+        }
       />
 
       <CalendarInfoPopover
@@ -1144,7 +1321,7 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
           onOpenCalendarInfo={(calId) => setCalendarInfoId(calId)}
           onCreateNewCalendar={actions.handleCreateNewCalendar}
           onCreateNewGroup={handleCreateNewGroup}
-          onRefreshSubscriptions={handleRefreshSubscriptions}
+          onRefreshSubscriptions={() => void handleRefreshSubscriptions(false)}
           onStartRenameCalendar={(calendarId, name) => {
             setRenamingCalId(calendarId);
             setRenamingCalValue(name);
@@ -1160,6 +1337,12 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
           onToggleHolidaysLayer={() =>
             updateCalendarPrefs({ showHolidays: !calendarPrefs.showHolidays })
           }
+          onChangeHolidayRegion={(region: HolidayRegion) =>
+            updateCalendarPrefs({ holidayRegion: region, showHolidays: true })
+          }
+          onSyncCnHolidays={() => {
+            void syncCnHolidays([derived.viewYear, new Date().getFullYear()], true);
+          }}
           onToggleAllDayEvents={() =>
             updateCalendarPrefs({
               showAllDayEvents: calendarPrefs.showAllDayEvents === false,

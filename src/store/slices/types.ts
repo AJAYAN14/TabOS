@@ -201,6 +201,11 @@ export interface WidgetsSlice {
   addNoteFolder: (name: string) => string;
   renameNoteFolder: (id: string, name: string) => void;
   removeNoteFolder: (id: string) => void;
+  restoreNoteFolderSnapshot: (snapshot: {
+    folder: NoteFolder;
+    originalIndex?: number;
+    affectedNotes: Array<{ id: string; folderId?: string; deletedAt?: number | null; pinned?: boolean }>;
+  }) => void;
 
   addHabit: (habit: Omit<HabitItem, 'id' | 'createdAt'>) => string;
   editHabit: (id: string, patch: Partial<HabitItem>) => void;
@@ -234,6 +239,11 @@ export interface WidgetsSlice {
     >
   ) => void;
   removeCalendar: (id: string) => void;
+  restoreCalendarSnapshot: (snapshot: {
+    calendar: CalendarGroup;
+    originalIndex: number;
+    events: CalendarEvent[];
+  }) => void;
   addCalendarEvent: (input: Omit<CalendarEvent, 'id' | 'createdAt'>) => string;
   updateCalendarEvent: (
     id: string,
@@ -254,16 +264,13 @@ export interface SettingsSlice {
   hydrated: boolean;
   editMode: boolean;
   openModalCount: number;
-  screensaverActive: boolean;
 
   hydrate: () => Promise<void>;
   setEditMode: (active: boolean) => void;
   registerModal: () => void;
   unregisterModal: () => void;
-  setScreensaverActive: (active: boolean) => void;
 
   updateSettings: (patch: Partial<AppSettings>) => void;
-  updateScreenSaverSettings: (patch: Partial<AppSettings['screenSaver']>) => void;
   updateAiSettings: (patch: Partial<AiSettings>) => void;
   exportBackupJSON: (
     options?: boolean | { includeImages?: boolean; includeApiKey?: boolean }

@@ -1,6 +1,16 @@
 import { DEFAULT_CALENDAR_ID } from '../calendar';
 import { DEFAULT_TODO_LIST_ID, getLocalDateKey } from '../todo';
 import { isHabitScheduledToday } from '../habits';
+import { extractNoteTitleAndPreview } from '../noteMarkdown';
+import {
+  DEFAULT_NOTE_FOLDER_ID,
+  getNoteFolderId,
+  getNoteTime,
+  isNoteDeleted,
+  noteHasAttachment,
+  noteHasChecklist,
+  noteHasTable,
+} from '../../components/modals/notepad/notesUtils';
 import type {
   AiQueryIntentKind,
   AiWorkspaceSnapshot,
@@ -12,7 +22,7 @@ import { buildWeatherSummaryLine } from './weatherHelpers';
 import { buildProactiveContextSignals } from './proactiveSignals';
 
 const WORKSPACE_RELEVANT_QUERY_RE =
-  /(?:日程|日历|会议|例会|约会|活动|安排|计划|今天|今日|明天|明日|后天|大后天|昨天|昨日|周[一二三四五六日天末]|星期|本周|这周|下周|本月|下月|早安|早上好|中午好|下午好|晚上好|晚安|待办|任务|事项|提醒|清单|逾期|过期|截止|到期|旗标|高优|习惯|打卡|坚持|倒数|倒计时|纪念日|生日|节日|放假|假期|还有几天|计时器|番茄钟|天气|气温|温度|降温|升温|下雨|有雨|降雪|下雪|大风|台风|雾霾|沙尘|湿度|干燥|紫外线|防晒|穿衣|穿什么|带伞|出门|外出|出行|户外|便签|笔记|备忘|随手记|记一下|帮我记|记个|加个|建个|设个|定个|新增|创建|添加|删掉|删除|移除|取消|修改|更新|改到|推迟|顺延|完成|搞定|打勾|勾选|恢复|撤回|补打|书签|收藏|资源库|网址|网站|链接|订阅|新闻|资讯|头条|屏幕|使用时间|访问量|统计|复盘|概览|忙不忙|有空|空闲|邮件|邮箱|收件箱|未读邮件|回复邮件|发邮件|gmail|outlook|处理器|内存|电池|电量|充电|标签页|系统状态|系统监控)|\b(?:todo|todos|task|tasks|remind|reminder|reminders|list|calendar|schedule|event|events|meeting|habit|habits|checkin|check-in|countdown|timer|anniversary|birthday|holiday|weather|temperature|forecast|rain|snow|umbrella|uv|aqi|note|notes|memo|notepad|bookmark|bookmarks|library|rss|feed|feeds|news|screen\s*time|mail|email|emails|inbox|unread|reply|gmail|outlook|today|tomorrow|yesterday|weekend|week|morning|afternoon|evening|tonight|plan|busy|free|summary|add|create|delete|remove|complete|undo|cpu|memory|ram|battery|charging|tabs|system\s*status)\b/iu;
+  /(?:日程|日历|会议|例会|约会|活动|安排|计划|排期|时间块|冲突|撞车|改期|今天|今日|明天|明日|后天|大后天|昨天|昨日|周[一二三四五六日天末]|星期|本周|这周|下周|本月|下月|早安|早上好|中午好|下午好|晚上好|晚安|待办|任务|事项|提醒|清单|逾期|过期|截止|到期|旗标|高优|习惯|打卡|坚持|倒数|倒计时|纪念日|生日|节日|节假日|放假|假期|调休|补班|法定|还有几天|计时器|番茄钟|工作时间|默认时长|天气|气温|温度|降温|升温|下雨|有雨|降雪|下雪|大风|台风|雾霾|沙尘|湿度|干燥|紫外线|防晒|穿衣|穿什么|带伞|出门|外出|出行|户外|便签|笔记|备忘|备忘录|随手记|记一下|帮我记|记个|加个|建个|设个|定个|新增|创建|添加|删掉|删除|移除|取消|修改|更新|改到|推迟|顺延|隐藏|刷新|同步|完成|搞定|打勾|勾选|恢复|撤回|补打|文件夹|归档|置顶|回收站|最近删除|废纸篓|清空|表格|附件|摘要|润色|提取|书签|收藏|资源库|网址|网站|链接|订阅|新闻|资讯|头条|屏幕|使用时间|访问量|统计|复盘|周报|概览|忙不忙|有空|空闲|邮件|邮箱|收件箱|未读邮件|回复邮件|发邮件|gmail|outlook|处理器|内存|电池|电量|充电|标签页|系统状态|系统监控)|\b(?:todo|todos|task|tasks|remind|reminder|reminders|list|calendar|schedule|event|events|meeting|conflict|reschedule|free\s*slot|time\s*block|habit|habits|checkin|check-in|countdown|timer|anniversary|birthday|holiday|holidays|workday|makeup|weather|temperature|forecast|rain|snow|umbrella|uv|aqi|note|notes|memo|notepad|folder|trash|pin|checklist|table|attachment|bookmark|bookmarks|library|rss|feed|feeds|news|screen\s*time|mail|email|emails|inbox|unread|reply|gmail|outlook|today|tomorrow|yesterday|weekend|week|morning|afternoon|evening|tonight|plan|busy|free|summary|add|create|delete|remove|complete|undo|cpu|memory|ram|battery|charging|tabs|system\s*status)\b/iu;
 
 const SHORT_FOLLOWUP_CONFIRM_RE =
   /^(?:好的|好呀|好滴|行|可以|嗯|嗯嗯|是的|对|没问题|帮我|顺手|打上|补上|勾上|加上|完成吧|打卡吧|改一下|处理吧|yes|sure|ok|okay|please|do it|go ahead)/iu;
@@ -87,13 +97,28 @@ export function buildAssistantContextSnapshot(
 
   const calSummary =
     snapshot.calendars.length > 0
-      ? snapshot.calendars.map((c) => `${c.id}:${c.name}`).join(' | ')
+      ? snapshot.calendars
+          .map((c) => {
+            const flags: string[] = [];
+            if (!c.visible) flags.push('隐藏');
+            if (c.isSubscription) flags.push('订阅');
+            return `${c.id}:${c.name}${flags.length > 0 ? `[${flags.join(',')}]` : ''}`;
+          })
+          .join(' | ')
       : `${DEFAULT_CALENDAR_ID}:个人`;
 
   const listSummary =
     snapshot.todoLists.length > 0
       ? snapshot.todoLists.map((l) => `${l.id}:${l.name}(${l.icon})`).join(' | ')
       : `${DEFAULT_TODO_LIST_ID}:提醒事项(list)`;
+
+  const noteFoldersList = snapshot.noteFolders ?? [];
+  const noteFolderSummary = [
+    `${DEFAULT_NOTE_FOLDER_ID}:备忘录`,
+    ...noteFoldersList.map((f) => `${f.id}:${f.name}`),
+  ].join(' | ');
+  const activeNotesList = snapshot.notes.filter((n) => !isNoteDeleted(n));
+  const trashedNotesCount = snapshot.notes.length - activeNotesList.length;
 
   const petName = typeof snapshot.petName === 'string' ? snapshot.petName.trim() : '';
   const userCallName =
@@ -162,12 +187,26 @@ export function buildAssistantContextSnapshot(
       `近8天日期对照：${dateGuide.join('，')}`,
       `可用日历分组：${calSummary}`,
       `可用待办清单：${listSummary}`,
-      `工作区记录概览：未完成待办 ${snapshot.todos.length} 项、习惯 ${snapshot.habits.length} 项、倒数日 ${countdownEntries.length} 项（当前输入属于通用问答/创作，明细已折叠以避免干扰；如确需核查个人记录请调用 query_* 只读工具）`,
+      `可用备忘录文件夹：${noteFolderSummary}`,
+      `工作区记录概览：未完成待办 ${snapshot.todos.length} 项、习惯 ${snapshot.habits.length} 项、倒数日 ${countdownEntries.length} 项、备忘录 ${activeNotesList.length} 篇（回收站 ${trashedNotesCount} 篇）（当前输入属于通用问答/创作，明细已折叠以避免干扰；如确需核查个人记录请调用 query_* 只读工具）`,
       ...proactiveSignalsBlock,
     ].join('\n');
   }
 
   const listNameById = new Map(snapshot.todoLists.map((l) => [l.id, l.name]));
+  const todoWidgetsLine =
+    (snapshot.todoWidgets?.length ?? 0) > 0
+      ? `桌面提醒事项小组件：共 ${snapshot.todoWidgets!.length} 个（${snapshot.todoWidgets!
+          .slice(0, 6)
+          .map((w) => {
+            const label =
+              w.filterMode === 'list' && w.listId
+                ? `清单:${listNameById.get(w.listId) ?? w.listId}`
+                : `视图:${w.smartView ?? 'all'}`;
+            return `${w.refId}(${label})`;
+          })
+          .join(' | ')}）`
+      : null;
   const activeTodosSummary =
     snapshot.todos.length > 0
       ? snapshot.todos
@@ -238,6 +277,32 @@ export function buildAssistantContextSnapshot(
       }（可通过 query_emails / read_email 查询；回复与移入回收站均需用户卡片确认）`
     : null;
 
+  const noteFolderNameMap = new Map<string, string>();
+  noteFolderNameMap.set(DEFAULT_NOTE_FOLDER_ID, '备忘录');
+  for (const f of noteFoldersList) noteFolderNameMap.set(f.id, f.name);
+  const recentNotesSummary =
+    activeNotesList.length > 0
+      ? [...activeNotesList]
+          .sort((a, b) => {
+            if (Boolean(b.pinned) !== Boolean(a.pinned)) {
+              return Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+            }
+            return getNoteTime(b) - getNoteTime(a);
+          })
+          .slice(0, 10)
+          .map((n) => {
+            const { title } = extractNoteTitleAndPreview(n);
+            const tags: string[] = [];
+            tags.push(`文件夹:${noteFolderNameMap.get(getNoteFolderId(n)) ?? '备忘录'}`);
+            if (n.pinned) tags.push('置顶');
+            if (noteHasChecklist(n)) tags.push('清单');
+            if (noteHasTable(n)) tags.push('表格');
+            if (noteHasAttachment(n)) tags.push(`附件:${n.attachments!.length}`);
+            return `[${n.id}] ${title} (${tags.join(' | ')})`;
+          })
+          .join('\n')
+      : '（暂无备忘录）';
+
   const countdownSummary =
     countdownEntries.length > 0
       ? countdownEntries
@@ -274,9 +339,13 @@ export function buildAssistantContextSnapshot(
     ...(screenTimeLine ? [screenTimeLine] : []),
     ...(mailStatusLine ? [mailStatusLine] : []),
     `可用日历分组：${calSummary}`,
+    ...(todoWidgetsLine ? [todoWidgetsLine] : []),
     `可用待办清单：${listSummary}`,
-    '当前未完成待办（最多显示15条）：',
+    `可用备忘录文件夹：${noteFolderSummary}（有效 ${activeNotesList.length} 篇，最近删除 ${trashedNotesCount} 篇；读取全文请调用 read_note）`,
+    `当前未完成待办（共 ${snapshot.todos.length} 项，快照最多显示前 20 条；更多请调用 query_todos 分页或 summarize_todos 统计）：`,
     activeTodosSummary,
+    '最近备忘录（置顶优先，最多显示10篇）：',
+    recentNotesSummary,
     '当前习惯列表：',
     habitsSummary,
     '当前桌面倒数日小组件：',

@@ -609,40 +609,68 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
           )}
         </div>
 
-        {hasMultiple ? (
-          <div
-            className="flex w-full items-center justify-between px-[0.2vmin]"
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-          >
+        {hasMultiple && (
+          <>
             <button
               type="button"
               onClick={(e) => handleStepDate(e, -1)}
+              onPointerDown={(e) => e.stopPropagation()}
               aria-label="Previous date"
-              className={`flex h-[2.2vmin] w-[2.2vmin] items-center justify-center rounded-full transition cursor-pointer ${navBtnClass}`}
+              className={`absolute left-[0.5vmin] top-1/2 -translate-y-1/2 z-10 flex h-[2.4vmin] w-[2.4vmin] items-center justify-center rounded-full backdrop-blur-sm transition-all duration-200 cursor-pointer ${navBtnClass} ${
+                isHovered ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+              }`}
             >
               <ChevronLeft className="h-[1.5vmin] w-[1.5vmin]" />
             </button>
-            <span className={`text-[1.2vmin] font-medium tabular-nums ${mutedTextClass}`}>
-              {safeActiveIndex + 1}/{dateItems.length}
-            </span>
             <button
               type="button"
               onClick={(e) => handleStepDate(e, 1)}
+              onPointerDown={(e) => e.stopPropagation()}
               aria-label="Next date"
-              className={`flex h-[2.2vmin] w-[2.2vmin] items-center justify-center rounded-full transition cursor-pointer ${navBtnClass}`}
+              className={`absolute right-[0.5vmin] top-1/2 -translate-y-1/2 z-10 flex h-[2.4vmin] w-[2.4vmin] items-center justify-center rounded-full backdrop-blur-sm transition-all duration-200 cursor-pointer ${navBtnClass} ${
+                isHovered ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+              }`}
             >
               <ChevronRight className="h-[1.5vmin] w-[1.5vmin]" />
             </button>
-          </div>
-        ) : (
+          </>
+        )}
+
+        <div className="flex flex-col items-center justify-center gap-[0.45vmin]">
           <div className={`flex items-center justify-center gap-[0.35vmin] text-[1.25vmin] font-medium tabular-nums ${mutedTextClass}`}>
             <span>{compactHumanDate}</span>
             {activeItem.repeat === 'yearly' && (
               <Repeat className="h-[1.15vmin] w-[1.15vmin] shrink-0" />
             )}
           </div>
-        )}
+          {hasMultiple && (
+            dateItems.length <= 5 ? (
+              <div className="flex items-center justify-center gap-[0.45vmin]">
+                {dateItems.map((item, idx) => {
+                  const isActive = idx === safeActiveIndex;
+                  return (
+                    <span
+                      key={item.id}
+                      className="h-[0.45vmin] rounded-full transition-all duration-200"
+                      style={{
+                        width: isActive ? '1.1vmin' : '0.45vmin',
+                        backgroundColor: isActive
+                          ? itemAccentForeground
+                          : isDarkSurface
+                          ? 'rgba(255, 255, 255, 0.22)'
+                          : 'rgba(0, 0, 0, 0.16)',
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            ) : (
+              <span className={`text-[1.05vmin] font-medium leading-none tabular-nums ${mutedTextClass}`}>
+                {safeActiveIndex + 1}/{dateItems.length}
+              </span>
+            )
+          )}
+        </div>
       </div>
     );
   }

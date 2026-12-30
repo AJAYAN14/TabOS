@@ -53,7 +53,6 @@ export const enWidgets: typeof zhWidgets = {
   shortcutsActionOpenUrls: 'Open URLs',
   shortcutsActionToggleTheme: 'Toggle Theme',
   shortcutsActionOpenSettings: 'Open Settings',
-  shortcutsActionScreensaver: 'Screen Saver',
   shortcutsUrlsPlaceholder: 'One URL per line, e.g. https://github.com',
   shortcutsExecuted: 'Shortcut executed',
   calculatorWidget: 'Calculator',

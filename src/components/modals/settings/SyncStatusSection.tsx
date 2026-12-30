@@ -217,7 +217,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
       case 'syncing':
         return {
           label: t.accountSyncStatusSyncing,
-          dotClass: 'bg-[#007aff]',
+          dotClass: 'bg-[#0064dc]',
           colorClass: isDark ? 'text-white/85' : 'text-[#1d1d1f]',
         };
       case 'offline':
@@ -896,10 +896,10 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
 
         {confirmSignOutClear && (
           <div
-            className={`flex flex-wrap items-center justify-between gap-2 border-t px-3.5 py-2.5 text-[12px] ${
+            className={`flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-[12px] ${
               isDark
                 ? 'border-white/[0.08] bg-[#ff453a]/12 text-[#ff6961]'
-                : 'border-black/[0.06] bg-[#ff3b30]/[0.07] text-[#c41411]'
+                : 'border-black/[0.055] bg-[#ff3b30]/[0.07] text-[#c41411]'
             }`}
           >
             <span className="min-w-0 break-words">{t.accountSignOutClearConfirm}</span>

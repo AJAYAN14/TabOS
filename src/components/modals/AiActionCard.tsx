@@ -1,19 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Archive,
+  Ban,
   Calendar,
   Check,
   CheckCircle2,
   CloudSun,
+  Download,
+  ExternalLink,
+  Eye,
   FileText,
   Flame,
   Flag,
   FolderPlus,
   Globe,
+  Inbox,
+  LayoutGrid,
   ListTodo,
+  Loader2,
   Mail,
+  MailMinus,
   MailOpen,
   Paperclip,
+  Pin,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -29,6 +38,22 @@ import {
   stripEmojiFromText,
   type AiProposedAction,
 } from '../../engine/aiTools';
+import {
+  AiCalendarActionCards,
+  isCalendarProposedActionKind,
+} from './ai-assistant/AiCalendarActionCards';
+import {
+  AiNoteActionCards,
+  getOpenableNoteIdFromAction,
+  isNoteProposedActionKind,
+} from './ai-assistant/AiNoteActionCards';
+import {
+  AiTodoActionCards,
+  TodoBatchSummaryBadges,
+  getOpenableTodoTargetFromAction,
+  isExtendedTodoProposedActionKind,
+} from './ai-assistant/AiTodoActionCards';
+import { dispatchTodoUiCommand } from '../../engine/todoCommands';
 import { APPLE_REMINDERS_COLORS, TODO_LIST_ICONS } from '../../engine/todo';
 import { TodoListGlyph } from '../widgets/TodoWidget';
 import { MacDatePicker, MacSelect, MacTimePicker } from '../ui/MacPickers';
@@ -40,7 +65,7 @@ import {
   isSafeHttpLikeUrl,
 } from '../../platform/browser';
 import type { MailAttachmentInput } from '../../platform/mail/types';
-import type { CalendarGroup, HabitTimeframe, TodoList, TodoPriority } from '../../types';
+import type { CalendarGroup, HabitTimeframe, NoteFolder, TodoList, TodoPriority } from '../../types';
 import { useT } from '../../i18n';
 
 const MAX_MAIL_ATTACHMENT_BYTES = 3 * 1024 * 1024;
@@ -188,25 +213,32 @@ interface AiActionCardProps {
   action: AiProposedAction;
   calendars: CalendarGroup[];
   todoLists: TodoList[];
+  noteFolders?: NoteFolder[];
   isDark: boolean;
+  busy?: boolean;
   onUpdate: (next: AiProposedAction) => void;
   onConfirm: (actionId: string, attachments?: MailAttachmentInput[]) => void;
   onCancel: (actionId: string) => void;
   onUndo: (actionId: string) => void;
+  onOpenNote?: (noteId: string) => void;
 }
 
 export const AiActionCard: React.FC<AiActionCardProps> = ({
   action,
   calendars,
   todoLists,
+  noteFolders = [],
   isDark,
+  busy = false,
   onUpdate,
   onConfirm,
   onCancel,
   onUndo,
+  onOpenNote,
 }) => {
   const t = useT();
   const isPending = action.status === 'pending';
+  const isEditable = isPending && !busy;
   const isConfirmed = action.status === 'confirmed';
   const isCancelled = action.status === 'cancelled';
   const isFailed = action.status === 'failed';
@@ -281,6 +313,115 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           icon: <Calendar className="h-3.5 w-3.5" />,
           badgeColor: isDark ? 'bg-[#ff453a]/18 text-[#ff6961]' : 'bg-[#ff3b30]/10 text-[#ff3b30]',
         };
+      case 'update_calendar_event':
+        return {
+          label: t.aiAssistantActionUpdateCalendarEvent,
+          icon: <Calendar className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
+        };
+      case 'batch_update_calendar_events':
+        return {
+          label: t.aiAssistantActionBatchUpdateCalendarEvents,
+          icon: <Calendar className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
+        };
+      case 'batch_delete_calendar_events':
+        return {
+          label: t.aiAssistantActionBatchDeleteCalendarEvents,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'add_calendar':
+        return {
+          label: t.aiAssistantActionAddCalendar,
+          icon: <FolderPlus className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#30d158]/18 text-[#30d158]' : 'bg-[#34c759]/12 text-[#248a3d]',
+        };
+      case 'update_calendar':
+        return {
+          label: t.aiAssistantActionUpdateCalendar,
+          icon: <Calendar className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
+        };
+      case 'delete_calendar':
+        return {
+          label: t.aiAssistantActionDeleteCalendarGroup,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'update_calendar_prefs':
+        return {
+          label: t.aiAssistantActionUpdateCalendarPrefs,
+          icon: <Calendar className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'subscribe_calendar':
+        return {
+          label: t.aiAssistantActionSubscribeCalendar,
+          icon: <Calendar className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#bf5af2]/20 text-[#da8fff]' : 'bg-[#af52de]/12 text-[#8944ab]',
+        };
+      case 'refresh_calendar_subscriptions':
+        return {
+          label: t.aiAssistantActionRefreshCalendarSubs,
+          icon: <RotateCcw className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#bf5af2]/20 text-[#da8fff]' : 'bg-[#af52de]/12 text-[#8944ab]',
+        };
+      case 'reschedule_calendar_events':
+        return {
+          label: t.aiAssistantActionRescheduleCalendarEvents,
+          icon: <Calendar className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
+        };
+      case 'plan_time_blocks':
+        return {
+          label: t.aiAssistantActionPlanTimeBlocks,
+          icon: <Calendar className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'respond_calendar_notification':
+        return {
+          label: t.aiAssistantActionRespondCalendarNotification,
+          icon: <Inbox className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#bf5af2]/20 text-[#da8fff]' : 'bg-[#af52de]/12 text-[#8944ab]',
+        };
+      case 'manage_calendar_groups':
+        return {
+          label: t.aiAssistantActionManageCalendarGroups,
+          icon: <FolderPlus className="h-3.5 w-3.5" />,
+          badgeColor:
+            action.payload.operation === 'delete'
+              ? isDark
+                ? 'bg-[#ff453a]/22 text-[#ff6961]'
+                : 'bg-[#ff3b30]/12 text-[#d70015]'
+              : isDark
+              ? 'bg-[#30d158]/18 text-[#30d158]'
+              : 'bg-[#34c759]/12 text-[#248a3d]',
+        };
+      case 'focus_calendar':
+        return {
+          label: t.aiAssistantActionFocusCalendar,
+          icon: <Eye className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'update_calendar_widget':
+        return {
+          label: t.aiAssistantActionUpdateCalendarWidget,
+          icon: <LayoutGrid className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'export_calendar_ics':
+        return {
+          label: t.aiAssistantActionExportCalendarIcs,
+          icon: <Download className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#30d158]/18 text-[#30d158]' : 'bg-[#34c759]/12 text-[#248a3d]',
+        };
+      case 'remove_calendar_event_attachment':
+        return {
+          label: t.aiAssistantActionRemoveCalendarAttachment,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
       case 'add_todo':
         return {
           label: t.aiAssistantActionTodo,
@@ -304,6 +445,42 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           label: t.aiAssistantActionBatchCompleteTodos,
           icon: <CheckCircle2 className="h-3.5 w-3.5" />,
           badgeColor: isDark ? 'bg-[#30d158]/18 text-[#30d158]' : 'bg-[#34c759]/12 text-[#248a3d]',
+        };
+      case 'batch_delete_todos':
+        return {
+          label: t.aiAssistantActionBatchDeleteTodos,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'reschedule_todos':
+        return {
+          label: t.aiAssistantActionRescheduleTodos,
+          icon: <ListTodo className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
+        };
+      case 'duplicate_todo':
+        return {
+          label: t.aiAssistantActionDuplicateTodo,
+          icon: <ListTodo className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'reorder_todos':
+        return {
+          label: t.aiAssistantActionReorderTodos,
+          icon: <ListTodo className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'focus_todo':
+        return {
+          label: t.aiAssistantActionFocusTodo,
+          icon: <Eye className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
+      case 'update_todo_widget':
+        return {
+          label: t.aiAssistantActionUpdateTodoWidget,
+          icon: <LayoutGrid className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
         };
       case 'add_todo_list':
         return {
@@ -352,6 +529,100 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           label: t.aiAssistantActionNote,
           icon: <FileText className="h-3.5 w-3.5" />,
           badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+        };
+      case 'update_note':
+        return {
+          label: t.aiAssistantActionUpdateNote,
+          icon: <FileText className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+        };
+      case 'append_note':
+        return {
+          label: t.aiAssistantActionAppendNote,
+          icon: <FileText className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+        };
+      case 'toggle_checklist_item':
+        return {
+          label: t.aiAssistantActionToggleChecklist,
+          icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+        };
+      case 'move_note':
+      case 'batch_move_notes':
+        return {
+          label:
+            action.kind === 'move_note'
+              ? t.aiAssistantActionMoveNote
+              : t.aiAssistantActionBatchMoveNotes,
+          icon: <FolderPlus className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+        };
+      case 'pin_note':
+      case 'batch_pin_notes':
+        return {
+          label:
+            action.kind === 'pin_note'
+              ? action.payload.pinned
+                ? t.aiAssistantActionPinNote
+                : t.aiAssistantActionUnpinNote
+              : t.aiAssistantActionBatchPinNotes,
+          icon: <Pin className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+        };
+      case 'duplicate_note':
+        return {
+          label: t.aiAssistantActionDuplicateNote,
+          icon: <FileText className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+        };
+      case 'restore_note':
+        return {
+          label: t.aiAssistantActionRestoreNote,
+          icon: <RotateCcw className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#30d158]/18 text-[#30d158]' : 'bg-[#34c759]/12 text-[#248a3d]',
+        };
+      case 'add_note_folder':
+        return {
+          label: t.aiAssistantActionAddNoteFolder,
+          icon: <FolderPlus className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+        };
+      case 'rename_note_folder':
+        return {
+          label: t.aiAssistantActionRenameNoteFolder,
+          icon: <FolderPlus className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+        };
+      case 'pin_note_to_widget':
+        return {
+          label: t.aiAssistantActionPinNoteToWidget,
+          icon: <Pin className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+        };
+      case 'permanently_delete_note':
+        return {
+          label: t.aiAssistantActionPermanentDeleteNote,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'empty_notes_trash':
+        return {
+          label: t.aiAssistantActionEmptyNotesTrash,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'delete_note_folder':
+        return {
+          label: t.aiAssistantActionDeleteNoteFolder,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'batch_delete_notes':
+        return {
+          label: t.aiAssistantActionBatchDeleteNotes,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
         };
       case 'add_habit':
       case 'checkin_habit':
@@ -519,6 +790,18 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           icon: <Archive className="h-3.5 w-3.5" />,
           badgeColor: isDark ? 'bg-[#af52de]/20 text-[#da8fff]' : 'bg-[#af52de]/12 text-[#8944ab]',
         };
+      case 'block_sender':
+        return {
+          label: t.aiAssistantActionBlockSender,
+          icon: <Ban className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'unsubscribe_email':
+        return {
+          label: t.aiAssistantActionUnsubscribeEmail,
+          icon: <MailMinus className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#ffd479]' : 'bg-[#ff9500]/14 text-[#9a5700]',
+        };
     }
   })();
 
@@ -556,18 +839,62 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                 ? t.aiAssistantDeleted
                 : t.aiAssistantConfirmed}
             </span>
+            {(() => {
+              const openNoteId = onOpenNote ? getOpenableNoteIdFromAction(action) : null;
+              if (!openNoteId || !onOpenNote) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => onOpenNote(openNoteId)}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition cursor-pointer ${
+                    isDark
+                      ? 'border-[#ffd60a]/45 bg-[#ffd60a]/16 text-[#ffd60a] hover:bg-[#ffd60a]/26'
+                      : 'border-[#e5a900]/45 bg-[#ffcc00]/16 text-[#8f6200] hover:bg-[#ffcc00]/26'
+                  }`}
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  <span>{t.aiAssistantNoteOpenInApp}</span>
+                </button>
+              );
+            })()}
+            {(() => {
+              const openTodoTarget = getOpenableTodoTargetFromAction(action);
+              if (!openTodoTarget) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    dispatchTodoUiCommand(openTodoTarget);
+                    window.dispatchEvent(new CustomEvent('tabos:open-reminders'));
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition cursor-pointer ${
+                    isDark
+                      ? 'border-[#0a84ff]/45 bg-[#0a84ff]/16 text-[#66b2ff] hover:bg-[#0a84ff]/26'
+                      : 'border-[#007aff]/35 bg-[#007aff]/10 text-[#007aff] hover:bg-[#007aff]/18'
+                  }`}
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  <span>{t.aiAssistantTodoOpenInApp}</span>
+                </button>
+              );
+            })()}
             {action.undoData && (
               <button
                 type="button"
+                disabled={busy}
                 onClick={() => onUndo(action.id)}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold shadow-xs transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold shadow-xs transition cursor-pointer disabled:cursor-wait disabled:opacity-60 ${
                   isDark
                     ? 'border-[#ff9f0a]/55 bg-[#ff9f0a]/20 text-[#ffc466] hover:bg-[#ff9f0a]/30'
                     : 'border-[#ff9500]/50 bg-[#ff9500]/14 text-[#b85d00] hover:bg-[#ff9500]/22'
                 }`}
               >
-                <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.2} />
-                <span>{t.aiAssistantUndo}</span>
+                {busy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.2} />
+                )}
+                <span>{busy ? t.aiAssistantMailProcessing : t.aiAssistantUndo}</span>
               </button>
             )}
           </div>
@@ -588,122 +915,17 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         )}
       </div>
 
-      {action.kind === 'add_calendar_event' && (
-        <div className="space-y-2">
-          <input
-            type="text"
-            disabled={!isPending}
-            value={action.payload.title}
-            onChange={(e) =>
-              onUpdate({
-                ...action,
-                payload: { ...action.payload, title: e.target.value },
-              })
-            }
-            className={`w-full font-medium ${inputCls}`}
-          />
-
-          <div className="grid grid-cols-2 gap-2">
-            <MacDatePicker
-              disabled={!isPending}
-              value={action.payload.startDate}
-              dark={isDark}
-              size="sm"
-              variant="bordered"
-              className="w-full justify-between"
-              onChange={(startDate) => {
-                if (!startDate) return;
-                const endDate =
-                  action.payload.endDate < startDate ? startDate : action.payload.endDate;
-                onUpdate({
-                  ...action,
-                  payload: { ...action.payload, startDate, endDate },
-                });
-              }}
-            />
-            <MacSelect
-              disabled={!isPending}
-              value={action.payload.calendarId}
-              dark={isDark}
-              size="sm"
-              variant="bordered"
-              className="w-full justify-between"
-              options={calendars.map((c) => ({ value: c.id, label: c.name }))}
-              onChange={(calendarId) =>
-                onUpdate({
-                  ...action,
-                  payload: { ...action.payload, calendarId },
-                })
-              }
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <label className={`inline-flex items-center gap-1.5 text-[12px] cursor-pointer select-none ${mutedText}`}>
-              <input
-                type="checkbox"
-                disabled={!isPending}
-                checked={action.payload.allDay}
-                onChange={(e) =>
-                  onUpdate({
-                    ...action,
-                    payload: { ...action.payload, allDay: e.target.checked },
-                  })
-                }
-                className="accent-[#007aff]"
-              />
-              <span>{t.aiAssistantAllDay}</span>
-            </label>
-
-            {!action.payload.allDay && (
-              <div className="flex items-center gap-1.5">
-                <MacTimePicker
-                  disabled={!isPending}
-                  value={action.payload.startTime}
-                  dark={isDark}
-                  size="sm"
-                  variant="bordered"
-                  onChange={(startTime) =>
-                    onUpdate({
-                      ...action,
-                      payload: { ...action.payload, startTime },
-                    })
-                  }
-                />
-                <span className={`text-[12px] ${mutedText}`}>-</span>
-                <MacTimePicker
-                  disabled={!isPending}
-                  value={action.payload.endTime}
-                  dark={isDark}
-                  size="sm"
-                  variant="bordered"
-                  onChange={(endTime) =>
-                    onUpdate({
-                      ...action,
-                      payload: { ...action.payload, endTime },
-                    })
-                  }
-                />
-              </div>
-            )}
-          </div>
-
-          {(isPending || action.payload.notes) && (
-            <input
-              type="text"
-              disabled={!isPending}
-              value={action.payload.notes}
-              placeholder={t.aiAssistantNotesPlaceholder}
-              onChange={(e) =>
-                onUpdate({
-                  ...action,
-                  payload: { ...action.payload, notes: e.target.value },
-                })
-              }
-              className={`w-full ${inputCls}`}
-            />
-          )}
-        </div>
+      {isCalendarProposedActionKind(action.kind) && (
+        <AiCalendarActionCards
+          action={action}
+          calendars={calendars}
+          isDark={isDark}
+          isPending={isPending}
+          inputCls={inputCls}
+          mutedText={mutedText}
+          t={t}
+          onUpdate={onUpdate}
+        />
       )}
 
       {action.kind === 'add_todo' && (
@@ -1006,59 +1228,11 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             </div>
           )}
           <div className={`flex flex-wrap gap-1.5 text-[11.5px] ${isDark ? 'text-white/70' : 'text-[#515154]'}`}>
-            {action.payload.patch.listId !== undefined && (
-              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
-                清单 → {todoLists.find((l) => l.id === action.payload.patch.listId)?.name ?? action.payload.patch.listId}
-              </span>
-            )}
-            {'dueDate' in action.payload.patch && (
-              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
-                日期 → {action.payload.patch.dueDate || '清除'}
-              </span>
-            )}
-            {'dueTime' in action.payload.patch && (
-              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
-                时间 → {action.payload.patch.dueTime || '清除'}
-              </span>
-            )}
-            {action.payload.patch.priority !== undefined && (
-              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
-                优先级 → {action.payload.patch.priority}
-              </span>
-            )}
-            {action.payload.patch.flagged !== undefined && (
-              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
-                星标 → {action.payload.patch.flagged ? '开启' : '关闭'}
-              </span>
-            )}
-            {action.payload.patch.repeat !== undefined && (
-              <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
-                重复 → {action.payload.patch.repeat}
-              </span>
-            )}
-            {'icon' in action.payload.patch && (
-              <span className="inline-flex items-center gap-1 rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
-                图标 →{' '}
-                {action.payload.patch.icon ? (
-                  <TodoListGlyph icon={action.payload.patch.icon} className="h-3 w-3" />
-                ) : (
-                  '清除'
-                )}
-              </span>
-            )}
-            {'color' in action.payload.patch && (
-              <span className="inline-flex items-center gap-1 rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
-                颜色 →{' '}
-                {action.payload.patch.color ? (
-                  <span
-                    className="inline-block h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: action.payload.patch.color }}
-                  />
-                ) : (
-                  '清除'
-                )}
-              </span>
-            )}
+            <TodoBatchSummaryBadges
+              dateShiftDays={action.payload.dateShiftDays}
+              patch={action.payload.patch}
+              todoLists={todoLists}
+            />
           </div>
           <div className="max-h-36 space-y-1 overflow-y-auto">
             {action.payload.items.map((it) => (
@@ -1213,18 +1387,29 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         </div>
       )}
 
-      {action.kind === 'add_note' && (
-        <textarea
-          rows={3}
-          disabled={!isPending}
-          value={action.payload.text}
-          onChange={(e) =>
-            onUpdate({
-              ...action,
-              payload: { ...action.payload, text: e.target.value },
-            })
-          }
-          className={`w-full resize-none leading-relaxed ${inputCls}`}
+      {isExtendedTodoProposedActionKind(action.kind) && (
+        <AiTodoActionCards
+          action={action}
+          todoLists={todoLists}
+          isDark={isDark}
+          isPending={isPending}
+          inputCls={inputCls}
+          mutedText={mutedText}
+          t={t}
+          onUpdate={onUpdate}
+        />
+      )}
+
+      {isNoteProposedActionKind(action.kind) && (
+        <AiNoteActionCards
+          action={action}
+          noteFolders={noteFolders}
+          isDark={isDark}
+          isPending={isPending}
+          inputCls={inputCls}
+          mutedText={mutedText}
+          t={t}
+          onUpdate={onUpdate}
         />
       )}
 
@@ -1358,50 +1543,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         </div>
       )}
 
-      {action.kind === 'delete_note' && (
-        <div className="space-y-1.5">
-          <div
-            className={`rounded-[8px] px-2.5 py-2 text-[12.5px] leading-relaxed whitespace-pre-wrap break-words ${
-              isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
-            }`}
-          >
-            {action.payload.preview}
-          </div>
-          {isPending && (
-            <p className={`text-[11.5px] ${isDark ? 'text-[#ff857d]' : 'text-[#b42318]'}`}>
-              {t.aiAssistantDeleteHint}
-            </p>
-          )}
-        </div>
-      )}
 
-      {action.kind === 'delete_calendar_event' && (
-        <div className="space-y-1.5">
-          <div
-            className={`rounded-[8px] px-2.5 py-2 text-[13px] font-medium ${
-              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
-            }`}
-          >
-            <div>{action.payload.title}</div>
-            <div className={`mt-0.5 text-[11.5px] font-normal tabular-nums ${mutedText}`}>
-              {action.payload.startDate}
-              {action.payload.endDate && action.payload.endDate !== action.payload.startDate
-                ? ` ~ ${action.payload.endDate}`
-                : ''}
-              {!action.payload.allDay && action.payload.startTime
-                ? ` · ${action.payload.startTime}${
-                    action.payload.endTime ? `-${action.payload.endTime}` : ''
-                  }`
-                : ` · ${t.aiAssistantAllDay}`}
-            </div>
-          </div>
-          {isPending && (
-            <p className={`text-[11.5px] ${isDark ? 'text-[#ff857d]' : 'text-[#b42318]'}`}>
-              {t.aiAssistantDeleteHint}
-            </p>
-          )}
-        </div>
-      )}
 
       {(action.kind === 'add_countdown' || action.kind === 'update_countdown') && (() => {
         const patchCountdown = (
@@ -1410,6 +1552,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             targetDate: string;
             durationSec: number;
             accentColor: string;
+            repeat: 'none' | 'yearly';
           }>
         ) => {
           if (action.kind === 'add_countdown') {
@@ -1512,7 +1655,28 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                   />
                 );
               })}
+              {action.payload.mode === 'date' && (
+                <div className="ml-auto">
+                  <MacSelect<'none' | 'yearly'>
+                    disabled={!isPending}
+                    value={action.payload.repeat === 'yearly' ? 'yearly' : 'none'}
+                    dark={isDark}
+                    size="sm"
+                    variant="bordered"
+                    options={[
+                      { value: 'none', label: t.countdownRepeatNone },
+                      { value: 'yearly', label: t.countdownRepeatYearly },
+                    ]}
+                    onChange={(repeat) => patchCountdown({ repeat })}
+                  />
+                </div>
+              )}
             </div>
+            {action.kind === 'add_countdown' &&
+              action.payload.mode === 'date' &&
+              action.payload.targetRefId && (
+                <p className={`text-[11px] ${mutedText}`}>将追加到现有倒数日小组件</p>
+              )}
           </div>
         );
       })()}
@@ -2027,7 +2191,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             )}
             <textarea
               value={action.payload.body}
-              disabled={!isPending}
+              disabled={!isEditable}
               rows={4}
               aria-label={t.aiAssistantMailBody}
               onChange={(e) =>
@@ -2151,7 +2315,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           </div>
           <input
             type="text"
-            disabled={!isPending}
+            disabled={!isEditable}
             value={action.payload.to}
             aria-label={t.aiAssistantMailTo}
             placeholder={t.aiAssistantMailToPlaceholder}
@@ -2165,7 +2329,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           />
           <input
             type="text"
-            disabled={!isPending}
+            disabled={!isEditable}
             value={action.payload.subject}
             aria-label={t.aiAssistantMailSubject}
             placeholder={t.aiAssistantMailSubjectPlaceholder}
@@ -2179,7 +2343,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           />
           <textarea
             value={action.payload.body}
-            disabled={!isPending}
+            disabled={!isEditable}
             rows={4}
             aria-label={t.aiAssistantMailNewBody}
             onChange={(e) =>
@@ -2268,7 +2432,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           </div>
           <input
             type="text"
-            disabled={!isPending}
+            disabled={!isEditable}
             value={action.payload.to}
             aria-label={t.aiAssistantMailTo}
             placeholder={t.aiAssistantMailToPlaceholder}
@@ -2282,7 +2446,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           />
           <input
             type="text"
-            disabled={!isPending}
+            disabled={!isEditable}
             value={action.payload.subject}
             aria-label={t.aiAssistantMailSubject}
             placeholder={t.aiAssistantMailSubjectPlaceholder}
@@ -2296,7 +2460,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           />
           <textarea
             value={action.payload.body}
-            disabled={!isPending}
+            disabled={!isEditable}
             rows={4}
             aria-label={t.aiAssistantMailNewBody}
             onChange={(e) =>
@@ -2336,7 +2500,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           )}
           <input
             type="text"
-            disabled={!isPending}
+            disabled={!isEditable}
             value={action.payload.to}
             aria-label={t.aiAssistantMailTo}
             placeholder={t.aiAssistantMailToPlaceholder}
@@ -2350,7 +2514,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           />
           <textarea
             value={action.payload.comment}
-            disabled={!isPending}
+            disabled={!isEditable}
             rows={3}
             placeholder={t.aiAssistantMailForwardComment}
             onChange={(e) =>
@@ -2409,6 +2573,191 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         </div>
       )}
 
+      {action.kind === 'block_sender' && (
+        <div className="space-y-2 text-[12px]">
+          <div className={mutedText}>{t.aiAssistantMailBlockHint}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {(['trash', 'spam', 'archive'] as const).map((mode) => {
+              const active = action.payload.mode === mode;
+              const label =
+                mode === 'trash'
+                  ? t.aiAssistantMailBlockModeTrash
+                  : mode === 'spam'
+                  ? t.aiAssistantMailBlockModeSpam
+                  : t.aiAssistantMailBlockModeArchive;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  disabled={!isEditable}
+                  onClick={() =>
+                    onUpdate({
+                      ...action,
+                      payload: { ...action.payload, mode },
+                    })
+                  }
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer disabled:cursor-default disabled:opacity-65 ${
+                    active
+                      ? isDark
+                        ? 'border-[#ff6961]/55 bg-[#ff453a]/24 text-[#ff9b94]'
+                        : 'border-[#ff3b30]/40 bg-[#ff3b30]/12 text-[#d70015]'
+                      : isDark
+                      ? 'border-white/[0.12] bg-white/[0.04] text-white/70 hover:bg-white/[0.1]'
+                      : 'border-black/[0.08] bg-black/[0.03] text-[#6e6e73] hover:bg-black/[0.06]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="space-y-1">
+            {action.payload.senders.map((sender) => (
+              <div
+                key={sender}
+                className={`rounded-[8px] px-2.5 py-1 font-mono text-[11.5px] ${
+                  isDark ? 'bg-white/[0.05] text-white/88' : 'bg-black/[0.035] text-[#1d1d1f]'
+                }`}
+              >
+                {sender}
+              </div>
+            ))}
+          </div>
+          <div className={`text-[11px] ${mutedText}`}>{t.aiAssistantMailBlockScopeHint}</div>
+        </div>
+      )}
+
+      {action.kind === 'unsubscribe_email' && (() => {
+        const hasSelectedMailto = action.payload.items.some(
+          (item) => item.selected && item.method === 'mailto'
+        );
+        const hasExecutableSelected = action.payload.items.some(
+          (item) =>
+            item.selected && (item.method === 'one_click' || item.method === 'mailto')
+        );
+        const hasOnlyManualLinks = action.payload.items.every(
+          (item) => item.method === 'open_url'
+        );
+        return (
+          <div className="space-y-2 text-[12px]">
+            <div className={mutedText}>{t.aiAssistantMailUnsubHint}</div>
+            <div className="space-y-1.5">
+              {action.payload.items.map((item) => {
+                const canToggle =
+                  isEditable && (item.method === 'one_click' || item.method === 'mailto');
+                const openUrl = item.fallbackOpenUrl || (item.method === 'open_url' ? item.httpsUrl : undefined);
+                const methodLabel =
+                  item.method === 'one_click'
+                    ? t.aiAssistantMailUnsubMethodOneClick
+                    : item.method === 'mailto'
+                    ? t.aiAssistantMailUnsubMethodMailto
+                    : t.aiAssistantMailUnsubMethodOpenUrl;
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex items-start justify-between gap-2 rounded-[10px] border px-2.5 py-2 ${
+                      isDark
+                        ? 'border-white/[0.08] bg-white/[0.035]'
+                        : 'border-black/[0.06] bg-black/[0.025]'
+                    }`}
+                  >
+                    <label
+                      className={`flex min-w-0 flex-1 items-start gap-2 ${
+                        canToggle ? 'cursor-pointer' : ''
+                      }`}
+                    >
+                      {(item.method === 'one_click' || item.method === 'mailto') && (
+                        <input
+                          type="checkbox"
+                          checked={item.selected}
+                          disabled={!canToggle}
+                          onChange={(e) =>
+                            onUpdate({
+                              ...action,
+                              payload: {
+                                items: action.payload.items.map((entry) =>
+                                  entry.id === item.id
+                                    ? { ...entry, selected: e.target.checked }
+                                    : entry
+                                ),
+                              },
+                            })
+                          }
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#007aff]"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate font-medium">
+                            {item.from || item.subject || item.mailtoAddress || item.httpsUrl}
+                          </span>
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                              isDark
+                                ? 'bg-white/[0.1] text-white/75'
+                                : 'bg-black/[0.06] text-[#48484a]'
+                            }`}
+                          >
+                            {methodLabel}
+                          </span>
+                          {item.resultStatus === 'ok' && (
+                            <span className="rounded-full bg-[#34c759]/18 px-1.5 py-0.5 text-[10px] font-medium text-[#248a3d] dark:text-[#7be895]">
+                              {t.aiAssistantMailUnsubOk}
+                            </span>
+                          )}
+                          {item.resultStatus === 'failed' && (
+                            <span className="rounded-full bg-[#ff3b30]/14 px-1.5 py-0.5 text-[10px] font-medium text-[#d70015] dark:text-[#ff8a80]">
+                              {t.aiAssistantMailUnsubFailed}
+                            </span>
+                          )}
+                        </div>
+                        {item.subject && item.from && (
+                          <div className={`truncate text-[11px] ${mutedText}`}>{item.subject}</div>
+                        )}
+                        {item.method === 'mailto' && item.mailtoAddress && (
+                          <div className={`truncate font-mono text-[10.5px] ${mutedText}`}>
+                            {item.mailtoAddress}
+                          </div>
+                        )}
+                        {item.errorMessage && (
+                          <div className={`text-[10.5px] ${isDark ? 'text-[#ff8a80]' : 'text-[#d70015]'}`}>
+                            {item.errorMessage}
+                          </div>
+                        )}
+                      </div>
+                    </label>
+                    {openUrl && (
+                      <button
+                        type="button"
+                        onClick={() => window.open(openUrl, '_blank', 'noopener,noreferrer')}
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                          isDark
+                            ? 'border-white/[0.14] bg-white/[0.06] text-white/85 hover:bg-white/[0.12]'
+                            : 'border-black/[0.1] bg-white text-[#1d1d1f] hover:bg-black/[0.04]'
+                        }`}
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        <span>{t.aiAssistantMailUnsubOpenPage}</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {hasSelectedMailto && (
+              <div className={`text-[11px] ${isDark ? 'text-[#ffd479]' : 'text-[#9a5700]'}`}>
+                {t.aiAssistantMailUnsubMailtoHint}
+              </div>
+            )}
+            {isPending && !hasExecutableSelected && hasOnlyManualLinks && (
+              <div className={`text-[11px] ${mutedText}`}>
+                {t.aiAssistantMailUnsubManualOnlyHint}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {supportsMailAttachments && (isPending || mailAttachments.length > 0) && (
         <div className="mt-2 space-y-1.5 text-[11.5px]">
           {isPending && (
@@ -2422,8 +2771,9 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               />
               <button
                 type="button"
+                disabled={!isEditable}
                 onClick={() => attachmentInputRef.current?.click()}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                   isDark
                     ? 'border-white/[0.12] bg-white/[0.06] text-white/80 hover:bg-white/[0.12]'
                     : 'border-black/[0.08] bg-[#f7f7f8] text-[#1d1d1f] hover:bg-black/[0.06]'
@@ -2452,7 +2802,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                   <Paperclip className="h-2.5 w-2.5 shrink-0 opacity-70" />
                   <span className="max-w-[160px] truncate">{att.filename}</span>
                   <span className={`text-[10px] ${mutedText}`}>{formatBytes(att.size)}</span>
-                  {isPending && (
+                  {isEditable && (
                     <button
                       type="button"
                       aria-label={t.aiAssistantCancel}
@@ -2475,8 +2825,9 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         <div className="mt-2.5 flex items-center justify-end gap-2">
           <button
             type="button"
+            disabled={busy}
             onClick={() => onCancel(action.id)}
-            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium transition cursor-pointer ${
+            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
               isDark
                 ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
                 : 'bg-black/[0.05] text-[#6e6e73] hover:bg-black/[0.09]'
@@ -2488,12 +2839,44 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           <button
             type="button"
             disabled={
+              busy ||
+              (action.kind === 'subscribe_calendar' && !action.payload.url.trim()) ||
+              (action.kind === 'batch_update_calendar_events' &&
+                !action.payload.items.some((it) => it.selected)) ||
+              (action.kind === 'batch_delete_calendar_events' &&
+                !action.payload.items.some((it) => it.selected)) ||
+              (action.kind === 'batch_update_todos' &&
+                !action.payload.items.some((it) => it.selected)) ||
+              (action.kind === 'batch_complete_todos' &&
+                !action.payload.items.some((it) => it.selected)) ||
+              (action.kind === 'batch_delete_todos' &&
+                !action.payload.items.some((it) => it.selected)) ||
+              (action.kind === 'reschedule_todos' &&
+                !action.payload.items.some((it) => it.selected)) ||
+              (action.kind === 'reschedule_calendar_events' &&
+                !action.payload.items.some((it) => it.selected)) ||
+              (action.kind === 'plan_time_blocks' &&
+                !action.payload.items.some((it) => it.selected)) ||
+              (action.kind === 'respond_calendar_notification' &&
+                !action.payload.items.some((it) => it.selected)) ||
+              (action.kind === 'batch_move_notes' &&
+                !action.payload.items.some((it) => it.selected)) ||
+              (action.kind === 'batch_delete_notes' &&
+                !action.payload.items.some((it) => it.selected)) ||
+              (action.kind === 'batch_pin_notes' &&
+                !action.payload.items.some((it) => it.selected)) ||
               (action.kind === 'add_weather_city' && !action.payload.locationId) ||
               (action.kind === 'reply_email' && !action.payload.body.trim()) ||
               (action.kind === 'send_email' &&
                 (!action.payload.to.trim() || !action.payload.body.trim())) ||
               (action.kind === 'create_draft' && !action.payload.body.trim()) ||
-              (action.kind === 'forward_email' && !action.payload.to.trim())
+              (action.kind === 'forward_email' && !action.payload.to.trim()) ||
+              (action.kind === 'block_sender' && action.payload.senders.length === 0) ||
+              (action.kind === 'unsubscribe_email' &&
+                !action.payload.items.some(
+                  (item) =>
+                    item.selected && (item.method === 'one_click' || item.method === 'mailto')
+                ))
             }
             onClick={() =>
               onConfirm(
@@ -2503,9 +2886,13 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                   : undefined
               )
             }
-            className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${confirmBtnCls}`}
+            className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
+              busy ? 'disabled:cursor-wait disabled:opacity-75' : ''
+            } ${confirmBtnCls}`}
           >
-            {action.kind === 'request_browser_permission' ? (
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : action.kind === 'request_browser_permission' ? (
               <ShieldCheck className="h-3.5 w-3.5" />
             ) : action.kind === 'reply_email' ||
               action.kind === 'send_email' ||
@@ -2517,7 +2904,9 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               <Check className="h-3.5 w-3.5" />
             )}
             <span>
-              {action.kind === 'request_browser_permission'
+              {busy
+                ? t.aiAssistantMailProcessing
+                : action.kind === 'request_browser_permission'
                 ? t.aiAssistantPermissionConfirm
                 : action.kind === 'reply_email'
                 ? t.aiAssistantMailConfirmSend
@@ -2527,6 +2916,20 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                 ? t.aiAssistantMailConfirmDraft
                 : action.kind === 'forward_email'
                 ? t.aiAssistantMailConfirmForward
+                : action.kind === 'block_sender'
+                ? t.aiAssistantMailBlockConfirm
+                : action.kind === 'subscribe_calendar'
+                ? t.aiAssistantCalendarSubConfirm
+                : action.kind === 'refresh_calendar_subscriptions'
+                ? t.aiAssistantCalendarSubRefreshConfirm
+                : action.kind === 'export_calendar_ics'
+                ? t.aiAssistantCalendarExportConfirm
+                : action.kind === 'focus_calendar'
+                ? t.aiAssistantCalendarFocusConfirm
+                : action.kind === 'focus_todo'
+                ? t.aiAssistantTodoFocusConfirm
+                : action.kind === 'unsubscribe_email'
+                ? t.aiAssistantMailUnsubConfirm
                 : isDelete
                 ? t.aiAssistantConfirmDelete
                 : t.aiAssistantConfirm}

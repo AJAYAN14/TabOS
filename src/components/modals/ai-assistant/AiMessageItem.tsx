@@ -6,7 +6,7 @@ import {
 } from '../../../platform/aiAttachments';
 import type { AiUiMessage } from '../../../platform/aiSessions';
 import type { AiProposedAction } from '../../../engine/aiTools';
-import type { CalendarGroup, TodoList } from '../../../types';
+import type { CalendarGroup, NoteFolder, TodoList } from '../../../types';
 import type { DisplayAccountState } from '../../../services/supabase/accountPreview';
 import type { useT } from '../../../i18n';
 import type { MailAttachmentInput } from '../../../platform/mail/types';
@@ -172,6 +172,8 @@ interface AiMessageItemProps {
   isFullscreen: boolean;
   calendars: CalendarGroup[];
   todoLists: TodoList[];
+  noteFolders?: NoteFolder[];
+  pendingActionIds?: ReadonlySet<string>;
   accountDisplay: DisplayAccountState;
   textSecondary: string;
   primaryBtnClass: string;
@@ -184,6 +186,7 @@ interface AiMessageItemProps {
   onCancelAction: (msgId: string, actionId: string) => void;
   onUndoAction: (msgId: string, actionId: string) => void;
   onConfirmAll: (msgId: string) => void;
+  onOpenNote?: (noteId: string) => void;
 }
 
 export const AiMessageItem: React.FC<AiMessageItemProps> = ({
@@ -200,6 +203,8 @@ export const AiMessageItem: React.FC<AiMessageItemProps> = ({
   isFullscreen,
   calendars,
   todoLists,
+  noteFolders,
+  pendingActionIds,
   accountDisplay,
   textSecondary,
   primaryBtnClass,
@@ -212,6 +217,7 @@ export const AiMessageItem: React.FC<AiMessageItemProps> = ({
   onCancelAction,
   onUndoAction,
   onConfirmAll,
+  onOpenNote,
 }) => {
   const isUser = msg.role === 'user';
   const isLatestAssistant = !isUser && isLastMessage;
@@ -359,11 +365,14 @@ export const AiMessageItem: React.FC<AiMessageItemProps> = ({
                   action={act}
                   calendars={calendars}
                   todoLists={todoLists}
+                  noteFolders={noteFolders}
                   isDark={isDark}
+                  busy={pendingActionIds?.has(act.id) ?? false}
                   onUpdate={(nextAct) => onUpdateAction(msg.id, nextAct)}
                   onConfirm={(actId, attachments) => onConfirmAction(msg.id, actId, attachments)}
                   onCancel={(actId) => onCancelAction(msg.id, actId)}
                   onUndo={(actId) => onUndoAction(msg.id, actId)}
+                  onOpenNote={onOpenNote}
                 />
               ))}
             </div>

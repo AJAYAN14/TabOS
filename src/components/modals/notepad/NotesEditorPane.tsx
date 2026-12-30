@@ -19,6 +19,7 @@ import {
   RotateCcw,
   Search,
   Share,
+  Sparkles,
   SquarePen,
   Strikethrough,
   Table2,
@@ -29,7 +30,16 @@ import {
 import { createPortal } from 'react-dom';
 import type { NoteAttachment, NoteItem } from '../../../types';
 import { useT } from '../../../i18n';
+import { useAppStore } from '../../../store/useAppStore';
+import { hasUsableAiConfig } from '../../../platform/ai';
+import { markdownToNoteHtml, extractNoteTitleAndPreview } from '../../../engine/noteMarkdown';
 import { loadImageFromDB, saveImageToDB } from '../../../platform/storage';
+import { NotesAiPanel } from './NotesAiPanel';
+import {
+  buildNoteExtractPrompt,
+  runNoteAiStream,
+  type NoteAiPresetAction,
+} from './noteAiService';
 import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../../hooks/motion/useGenieWindowManager';
 import {
   downloadTextFile,
@@ -73,6 +83,7 @@ interface NotesEditorPaneProps {
   editorScrollRef?: React.RefObject<HTMLDivElement | null>;
   commitEditorRef?: React.MutableRefObject<((force?: boolean) => void) | null>;
   checklistSignal?: number;
+  aiToggleSignal?: number;
   onFocusEditor: () => void;
   onNewNote: () => void;
   onTogglePinNote: (id: string) => void;
@@ -87,6 +98,8 @@ interface NotesEditorPaneProps {
     bodyHtml: string,
     attachments?: NoteAttachment[]
   ) => void;
+  onOpenAiSettings?: () => void;
+  onSendToAiAssistant?: (prompt: string) => void;
 }
 
 function findAncestor(node: Node | null, predicate: (el: HTMLElement) => boolean): HTMLElement | null {
@@ -273,6 +286,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
   editorScrollRef,
   commitEditorRef,
   checklistSignal = 0,
+  aiToggleSignal = 0,
   onFocusEditor,
   onNewNote,
   onTogglePinNote,
@@ -282,8 +296,12 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
   onSearchChange,
   onFilterTagChange,
   onEditNoteContent,
+  onOpenAiSettings,
+  onSendToAiAssistant,
 }) => {
   const t = useT();
+  const aiSettings = useAppStore((s) => s.settings.ai);
+  const aiReady = hasUsableAiConfig(aiSettings);
   const [formatOpen, setFormatOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -299,7 +317,14 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
     y: number;
     inTable: boolean;
   } | null>(null);
-  const [editorSubmenu, setEditorSubmenu] = useState<'style' | 'font' | 'transform' | null>(null);
+  const [editorSubmenu, setEditorSubmenu] = useState<'style' | 'font' | 'transform' | 'ai' | null>(null);
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiResultText, setAiResultText] = useState('');
+  const [aiErrorText, setAiErrorText] = useState('');
+  const [aiLastAction, setAiLastAction] = useState<NoteAiPresetAction | null>(null);
+  const [aiLastCustomPrompt, setAiLastCustomPrompt] = useState('');
+  const [aiSelectionText, setAiSelectionText] = useState('');
 
   const editorRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -321,6 +346,9 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
   const lastCommittedHtmlRef = useRef<string | null>(null);
   const attachmentMetaCacheRef = useRef<Map<string, NoteAttachment>>(new Map());
   const lastChecklistSignalRef = useRef(checklistSignal);
+  const lastAiToggleSignalRef = useRef(aiToggleSignal);
+  const aiAbortRef = useRef<AbortController | null>(null);
+  const savedAiRangeRef = useRef<Range | null>(null);
 
   isTrashViewRef.current = isTrashView;
   onEditNoteContentRef.current = onEditNoteContent;
@@ -422,6 +450,207 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
     dirtyRef.current = true;
     commitEditorNow(true);
   }, [commitEditorNow]);
+
+  const stopAiStream = useCallback(() => {
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    setAiBusy(false);
+  }, []);
+
+  const captureAiSelection = useCallback(() => {
+    const el = editorRef.current;
+    const sel = window.getSelection();
+    if (el && sel && sel.rangeCount > 0 && !sel.isCollapsed && el.contains(sel.anchorNode)) {
+      const text = sel.toString().trim();
+      if (text) {
+        savedAiRangeRef.current = sel.getRangeAt(0).cloneRange();
+        setAiSelectionText(text);
+        return text;
+      }
+    }
+    savedAiRangeRef.current = null;
+    setAiSelectionText('');
+    return '';
+  }, []);
+
+  const openAiPanel = useCallback(
+    (forceOpen?: boolean) => {
+      if (!activeNote || isTrashView) return;
+      commitEditorNow(false);
+      setAiPanelOpen((prev) => {
+        const next = forceOpen !== undefined ? forceOpen : !prev;
+        if (next) {
+          captureAiSelection();
+          setAiErrorText('');
+        } else {
+          stopAiStream();
+        }
+        return next;
+      });
+    },
+    [activeNote, isTrashView, commitEditorNow, captureAiSelection, stopAiStream]
+  );
+
+  const runAiTask = useCallback(
+    async (action: NoteAiPresetAction, customPrompt = '', overrideSelection?: string) => {
+      if (!activeNote || isTrashView) return;
+      if (!aiReady) {
+        setAiErrorText(t.notepadAiMissingConfig);
+        return;
+      }
+      commitEditorNow(false);
+      const selected = overrideSelection !== undefined ? overrideSelection : aiSelectionText;
+      const sourceText = selected || (loadedNoteRef.current?.text ?? activeNote.text);
+      if (!sourceText.trim() && action !== 'custom' && action !== 'continue') {
+        setAiErrorText(t.notepadAiEmptyWarning);
+        return;
+      }
+
+      stopAiStream();
+      const controller = new AbortController();
+      aiAbortRef.current = controller;
+      setAiPanelOpen(true);
+      setAiBusy(true);
+      setAiResultText('');
+      setAiErrorText('');
+      setAiLastAction(action);
+      setAiLastCustomPrompt(customPrompt);
+
+      const res = await runNoteAiStream({
+        ai: aiSettings,
+        action,
+        sourceText,
+        customPrompt,
+        lang: lang === 'en' ? 'en' : 'zh-CN',
+        signal: controller.signal,
+        onDelta: (_delta, full) => {
+          if (aiAbortRef.current === controller) {
+            setAiResultText(full);
+          }
+        },
+      });
+
+      if (aiAbortRef.current !== controller) return;
+      aiAbortRef.current = null;
+      setAiBusy(false);
+
+      if (!res.ok) {
+        if (res.error !== 'aborted') {
+          setAiErrorText(res.detail || t.translateErrorApi);
+        }
+        return;
+      }
+      setAiResultText(res.text);
+    },
+    [
+      activeNote,
+      isTrashView,
+      aiReady,
+      aiSelectionText,
+      aiSettings,
+      lang,
+      commitEditorNow,
+      stopAiStream,
+      t.notepadAiMissingConfig,
+      t.notepadAiEmptyWarning,
+      t.translateErrorApi,
+    ]
+  );
+
+  const handleAiApply = useCallback(
+    (mode: 'replace' | 'insert') => {
+      const el = editorRef.current;
+      const text = aiResultText.trim();
+      if (!el || !activeNote || isTrashView || !text) return;
+
+      if (aiLastAction === 'title') {
+        const cleanTitle = text.split('\n')[0].replace(/^#+\s*/, '').trim();
+        const headingHtml = `<h1>${cleanTitle.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</h1>`;
+        const firstEl = el.firstElementChild as HTMLElement | null;
+        if (mode === 'replace' && firstEl && firstEl.tagName === 'H1') {
+          firstEl.textContent = cleanTitle;
+        } else {
+          el.insertAdjacentHTML('afterbegin', headingHtml);
+        }
+        emitEditorChange();
+        setAiResultText('');
+        setAiSelectionText('');
+        savedAiRangeRef.current = null;
+        return;
+      }
+
+      const generatedHtml = markdownToNoteHtml(text);
+      const savedRange = savedAiRangeRef.current;
+      if (mode === 'replace' && savedRange && el.contains(savedRange.commonAncestorContainer)) {
+        const sel = window.getSelection();
+        if (sel) {
+          sel.removeAllRanges();
+          sel.addRange(savedRange);
+          savedRange.deleteContents();
+          const tpl = document.createElement('template');
+          tpl.innerHTML = generatedHtml;
+          savedRange.insertNode(tpl.content);
+          emitEditorChange();
+          setAiResultText('');
+          setAiSelectionText('');
+          savedAiRangeRef.current = null;
+          return;
+        }
+      }
+
+      if (mode === 'replace' && !aiSelectionText) {
+        const preservedAtts = Array.from(
+          el.querySelectorAll<HTMLElement>('[data-inline-att="true"]')
+        ).map((node) => node.outerHTML);
+        el.innerHTML =
+          preservedAtts.length > 0
+            ? `${generatedHtml}${preservedAtts.map((h) => `<div>\u200B${h}\u200B</div>`).join('')}`
+            : generatedHtml;
+        emitEditorChange();
+        setAiResultText('');
+        setAiSelectionText('');
+        savedAiRangeRef.current = null;
+        return;
+      }
+
+      const spacer = document.createElement('div');
+      spacer.appendChild(document.createElement('br'));
+      el.appendChild(spacer);
+      const tpl = document.createElement('template');
+      tpl.innerHTML = generatedHtml;
+      el.appendChild(tpl.content);
+      emitEditorChange();
+      setAiResultText('');
+      setAiSelectionText('');
+      savedAiRangeRef.current = null;
+    },
+    [aiResultText, aiLastAction, aiSelectionText, activeNote, isTrashView, emitEditorChange]
+  );
+
+  const handleExtractActionsToAssistant = useCallback(() => {
+    if (!activeNote || !onSendToAiAssistant) return;
+    commitEditorNow(false);
+    const current = loadedNoteRef.current ?? activeNote;
+    const { title } = extractNoteTitleAndPreview(current);
+    const prompt = buildNoteExtractPrompt(title, current.text, lang === 'en' ? 'en' : 'zh-CN');
+    setAiPanelOpen(false);
+    onSendToAiAssistant(prompt);
+  }, [activeNote, onSendToAiAssistant, commitEditorNow, lang]);
+
+  useEffect(() => {
+    if (aiToggleSignal !== lastAiToggleSignalRef.current) {
+      lastAiToggleSignalRef.current = aiToggleSignal;
+      openAiPanel();
+    }
+  });
+
+  useEffect(() => {
+    stopAiStream();
+    setAiResultText('');
+    setAiErrorText('');
+    setAiSelectionText('');
+    savedAiRangeRef.current = null;
+  }, [activeNote?.id, stopAiStream]);
 
   useEffect(() => {
     if (!activeNote?.attachments?.length) return;
@@ -904,6 +1133,24 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
 
   const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (isTrashView || e.nativeEvent.isComposing || isComposingRef.current) return;
+    if ((e.key === 'Enter' || e.key === ' ') && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+      const sel = window.getSelection();
+      const el = editorRef.current;
+      if (sel && el && sel.rangeCount > 0 && sel.isCollapsed) {
+        const block = findAncestor(
+          sel.anchorNode,
+          (n) => n.parentElement === el && n.tagName !== 'TABLE'
+        );
+        const lineText = (block?.textContent ?? '').replace(/\u200B/g, '').trim();
+        if (block && lineText === '/ai') {
+          e.preventDefault();
+          block.innerHTML = '<br>';
+          emitEditorChange();
+          openAiPanel(true);
+          return;
+        }
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       const sel = window.getSelection();
       const el = editorRef.current;
@@ -1371,6 +1618,22 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
               title={t.notepadAttachment}
             >
               <Paperclip className="h-[15px] w-[15px] stroke-[1.65]" />
+            </button>
+            <button
+              type="button"
+              disabled={!activeNote || isTrashView}
+              onClick={() => openAiPanel()}
+              className={`flex h-7 w-8 items-center justify-center rounded-full transition cursor-pointer ${
+                aiPanelOpen
+                  ? systemDark
+                    ? 'bg-[#ffd60a]/22 text-[#ffd60a]'
+                    : 'bg-[#ffcc00]/26 text-[#8f6200]'
+                  : toolbarBtnClass
+              }`}
+              aria-label={t.notepadAiTitle}
+              title={t.notepadAiButtonTooltip}
+            >
+              <Sparkles className="h-[14.5px] w-[14.5px] stroke-[1.75]" />
             </button>
             <input
               ref={fileInputRef}
@@ -1976,6 +2239,39 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
         )}
       </div>
 
+      {aiPanelOpen && activeNote && !isTrashView && (
+        <NotesAiPanel
+          systemDark={systemDark}
+          aiReady={aiReady}
+          hasSelection={Boolean(aiSelectionText)}
+          busy={aiBusy}
+          resultText={aiResultText}
+          errorText={aiErrorText}
+          lastAction={aiLastAction}
+          onClose={() => {
+            stopAiStream();
+            setAiPanelOpen(false);
+          }}
+          onRunPreset={(action) => void runAiTask(action)}
+          onRunCustom={(customPrompt) => void runAiTask('custom', customPrompt)}
+          onStop={stopAiStream}
+          onReplace={() => handleAiApply('replace')}
+          onInsertBelow={() => handleAiApply('insert')}
+          onCopyResult={() => {
+            if (aiResultText) void navigator.clipboard.writeText(aiResultText);
+          }}
+          onRetry={() => {
+            if (aiLastAction) void runAiTask(aiLastAction, aiLastCustomPrompt);
+          }}
+          onDiscardResult={() => {
+            setAiResultText('');
+            setAiErrorText('');
+          }}
+          onExtractActions={handleExtractActionsToAssistant}
+          onOpenAiSettings={onOpenAiSettings}
+        />
+      )}
+
       {editorCtx && activeNote && !isTrashView && createPortal(
         <div
           ref={editorCtxRef}
@@ -2291,6 +2587,88 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
           >
             {t.notepadCtxClearStyle}
           </button>
+
+          <div className={`my-1 h-px ${systemDark ? 'bg-white/[0.08]' : 'bg-black/[0.07]'}`} />
+
+          <div
+            className="relative"
+            onMouseEnter={() => setEditorSubmenu('ai')}
+            onMouseLeave={() => setEditorSubmenu((cur) => (cur === 'ai' ? null : cur))}
+          >
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setEditorSubmenu((cur) => (cur === 'ai' ? null : 'ai'))}
+              className={`flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-[12.5px] font-medium cursor-pointer ${
+                systemDark ? 'text-[#ffd60a] hover:bg-[#ffd60a]/14' : 'text-[#8f6200] hover:bg-[#ffcc00]/18'
+              }`}
+            >
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>{t.notepadAiCtxMenuLabel}</span>
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 opacity-65" />
+            </button>
+            {editorSubmenu === 'ai' && (
+              <div
+                className={`absolute left-full bottom-0 ml-1 min-w-[144px] rounded-[11px] border p-1 shadow-xl ${
+                  systemDark
+                    ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
+                    : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                }`}
+              >
+                {(
+                  [
+                    ['polish', t.notepadAiActionPolish],
+                    ['shorten', t.notepadAiActionShorten],
+                    ['expand', t.notepadAiActionExpand],
+                    ['fix_typos', t.notepadAiActionFixTypos],
+                    ['summarize', t.notepadAiActionSummarize],
+                    ['title', t.notepadAiActionTitle],
+                    ['checklist', t.notepadAiActionChecklist],
+                    ['table', t.notepadAiActionTable],
+                    ['continue', t.notepadAiActionContinue],
+                  ] as const
+                ).map(([act, label]) => (
+                  <button
+                    key={act}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      const captured = captureAiSelection();
+                      setEditorCtx(null);
+                      setEditorSubmenu(null);
+                      void runAiTask(act, '', captured);
+                    }}
+                    className={`flex w-full items-center rounded-[7px] px-2.5 py-1.5 text-[12.5px] cursor-pointer ${
+                      systemDark ? 'hover:bg-white/[0.1]' : 'hover:bg-black/[0.05]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+                {onSendToAiAssistant && (
+                  <>
+                    <div className={`my-1 h-px ${systemDark ? 'bg-white/[0.08]' : 'bg-black/[0.07]'}`} />
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setEditorCtx(null);
+                        setEditorSubmenu(null);
+                        handleExtractActionsToAssistant();
+                      }}
+                      className={`flex w-full items-center rounded-[7px] px-2.5 py-1.5 text-[12.5px] cursor-pointer ${
+                        systemDark ? 'text-[#66b2ff] hover:bg-[#0a84ff]/16' : 'text-[#0066cc] hover:bg-[#007aff]/10'
+                      }`}
+                    >
+                      {t.notepadAiExtractActions}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>,
         document.body
       )}

@@ -1,5 +1,6 @@
-import React from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Plus, Search, Sparkles, X } from 'lucide-react';
 import type { CalendarEvent } from '../../../types';
 import { parseCalendarDateKey } from '../../../engine/calendar';
 import type { LocaleMessages } from '../../../i18n';
@@ -40,6 +41,7 @@ interface CalendarToolbarProps {
       | null
   ) => void;
   onOpenQuickAdd?: (anchorRect: { left: number; top: number; right: number; bottom: number }) => void;
+  onAskAi?: (instruction: string, options?: { draftOnly?: boolean }) => void;
   onChangeViewMode: (mode: CalendarViewMode) => void;
   onOpenSearch: () => void;
   onCloseSearch: () => void;
@@ -66,6 +68,7 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
   t,
   onCreateDraft,
   onOpenQuickAdd,
+  onAskAi,
   onChangeViewMode,
   onOpenSearch,
   onCloseSearch,
@@ -73,7 +76,35 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
   onChangeSearchQuery,
   onSelectDateAndSync,
   onSelectEventId,
-}) => (
+}) => {
+  const aiBtnRef = useRef<HTMLButtonElement | null>(null);
+  const aiMenuRef = useRef<HTMLDivElement | null>(null);
+  const [aiMenuRect, setAiMenuRect] = useState<{ left: number; top: number } | null>(null);
+
+  useEffect(() => {
+    if (!aiMenuRect) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (
+        aiMenuRef.current?.contains(target) ||
+        aiBtnRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setAiMenuRect(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAiMenuRect(null);
+    };
+    document.addEventListener('mousedown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [aiMenuRect]);
+
+  return (
   <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3.5 pt-[14px] pb-1 shrink-0 select-none">
     <div className="flex items-center">
       <div
@@ -109,6 +140,78 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
       >
         <Plus className="h-4 w-4 stroke-[1.9]" />
       </button>
+      {onAskAi && (
+        <button
+          ref={aiBtnRef}
+          type="button"
+          onClick={() => {
+            if (aiMenuRect) {
+              setAiMenuRect(null);
+              return;
+            }
+            const r = aiBtnRef.current?.getBoundingClientRect();
+            if (!r) return;
+            const left = Math.max(12, Math.min(r.left, window.innerWidth - 220));
+            const top = Math.max(12, Math.min(r.bottom + 8, window.innerHeight - 200));
+            setAiMenuRect({ left, top });
+          }}
+          aria-label={t.calendarAiMenuTitle}
+          title={t.calendarAiMenuTitle}
+          className={`ml-1.5 flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
+        >
+          <Sparkles className="h-3.5 w-3.5 text-[#007aff]" />
+          <span className="hidden sm:inline">AI</span>
+        </button>
+      )}
+      {aiMenuRect &&
+        onAskAi &&
+        createPortal(
+          <div
+            ref={aiMenuRef}
+            style={{ left: `${Math.round(aiMenuRect.left)}px`, top: `${Math.round(aiMenuRect.top)}px` }}
+            className={`fixed z-[10140] w-[208px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
+              systemDark
+                ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white shadow-[0_18px_40px_rgba(0,0,0,0.55)]'
+                : 'bg-white/98 border-black/[0.1] text-[#1d1d1f] shadow-[0_16px_36px_rgba(15,23,42,0.18)]'
+            }`}
+          >
+            {[
+              {
+                label: t.calendarAiCheckConflicts,
+                prompt: '帮我检查当前视图及本周日程是否有时间冲突，若有请给出差异化重排建议。',
+              },
+              {
+                label: t.calendarAiPlanTodos,
+                prompt: '请查看我当前未完成待办和本周空闲时段，帮我做一份 Time Blocking 时间块排期方案。',
+              },
+              {
+                label: t.calendarAiSummarize,
+                prompt: '请帮我汇总当前日期范围的日程分布、总时长、最忙日期与重点提醒。',
+              },
+              {
+                label: t.calendarAiFreePrompt,
+                prompt: '帮我',
+                draftOnly: true,
+              },
+            ].map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => {
+                  setAiMenuRect(null);
+                  onAskAi(item.prompt, { draftOnly: item.draftOnly });
+                }}
+                className={`flex w-full items-center gap-2 rounded-[9px] px-2.5 py-2 text-left text-[12px] font-medium transition-colors cursor-pointer ${
+                  systemDark ? 'hover:bg-white/[0.09]' : 'hover:bg-black/[0.05]'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                <span className="truncate">{item.label}</span>
+              </button>
+            ))}
+          </div>,
+          document.body
+        )}
     </div>
 
     <div
@@ -281,4 +384,5 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
       )}
     </div>
   </header>
-);
+  );
+};

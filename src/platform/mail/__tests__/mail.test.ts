@@ -10,12 +10,15 @@ import {
 import {
   getMailRedirectUri,
   getValidMailAccessToken,
+  hasGmailSettingsScope,
   isMailOAuthSupported,
 } from '../oauth';
 import {
   archiveGmailMessage,
+  buildGmailFilterActionPayload,
   listGmailMessages,
   markGmailMessageRead,
+  parseListUnsubscribeHeaders,
   readGmailMessage,
   replyGmailMessage,
   restoreGmailMessage,
@@ -29,6 +32,7 @@ import {
   archiveOutlookMessage,
   listOutlookMessages,
   markOutlookMessageRead,
+  replyOutlookMessage,
   restoreOutlookMessage,
   sendOutlookMessage,
   setOutlookMessageStar,
@@ -39,7 +43,9 @@ import {
   archiveMailMessages,
   batchRestoreMailMessages,
   batchTrashMailMessages,
+  blockGmailSenders,
   markMailMessagesRead,
+  unarchiveMailMessages,
 } from '../service';
 import { createDefaultState } from '../../../store/slices/persistence';
 import {
@@ -734,5 +740,331 @@ describe('stateCodec mail cache isolation', () => {
       expect(localMail.data.cachedMessages).toHaveLength(1);
       expect(localMail.data.cachedMessages?.[0].subject).toBe('Secret');
     }
+  });
+});
+
+describe('Gmail filters and unsubscribe parsing', () => {
+  beforeEach(() => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: createMockStorage(),
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (originalLocalStorage === undefined) {
+      delete (globalThis as { localStorage?: Storage }).localStorage;
+    } else {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: originalLocalStorage,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
+
+  it('parses RFC 8058 one-click and mailto List-Unsubscribe headers', () => {
+    const parsed = parseListUnsubscribeHeaders([
+      {
+        name: 'List-Unsubscribe',
+        value:
+          '<https://example.com/unsub?id=123>, <mailto:unsub@example.com?subject=Leave%20List&body=stop>',
+      },
+      {
+        name: 'List-Unsubscribe-Post',
+        value: 'List-Unsubscribe=One-Click',
+      },
+    ]);
+    expect(parsed).toEqual({
+      httpsUrl: 'https://example.com/unsub?id=123',
+      mailtoAddress: 'unsub@example.com',
+      mailtoSubject: 'Leave List',
+      mailtoBody: 'stop',
+      oneClick: true,
+    });
+
+    const insecureOnly = parseListUnsubscribeHeaders([
+      {
+        name: 'List-Unsubscribe',
+        value: '<http://insecure.example.com/unsub>',
+      },
+    ]);
+    expect(insecureOnly).toBeUndefined();
+  });
+
+  it('checks Gmail settings scope and maps filter action payloads', () => {
+    expect(hasGmailSettingsScope('https://www.googleapis.com/auth/gmail.modify')).toBe(false);
+    expect(
+      hasGmailSettingsScope(
+        'https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic'
+      )
+    ).toBe(true);
+    expect(buildGmailFilterActionPayload('trash')).toEqual({
+      addLabelIds: ['TRASH'],
+      removeLabelIds: ['INBOX'],
+    });
+    expect(buildGmailFilterActionPayload('spam')).toEqual({
+      addLabelIds: ['SPAM'],
+      removeLabelIds: ['INBOX'],
+    });
+    expect(buildGmailFilterActionPayload('archive')).toEqual({
+      removeLabelIds: ['INBOX'],
+    });
+  });
+
+  it('blocks Gmail senders, skips duplicates, and guards missing scope', async () => {
+    await saveMailToken({
+      provider: 'gmail',
+      accessToken: 'tok-no-scope',
+      expiresAt: Date.now() + 600_000,
+      scope: 'https://www.googleapis.com/auth/gmail.modify',
+      updatedAt: Date.now(),
+    });
+    await expect(blockGmailSenders(['spam@example.com'], 'trash')).rejects.toMatchObject({
+      code: 'SCOPE_MISSING',
+    });
+
+    await saveMailToken({
+      provider: 'gmail',
+      accessToken: 'tok-with-scope',
+      expiresAt: Date.now() + 600_000,
+      scope:
+        'https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic',
+      updatedAt: Date.now(),
+    });
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            filter: [{ id: 'f-existing', criteria: { from: 'old@example.com' } }],
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 'f-new',
+            criteria: { from: 'new@example.com' },
+            action: { addLabelIds: ['SPAM'], removeLabelIds: ['INBOX'] },
+          }),
+          { status: 200 }
+        )
+      );
+
+    const res = await blockGmailSenders(
+      ['old@example.com', 'new@example.com', 'NEW@example.com'],
+      'spam'
+    );
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(res.skipped).toEqual([{ sender: 'old@example.com', reason: 'already_exists' }]);
+    expect(res.created).toEqual([{ filterId: 'f-new', sender: 'new@example.com' }]);
+    expect(res.failed).toEqual([]);
+  });
+});
+
+describe('mail write latency & concurrency optimizations', () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: createMockStorage(),
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+    if (originalLocalStorage === undefined) {
+      delete (globalThis as { localStorage?: Storage }).localStorage;
+    } else {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: originalLocalStorage,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
+
+  it('dedupes concurrent Outlook refresh_token requests across parallel batch operations', async () => {
+    await saveMailToken({
+      provider: 'outlook',
+      accessToken: 'expired-o',
+      refreshToken: 'refresh-o',
+      expiresAt: Date.now() - 5000,
+      updatedAt: Date.now() - 3600_000,
+    });
+
+    let refreshCount = 0;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('login.microsoftonline.com')) {
+        refreshCount += 1;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        return new Response(
+          JSON.stringify({
+            access_token: 'fresh-o',
+            refresh_token: 'refresh-o-2',
+            expires_in: 3600,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/move')) {
+        return new Response(JSON.stringify({ id: 'moved-id' }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ id: 'ok', parentFolderId: 'inbox' }), { status: 200 });
+    }) as typeof fetch;
+
+    const mailSettings = {
+      gmail: { clientId: '', enabled: true },
+      outlook: { clientId: 'outlook-client', enabled: true },
+    };
+
+    const [t1, t2, batchRes] = await Promise.all([
+      getValidMailAccessToken('outlook', 'outlook-client'),
+      getValidMailAccessToken('outlook', 'outlook-client'),
+      batchTrashMailMessages(
+        [
+          { provider: 'outlook', messageId: 'o1', previousFolderId: 'inbox' },
+          { provider: 'outlook', messageId: 'o2', previousFolderId: 'inbox' },
+        ],
+        mailSettings
+      ),
+    ]);
+
+    expect(t1).toBe('fresh-o');
+    expect(t2).toBe('fresh-o');
+    expect(batchRes.trashed).toHaveLength(2);
+    expect(batchRes.failed).toHaveLength(0);
+    expect(refreshCount).toBe(1);
+  });
+
+  it('uses Gmail batchModify for archive and unarchive in a single request', async () => {
+    await saveMailToken({
+      provider: 'gmail',
+      accessToken: 'g-tok',
+      expiresAt: Date.now() + 3600_000,
+      updatedAt: Date.now(),
+    });
+
+    const calls: Array<{ url: string; body: string }> = [];
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({
+        url: String(input),
+        body: typeof init?.body === 'string' ? init.body : '',
+      });
+      return new Response(null, { status: 204 });
+    }) as typeof fetch;
+
+    const archRes = await archiveMailMessages([
+      { provider: 'gmail', messageId: 'g1' },
+      { provider: 'gmail', messageId: 'g2' },
+      { provider: 'gmail', messageId: 'g3' },
+    ]);
+    expect(archRes.archived).toHaveLength(3);
+    expect(archRes.failed).toHaveLength(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toContain('/messages/batchModify');
+    expect(calls[0].body).toContain('"removeLabelIds":["INBOX"]');
+
+    const unarchRes = await unarchiveMailMessages([
+      { provider: 'gmail', messageId: 'g1' },
+      { provider: 'gmail', messageId: 'g2' },
+    ]);
+    expect(unarchRes.restored).toHaveLength(2);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].url).toContain('/messages/batchModify');
+    expect(calls[1].body).toContain('"addLabelIds":["INBOX"]');
+  });
+
+  it('skips Outlook preflight GET when knownPreviousFolderId is provided', async () => {
+    const calls: Array<{ url: string; method: string }> = [];
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), method: init?.method ?? 'GET' });
+      return new Response(JSON.stringify({ id: 'moved-1' }), { status: 200 });
+    }) as typeof fetch;
+
+    const tRes = await trashOutlookMessage('tok', 'o1', 'folder-a');
+    expect(tRes.previousFolderId).toBe('folder-a');
+    const aRes = await archiveOutlookMessage('tok', 'o2', 'folder-b');
+    expect(aRes.previousFolderId).toBe('folder-b');
+    expect(calls).toHaveLength(2);
+    expect(calls.every((c) => c.method === 'POST' && c.url.endsWith('/move'))).toBe(true);
+  });
+
+  it('retries Gmail write on HTTP 429 and uploads Outlook reply attachments alongside PATCH', async () => {
+    let gmailAttempts = 0;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('gmail.googleapis.com')) {
+        gmailAttempts += 1;
+        if (gmailAttempts === 1) {
+          return new Response('Rate limited', {
+            status: 429,
+            headers: { 'Retry-After': '0' },
+          });
+        }
+        return new Response(JSON.stringify({ id: 'g1' }), { status: 200 });
+      }
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/createReply')) {
+        return new Response(JSON.stringify({ id: 'draft-1' }), { status: 200 });
+      }
+      if (url.endsWith('/draft-1') && method === 'PATCH') {
+        return new Response(JSON.stringify({ id: 'draft-1' }), { status: 200 });
+      }
+      if (url.endsWith('/draft-1/attachments')) {
+        return new Response(JSON.stringify({ id: 'att-1' }), { status: 201 });
+      }
+      if (url.endsWith('/draft-1/send')) {
+        return new Response(null, { status: 202 });
+      }
+      return new Response(JSON.stringify({ id: 'ok' }), { status: 200 });
+    }) as typeof fetch;
+
+    await trashGmailMessage('tok', 'g1');
+    expect(gmailAttempts).toBe(2);
+
+    const replyRes = await replyOutlookMessage('tok', {
+      provider: 'outlook',
+      messageId: 'o1',
+      cc: 'cc@example.com',
+      body: 'See attached',
+      attachments: [
+        { filename: 'a.txt', mimeType: 'text/plain', contentBase64: btoa('a'), size: 1 },
+        { filename: 'b.txt', mimeType: 'text/plain', contentBase64: btoa('b'), size: 1 },
+      ],
+    });
+    expect(replyRes.sentMessageId).toBe('draft-1');
+  });
+
+  it('does not fan out per-message retries when Gmail batchModify fails with TOKEN_EXPIRED', async () => {
+    await saveMailToken({
+      provider: 'gmail',
+      accessToken: 'g-tok',
+      expiresAt: Date.now() + 3600_000,
+      updatedAt: Date.now(),
+    });
+
+    let callCount = 0;
+    globalThis.fetch = vi.fn(async () => {
+      callCount += 1;
+      return new Response('Unauthorized', { status: 401 });
+    }) as typeof fetch;
+
+    const res = await archiveMailMessages([
+      { provider: 'gmail', messageId: 'g1' },
+      { provider: 'gmail', messageId: 'g2' },
+      { provider: 'gmail', messageId: 'g3' },
+    ]);
+    expect(callCount).toBe(1);
+    expect(res.archived).toHaveLength(0);
+    expect(res.failed).toHaveLength(3);
   });
 });

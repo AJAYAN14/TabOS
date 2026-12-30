@@ -3,17 +3,27 @@ import type {
   AppLibraryItem,
   BookmarkData,
   BookmarkPreviewType,
+  CalendarAttachment,
+  CalendarColorId,
   CalendarEvent,
   CalendarGroup,
+  CalendarNotification,
+  CalendarNotificationStatus,
+  CalendarPrefs,
   CalendarRepeat,
+  CalendarWidgetViewType,
+  CnHolidayYearCache,
   CountdownMode,
   CountdownWidgetData,
   FolderItem,
   HabitItem,
   HabitTimeframe,
+  HolidayRegion,
   MailProvider,
   MailSettings,
+  NoteFolder,
   NoteItem,
+  NotepadWidgetData,
   RssFeedItem,
   RssWidgetData,
   SavedWeatherCity,
@@ -23,17 +33,86 @@ import type {
   TodoListIcon,
   TodoPriority,
   TodoRepeat,
+  TodoSmartView,
   WeatherSnapshot,
   WeatherWidgetData,
   WidgetData,
 } from '../../types';
 import type { AiErrorCode, AiTokenUsage } from '../../platform/ai';
+import type { GmailFilterActionMode, MailUnsubscribeMethod } from '../../platform/mail/types';
 
 export type AiActionStatus = 'pending' | 'confirmed' | 'cancelled' | 'failed' | 'reverted';
 
 export type AiActionUndoData =
   | { type: 'remove_created_calendar_event'; id: string }
+  | {
+      type: 'revert_update_calendar_event';
+      id: string;
+      previous: Partial<Omit<CalendarEvent, 'id' | 'createdAt'>>;
+    }
+  | {
+      type: 'revert_scoped_calendar_event';
+      originalEventId: string;
+      previous: Partial<Omit<CalendarEvent, 'id' | 'createdAt'>>;
+      createdEventIds: string[];
+    }
+  | {
+      type: 'revert_plan_time_blocks';
+      createdEventIds: string[];
+      previousTodos: Array<{ id: string; dueDate?: string; dueTime?: string }>;
+    }
+  | {
+      type: 'revert_calendar_notifications';
+      previous: CalendarNotification[];
+    }
+  | {
+      type: 'revert_manage_calendar_groups';
+      previousGroups: string[];
+      previousCalendarGroupNames: Array<{ id: string; groupName?: string }>;
+    }
+  | {
+      type: 'revert_update_calendar_widget';
+      screenId: string;
+      itemId: string;
+      stackIndex?: number;
+      previous: { weekStartsOn?: 0 | 1; viewType?: CalendarWidgetViewType };
+    }
+  | {
+      type: 'restore_calendar_event_attachment';
+      eventId: string;
+      previousAttachments: CalendarAttachment[];
+    }
+  | {
+      type: 'revert_batch_update_calendar_events';
+      items: Array<{
+        id: string;
+        previous: Partial<Omit<CalendarEvent, 'id' | 'createdAt'>>;
+      }>;
+    }
+  | { type: 'remove_created_calendar'; id: string }
+  | {
+      type: 'revert_update_calendar';
+      id: string;
+      previous: Partial<Omit<CalendarGroup, 'id' | 'createdAt'>>;
+    }
+  | {
+      type: 'restore_deleted_calendar';
+      calendar: CalendarGroup;
+      originalIndex: number;
+      events: CalendarEvent[];
+    }
+  | {
+      type: 'revert_update_calendar_prefs';
+      previous: Partial<CalendarPrefs>;
+    }
+  | {
+      type: 'revert_refresh_calendar_subscriptions';
+      previousEvents: CalendarEvent[];
+      addedEventIds: string[];
+      previousCalendars: Array<{ id: string; lastSyncedAt?: number }>;
+    }
   | { type: 'remove_created_todo'; id: string }
+  | { type: 'remove_created_todos'; ids: string[] }
   | {
       type: 'revert_update_todo';
       id: string;
@@ -45,6 +124,21 @@ export type AiActionUndoData =
         id: string;
         previous: Partial<Omit<TodoItem, 'id' | 'dateAdded'>>;
       }>;
+    }
+  | {
+      type: 'revert_reorder_todos';
+      previousTodos: TodoItem[];
+    }
+  | {
+      type: 'revert_update_todo_widget';
+      screenId: string;
+      itemId: string;
+      stackIndex?: number;
+      previous: {
+        filterMode?: 'smart' | 'list';
+        smartView?: TodoSmartView;
+        listId?: string;
+      };
     }
   | {
       type: 'revert_batch_complete_todos';
@@ -78,6 +172,34 @@ export type AiActionUndoData =
     }
   | { type: 'restore_todo_history_items'; items: TodoItem[] }
   | { type: 'remove_created_note'; id: string }
+  | {
+      type: 'revert_update_note';
+      id: string;
+      previous: Pick<NoteItem, 'text' | 'bodyHtml' | 'folderId' | 'pinned' | 'deletedAt'>;
+    }
+  | {
+      type: 'revert_batch_update_notes';
+      items: Array<{
+        id: string;
+        previous: Pick<NoteItem, 'folderId' | 'pinned' | 'deletedAt'>;
+      }>;
+    }
+  | { type: 'remove_created_note_folder'; id: string }
+  | { type: 'revert_rename_note_folder'; id: string; previousName: string }
+  | {
+      type: 'restore_deleted_note_folder';
+      folder: NoteFolder;
+      originalIndex: number;
+      affectedNotes: Array<{ id: string; folderId?: string; deletedAt?: number | null; pinned?: boolean }>;
+    }
+  | {
+      type: 'revert_pin_note_to_widget';
+      screenId: string;
+      itemId: string;
+      stackIndex?: number;
+      previousPinnedNoteId?: string;
+      previousViewType?: NotepadWidgetData['viewType'];
+    }
   | { type: 'remove_created_habit'; id: string }
   | { type: 'restore_todos'; items: TodoItem[] }
   | { type: 'restore_notes'; items: NoteItem[] }
@@ -182,7 +304,17 @@ export type AiActionUndoData =
       folderId: string;
       previousFolderId?: string;
       previousLabelIds?: string[];
+    }
+  | {
+      type: 'delete_created_gmail_filters';
+      filterIds: string[];
     };
+
+export interface SubscribeCalendarPayload {
+  url: string;
+  name: string;
+  color: CalendarColorId;
+}
 
 export interface AddCalendarEventPayload {
   title: string;
@@ -193,7 +325,209 @@ export interface AddCalendarEventPayload {
   endTime: string;
   calendarId: string;
   repeat: CalendarRepeat;
+  location?: string;
+  url?: string;
+  travelTimeMinutes?: number;
+  alertMinutes?: number | null;
+  status?: 'busy' | 'free';
   notes: string;
+}
+
+export interface UpdateCalendarEventPatch {
+  title?: string;
+  startDate?: string;
+  endDate?: string;
+  allDay?: boolean;
+  startTime?: string | null;
+  endTime?: string | null;
+  calendarId?: string;
+  repeat?: CalendarRepeat;
+  location?: string | null;
+  url?: string | null;
+  travelTimeMinutes?: number | null;
+  alertMinutes?: number | null;
+  status?: 'busy' | 'free';
+  notes?: string;
+}
+
+export interface UpdateCalendarEventPayload {
+  eventId: string;
+  originalTitle: string;
+  originalDate: string;
+  originalTime?: string;
+  originalAllDay: boolean;
+  originalRepeat?: CalendarRepeat;
+  scope?: 'series' | 'single' | 'future';
+  occurrenceDate?: string;
+  patch: UpdateCalendarEventPatch;
+}
+
+export interface RescheduleCalendarEventItem {
+  eventId: string;
+  title: string;
+  originalDate: string;
+  originalEndDate: string;
+  originalStartTime?: string;
+  originalEndTime?: string;
+  originalAllDay: boolean;
+  startDate: string;
+  endDate: string;
+  startTime?: string;
+  endTime?: string;
+  allDay?: boolean;
+  calendarId?: string;
+  selected: boolean;
+}
+
+export interface RescheduleCalendarEventsPayload {
+  items: RescheduleCalendarEventItem[];
+  reason?: string;
+}
+
+export interface TimeBlockPlanItem {
+  id: string;
+  sourceType: 'todo' | 'habit' | 'custom';
+  sourceId?: string;
+  title: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  calendarId: string;
+  notes?: string;
+  syncTodoDue?: boolean;
+  selected: boolean;
+}
+
+export interface PlanTimeBlocksPayload {
+  items: TimeBlockPlanItem[];
+  reason?: string;
+}
+
+export interface RespondCalendarNotificationItem {
+  notificationId: string;
+  title: string;
+  dateKey: string;
+  kind: CalendarNotification['kind'];
+  selected: boolean;
+}
+
+export interface RespondCalendarNotificationPayload {
+  action: CalendarNotificationStatus | 'clear_processed';
+  items: RespondCalendarNotificationItem[];
+}
+
+export interface ManageCalendarGroupsPayload {
+  operation: 'add' | 'rename' | 'delete';
+  name: string;
+  newName?: string;
+  affectedCalendarCount?: number;
+}
+
+export interface FocusCalendarPayload {
+  viewMode?: 'day' | 'week' | 'month' | 'year';
+  dateKey?: string;
+  eventId?: string;
+  eventTitle?: string;
+}
+
+export interface UpdateCalendarWidgetPayload {
+  refId: string;
+  screenId: string;
+  itemId: string;
+  stackIndex?: number;
+  weekStartsOn?: 0 | 1;
+  viewType?: CalendarWidgetViewType;
+}
+
+export interface ExportCalendarIcsPayload {
+  filename: string;
+  calendarId?: string;
+  calendarName?: string;
+  startDate?: string;
+  endDate?: string;
+  eventCount: number;
+}
+
+export interface RemoveCalendarEventAttachmentPayload {
+  eventId: string;
+  eventTitle: string;
+  attachmentId: string;
+  attachmentName: string;
+}
+
+export interface BatchUpdateCalendarEventItem {
+  eventId: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+  startTime?: string;
+  allDay: boolean;
+  selected: boolean;
+}
+
+export interface BatchUpdateCalendarEventsPayload {
+  items: BatchUpdateCalendarEventItem[];
+  dateShiftDays?: number;
+  patch: Omit<UpdateCalendarEventPatch, 'title' | 'startDate' | 'endDate'>;
+  reason?: string;
+}
+
+export interface BatchDeleteCalendarEventsPayload {
+  items: BatchUpdateCalendarEventItem[];
+  reason?: string;
+}
+
+export interface AddCalendarPayload {
+  name: string;
+  color: CalendarColorId;
+  groupName?: string;
+  description?: string;
+  ignoreAlerts?: boolean;
+  visible?: boolean;
+  customColorHex?: string;
+}
+
+export interface UpdateCalendarPayload {
+  calendarId: string;
+  originalName: string;
+  patch: {
+    name?: string;
+    color?: CalendarColorId;
+    visible?: boolean;
+    groupName?: string | null;
+    description?: string | null;
+    ignoreAlerts?: boolean;
+    customColorHex?: string | null;
+  };
+}
+
+export interface DeleteCalendarPayload {
+  calendarId: string;
+  name: string;
+  eventCount: number;
+  isSubscription?: boolean;
+}
+
+export interface UpdateCalendarPrefsPayload {
+  patch: Partial<
+    Pick<
+      CalendarPrefs,
+      | 'showHolidays'
+      | 'showReminders'
+      | 'showAllDayEvents'
+      | 'showCompletedReminders'
+      | 'showTravelTime'
+      | 'defaultDurationMinutes'
+      | 'dayStartHour'
+      | 'dayEndHour'
+      | 'holidayRegion'
+    >
+  >;
+}
+
+export interface RefreshCalendarSubscriptionsPayload {
+  calendarId?: string;
+  targets: Array<{ id: string; name: string; url: string }>;
 }
 
 export interface AddTodoPayload {
@@ -240,8 +574,92 @@ export interface BatchUpdateTodosPayload {
     selected: boolean;
     previous: Partial<Omit<TodoItem, 'id' | 'dateAdded'>>;
   }>;
+  dateShiftDays?: number;
   patch: Pick<UpdateTodoPatch, 'listId' | 'dueDate' | 'dueTime' | 'priority' | 'flagged' | 'repeat' | 'icon' | 'color'>;
   reason?: string;
+}
+
+export interface BatchDeleteTodosPayload {
+  items: Array<{
+    todoId: string;
+    title: string;
+    dueDate?: string;
+    dueTime?: string;
+    childCount?: number;
+    selected: boolean;
+  }>;
+  reason?: string;
+}
+
+export interface RescheduleTodoItem {
+  todoId: string;
+  title: string;
+  originalDueDate?: string;
+  originalDueTime?: string;
+  originalListId?: string;
+  originalPriority?: TodoPriority;
+  originalFlagged?: boolean;
+  dueDate?: string | null;
+  dueTime?: string | null;
+  listId?: string;
+  priority?: TodoPriority;
+  flagged?: boolean;
+  selected: boolean;
+}
+
+export interface RescheduleTodosPayload {
+  items: RescheduleTodoItem[];
+  reason?: string;
+}
+
+export interface DuplicateTodoPayload {
+  sourceTodoId: string;
+  title: string;
+  originalTitle: string;
+  listId?: string;
+  dueDate?: string;
+  dueTime?: string;
+  includeSubtasks?: boolean;
+  childCount?: number;
+}
+
+export interface ReorderTodosPayload {
+  fromId: string;
+  fromTitle: string;
+  toId: string;
+  toTitle: string;
+  reason?: string;
+}
+
+export interface FocusTodoPayload {
+  navKind?: 'smart' | 'list' | 'completed';
+  smartView?: TodoSmartView;
+  listId?: string;
+  listName?: string;
+  todoId?: string;
+  todoTitle?: string;
+  searchQuery?: string;
+}
+
+export interface TodoWidgetRef {
+  refId: string;
+  screenId: string;
+  itemId: string;
+  stackIndex?: number;
+  filterMode?: 'smart' | 'list';
+  smartView?: TodoSmartView;
+  listId?: string;
+}
+
+export interface UpdateTodoWidgetPayload {
+  refId: string;
+  screenId: string;
+  itemId: string;
+  stackIndex?: number;
+  filterMode: 'smart' | 'list';
+  smartView?: TodoSmartView;
+  listId?: string;
+  listName?: string;
 }
 
 export interface BatchCompleteTodosPayload {
@@ -294,6 +712,129 @@ export interface CompleteTodoPayload {
 
 export interface AddNotePayload {
   text: string;
+  folderId?: string;
+  folderName?: string;
+  pinned?: boolean;
+  format?: 'plain' | 'markdown' | 'auto';
+  createdNoteId?: string;
+}
+
+export interface UpdateNotePayload {
+  noteId: string;
+  originalTitle: string;
+  text?: string;
+  folderId?: string;
+  pinned?: boolean;
+  format?: 'plain' | 'markdown' | 'auto';
+}
+
+export interface AppendNotePayload {
+  noteId: string;
+  noteTitle: string;
+  content: string;
+  format?: 'plain' | 'markdown' | 'auto';
+}
+
+export interface ToggleChecklistItemPayload {
+  noteId: string;
+  noteTitle: string;
+  itemIndex: number;
+  itemText: string;
+  nextChecked: boolean;
+}
+
+export interface MoveNotePayload {
+  noteId: string;
+  noteTitle: string;
+  targetFolderId: string;
+  targetFolderName: string;
+  sourceFolderName?: string;
+}
+
+export interface PinNotePayload {
+  noteId: string;
+  noteTitle: string;
+  pinned: boolean;
+}
+
+export interface DuplicateNotePayload {
+  sourceNoteId: string;
+  noteTitle: string;
+  createdNoteId?: string;
+}
+
+export interface RestoreNotePayload {
+  noteId: string;
+  noteTitle: string;
+  preview: string;
+}
+
+export interface PermanentlyDeleteNotePayload {
+  noteId: string;
+  noteTitle: string;
+  preview: string;
+}
+
+export interface EmptyNotesTrashPayload {
+  count: number;
+}
+
+export interface AddNoteFolderPayload {
+  name: string;
+}
+
+export interface RenameNoteFolderPayload {
+  folderId: string;
+  originalName: string;
+  newName: string;
+}
+
+export interface DeleteNoteFolderPayload {
+  folderId: string;
+  name: string;
+  affectedNoteCount: number;
+}
+
+export interface BatchNoteActionItem {
+  noteId: string;
+  title: string;
+  folderName?: string;
+  selected: boolean;
+}
+
+export interface BatchMoveNotesPayload {
+  items: BatchNoteActionItem[];
+  targetFolderId: string;
+  targetFolderName: string;
+  reason?: string;
+}
+
+export interface BatchDeleteNotesPayload {
+  items: BatchNoteActionItem[];
+  reason?: string;
+}
+
+export interface BatchPinNotesPayload {
+  items: BatchNoteActionItem[];
+  pinned: boolean;
+  reason?: string;
+}
+
+export interface PinNoteToWidgetPayload {
+  noteId: string;
+  noteTitle: string;
+  screenId?: string;
+  itemId?: string;
+  stackIndex?: number;
+  unpin?: boolean;
+}
+
+export interface NoteWidgetRef {
+  refId: string;
+  screenId: string;
+  itemId: string;
+  stackIndex?: number;
+  data: NotepadWidgetData;
 }
 
 export interface AddHabitPayload {
@@ -341,6 +882,8 @@ export interface DeleteHabitPayload {
 export interface DeleteNotePayload {
   noteId: string;
   preview: string;
+  noteTitle?: string;
+  permanent?: boolean;
 }
 
 export interface DeleteCalendarEventPayload {
@@ -351,6 +894,9 @@ export interface DeleteCalendarEventPayload {
   allDay: boolean;
   startTime?: string;
   endTime?: string;
+  repeat?: CalendarRepeat;
+  scope?: 'series' | 'single' | 'future';
+  occurrenceDate?: string;
 }
 
 export interface CountdownWidgetRef {
@@ -367,6 +913,8 @@ export interface AddCountdownPayload {
   targetDate: string;
   durationSec: number;
   accentColor: string;
+  repeat?: 'none' | 'yearly';
+  targetRefId?: string;
 }
 
 export interface UpdateCountdownPayload {
@@ -374,11 +922,13 @@ export interface UpdateCountdownPayload {
   screenId: string;
   itemId: string;
   stackIndex?: number;
+  dateItemId?: string;
   mode: CountdownMode;
   title: string;
   targetDate: string;
   durationSec: number;
   accentColor: string;
+  repeat?: 'none' | 'yearly';
 }
 
 export interface DeleteCountdownPayload {
@@ -386,6 +936,7 @@ export interface DeleteCountdownPayload {
   screenId: string;
   itemId: string;
   stackIndex?: number;
+  dateItemId?: string;
   mode: CountdownMode;
   title: string;
   targetDate?: string;
@@ -580,6 +1131,33 @@ export interface RestoreEmailPayload {
   from?: string;
 }
 
+export interface BlockSenderPayload {
+  provider: 'gmail';
+  senders: string[];
+  mode: GmailFilterActionMode;
+}
+
+export interface UnsubscribeEmailItem {
+  id: string;
+  provider: MailProvider;
+  messageId?: string;
+  from?: string;
+  subject?: string;
+  method: MailUnsubscribeMethod;
+  httpsUrl?: string;
+  mailtoAddress?: string;
+  mailtoSubject?: string;
+  mailtoBody?: string;
+  selected: boolean;
+  resultStatus?: 'ok' | 'failed';
+  fallbackOpenUrl?: string;
+  errorMessage?: string;
+}
+
+export interface UnsubscribeEmailPayload {
+  items: UnsubscribeEmailItem[];
+}
+
 export interface MailAccountsSummary {
   gmailConnected: boolean;
   outlookConnected: boolean;
@@ -639,12 +1217,153 @@ export interface AiRssUpdateEvent {
   updatedAt: number;
 }
 
+export interface AiHolidayCacheUpdateEvent {
+  year: number;
+  cache: CnHolidayYearCache;
+}
+
 export type AiProposedAction =
   | {
       id: string;
       kind: 'add_calendar_event';
       status: AiActionStatus;
       payload: AddCalendarEventPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'subscribe_calendar';
+      status: AiActionStatus;
+      payload: SubscribeCalendarPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'update_calendar_event';
+      status: AiActionStatus;
+      payload: UpdateCalendarEventPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'batch_update_calendar_events';
+      status: AiActionStatus;
+      payload: BatchUpdateCalendarEventsPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'batch_delete_calendar_events';
+      status: AiActionStatus;
+      payload: BatchDeleteCalendarEventsPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'add_calendar';
+      status: AiActionStatus;
+      payload: AddCalendarPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'update_calendar';
+      status: AiActionStatus;
+      payload: UpdateCalendarPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'delete_calendar';
+      status: AiActionStatus;
+      payload: DeleteCalendarPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'update_calendar_prefs';
+      status: AiActionStatus;
+      payload: UpdateCalendarPrefsPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'reschedule_calendar_events';
+      status: AiActionStatus;
+      payload: RescheduleCalendarEventsPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'plan_time_blocks';
+      status: AiActionStatus;
+      payload: PlanTimeBlocksPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'respond_calendar_notification';
+      status: AiActionStatus;
+      payload: RespondCalendarNotificationPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'manage_calendar_groups';
+      status: AiActionStatus;
+      payload: ManageCalendarGroupsPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'focus_calendar';
+      status: AiActionStatus;
+      payload: FocusCalendarPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'update_calendar_widget';
+      status: AiActionStatus;
+      payload: UpdateCalendarWidgetPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'export_calendar_ics';
+      status: AiActionStatus;
+      payload: ExportCalendarIcsPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'remove_calendar_event_attachment';
+      status: AiActionStatus;
+      payload: RemoveCalendarEventAttachmentPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'refresh_calendar_subscriptions';
+      status: AiActionStatus;
+      payload: RefreshCalendarSubscriptionsPayload;
       undoData?: AiActionUndoData;
       errorMessage?: string;
     }
@@ -677,6 +1396,54 @@ export type AiProposedAction =
       kind: 'batch_complete_todos';
       status: AiActionStatus;
       payload: BatchCompleteTodosPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'batch_delete_todos';
+      status: AiActionStatus;
+      payload: BatchDeleteTodosPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'reschedule_todos';
+      status: AiActionStatus;
+      payload: RescheduleTodosPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'duplicate_todo';
+      status: AiActionStatus;
+      payload: DuplicateTodoPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'reorder_todos';
+      status: AiActionStatus;
+      payload: ReorderTodosPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'focus_todo';
+      status: AiActionStatus;
+      payload: FocusTodoPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'update_todo_widget';
+      status: AiActionStatus;
+      payload: UpdateTodoWidgetPayload;
       undoData?: AiActionUndoData;
       errorMessage?: string;
     }
@@ -741,6 +1508,134 @@ export type AiProposedAction =
       kind: 'add_note';
       status: AiActionStatus;
       payload: AddNotePayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'update_note';
+      status: AiActionStatus;
+      payload: UpdateNotePayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'append_note';
+      status: AiActionStatus;
+      payload: AppendNotePayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'toggle_checklist_item';
+      status: AiActionStatus;
+      payload: ToggleChecklistItemPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'move_note';
+      status: AiActionStatus;
+      payload: MoveNotePayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'pin_note';
+      status: AiActionStatus;
+      payload: PinNotePayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'duplicate_note';
+      status: AiActionStatus;
+      payload: DuplicateNotePayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'restore_note';
+      status: AiActionStatus;
+      payload: RestoreNotePayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'permanently_delete_note';
+      status: AiActionStatus;
+      payload: PermanentlyDeleteNotePayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'empty_notes_trash';
+      status: AiActionStatus;
+      payload: EmptyNotesTrashPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'add_note_folder';
+      status: AiActionStatus;
+      payload: AddNoteFolderPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'rename_note_folder';
+      status: AiActionStatus;
+      payload: RenameNoteFolderPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'delete_note_folder';
+      status: AiActionStatus;
+      payload: DeleteNoteFolderPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'batch_move_notes';
+      status: AiActionStatus;
+      payload: BatchMoveNotesPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'batch_delete_notes';
+      status: AiActionStatus;
+      payload: BatchDeleteNotesPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'batch_pin_notes';
+      status: AiActionStatus;
+      payload: BatchPinNotesPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'pin_note_to_widget';
+      status: AiActionStatus;
+      payload: PinNoteToWidgetPayload;
       undoData?: AiActionUndoData;
       errorMessage?: string;
     }
@@ -967,19 +1862,47 @@ export type AiProposedAction =
       payload: MoveEmailPayload;
       undoData?: AiActionUndoData;
       errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'block_sender';
+      status: AiActionStatus;
+      payload: BlockSenderPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'unsubscribe_email';
+      status: AiActionStatus;
+      payload: UnsubscribeEmailPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
     };
 
 export interface AiWorkspaceSnapshot {
   calendars: CalendarGroup[];
   calendarEvents: CalendarEvent[];
+  calendarPrefs?: CalendarPrefs;
   todoLists: TodoList[];
   todos: TodoItem[];
   todosHistory?: TodoItem[];
   notes: NoteItem[];
+  noteFolders?: NoteFolder[];
+  notepadWidgets?: NoteWidgetRef[];
   habits: HabitItem[];
   weatherWidgets?: WeatherWidgetData[];
   weatherCities?: SavedWeatherCity[];
   countdownWidgets?: CountdownWidgetRef[];
+  calendarWidgets?: Array<{
+    refId: string;
+    screenId: string;
+    itemId: string;
+    stackIndex?: number;
+    weekStartsOn?: 0 | 1;
+    viewType?: CalendarWidgetViewType;
+  }>;
+  todoWidgets?: TodoWidgetRef[];
   rssWidgets?: RssWidgetRef[];
   bookmarks?: BookmarkSummary[];
   libraryEntries?: LibraryEntrySummary[];
@@ -1001,6 +1924,7 @@ export type AiProactiveSignalCategory =
   | 'countdown'
   | 'weather'
   | 'habit'
+  | 'note'
   | 'screen_time';
 
 export interface AiProactiveSignal {

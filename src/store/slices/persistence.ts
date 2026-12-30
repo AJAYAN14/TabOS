@@ -365,12 +365,6 @@ export function createDefaultState(): PersistedState & {
       widgetStyle: 'solid',
       iconStyle: 'default',
       changeLogChecked: true,
-      screenSaver: {
-        enabled: false,
-        delaySec: 20,
-        style: 'digital',
-        fontColor: '#FFFFFF',
-      },
       ai: {
         platform: 'openai',
         baseUrl: 'https://api.openai.com/v1',
@@ -750,10 +744,6 @@ export function migrateAndNormalizePersistedState(
         }
         return mergedBg;
       })(),
-      screenSaver: {
-        ...defaultStateSnapshot.settings.screenSaver,
-        ...(migrated.settings?.screenSaver || {}),
-      },
       ai: normalizeAiSettings(migrated.settings?.ai),
       mail: normalizeMailSettings(migrated.settings?.mail),
       aiPetEnabled:
@@ -769,6 +759,14 @@ export function migrateAndNormalizePersistedState(
       aiPetPosition: normalizeAiPetPosition(migrated.settings?.aiPetPosition),
       aiPetName: normalizeAiPetCallName(migrated.settings?.aiPetName),
       aiPetUserCallName: normalizeAiPetCallName(migrated.settings?.aiPetUserCallName),
+      calendarAiAutoApproveSafe:
+        typeof migrated.settings?.calendarAiAutoApproveSafe === 'boolean'
+          ? migrated.settings.calendarAiAutoApproveSafe
+          : false,
+      todoAiAutoApproveSafe:
+        typeof migrated.settings?.todoAiAutoApproveSafe === 'boolean'
+          ? migrated.settings.todoAiAutoApproveSafe
+          : false,
     },
   };
 }

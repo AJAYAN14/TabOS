@@ -435,4 +435,100 @@ describe('AI mail tools', () => {
     );
     expect(move?.kind).toBe('move_email');
   });
+
+  it('parses block_sender and unsubscribe_email actions safely', () => {
+    expect(MUTATING_TOOL_NAMES.has('block_sender')).toBe(true);
+    expect(MUTATING_TOOL_NAMES.has('unsubscribe_email')).toBe(true);
+
+    const block = parseToolCallToProposedAction(
+      {
+        id: 'blk1',
+        type: 'function',
+        function: {
+          name: 'block_sender',
+          arguments: JSON.stringify({
+            senders: ['AI@gshh.top', 'ai@gshh.top', 'invalid', 'news@appllama.io'],
+          }),
+        },
+      },
+      baseSnapshot
+    );
+    expect(block?.kind).toBe('block_sender');
+    if (block?.kind === 'block_sender') {
+      expect(block.payload.mode).toBe('trash');
+      expect(block.payload.senders).toEqual(['ai@gshh.top', 'news@appllama.io']);
+    }
+
+    const unsub = parseToolCallToProposedAction(
+      {
+        id: 'uns1',
+        type: 'function',
+        function: {
+          name: 'unsubscribe_email',
+          arguments: JSON.stringify({
+            items: [
+              {
+                provider: 'gmail',
+                messageId: 'm1',
+                from: 'Pinterest',
+                method: 'one_click',
+                httpsUrl: 'https://pinterest.com/unsub',
+              },
+              {
+                provider: 'gmail',
+                messageId: 'm2',
+                method: 'one_click',
+                httpsUrl: 'http://insecure.example.com/unsub',
+              },
+              {
+                provider: 'gmail',
+                messageId: 'm3',
+                from: 'Apple',
+                method: 'mailto',
+                mailtoAddress: 'unsub@apple.com',
+              },
+              {
+                provider: 'gmail',
+                messageId: 'm4',
+                from: 'Dribbble',
+                method: 'open_url',
+                httpsUrl: 'https://dribbble.com/unsub',
+              },
+            ],
+          }),
+        },
+      },
+      baseSnapshot
+    );
+    expect(unsub?.kind).toBe('unsubscribe_email');
+    if (unsub?.kind === 'unsubscribe_email') {
+      expect(unsub.payload.items).toHaveLength(3);
+      expect(unsub.payload.items.map((i) => i.method)).toEqual([
+        'one_click',
+        'mailto',
+        'open_url',
+      ]);
+    }
+  });
+
+  it('returns scope_missing from list_mail_filters when Gmail token lacks settings scope', async () => {
+    await saveMailToken({
+      provider: 'gmail',
+      accessToken: 'tok-readonly',
+      expiresAt: Date.now() + 600_000,
+      scope: 'https://www.googleapis.com/auth/gmail.modify',
+      updatedAt: Date.now(),
+    });
+    const raw = await executeReadOnlyToolAsync(
+      {
+        id: 'lf1',
+        type: 'function',
+        function: { name: 'list_mail_filters', arguments: '{}' },
+      },
+      baseSnapshot
+    );
+    const parsed = JSON.parse(raw) as { ok: boolean; reason?: string };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.reason).toBe('scope_missing');
+  });
 });

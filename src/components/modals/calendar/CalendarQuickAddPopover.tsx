@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarPlus, ListPlus } from 'lucide-react';
+import { CalendarPlus, ListPlus, Sparkles } from 'lucide-react';
 import type { LocaleMessages } from '../../../i18n';
 import { MAC_SYSTEM_FONT } from '../../widgets/widgetTheme';
 
@@ -13,6 +13,7 @@ interface CalendarQuickAddPopoverProps {
   onPickNewEvent: () => void;
   onPickNewReminder: () => void;
   onSubmitQuickEvent: (rawText: string) => void;
+  onAskAiParse?: (rawText: string) => void;
 }
 
 export const CalendarQuickAddPopover: React.FC<CalendarQuickAddPopoverProps> = ({
@@ -24,6 +25,7 @@ export const CalendarQuickAddPopover: React.FC<CalendarQuickAddPopoverProps> = (
   onPickNewEvent,
   onPickNewReminder,
   onSubmitQuickEvent,
+  onAskAiParse,
 }) => {
   const [quickText, setQuickText] = useState('');
   const popRef = useRef<HTMLDivElement | null>(null);
@@ -142,19 +144,52 @@ export const CalendarQuickAddPopover: React.FC<CalendarQuickAddPopoverProps> = (
             setQuickText('');
             onClose();
           }}
+          className="flex items-center gap-1.5"
         >
           <input
             ref={inputRef}
             type="text"
             value={quickText}
             onChange={(e) => setQuickText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && e.shiftKey && onAskAiParse) {
+                e.preventDefault();
+                const trimmed = quickText.trim();
+                if (!trimmed) return;
+                onAskAiParse(trimmed);
+                setQuickText('');
+                onClose();
+              }
+            }}
             placeholder={t.calendarQuickAddPlaceholder}
-            className={`w-full rounded-[9px] px-2.5 py-1.5 text-[12.5px] outline-none ring-1 transition ${
+            className={`min-w-0 flex-1 rounded-[9px] px-2.5 py-1.5 text-[12.5px] outline-none ring-1 transition ${
               systemDark
                 ? 'bg-white/[0.07] text-white ring-white/[0.08] placeholder:text-white/35 focus:ring-[#0a84ff]'
                 : 'bg-black/[0.045] text-[#1d1d1f] ring-black/[0.05] placeholder:text-[#8e8e93] focus:ring-[#007aff]'
             }`}
           />
+          {onAskAiParse && (
+            <button
+              type="button"
+              disabled={!quickText.trim()}
+              onClick={() => {
+                const trimmed = quickText.trim();
+                if (!trimmed) return;
+                onAskAiParse(trimmed);
+                setQuickText('');
+                onClose();
+              }}
+              title={t.calendarAiQuickParse}
+              aria-label={t.calendarAiQuickParse}
+              className={`flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                systemDark
+                  ? 'bg-[#0a84ff]/20 text-[#66b2ff] hover:bg-[#0a84ff]/30'
+                  : 'bg-[#007aff]/12 text-[#007aff] hover:bg-[#007aff]/20'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+            </button>
+          )}
         </form>
       </div>
     </div>,

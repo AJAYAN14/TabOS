@@ -180,6 +180,48 @@ export interface WeatherHourlyItem {
   icon: string;
   text: string;
   pop?: string;
+  wind360?: string;
+  windDir?: string;
+  windScale?: string;
+  windSpeed?: string;
+  humidity?: string;
+  precip?: string;
+  pressure?: string;
+  dew?: string;
+}
+
+export interface WeatherMonthlyAverage {
+  month: number;
+  avgHigh: number;
+  avgLow: number;
+  avgPrecip: number;
+}
+
+export interface WeatherClimateAverages {
+  updatedAt: number;
+  dayKey: string;
+  yearsSpan: string;
+  todayAvgHigh: number;
+  todayAvgLow: number;
+  todayRangeMin: number;
+  todayRangeMax: number;
+  todayAvgPrecip: number;
+  monthly: WeatherMonthlyAverage[];
+}
+
+export interface WeatherAlertItem {
+  id: string;
+  sender?: string;
+  pubTime?: string;
+  title: string;
+  startTime?: string;
+  endTime?: string;
+  status?: string;
+  level?: string;
+  severity?: string;
+  severityColor?: string;
+  typeName?: string;
+  text: string;
 }
 
 export interface WeatherDailyItem {
@@ -239,9 +281,24 @@ export interface WeatherSnapshot {
   aqi?: string;
   aqiCategory?: string;
   aqiPrimary?: string;
+  aqiPollutants?: {
+    pm2p5?: string;
+    pm10?: string;
+    no2?: string;
+    so2?: string;
+    co?: string;
+    o3?: string;
+  };
   hourly?: WeatherHourlyItem[];
   daily?: WeatherDailyItem[];
   minutely?: WeatherMinutelyData;
+  alerts?: WeatherAlertItem[];
+  alertFxLink?: string;
+  fxLink?: string;
+  climateAverages?: WeatherClimateAverages;
+  utcOffset?: string;
+  adm1?: string;
+  adm2?: string;
   isFallbackLocation?: boolean;
   updatedAt: number;
 }
@@ -330,6 +387,9 @@ export interface CalendarEvent {
   startTime?: string;
   endTime?: string;
   repeat?: CalendarRepeat;
+  repeatUntil?: string;
+  excludedDates?: string[];
+  sourceTodoId?: string;
   location?: string;
   url?: string;
   attachments?: CalendarAttachment[];
@@ -365,6 +425,19 @@ export interface CalendarNotification {
   respondedAt?: number;
 }
 
+export type HolidayRegion = 'auto' | 'cn' | 'us' | 'uk' | 'global';
+
+export interface CnHolidayDayEntry {
+  name: string;
+  date: string;
+  isOffDay: boolean;
+}
+
+export interface CnHolidayYearCache {
+  days: CnHolidayDayEntry[];
+  fetchedAt: number;
+}
+
 export interface CalendarPrefs {
   showHolidays: boolean;
   showReminders: boolean;
@@ -376,6 +449,8 @@ export interface CalendarPrefs {
   dayEndHour?: number;
   calendarGroups?: string[];
   notifications?: CalendarNotification[];
+  holidayRegion?: HolidayRegion;
+  cachedCnHolidays?: Record<string, CnHolidayYearCache>;
 }
 
 export interface CalendarWidgetData {
@@ -387,8 +462,7 @@ export interface CalendarWidgetData {
 export type ShortcutActionType =
   | 'open_urls'
   | 'toggle_theme'
-  | 'open_settings'
-  | 'start_screensaver';
+  | 'open_settings';
 
 export interface ShortcutActionItem {
   id: string;
@@ -704,8 +778,6 @@ export interface HabitItem {
   updatedAt?: number;
 }
 
-export type ScreenSaverStyle = 'digital' | 'flip';
-
 export type UnsplashChangeMode = 'static' | 'newtab' | 'day';
 
 export interface UnsplashPhotoMeta {
@@ -755,12 +827,6 @@ export interface AppSettings {
   widgetStyle?: WidgetStyle;
   iconStyle?: IconStyle;
   changeLogChecked: boolean;
-  screenSaver: {
-    enabled: boolean;
-    delaySec: number;
-    style: ScreenSaverStyle;
-    fontColor: string;
-  };
   ai?: AiSettings;
   mail?: MailSettings;
   aiPetEnabled?: boolean;
@@ -770,6 +836,8 @@ export interface AppSettings {
   aiPetPosition?: { x: number; y: number } | null;
   aiPetName?: string;
   aiPetUserCallName?: string;
+  calendarAiAutoApproveSafe?: boolean;
+  todoAiAutoApproveSafe?: boolean;
 }
 
 export interface PersistedState {

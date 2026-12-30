@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Calendar,
   Check,
   ChevronDown,
   ChevronRight,
@@ -16,6 +17,7 @@ import {
   Repeat,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -53,6 +55,12 @@ import {
   SMART_VIEW_META,
   TODO_LIST_ICONS,
 } from '../../engine/todo';
+import {
+  TODO_COMMAND_EVENT,
+  consumePendingTodoUiCommand,
+  type TodoUiCommand,
+} from '../../engine/todoCommands';
+import { dispatchOpenAiAssistant } from '../../engine/calendarCommands';
 
 interface TodoModalProps {
   open: boolean;
@@ -159,6 +167,7 @@ interface TodoRowProps {
   subtasksCollapsed: boolean;
   canIndent: boolean;
   expanded: boolean;
+  highlighted?: boolean;
   isDragging: boolean;
   completing: boolean;
   draggableEnabled: boolean;
@@ -188,6 +197,7 @@ const TodoRow: React.FC<TodoRowProps> = ({
   subtasksCollapsed,
   canIndent,
   expanded,
+  highlighted = false,
   isDragging,
   completing,
   draggableEnabled,
@@ -271,6 +281,7 @@ const TodoRow: React.FC<TodoRowProps> = ({
 
   return (
     <div
+      data-todo-id={item.id}
       draggable={draggableEnabled}
       onDragStart={onDragStart}
       onDragOver={(e) => {
@@ -280,9 +291,15 @@ const TodoRow: React.FC<TodoRowProps> = ({
       }}
       onDragEnd={onDragEnd}
       onContextMenu={onContextMenuItem}
-      className={`group border-b py-2.5 transition-opacity ${
+      className={`group border-b py-2.5 transition-all ${
         isSubtask ? 'ml-8' : ''
-      } ${rowBorder} ${isDragging ? 'opacity-45' : ''}`}
+      } ${rowBorder} ${isDragging ? 'opacity-45' : ''} ${
+        highlighted
+          ? isDark
+            ? 'rounded-lg bg-[#0a84ff]/16 ring-1 ring-[#0a84ff]/50 px-2 -mx-2'
+            : 'rounded-lg bg-[#007aff]/10 ring-1 ring-[#007aff]/40 px-2 -mx-2'
+          : ''
+      }`}
     >
       <div className="flex items-start gap-3">
         <button
@@ -877,6 +894,68 @@ const TodoInspectorPopover: React.FC<TodoInspectorPopoverProps> = ({
           </div>
         </div>
 
+        <div className="space-y-1.5">
+          <div className={`px-1 text-[11px] font-semibold ${subText}`}>AI 助手</div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!item.parentId && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  dispatchOpenAiAssistant(
+                    `请将待办「${item.title}」（todoId=${item.id}）拆解为 3~5 个具体可执行的小步骤，并逐条使用 add_todo（设置 parentId=${item.id}）生成待确认卡片。`,
+                    false
+                  );
+                }}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                  isDark
+                    ? 'bg-[#0a84ff]/18 text-[#66b2ff] hover:bg-[#0a84ff]/28'
+                    : 'bg-[#007aff]/10 text-[#007aff] hover:bg-[#007aff]/18'
+                }`}
+              >
+                <Sparkles className="h-3 w-3" />
+                <span>{t.todoAiBreakdownSubtasks}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                dispatchOpenAiAssistant(
+                  `请先查询本周空闲时段，再把待办「${item.title}」（todoId=${item.id}）用 plan_time_blocks 排入合适的日历时间块，并考虑同步待办截止日期。`,
+                  false
+                );
+              }}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                isDark
+                  ? 'bg-white/[0.08] text-white/85 hover:bg-white/[0.14]'
+                  : 'bg-black/[0.05] text-[#1c1c1e] hover:bg-black/[0.09]'
+              }`}
+            >
+              <Calendar className="h-3 w-3" />
+              <span>{t.todoAiScheduleToCalendar}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                dispatchOpenAiAssistant(
+                  `关于待办「${item.title}」（todoId=${item.id}${item.dueDate ? `，截止 ${item.dueDate}` : ''}），帮我`,
+                  true
+                );
+              }}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                isDark
+                  ? 'bg-white/[0.08] text-white/85 hover:bg-white/[0.14]'
+                  : 'bg-black/[0.05] text-[#1c1c1e] hover:bg-black/[0.09]'
+              }`}
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>{t.todoAiAdjustWithAi}</span>
+            </button>
+          </div>
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
           <div className="flex items-center gap-1">
             {!item.parentId && (
@@ -1011,6 +1090,10 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   const [confirmClearListCompleted, setConfirmClearListCompleted] = useState(false);
   const [widgetConfigOpen, setWidgetConfigOpen] = useState(false);
   const [confirmClearCompleted, setConfirmClearCompleted] = useState(false);
+  const [highlightedTodoId, setHighlightedTodoId] = useState<string | null>(null);
+  const [aiMenuRect, setAiMenuRect] = useState<{ left: number; top: number } | null>(null);
+  const aiBtnRef = useRef<HTMLButtonElement | null>(null);
+  const aiMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [listDialog, setListDialog] = useState<{
     mode: 'create' | 'edit';
@@ -1090,6 +1173,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
       setExpandedId(null);
       setInspectorRect(null);
       setContextMenu(null);
+      setAiMenuRect(null);
       setConfirmClearListCompleted(false);
       setConfirmClearCompleted(false);
     },
@@ -1142,6 +1226,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
         setWidgetConfigOpen(false);
         setConfirmClearCompleted(false);
         setListDialog(null);
+        setAiMenuRect(null);
 
         const initial = resolveTodoFilter(widgetData, todoLists);
         if (initial.mode === 'list') {
@@ -1186,10 +1271,62 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   }, [open]);
 
   useEffect(() => {
+    if (!open || !aiMenuRect) return;
+    const handler = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (aiMenuRef.current?.contains(target) || aiBtnRef.current?.contains(target)) {
+        return;
+      }
+      setAiMenuRect(null);
+    };
+    document.addEventListener('mousedown', handler, true);
+    return () => document.removeEventListener('mousedown', handler, true);
+  }, [open, aiMenuRect]);
+
+  useEffect(() => {
+    const applyCommand = (cmd: TodoUiCommand | null) => {
+      if (!cmd) return;
+      if (cmd.nav) {
+        setNav(cmd.nav);
+      }
+      if (typeof cmd.searchQuery === 'string') {
+        setSearchQuery(cmd.searchQuery);
+      }
+      if (cmd.todoId) {
+        setHighlightedTodoId(cmd.todoId);
+        window.setTimeout(() => {
+          const escaped =
+            typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+              ? CSS.escape(cmd.todoId!)
+              : cmd.todoId!.replace(/"/g, '\\"');
+          const el = document.querySelector<HTMLElement>(`[data-todo-id="${escaped}"]`);
+          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 100);
+        window.setTimeout(() => {
+          setHighlightedTodoId((prev) => (prev === cmd.todoId ? null : prev));
+        }, 2600);
+      }
+    };
+    const onCommand = (e: Event) => {
+      if (!open) return;
+      const detail = (e as CustomEvent<TodoUiCommand>).detail;
+      consumePendingTodoUiCommand();
+      applyCommand(detail ?? null);
+    };
+    window.addEventListener(TODO_COMMAND_EVENT, onCommand);
+    if (open) {
+      applyCommand(consumePendingTodoUiCommand());
+    }
+    return () => window.removeEventListener(TODO_COMMAND_EVENT, onCommand);
+  }, [open]);
+
+  useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || hiddenForGenieRef.current) return;
-      if (contextMenu) {
+      if (aiMenuRect) {
+        setAiMenuRect(null);
+      } else if (contextMenu) {
         setContextMenu(null);
       } else if (listDialog) {
         setListDialog(null);
@@ -1995,6 +2132,31 @@ export const TodoModal: React.FC<TodoModalProps> = ({
             </div>
 
             <div className="relative flex items-center gap-2 shrink-0">
+              <button
+                ref={aiBtnRef}
+                type="button"
+                onClick={() => {
+                  if (aiMenuRect) {
+                    setAiMenuRect(null);
+                    return;
+                  }
+                  const r = aiBtnRef.current?.getBoundingClientRect();
+                  if (!r) return;
+                  const left = Math.max(12, Math.min(r.right - 216, window.innerWidth - 228));
+                  const top = Math.max(12, Math.min(r.bottom + 8, window.innerHeight - 250));
+                  setAiMenuRect({ left, top });
+                }}
+                aria-label={t.todoAiMenuTitle}
+                title={t.todoAiMenuTitle}
+                className={`flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11.5px] font-medium transition active:scale-95 cursor-pointer ${
+                  isDark
+                    ? 'border-white/12 bg-white/[0.06] text-white/90 hover:bg-white/[0.12]'
+                    : 'border-black/[0.08] bg-black/[0.03] text-[#1c1c1e] hover:bg-black/[0.07]'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#007aff]" />
+                <span className="hidden sm:inline">AI</span>
+              </button>
               {nav.kind !== 'completed' && (
                 <button
                   type="button"
@@ -2395,7 +2557,26 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                         }
                       }}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
+                        if (e.key === 'Enter' && e.shiftKey) {
+                          e.preventDefault();
+                          const trimmed = inlineTitle.trim();
+                          if (!trimmed) return;
+                          const scopeHint =
+                            nav.kind === 'list' && activeList
+                              ? `清单「${activeList.name}」（listId=${activeList.id}）`
+                              : `智能视图「${currentHeading}」`;
+                          const notesHint = inlineNotes.trim() ? `\n补充备注：${inlineNotes.trim()}` : '';
+                          const dateHint = inlineDueDate ? `\n参考日期：${inlineDueDate}${inlineDueTime ? ` ${inlineDueTime}` : ''}` : '';
+                          dispatchOpenAiAssistant(
+                            `请解析并帮我新建提醒事项（默认归属${scopeHint}，今天是 ${todayKey}）：\n${trimmed}${notesHint}${dateHint}`,
+                            false
+                          );
+                          setCreatingInline(false);
+                          setInlineTitle('');
+                          setInlineNotes('');
+                          setInlineDueDate(undefined);
+                          setInlineDueTime(undefined);
+                        } else if (e.key === 'Enter') {
                           e.preventDefault();
                           handleCreateInline(true);
                         } else if (e.key === 'Escape') {
@@ -2519,6 +2700,40 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                           {lang === 'zh-CN' ? '添加时间' : 'Add Time'}
                         </button>
                       )}
+                      {inlineTitle.trim() && (
+                        <button
+                          type="button"
+                          data-inline-creator="true"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            const trimmed = inlineTitle.trim();
+                            if (!trimmed) return;
+                            const scopeHint =
+                              nav.kind === 'list' && activeList
+                                ? `清单「${activeList.name}」（listId=${activeList.id}）`
+                                : `智能视图「${currentHeading}」`;
+                            const notesHint = inlineNotes.trim() ? `\n补充备注：${inlineNotes.trim()}` : '';
+                            const dateHint = inlineDueDate ? `\n参考日期：${inlineDueDate}${inlineDueTime ? ` ${inlineDueTime}` : ''}` : '';
+                            dispatchOpenAiAssistant(
+                              `请解析并帮我新建提醒事项（默认归属${scopeHint}，今天是 ${todayKey}）：\n${trimmed}${notesHint}${dateHint}`,
+                              false
+                            );
+                            setCreatingInline(false);
+                            setInlineTitle('');
+                            setInlineNotes('');
+                            setInlineDueDate(undefined);
+                            setInlineDueTime(undefined);
+                          }}
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-medium transition cursor-pointer ${
+                            isDark
+                              ? 'bg-[#0a84ff]/20 text-[#66b2ff] hover:bg-[#0a84ff]/30'
+                              : 'bg-[#007aff]/10 text-[#007aff] hover:bg-[#007aff]/18'
+                          }`}
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          <span>{t.todoAiParseInline}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2554,6 +2769,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                       subtasksCollapsed={collapsedParentIds.includes(item.id)}
                       canIndent={canIndent}
                       expanded={expandedId === item.id}
+                      highlighted={highlightedTodoId === item.id}
                       isDragging={draggingId === item.id}
                       completing={isItemCompleting}
                       draggableEnabled={draggableEnabled}
@@ -3259,6 +3475,44 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                       updateTodo(target.id, { listId: l.id, parentId: undefined }),
                   })),
                 },
+                { key: 'sep-ai', separator: true },
+                {
+                  key: 'ai-actions',
+                  label: t.todoAiMenuTitle,
+                  submenu: [
+                    ...(!target.parentId
+                      ? [
+                          {
+                            key: 'ai-breakdown',
+                            label: t.todoAiBreakdownSubtasks,
+                            onClick: () =>
+                              dispatchOpenAiAssistant(
+                                `请将待办「${target.title}」（todoId=${target.id}）拆解为 3~5 个具体可执行的小步骤，并逐条使用 add_todo（设置 parentId=${target.id}）生成待确认卡片。`,
+                                false
+                              ),
+                          },
+                        ]
+                      : []),
+                    {
+                      key: 'ai-schedule',
+                      label: t.todoAiScheduleToCalendar,
+                      onClick: () =>
+                        dispatchOpenAiAssistant(
+                          `请先查询本周空闲时段，再把待办「${target.title}」（todoId=${target.id}）用 plan_time_blocks 排入合适的日历时间块。`,
+                          false
+                        ),
+                    },
+                    {
+                      key: 'ai-adjust',
+                      label: t.todoAiAdjustWithAi,
+                      onClick: () =>
+                        dispatchOpenAiAssistant(
+                          `关于待办「${target.title}」（todoId=${target.id}${target.dueDate ? `，截止 ${target.dueDate}` : ''}），帮我`,
+                          true
+                        ),
+                    },
+                  ],
+                },
                 { key: 'sep-3', separator: true },
                 {
                   key: 'cut',
@@ -3332,6 +3586,25 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 },
                 { key: 'sep-l2', separator: true },
                 {
+                  key: 'ai-list-summarize',
+                  label: t.todoAiSummarizeList,
+                  onClick: () =>
+                    dispatchOpenAiAssistant(
+                      `请调用 summarize_todos（listId=${targetList.id}）和 query_todos 汇总清单「${targetList.name}」的进度、逾期项与优先级建议。`,
+                      false
+                    ),
+                },
+                {
+                  key: 'ai-list-organize',
+                  label: t.todoAiOrganizeList,
+                  onClick: () =>
+                    dispatchOpenAiAssistant(
+                      `请查看清单「${targetList.name}」（listId=${targetList.id}）内的全部待办，帮我整理优先级、图标颜色与合理的截止日期（使用 reschedule_todos 或 batch_update_todos 卡片）。`,
+                      false
+                    ),
+                },
+                { key: 'sep-l3', separator: true },
+                {
                   key: 'delete-list',
                   label: t.delete,
                   danger: true,
@@ -3363,6 +3636,16 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                   key: 'sort',
                   label: isZh ? '排序方式' : 'Sort By',
                   submenu: buildSortSubmenu(sortKey),
+                },
+                { key: 'sep-s-ai', separator: true },
+                {
+                  key: 'ai-smart-analyze',
+                  label: t.todoAiAnalyzeView,
+                  onClick: () =>
+                    dispatchOpenAiAssistant(
+                      `请查看提醒事项「${contextMenu.smartView}」视图（view=${contextMenu.smartView}）的待办与 summarize_todos 统计，帮我分析轻重缓急并给出整理或排期建议。`,
+                      false
+                    ),
                 },
               ];
             } else {
@@ -3401,6 +3684,75 @@ export const TodoModal: React.FC<TodoModalProps> = ({
               />
             );
           })()}
+
+        {aiMenuRect &&
+          createPortal(
+            <div
+              ref={aiMenuRef}
+              style={{
+                left: `${Math.round(aiMenuRect.left)}px`,
+                top: `${Math.round(aiMenuRect.top)}px`,
+              }}
+              className={`fixed z-[10140] w-[216px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
+                isDark
+                  ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white shadow-[0_18px_40px_rgba(0,0,0,0.55)]'
+                  : 'bg-white/98 border-black/[0.1] text-[#1d1d1f] shadow-[0_16px_36px_rgba(15,23,42,0.18)]'
+              }`}
+            >
+              {(() => {
+                const scopeHint =
+                  nav.kind === 'list' && activeList
+                    ? `清单「${activeList.name}」（listId=${activeList.id}）`
+                    : nav.kind === 'completed'
+                    ? '已完成历史'
+                    : nav.kind === 'smart'
+                    ? `智能视图「${currentHeading}」（view=${nav.smartView}）`
+                    : `当前视图「${currentHeading}」`;
+                const items: Array<{ label: string; prompt: string; draftOnly?: boolean }> = [
+                  {
+                    label: t.todoAiTriageOverdue,
+                    prompt: `请调用 query_todos（view=overdue）查看我全部逾期待办，给出合理分摊方案，并用 reschedule_todos（差异化改期）或 batch_complete_todos 生成待确认卡片。`,
+                  },
+                  {
+                    label: t.todoAiPlanToCalendar,
+                    prompt: `请查看${scopeHint}内的未完成待办与本周 find_free_slots 空闲时段，用 plan_time_blocks 帮我排入日历时间块。`,
+                  },
+                  {
+                    label: t.todoAiSummarize,
+                    prompt: `请调用 summarize_todos${
+                      nav.kind === 'list' && activeList ? `（listId=${activeList.id}）` : ''
+                    }和 query_todos 汇总当前提醒事项负荷、逾期情况、未来 7 天分布与行动建议。`,
+                  },
+                  {
+                    label: t.todoAiEnrichMeta,
+                    prompt: `请查看${scopeHint}内的未完成待办，结合语义帮我检查并提议补全合适的优先级、图标、颜色或建议日期（优先使用 reschedule_todos / batch_update_todos 卡片）。`,
+                  },
+                  {
+                    label: t.todoAiFreePrompt,
+                    prompt: `关于提醒事项（当前处于${scopeHint}），帮我`,
+                    draftOnly: true,
+                  },
+                ];
+                return items.map((entry) => (
+                  <button
+                    key={entry.label}
+                    type="button"
+                    onClick={() => {
+                      setAiMenuRect(null);
+                      dispatchOpenAiAssistant(entry.prompt, Boolean(entry.draftOnly));
+                    }}
+                    className={`flex w-full items-center gap-2 rounded-[9px] px-2.5 py-2 text-left text-[12px] font-medium transition-colors cursor-pointer ${
+                      isDark ? 'hover:bg-white/[0.09]' : 'hover:bg-black/[0.05]'
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                    <span className="truncate">{entry.label}</span>
+                  </button>
+                ));
+              })()}
+            </div>,
+            document.body
+          )}
       </div>
     </div>
   );

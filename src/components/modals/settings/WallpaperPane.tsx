@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
+  Image as ImageIcon,
   Loader2,
   Search,
 } from 'lucide-react';
@@ -44,7 +45,9 @@ import { MacSegmentedControl } from '../../ui/Modal';
 import { LiquidSlider } from '../../ui/LiquidControls';
 import { MacSelect } from '../../ui/MacPickers';
 import {
+  SETTINGS_NAV_ICON_STYLES,
   SettingsGroup,
+  SettingsPageHero,
   SettingsRow,
   getSettingsButtonClasses,
   getSettingsFieldClass,
@@ -389,10 +392,18 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
 
   return (
     <div className="min-w-0 space-y-5">
+      <SettingsPageHero
+        icon={<ImageIcon className="h-[26px] w-[26px] text-white" strokeWidth={2} />}
+        iconStyle={SETTINGS_NAV_ICON_STYLES.background}
+        title={t.settingsNavWallpaper}
+        description={t.settingsSectionCurrentWallpaper}
+        dark={isDark}
+      />
+
       <SettingsGroup dark={isDark}>
-        <div className="flex min-w-0 flex-col gap-4 p-3.5 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-center">
           <div
-            className={`relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded-[9px] sm:w-[204px] ${
+            className={`relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded-[12px] sm:w-[204px] ${
               isDark
                 ? 'bg-black/40 ring-1 ring-white/14 shadow-[0_4px_14px_rgba(0,0,0,0.34)]'
                 : 'bg-black/10 ring-1 ring-black/10 shadow-[0_4px_14px_rgba(15,23,42,0.10)]'
@@ -432,7 +443,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                       target="_blank"
                       rel="noreferrer"
                       className={`inline-flex max-w-full items-center gap-0.5 font-medium hover:underline ${
-                        isDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
+                        isDark ? 'text-[#0a84ff]' : 'text-[#0064dc]'
                       }`}
                     >
                       <span className="truncate">
@@ -461,7 +472,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                       target="_blank"
                       rel="noreferrer"
                       className={`inline-flex max-w-full items-center gap-0.5 font-medium hover:underline ${
-                        isDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
+                        isDark ? 'text-[#0a84ff]' : 'text-[#0064dc]'
                       }`}
                     >
                       <span className="truncate">{activeBingMeta.copyright}</span>
@@ -539,7 +550,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
             className={`inline-flex items-center gap-1 text-[11.5px] font-medium transition-colors disabled:opacity-45 cursor-pointer ${
               isDark
                 ? 'text-[#0a84ff] hover:text-[#409cff]'
-                : 'text-[#007aff] hover:text-[#0062cc]'
+                : 'text-[#0064dc] hover:text-[#0052b5]'
             }`}
           >
             {activeOnlineLoading && <Loader2 className="h-3 w-3 animate-spin" />}
@@ -621,14 +632,14 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                       key={cat.query || 'featured'}
                       type="button"
                       onClick={() => void handleSelectUnsplashCategory(cat.query)}
-                      className={`rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
+                      className={`rounded-full px-3 py-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
                         active
                           ? isDark
-                            ? 'bg-white/[0.16] text-white'
+                            ? 'bg-white/[0.18] text-white'
                             : 'bg-black/[0.09] text-[#1d1d1f]'
                           : isDark
                           ? 'bg-white/[0.05] text-white/68 hover:bg-white/[0.10] hover:text-white/90'
-                          : 'bg-black/[0.035] text-[#48484a] hover:bg-black/[0.065] hover:text-[#1d1d1f]'
+                          : 'bg-black/[0.04] text-[#48484a] hover:bg-black/[0.075] hover:text-[#1d1d1f]'
                       }`}
                     >
                       {cat.label}
@@ -693,7 +704,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                         key={photo.id}
                         type="button"
                         onClick={() => applyUnsplashPhoto(photo)}
-                        className={`group relative aspect-[16/10] overflow-hidden rounded-[8px] cursor-pointer transition ${
+                        className={`group relative aspect-[16/10] overflow-hidden rounded-[10px] cursor-pointer transition ${
                           isDark ? 'bg-white/[0.06]' : 'bg-black/[0.05]'
                         } ${active ? selectedThumbRing : ''}`}
                       >
@@ -711,7 +722,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                         {active && (
                           <span
                             className={`absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
-                              isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
+                              isDark ? 'bg-[#0a84ff]' : 'bg-[#0064dc]'
                             }`}
                           >
                             <Check className="h-2.5 w-2.5 stroke-[3]" />
@@ -806,7 +817,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                         key={photo.id}
                         type="button"
                         onClick={() => applyBingPhoto(photo)}
-                        className={`group relative aspect-[16/10] overflow-hidden rounded-[8px] cursor-pointer transition ${
+                        className={`group relative aspect-[16/10] overflow-hidden rounded-[10px] cursor-pointer transition ${
                           isDark ? 'bg-white/[0.06]' : 'bg-black/[0.05]'
                         } ${active ? selectedThumbRing : ''}`}
                       >
@@ -829,7 +840,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                         {active && (
                           <span
                             className={`absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
-                              isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
+                              isDark ? 'bg-[#0a84ff]' : 'bg-[#0064dc]'
                             }`}
                           >
                             <Check className="h-2.5 w-2.5 stroke-[3]" />
@@ -858,7 +869,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
               />
               <span
                 className={`absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
-                  isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
+                  isDark ? 'bg-[#0a84ff]' : 'bg-[#0064dc]'
                 }`}
               >
                 <Check className="h-2.5 w-2.5 stroke-[3]" />
@@ -882,7 +893,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                     },
                   })
                 }
-                className={`group relative aspect-[16/10] overflow-hidden rounded-[8px] cursor-pointer transition ${
+                className={`group relative aspect-[16/10] overflow-hidden rounded-[10px] cursor-pointer transition ${
                   active ? selectedThumbRing : ''
                 }`}
               >
@@ -901,7 +912,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                 {active && (
                   <span
                     className={`absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
-                      isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
+                      isDark ? 'bg-[#0a84ff]' : 'bg-[#0064dc]'
                     }`}
                   >
                     <Check className="h-2.5 w-2.5 stroke-[3]" />

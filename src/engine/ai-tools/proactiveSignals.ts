@@ -22,6 +22,8 @@ const SIGNAL_CATEGORY_CONTEXT_RE: Record<AiProactiveSignalCategory, RegExp> = {
     /(?:待办|任务|事项|清单|逾期|过期|截止|到期|高优|完成|勾选|提醒|顺带|顺便|记得|别忘|todo|task|overdue|due|deadline|remind)/i,
   habit:
     /(?:习惯|打卡|完成|坚持|今日|今天|还没|尚未|未打|提醒|顺带|顺便|记得|别忘|habit|check[- ]?in|streak|remind)/i,
+  note:
+    /(?:备忘录|便签|回收站|最近删除|清理|notes?|trash)/i,
   countdown:
     /(?:倒数|倒计时|纪念|生日|还有|就在|明天|今天|\d+\s*天|提醒|顺带|顺便|countdown|days?\s+left|tomorrow|today|anniversary)/i,
   weather: /(?:天气|气温|温度|下雨|降水|带伞|防晒|保暖|湿度|大风|空气|weather|rain|snow|temp)/i,
@@ -190,6 +192,51 @@ export function buildProactiveContextSignals(
         entityTitle: title,
       });
     }
+  }
+
+  // 1.1 今日忙碌日程时间冲突提示
+  const busyToday = todayOccurrences
+    .filter((occ) => !occ.allDay && (occ.event.status ?? 'busy') !== 'free')
+    .sort((a, b) => a.startMinutes - b.startMinutes);
+  for (let i = 0; i < busyToday.length; i += 1) {
+    let foundConflict = false;
+    for (let j = i + 1; j < busyToday.length; j += 1) {
+      if (busyToday[j].startMinutes < busyToday[i].endMinutes) {
+        const aTitle = busyToday[i].event.title.trim();
+        const bTitle = busyToday[j].event.title.trim();
+        candidates.push({
+          key: `calendar_conflict:${busyToday[i].event.id}:${busyToday[j].event.id}:${todayKey}`,
+          category: 'calendar',
+          priority: 91,
+          text: `今日日程「${aTitle}」与「${bTitle}」存在时间冲突`,
+          matchTerms: [aTitle, bTitle, '冲突'],
+          actionable: true,
+        });
+        foundConflict = true;
+        break;
+      }
+      break;
+    }
+    if (foundConflict) break;
+  }
+
+  // 1.2 日历收件箱待处理邀请/通知
+  const pendingCalNotifs = (snapshot.calendarPrefs?.notifications ?? []).filter(
+    (n) => n.status === 'pending'
+  );
+  if (pendingCalNotifs.length > 0) {
+    const first = pendingCalNotifs[0];
+    candidates.push({
+      key: `calendar_notif:${pendingCalNotifs.length}:${todayKey}`,
+      category: 'calendar',
+      priority: 72,
+      text:
+        pendingCalNotifs.length === 1
+          ? `日历收件箱有 1 条待处理通知「${first.title}」`
+          : `日历收件箱有 ${pendingCalNotifs.length} 条待处理邀请或通知`,
+      matchTerms: [first.title, '收件箱', '邀请'],
+      actionable: true,
+    });
   }
 
   // 2. 已逾期（含当日已过截止时刻）或今日高优/旗标的未完成待办
@@ -432,7 +479,20 @@ export function buildProactiveContextSignals(
     }
   }
 
-  // 6. 晚间（20:00 后）屏幕使用访问量大幅飙升
+  // 6. 备忘录回收站堆积过多（>= 10 篇）提示清理
+  const trashedNotesCount = snapshot.notes.filter((n) => Boolean(n.deletedAt)).length;
+  if (trashedNotesCount >= 10) {
+    candidates.push({
+      key: `note_trash:${trashedNotesCount >= 30 ? 'high' : 'mid'}:${todayKey}`,
+      category: 'note',
+      priority: trashedNotesCount >= 30 ? 58 : 48,
+      text: `备忘录「最近删除」已堆积 ${trashedNotesCount} 篇，方便时可以清理一下`,
+      matchTerms: ['最近删除', '回收站', '备忘录'],
+      actionable: true,
+    });
+  }
+
+  // 7. 晚间（20:00 后）屏幕使用访问量大幅飙升
   const st = snapshot.screenTime;
   if (
     now.getHours() >= 20 &&

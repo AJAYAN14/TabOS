@@ -21,6 +21,16 @@ import {
   resolveCalendarColorHex,
   serializeEventsToICS,
 } from './calendar';
+import {
+  collectRegionalHolidaySpans,
+  mergeCnHolidayDaysToSpans,
+  parseHolidayCnJson,
+  resolveHolidayRegion,
+} from './holidays';
+import {
+  extractCalendarNameFromICS,
+  isValidICSContent,
+} from '../platform/calendarFeed';
 
 describe('calendar engine', () => {
   it('computes known Chinese lunar dates and festivals accurately', () => {
@@ -344,5 +354,57 @@ describe('calendar engine', () => {
     expect(
       resolveCalendarColorHex({ color: 'blue', customColorHex: '#ff5500' }, false)
     ).toBe('#ff5500');
+  });
+
+  it('resolves holiday regions and merges CN off/work adjusted schedules', () => {
+    expect(resolveHolidayRegion('auto', 'zh-CN')).toBe('cn');
+    expect(resolveHolidayRegion('auto', 'en')).toBe('us');
+    expect(resolveHolidayRegion('uk', 'zh-CN')).toBe('uk');
+
+    const parsed = parseHolidayCnJson({
+      days: [
+        { name: '国庆节', date: '2028-10-01', isOffDay: true },
+        { name: '国庆节', date: '2028-10-02', isOffDay: true },
+        { name: '国庆节', date: '2028-10-08', isOffDay: false },
+      ],
+    });
+    const spans = mergeCnHolidayDaysToSpans(parsed);
+    expect(spans).toHaveLength(2);
+    expect(spans[0]).toMatchObject({
+      title: '国庆节 (休)',
+      startDate: '2028-10-01',
+      endDate: '2028-10-02',
+      holidayKind: 'off',
+    });
+    expect(spans[1]).toMatchObject({
+      title: '国庆节 (班)',
+      startDate: '2028-10-08',
+      endDate: '2028-10-08',
+      holidayKind: 'work',
+    });
+
+    const feb2026 = buildMonthGrid(2026, 1, new Date(2026, 1, 1), 1);
+    const cnSpans = collectRegionalHolidaySpans(feb2026, 'cn', 'zh-CN');
+    expect(cnSpans.some((s) => s.title === '春节 (班)' && s.startDate === '2026-02-14')).toBe(true);
+    expect(cnSpans.some((s) => s.title === '春节 (休)' && s.startDate === '2026-02-15')).toBe(true);
+
+    const nov2026 = buildMonthGrid(2026, 10, new Date(2026, 10, 1), 0);
+    const usSpans = collectRegionalHolidaySpans(nov2026, 'us', 'en');
+    expect(usSpans.some((s) => s.title === 'Thanksgiving Day' && s.startDate === '2026-11-26')).toBe(true);
+  });
+
+  it('validates ICS headers and extracts X-WR-CALNAME', () => {
+    expect(isValidICSContent('<html>error</html>')).toBe(false);
+    const sample = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'X-WR-CALNAME:中国节假日\\,调休',
+      'BEGIN:VEVENT',
+      'SUMMARY:元旦',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    expect(isValidICSContent(sample)).toBe(true);
+    expect(extractCalendarNameFromICS(sample)).toBe('中国节假日,调休');
   });
 });

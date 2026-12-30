@@ -3,8 +3,12 @@ import {
   archiveGmailMessage,
   batchModifyGmailMessages,
   createGmailDraft,
+  createGmailFilter,
   deleteGmailDraft,
+  deleteGmailFilter,
+  fetchMailApi,
   forwardGmailMessage,
+  listGmailFilters,
   listGmailLabels,
   listGmailMessages,
   listGmailUnreadIds,
@@ -24,7 +28,9 @@ import {
 import {
   connectMailAccount,
   getValidMailAccessToken,
+  hasGmailSettingsScope,
 } from './oauth';
+import { requestHostOriginPermission } from '../browser';
 import {
   archiveOutlookMessage,
   createOutlookDraft,
@@ -51,6 +57,9 @@ import {
 } from './tokenStore';
 import {
   MailServiceError,
+  type GmailBlockSendersResult,
+  type GmailFilterActionMode,
+  type GmailSenderFilter,
   type MailAccountStatus,
   type MailArchiveResult,
   type MailBatchItemFailure,
@@ -78,6 +87,8 @@ import {
   type MailThreadDetail,
   type MailTrashResult,
   type MailUnarchiveResult,
+  type MailUnsubscribeItemResult,
+  type MailUnsubscribeTarget,
 } from './types';
 
 export const DEFAULT_MAIL_SETTINGS: MailSettings = {
@@ -361,6 +372,54 @@ export async function sendNewMail(
   return result;
 }
 
+const MAIL_BATCH_CONCURRENCY = 6;
+const MAIL_FILTER_CONCURRENCY = 4;
+
+function createTokenResolver(
+  mailSettings?: MailSettings
+): (provider: MailProvider) => Promise<string> {
+  const tokenPromiseCache = new Map<MailProvider, Promise<string>>();
+  return (provider: MailProvider): Promise<string> => {
+    const cached = tokenPromiseCache.get(provider);
+    if (cached) return cached;
+    const promise = getValidMailAccessToken(provider, getClientId(mailSettings, provider)).catch(
+      (err) => {
+        tokenPromiseCache.delete(provider);
+        throw err;
+      }
+    );
+    tokenPromiseCache.set(provider, promise);
+    return promise;
+  };
+}
+
+async function runWithConcurrency<T>(
+  items: ReadonlyArray<T>,
+  concurrency: number,
+  worker: (item: T) => Promise<void>
+): Promise<void> {
+  if (items.length === 0) return;
+  let nextIdx = 0;
+  const workerCount = Math.min(Math.max(1, concurrency), items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIdx < items.length) {
+        const current = items[nextIdx];
+        nextIdx += 1;
+        await worker(current);
+      }
+    })
+  );
+}
+
+function shouldFallbackFromBatchModify(err: unknown): boolean {
+  if (!(err instanceof MailServiceError)) return true;
+  if (err.code === 'TOKEN_EXPIRED' || err.code === 'NETWORK_ERROR' || err.code === 'SCOPE_MISSING' || err.code === 'PERMISSION_DENIED') {
+    return false;
+  }
+  return err.status === undefined || err.status === 400 || err.status === 404;
+}
+
 export async function markMailMessagesRead(
   params: {
     provider?: MailProvider | 'all';
@@ -376,14 +435,7 @@ export async function markMailMessagesRead(
 
   let targets: MailItemTarget[] = params.items ? [...params.items] : [];
   const maxBatch = params.maxResults ?? 30;
-  const tokenCache = new Map<MailProvider, string>();
-  const getToken = async (provider: MailProvider): Promise<string> => {
-    const cached = tokenCache.get(provider);
-    if (cached) return cached;
-    const tok = await getValidMailAccessToken(provider, getClientId(mailSettings, provider));
-    tokenCache.set(provider, tok);
-    return tok;
-  };
+  const getToken = createTokenResolver(mailSettings);
 
   if (params.markAllUnread && targets.length === 0) {
     const statuses = await getAllMailAccountStatuses();
@@ -470,19 +522,28 @@ export async function markMailMessagesRead(
             typeof item.previousUnread === 'boolean' ? item.previousUnread : !params.read,
         });
       }
-    } catch {
-      const accessToken = await getToken('gmail').catch(() => null);
-      if (!accessToken) {
+    } catch (batchErr) {
+      if (!shouldFallbackFromBatchModify(batchErr)) {
+        const message = batchErr instanceof Error ? batchErr.message : String(batchErr);
         for (const item of gmailTargets) {
           failed.push({
             provider: 'gmail',
             messageId: item.messageId,
-            error: 'Failed to get Gmail access token',
+            error: message,
           });
         }
       } else {
-        await Promise.all(
-          gmailTargets.map(async (item) => {
+        const accessToken = await getToken('gmail').catch(() => null);
+        if (!accessToken) {
+          for (const item of gmailTargets) {
+            failed.push({
+              provider: 'gmail',
+              messageId: item.messageId,
+              error: 'Failed to get Gmail access token',
+            });
+          }
+        } else {
+          await runWithConcurrency(gmailTargets, MAIL_BATCH_CONCURRENCY, async (item) => {
             try {
               await markGmailMessageRead(accessToken, item.messageId, params.read);
               updated.push({
@@ -498,33 +559,31 @@ export async function markMailMessagesRead(
                 error: err instanceof Error ? err.message : String(err),
               });
             }
-          })
-        );
+          });
+        }
       }
     }
   }
 
   if (outlookTargets.length > 0) {
-    await Promise.all(
-      outlookTargets.map(async (item) => {
-        try {
-          const accessToken = await getToken('outlook');
-          await markOutlookMessageRead(accessToken, item.messageId, params.read);
-          updated.push({
-            provider: 'outlook',
-            messageId: item.messageId,
-            previousUnread:
-              typeof item.previousUnread === 'boolean' ? item.previousUnread : !params.read,
-          });
-        } catch (err) {
-          failed.push({
-            provider: 'outlook',
-            messageId: item.messageId,
-            error: err instanceof Error ? err.message : String(err),
-          });
-        }
-      })
-    );
+    await runWithConcurrency(outlookTargets, MAIL_BATCH_CONCURRENCY, async (item) => {
+      try {
+        const accessToken = await getToken('outlook');
+        await markOutlookMessageRead(accessToken, item.messageId, params.read);
+        updated.push({
+          provider: 'outlook',
+          messageId: item.messageId,
+          previousUnread:
+            typeof item.previousUnread === 'boolean' ? item.previousUnread : !params.read,
+        });
+      } catch (err) {
+        failed.push({
+          provider: 'outlook',
+          messageId: item.messageId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    });
   }
 
   notifyUpdatedProviders(updated);
@@ -540,41 +599,32 @@ export async function batchTrashMailMessages(
   items: MailItemTarget[],
   mailSettings?: MailSettings
 ): Promise<MailBatchTrashResult> {
-  const tokenCache = new Map<MailProvider, string>();
-  const getToken = async (provider: MailProvider): Promise<string> => {
-    const cached = tokenCache.get(provider);
-    if (cached) return cached;
-    const tok = await getValidMailAccessToken(provider, getClientId(mailSettings, provider));
-    tokenCache.set(provider, tok);
-    return tok;
-  };
+  const getToken = createTokenResolver(mailSettings);
 
   const trashed: MailBatchTrashResult['trashed'] = [];
   const failed: MailBatchItemFailure[] = [];
 
-  await Promise.all(
-    items.map(async (item) => {
-      try {
-        const accessToken = await getToken(item.provider);
-        const res =
-          item.provider === 'gmail'
-            ? await trashGmailMessage(accessToken, item.messageId)
-            : await trashOutlookMessage(accessToken, item.messageId);
-        trashed.push({
-          provider: res.provider,
-          messageId: res.messageId,
-          originalMessageId: item.messageId,
-          ...(res.previousFolderId ? { previousFolderId: res.previousFolderId } : {}),
-        });
-      } catch (err) {
-        failed.push({
-          provider: item.provider,
-          messageId: item.messageId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    })
-  );
+  await runWithConcurrency(items, MAIL_BATCH_CONCURRENCY, async (item) => {
+    try {
+      const accessToken = await getToken(item.provider);
+      const res =
+        item.provider === 'gmail'
+          ? await trashGmailMessage(accessToken, item.messageId)
+          : await trashOutlookMessage(accessToken, item.messageId, item.previousFolderId);
+      trashed.push({
+        provider: res.provider,
+        messageId: res.messageId,
+        originalMessageId: item.messageId,
+        ...(res.previousFolderId ? { previousFolderId: res.previousFolderId } : {}),
+      });
+    } catch (err) {
+      failed.push({
+        provider: item.provider,
+        messageId: item.messageId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
 
   notifyUpdatedProviders(trashed);
   return {
@@ -588,36 +638,27 @@ export async function batchRestoreMailMessages(
   items: Array<{ provider: MailProvider; messageId: string; previousFolderId?: string }>,
   mailSettings?: MailSettings
 ): Promise<MailBatchRestoreResult> {
-  const tokenCache = new Map<MailProvider, string>();
-  const getToken = async (provider: MailProvider): Promise<string> => {
-    const cached = tokenCache.get(provider);
-    if (cached) return cached;
-    const tok = await getValidMailAccessToken(provider, getClientId(mailSettings, provider));
-    tokenCache.set(provider, tok);
-    return tok;
-  };
+  const getToken = createTokenResolver(mailSettings);
 
   const restored: MailRestoreResult[] = [];
   const failed: MailBatchItemFailure[] = [];
 
-  await Promise.all(
-    items.map(async (item) => {
-      try {
-        const accessToken = await getToken(item.provider);
-        const res =
-          item.provider === 'gmail'
-            ? await restoreGmailMessage(accessToken, item.messageId)
-            : await restoreOutlookMessage(accessToken, item.messageId, item.previousFolderId);
-        restored.push(res);
-      } catch (err) {
-        failed.push({
-          provider: item.provider,
-          messageId: item.messageId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    })
-  );
+  await runWithConcurrency(items, MAIL_BATCH_CONCURRENCY, async (item) => {
+    try {
+      const accessToken = await getToken(item.provider);
+      const res =
+        item.provider === 'gmail'
+          ? await restoreGmailMessage(accessToken, item.messageId)
+          : await restoreOutlookMessage(accessToken, item.messageId, item.previousFolderId);
+      restored.push(res);
+    } catch (err) {
+      failed.push({
+        provider: item.provider,
+        messageId: item.messageId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
 
   notifyUpdatedProviders(restored);
   return { restored, failed };
@@ -627,44 +668,94 @@ export async function archiveMailMessages(
   items: MailItemTarget[],
   mailSettings?: MailSettings
 ): Promise<MailArchiveResult> {
-  const tokenCache = new Map<MailProvider, string>();
-  const getToken = async (provider: MailProvider): Promise<string> => {
-    const cached = tokenCache.get(provider);
-    if (cached) return cached;
-    const tok = await getValidMailAccessToken(provider, getClientId(mailSettings, provider));
-    tokenCache.set(provider, tok);
-    return tok;
-  };
+  const getToken = createTokenResolver(mailSettings);
 
   const archived: MailArchiveResult['archived'] = [];
   const failed: MailBatchItemFailure[] = [];
 
-  for (const item of items) {
+  const gmailItems = items.filter((item) => item.provider === 'gmail');
+  const outlookItems = items.filter((item) => item.provider === 'outlook');
+
+  if (gmailItems.length > 0) {
     try {
-      const accessToken = await getToken(item.provider);
-      if (item.provider === 'gmail') {
-        const res = await archiveGmailMessage(accessToken, item.messageId);
+      const accessToken = await getToken('gmail');
+      await batchModifyGmailMessages(
+        accessToken,
+        gmailItems.map((item) => item.messageId),
+        { removeLabelIds: ['INBOX'] }
+      );
+      for (const item of gmailItems) {
         archived.push({
           provider: 'gmail',
-          messageId: res.messageId,
+          messageId: item.messageId,
           originalMessageId: item.messageId,
         });
+      }
+    } catch (batchErr) {
+      if (!shouldFallbackFromBatchModify(batchErr)) {
+        const message = batchErr instanceof Error ? batchErr.message : String(batchErr);
+        for (const item of gmailItems) {
+          failed.push({
+            provider: 'gmail',
+            messageId: item.messageId,
+            error: message,
+          });
+        }
       } else {
-        const res = await archiveOutlookMessage(accessToken, item.messageId);
+        const accessToken = await getToken('gmail').catch(() => null);
+        if (!accessToken) {
+          for (const item of gmailItems) {
+            failed.push({
+              provider: 'gmail',
+              messageId: item.messageId,
+              error: 'Failed to get Gmail access token',
+            });
+          }
+        } else {
+          await runWithConcurrency(gmailItems, MAIL_BATCH_CONCURRENCY, async (item) => {
+            try {
+              const res = await archiveGmailMessage(accessToken, item.messageId);
+              archived.push({
+                provider: 'gmail',
+                messageId: res.messageId,
+                originalMessageId: item.messageId,
+              });
+            } catch (err) {
+              failed.push({
+                provider: 'gmail',
+                messageId: item.messageId,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
+          });
+        }
+      }
+    }
+  }
+
+  if (outlookItems.length > 0) {
+    await runWithConcurrency(outlookItems, MAIL_BATCH_CONCURRENCY, async (item) => {
+      try {
+        const accessToken = await getToken('outlook');
+        const res = await archiveOutlookMessage(
+          accessToken,
+          item.messageId,
+          item.previousFolderId
+        );
         archived.push({
           provider: 'outlook',
           messageId: res.messageId,
           originalMessageId: item.messageId,
           ...(res.previousFolderId ? { previousFolderId: res.previousFolderId } : {}),
         });
+      } catch (err) {
+        failed.push({
+          provider: 'outlook',
+          messageId: item.messageId,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
-    } catch (err) {
-      failed.push({
-        provider: item.provider,
-        messageId: item.messageId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
+    });
   }
 
   notifyUpdatedProviders(archived);
@@ -679,39 +770,81 @@ export async function unarchiveMailMessages(
   items: Array<{ provider: MailProvider; messageId: string; previousFolderId?: string }>,
   mailSettings?: MailSettings
 ): Promise<MailUnarchiveResult> {
-  const tokenCache = new Map<MailProvider, string>();
-  const getToken = async (provider: MailProvider): Promise<string> => {
-    const cached = tokenCache.get(provider);
-    if (cached) return cached;
-    const tok = await getValidMailAccessToken(provider, getClientId(mailSettings, provider));
-    tokenCache.set(provider, tok);
-    return tok;
-  };
+  const getToken = createTokenResolver(mailSettings);
 
   const restored: MailUnarchiveResult['restored'] = [];
   const failed: MailBatchItemFailure[] = [];
 
-  for (const item of items) {
+  const gmailItems = items.filter((item) => item.provider === 'gmail');
+  const outlookItems = items.filter((item) => item.provider === 'outlook');
+
+  if (gmailItems.length > 0) {
     try {
-      const accessToken = await getToken(item.provider);
-      if (item.provider === 'gmail') {
-        const res = await unarchiveGmailMessage(accessToken, item.messageId);
-        restored.push({ provider: 'gmail', messageId: res.messageId });
+      const accessToken = await getToken('gmail');
+      await batchModifyGmailMessages(
+        accessToken,
+        gmailItems.map((item) => item.messageId),
+        { addLabelIds: ['INBOX'] }
+      );
+      for (const item of gmailItems) {
+        restored.push({ provider: 'gmail', messageId: item.messageId });
+      }
+    } catch (batchErr) {
+      if (!shouldFallbackFromBatchModify(batchErr)) {
+        const message = batchErr instanceof Error ? batchErr.message : String(batchErr);
+        for (const item of gmailItems) {
+          failed.push({
+            provider: 'gmail',
+            messageId: item.messageId,
+            error: message,
+          });
+        }
       } else {
+        const accessToken = await getToken('gmail').catch(() => null);
+        if (!accessToken) {
+          for (const item of gmailItems) {
+            failed.push({
+              provider: 'gmail',
+              messageId: item.messageId,
+              error: 'Failed to get Gmail access token',
+            });
+          }
+        } else {
+          await runWithConcurrency(gmailItems, MAIL_BATCH_CONCURRENCY, async (item) => {
+            try {
+              const res = await unarchiveGmailMessage(accessToken, item.messageId);
+              restored.push({ provider: 'gmail', messageId: res.messageId });
+            } catch (err) {
+              failed.push({
+                provider: 'gmail',
+                messageId: item.messageId,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
+          });
+        }
+      }
+    }
+  }
+
+  if (outlookItems.length > 0) {
+    await runWithConcurrency(outlookItems, MAIL_BATCH_CONCURRENCY, async (item) => {
+      try {
+        const accessToken = await getToken('outlook');
         const res = await unarchiveOutlookMessage(
           accessToken,
           item.messageId,
           item.previousFolderId
         );
         restored.push({ provider: 'outlook', messageId: res.messageId });
+      } catch (err) {
+        failed.push({
+          provider: 'outlook',
+          messageId: item.messageId,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
-    } catch (err) {
-      failed.push({
-        provider: item.provider,
-        messageId: item.messageId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
+    });
   }
 
   notifyUpdatedProviders(restored);
@@ -858,4 +991,200 @@ export async function undoMoveMailMessage(
     );
   }
   notifyMailDataChange(params.provider);
+}
+
+async function ensureGmailSettingsScope(): Promise<void> {
+  const token = await loadMailToken('gmail');
+  if (!token) {
+    throw new MailServiceError('NOT_CONNECTED', 'gmail is not connected', { provider: 'gmail' });
+  }
+  if (token.scope && !hasGmailSettingsScope(token.scope)) {
+    throw new MailServiceError(
+      'SCOPE_MISSING',
+      '当前 Gmail 授权缺少过滤器设置权限，请前往「设置 → 邮箱」点击「重新授权」后再试',
+      { provider: 'gmail', status: 403 }
+    );
+  }
+}
+
+export async function listGmailSenderFilters(
+  mailSettings?: MailSettings
+): Promise<GmailSenderFilter[]> {
+  await ensureGmailSettingsScope();
+  const accessToken = await getValidMailAccessToken('gmail', getClientId(mailSettings, 'gmail'));
+  return listGmailFilters(accessToken);
+}
+
+export async function blockGmailSenders(
+  senders: string[],
+  mode: GmailFilterActionMode,
+  mailSettings?: MailSettings
+): Promise<GmailBlockSendersResult> {
+  await ensureGmailSettingsScope();
+  const accessToken = await getValidMailAccessToken('gmail', getClientId(mailSettings, 'gmail'));
+
+  const uniqueSenders = Array.from(
+    new Set(senders.map((s) => s.trim().toLowerCase()).filter(Boolean))
+  );
+  const existing = await listGmailFilters(accessToken);
+  const existingKeys = new Set(existing.map((f) => f.from.trim().toLowerCase()).filter(Boolean));
+
+  const created: GmailBlockSendersResult['created'] = [];
+  const skipped: GmailBlockSendersResult['skipped'] = [];
+  const failed: GmailBlockSendersResult['failed'] = [];
+
+  const toCreate: string[] = [];
+  for (const sender of uniqueSenders) {
+    if (existingKeys.has(sender)) {
+      skipped.push({ sender, reason: 'already_exists' });
+    } else {
+      existingKeys.add(sender);
+      toCreate.push(sender);
+    }
+  }
+
+  let scopeMissingError: MailServiceError | null = null;
+  await runWithConcurrency(toCreate, MAIL_FILTER_CONCURRENCY, async (sender) => {
+    if (scopeMissingError) return;
+    try {
+      const filter = await createGmailFilter(accessToken, sender, mode);
+      created.push({ filterId: filter.id, sender });
+    } catch (err) {
+      if (err instanceof MailServiceError && err.code === 'SCOPE_MISSING') {
+        scopeMissingError = err;
+        return;
+      }
+      failed.push({
+        sender,
+        error: err instanceof Error ? err.message : String(err),
+        ...(err instanceof MailServiceError ? { code: err.code } : {}),
+      });
+    }
+  });
+  if (scopeMissingError) {
+    throw scopeMissingError;
+  }
+
+  return {
+    created,
+    skipped,
+    failed,
+    mode,
+    createdAt: Date.now(),
+  };
+}
+
+export async function deleteGmailSenderFilter(
+  filterId: string,
+  mailSettings?: MailSettings
+): Promise<void> {
+  await ensureGmailSettingsScope();
+  const accessToken = await getValidMailAccessToken('gmail', getClientId(mailSettings, 'gmail'));
+  await deleteGmailFilter(accessToken, filterId);
+}
+
+export async function unsubscribeMailTargets(
+  targets: MailUnsubscribeTarget[],
+  mailSettings?: MailSettings
+): Promise<MailUnsubscribeItemResult[]> {
+  const results: MailUnsubscribeItemResult[] = [];
+  const getToken = createTokenResolver(mailSettings);
+  const getGmailToken = () => getToken('gmail');
+
+  for (const target of targets) {
+    const key =
+      target.messageId || target.httpsUrl || target.mailtoAddress || target.from || 'unknown';
+
+    if (target.method === 'open_url') {
+      results.push({
+        key,
+        ok: Boolean(target.httpsUrl),
+        method: 'open_url',
+        ...(target.httpsUrl ? { fallbackOpenUrl: target.httpsUrl } : { error: 'Missing URL' }),
+      });
+      continue;
+    }
+
+    if (target.method === 'one_click') {
+      if (!target.httpsUrl || !/^https:\/\//i.test(target.httpsUrl)) {
+        results.push({ key, ok: false, method: 'one_click', error: 'Invalid HTTPS URL' });
+        continue;
+      }
+      try {
+        const granted = await requestHostOriginPermission(target.httpsUrl);
+        if (!granted) {
+          results.push({
+            key,
+            ok: false,
+            method: 'one_click',
+            fallbackOpenUrl: target.httpsUrl,
+            error: '未授予目标域名访问权限，可点击打开退订页手动确认',
+          });
+          continue;
+        }
+        const response = await fetchMailApi(
+          target.httpsUrl,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'List-Unsubscribe=One-Click',
+          },
+          target.provider,
+          15_000
+        );
+        if (response.ok || (response.status >= 200 && response.status < 300)) {
+          results.push({ key, ok: true, method: 'one_click' });
+        } else {
+          results.push({
+            key,
+            ok: false,
+            method: 'one_click',
+            fallbackOpenUrl: target.httpsUrl,
+            error: `HTTP ${response.status}`,
+          });
+        }
+      } catch (err) {
+        results.push({
+          key,
+          ok: false,
+          method: 'one_click',
+          fallbackOpenUrl: target.httpsUrl,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+      continue;
+    }
+
+    if (target.method === 'mailto') {
+      if (!target.mailtoAddress || target.provider !== 'gmail') {
+        results.push({
+          key,
+          ok: false,
+          method: 'mailto',
+          ...(target.httpsUrl ? { fallbackOpenUrl: target.httpsUrl } : {}),
+          error: 'Missing mailto address or unsupported provider',
+        });
+        continue;
+      }
+      try {
+        const accessToken = await getGmailToken();
+        await sendGmailMessage(accessToken, {
+          to: target.mailtoAddress,
+          subject: target.mailtoSubject || 'Unsubscribe',
+          body: target.mailtoBody || 'Please unsubscribe me from this mailing list.',
+        });
+        results.push({ key, ok: true, method: 'mailto' });
+      } catch (err) {
+        results.push({
+          key,
+          ok: false,
+          method: 'mailto',
+          ...(target.httpsUrl ? { fallbackOpenUrl: target.httpsUrl } : {}),
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+
+  return results;
 }

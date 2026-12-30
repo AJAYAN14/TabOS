@@ -36,7 +36,6 @@ export function createSettingsSlice(
     hydrated: initialHydrated,
     editMode: false,
     openModalCount: 0,
-    screensaverActive: false,
 
     hydrate: async () => {
       if (get().hydrated) return;
@@ -61,19 +60,10 @@ export function createSettingsSlice(
     registerModal: () => set((s) => ({ openModalCount: s.openModalCount + 1 })),
     unregisterModal: () =>
       set((s) => ({ openModalCount: Math.max(0, s.openModalCount - 1) })),
-    setScreensaverActive: (active) => set({ screensaverActive: active }),
 
     updateSettings: (patch) =>
       commit((s) => ({
         settings: { ...s.settings, ...patch },
-      })),
-
-    updateScreenSaverSettings: (patch) =>
-      commit((s) => ({
-        settings: {
-          ...s.settings,
-          screenSaver: { ...s.settings.screenSaver, ...patch },
-        },
       })),
 
     updateAiSettings: (patch) =>

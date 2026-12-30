@@ -21,6 +21,7 @@ export interface SelectedHolidayInfo {
   title: string;
   startDate: string;
   endDate: string;
+  holidayKind?: 'off' | 'work' | 'festival';
 }
 
 interface CalendarAllDaySpanBarProps {
@@ -64,7 +65,14 @@ export const CalendarAllDaySpanBar: React.FC<CalendarAllDaySpanBarProps> = ({
 
   if (isHoliday) {
     const isHolSel = selectedHolidayKey === seg.source.id;
-    const holidayHex = systemDark ? '#bf5af2' : '#af52de';
+    const isWorkday = seg.source.holidayKind === 'work';
+    const holidayHex = isWorkday
+      ? systemDark
+        ? '#8e8e93'
+        : '#636366'
+      : systemDark
+      ? '#bf5af2'
+      : '#af52de';
     return (
       <div
         onClick={(e) => {
@@ -75,6 +83,7 @@ export const CalendarAllDaySpanBar: React.FC<CalendarAllDaySpanBarProps> = ({
             title: seg.source.title,
             startDate: seg.source.startDate,
             endDate: seg.source.endDate,
+            holidayKind: seg.source.holidayKind,
           });
         }}
         style={{
@@ -82,10 +91,22 @@ export const CalendarAllDaySpanBar: React.FC<CalendarAllDaySpanBarProps> = ({
           gridRow: seg.lane + 1,
           backgroundColor: isHolSel
             ? holidayHex
+            : isWorkday
+            ? systemDark
+              ? 'rgba(142, 142, 147, 0.24)'
+              : 'rgba(118, 118, 128, 0.14)'
             : systemDark
             ? 'rgba(191, 90, 242, 0.24)'
             : '#f0cbfe',
-          color: isHolSel ? '#ffffff' : systemDark ? '#efd4ff' : '#58198e',
+          color: isHolSel
+            ? '#ffffff'
+            : isWorkday
+            ? systemDark
+              ? '#e5e5ea'
+              : '#3a3a3c'
+            : systemDark
+            ? '#efd4ff'
+            : '#58198e',
         }}
         className={`pointer-events-auto flex items-center gap-1 truncate font-semibold leading-none select-none transition-colors ${
           onSelectHoliday ? 'cursor-pointer' : ''
@@ -96,6 +117,12 @@ export const CalendarAllDaySpanBar: React.FC<CalendarAllDaySpanBarProps> = ({
             <span
               aria-hidden="true"
               className="h-[7px] w-[7px] shrink-0 rounded-full bg-white"
+            />
+          ) : isWorkday ? (
+            <span
+              aria-hidden="true"
+              className="h-[6px] w-[6px] shrink-0 rounded-full"
+              style={{ backgroundColor: holidayHex }}
             />
           ) : (
             <PurpleStarIcon isDark={systemDark} />

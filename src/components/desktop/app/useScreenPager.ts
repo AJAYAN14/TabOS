@@ -18,7 +18,6 @@ export interface UseScreenPagerOptions {
   viewportMode: 'desktop' | 'tablet' | 'mobile';
   editMode: boolean;
   openModalCount: number;
-  screensaverActive: boolean;
   isDraggingRef: React.RefObject<boolean>;
   isContextMenuOpen: boolean;
 }
@@ -33,7 +32,6 @@ export function useScreenPager({
   viewportMode,
   editMode,
   openModalCount,
-  screensaverActive,
   isDraggingRef,
   isContextMenuOpen,
 }: UseScreenPagerOptions) {
@@ -188,7 +186,6 @@ export function useScreenPager({
         viewportMode === 'mobile' ||
         editMode ||
         openModalCount > 0 ||
-        screensaverActive ||
         isDraggingRef.current ||
         isContextMenuOpen
       ) {
@@ -198,7 +195,7 @@ export function useScreenPager({
       if (target?.getAttribute('data-screen-background') !== 'true') return;
       edgePressRef.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
     },
-    [editMode, isContextMenuOpen, isDraggingRef, openModalCount, screensaverActive, viewportMode]
+    [editMode, isContextMenuOpen, isDraggingRef, openModalCount, viewportMode]
   );
 
   const handleViewportPointerUp = useCallback(
@@ -212,7 +209,6 @@ export function useScreenPager({
         viewportMode === 'mobile' ||
         editMode ||
         openModalCount > 0 ||
-        screensaverActive ||
         isDraggingRef.current ||
         isContextMenuOpen
       ) {
@@ -238,7 +234,6 @@ export function useScreenPager({
       isContextMenuOpen,
       isDraggingRef,
       openModalCount,
-      screensaverActive,
       viewportMode,
     ]
   );

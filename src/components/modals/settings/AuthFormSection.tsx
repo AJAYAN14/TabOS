@@ -158,8 +158,8 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
       : 'text-[#1d1d1f] placeholder:text-[#86868b] disabled:text-[#86868b]'
   }`;
 
-  const dividerClass = `relative before:pointer-events-none before:absolute before:top-0 before:left-3.5 before:right-3.5 before:h-px ${
-    isDark ? 'before:bg-white/[0.075]' : 'before:bg-black/[0.06]'
+  const dividerClass = `relative before:pointer-events-none before:absolute before:top-0 before:left-4 before:right-4 before:h-px ${
+    isDark ? 'before:bg-white/[0.07]' : 'before:bg-black/[0.055]'
   }`;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -483,7 +483,7 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
                   disabled={resending || cooldownSec > 0}
                   onClick={() => void handleResendVerification()}
                   className={`font-medium hover:underline disabled:opacity-45 cursor-pointer ${
-                    isDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
+                    isDark ? 'text-[#0a84ff]' : 'text-[#0064dc]'
                   }`}
                 >
                   {cooldownSec > 0

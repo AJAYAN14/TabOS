@@ -1667,7 +1667,7 @@ describe('aiTools 引擎', () => {
       },
     });
 
-    // 新增倒数日 + 撤销
+    // 已有倒数日小组件时，新增倒数日追加到 dates[] 列表而非新建小组件，并支持撤销
     const addAct = parseToolCallToProposedAction(
       {
         id: 'cda1',
@@ -1678,6 +1678,7 @@ describe('aiTools 引擎', () => {
             title: '🎉 春节',
             targetDate: '2027-02-06',
             accentColor: '#ff3b30',
+            repeat: 'yearly',
           }),
         },
       },
@@ -1687,7 +1688,99 @@ describe('aiTools 引擎', () => {
     expect(addAct?.kind).toBe('add_countdown');
     if (addAct?.kind === 'add_countdown') {
       expect(addAct.payload.title).toBe('春节');
+      expect(addAct.payload.repeat).toBe('yearly');
+      expect(addAct.payload.targetRefId).toBe('screen-1:item-stack-1:1');
       const res = executeProposedAction(addAct, makeStore(), makeStore);
+      expect(res.ok).toBe(true);
+      expect(collectCountdownWidgets(screens)).toHaveLength(1);
+      expect(collectCountdownWidgets(screens)[0].data.dates).toHaveLength(2);
+      expect(collectCountdownWidgets(screens)[0].data.dates?.[1]).toMatchObject({
+        title: '春节',
+        targetDate: '2027-02-06',
+        accentColor: '#ff3b30',
+        repeat: 'yearly',
+      });
+
+      // 多条倒数日中修改其中一条，不影响另一条，且可撤销
+      const updChild = parseToolCallToProposedAction(
+        {
+          id: 'cdu-child',
+          type: 'function',
+          function: {
+            name: 'update_countdown',
+            arguments: JSON.stringify({
+              matchTitle: '春节',
+              title: '除夕夜',
+              targetDate: '2027-02-05',
+            }),
+          },
+        },
+        { ...mockSnapshot, countdownWidgets: collectCountdownWidgets(screens) },
+        new Date('2026-12-26T09:00:00')
+      );
+      expect(updChild?.kind).toBe('update_countdown');
+      if (updChild?.kind === 'update_countdown') {
+        const updRes = executeProposedAction(updChild, makeStore(), makeStore);
+        expect(updRes.ok).toBe(true);
+        expect(collectCountdownWidgets(screens)[0].data.dates?.[0].title).toBe('目标倒计时');
+        expect(collectCountdownWidgets(screens)[0].data.dates?.[1].title).toBe('除夕夜');
+        const updUndo = revertProposedAction(updRes.undoData, makeStore());
+        expect(updUndo.ok).toBe(true);
+        expect(collectCountdownWidgets(screens)[0].data.dates?.[1].title).toBe('春节');
+      }
+
+      // 多条倒数日中删除其中一条，仅移除该条不删小组件，且可撤销
+      const delChild = parseToolCallToProposedAction(
+        {
+          id: 'cdd-child',
+          type: 'function',
+          function: {
+            name: 'delete_countdown',
+            arguments: JSON.stringify({ title: '春节' }),
+          },
+        },
+        { ...mockSnapshot, countdownWidgets: collectCountdownWidgets(screens) },
+        new Date('2026-12-26T09:00:00')
+      );
+      expect(delChild?.kind).toBe('delete_countdown');
+      if (delChild?.kind === 'delete_countdown') {
+        const delRes = executeProposedAction(delChild, makeStore(), makeStore);
+        expect(delRes.ok).toBe(true);
+        expect(collectCountdownWidgets(screens)).toHaveLength(1);
+        expect(collectCountdownWidgets(screens)[0].data.dates).toHaveLength(1);
+        expect(collectCountdownWidgets(screens)[0].data.dates?.[0].title).toBe('目标倒计时');
+        const delUndo = revertProposedAction(delRes.undoData, makeStore());
+        expect(delUndo.ok).toBe(true);
+        expect(collectCountdownWidgets(screens)[0].data.dates).toHaveLength(2);
+      }
+
+      const undo = revertProposedAction(res.undoData, makeStore());
+      expect(undo.ok).toBe(true);
+      expect(collectCountdownWidgets(screens)).toHaveLength(1);
+      expect(collectCountdownWidgets(screens)[0].data.dates).toBeUndefined();
+    }
+
+    // 专注计时器仍新建独立小组件并可撤销
+    const addTimerAct = parseToolCallToProposedAction(
+      {
+        id: 'cdt1',
+        type: 'function',
+        function: {
+          name: 'add_countdown',
+          arguments: JSON.stringify({
+            title: '番茄钟',
+            mode: 'timer',
+            durationSec: 1500,
+          }),
+        },
+      },
+      { ...mockSnapshot, countdownWidgets: collectCountdownWidgets(screens) },
+      new Date('2026-12-26T09:00:00')
+    );
+    expect(addTimerAct?.kind).toBe('add_countdown');
+    if (addTimerAct?.kind === 'add_countdown') {
+      expect(addTimerAct.payload.targetRefId).toBeUndefined();
+      const res = executeProposedAction(addTimerAct, makeStore(), makeStore);
       expect(res.ok).toBe(true);
       expect(collectCountdownWidgets(screens)).toHaveLength(2);
       const undo = revertProposedAction(res.undoData, makeStore());
@@ -1743,6 +1836,41 @@ describe('aiTools 引擎', () => {
       expect(res.ok).toBe(true);
       expect(collectCountdownWidgets(screens)).toHaveLength(0);
       expect(screens[0].layout[0].data.type).toBe('notepad');
+
+      // 桌面没有任何倒数日小组件时，新增倒数日才创建新组件并初始化 dates[]
+      const addFirstAct = parseToolCallToProposedAction(
+        {
+          id: 'cda-first',
+          type: 'function',
+          function: {
+            name: 'add_countdown',
+            arguments: JSON.stringify({
+              title: '生日',
+              targetDate: '2027-05-20',
+              repeat: 'yearly',
+            }),
+          },
+        },
+        { ...mockSnapshot, countdownWidgets: collectCountdownWidgets(screens) },
+        new Date('2026-12-26T09:00:00')
+      );
+      expect(addFirstAct?.kind).toBe('add_countdown');
+      if (addFirstAct?.kind === 'add_countdown') {
+        expect(addFirstAct.payload.targetRefId).toBeUndefined();
+        const addFirstRes = executeProposedAction(addFirstAct, makeStore(), makeStore);
+        expect(addFirstRes.ok).toBe(true);
+        expect(collectCountdownWidgets(screens)).toHaveLength(1);
+        expect(collectCountdownWidgets(screens)[0].data.dates).toHaveLength(1);
+        expect(collectCountdownWidgets(screens)[0].data.dates?.[0]).toMatchObject({
+          title: '生日',
+          targetDate: '2027-05-20',
+          repeat: 'yearly',
+        });
+        const undoFirst = revertProposedAction(addFirstRes.undoData, makeStore());
+        expect(undoFirst.ok).toBe(true);
+        expect(collectCountdownWidgets(screens)).toHaveLength(0);
+      }
+
       const undo = revertProposedAction(res.undoData, makeStore());
       expect(undo.ok).toBe(true);
       expect(collectCountdownWidgets(screens)).toHaveLength(1);
@@ -3561,5 +3689,112 @@ describe('aiTools 引擎', () => {
     expect(history).toHaveLength(1);
     expect(revertProposedAction(clrExec.undoData, fakeStore).ok).toBe(true);
     expect(history).toHaveLength(2);
+  });
+
+  it('解析 subscribe_calendar 并安全校验协议与撤销逻辑', () => {
+    const fixedNow = new Date(2026, 11, 30, 15, 0, 0);
+
+    const invalidAct = parseToolCallToProposedAction(
+      {
+        id: 'tc_sub_bad',
+        type: 'function',
+        function: {
+          name: 'subscribe_calendar',
+          arguments: JSON.stringify({ url: 'javascript:alert(1)' }),
+        },
+      },
+      mockSnapshot,
+      fixedNow
+    );
+    expect(invalidAct).toBeNull();
+
+    const validAct = parseToolCallToProposedAction(
+      {
+        id: 'tc_sub_ok',
+        type: 'function',
+        function: {
+          name: 'subscribe_calendar',
+          arguments: JSON.stringify({
+            url: 'webcal://cdn.jsdelivr.net/npm/chinese-days/dist/holidays.ics',
+            name: '中国节假日',
+          }),
+        },
+      },
+      mockSnapshot,
+      fixedNow
+    );
+    expect(validAct?.kind).toBe('subscribe_calendar');
+    if (validAct?.kind === 'subscribe_calendar') {
+      expect(validAct.payload.url).toBe(
+        'https://cdn.jsdelivr.net/npm/chinese-days/dist/holidays.ics'
+      );
+      expect(validAct.payload.name).toBe('中国节假日');
+      expect(validAct.payload.color).toBe('purple');
+    }
+
+    const removedIds: string[] = [];
+    const syncRes = executeProposedAction(validAct!, {
+      todos: [],
+      todosHistory: [],
+      notes: [],
+      habits: [],
+      calendarEvents: [],
+      addCalendarEvent: () => '',
+      removeCalendarEvent: () => {},
+      restoreCalendarEvents: () => {},
+      addTodo: () => '',
+      updateTodo: () => {},
+      completeTodo: () => {},
+      uncompleteTodo: () => {},
+      removeTodo: () => {},
+      removeTodoHistory: () => {},
+      restoreTodos: () => {},
+      restoreTodoHistoryItem: () => {},
+      addNote: () => '',
+      removeNote: () => {},
+      restoreNotes: () => {},
+      addHabit: () => '',
+      removeHabit: () => {},
+      restoreHabits: () => {},
+      toggleHabitCheckIn: () => {},
+      removeCalendar: (id) => {
+        removedIds.push(id);
+      },
+    });
+    expect(syncRes.ok).toBe(false);
+
+    const undoRes = revertProposedAction(
+      { type: 'remove_created_calendar', id: 'cal-sub-1' },
+      {
+        todos: [],
+        todosHistory: [],
+        notes: [],
+        habits: [],
+        calendarEvents: [],
+        addCalendarEvent: () => '',
+        removeCalendarEvent: () => {},
+        restoreCalendarEvents: () => {},
+        addTodo: () => '',
+        updateTodo: () => {},
+        completeTodo: () => {},
+        uncompleteTodo: () => {},
+        removeTodo: () => {},
+        removeTodoHistory: () => {},
+        restoreTodos: () => {},
+        restoreTodoHistoryItem: () => {},
+        addNote: () => '',
+        removeNote: () => {},
+        restoreNotes: () => {},
+        addHabit: () => '',
+        removeHabit: () => {},
+        restoreHabits: () => {},
+        toggleHabitCheckIn: () => {},
+        removeCalendar: (id) => {
+          removedIds.push(id);
+        },
+      }
+    );
+    expect(undoRes.ok).toBe(true);
+    expect(removedIds).toEqual(['cal-sub-1']);
   });
 });

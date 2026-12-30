@@ -165,16 +165,29 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
 
   useEffect(() => {
     if (preview) return;
-    return subscribeMailDataChange((provider) => {
+    let debounceTimer: number | null = null;
+    const unsubscribe = subscribeMailDataChange((provider) => {
       if (provider && data.provider && data.provider !== 'all' && data.provider !== provider) {
         return;
       }
-      if (inFlightRef.current) {
-        pendingRefreshRef.current = true;
-        return;
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
       }
-      void refresh();
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        if (inFlightRef.current) {
+          pendingRefreshRef.current = true;
+          return;
+        }
+        void refresh();
+      }, 350);
     });
+    return () => {
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+      unsubscribe();
+    };
   }, [data.provider, preview, refresh]);
 
   const handleToggleFilter = useCallback((next: MailFilterMode) => {

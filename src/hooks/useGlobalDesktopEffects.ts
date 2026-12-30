@@ -83,12 +83,10 @@ export function useGlobalDesktopEffects(options: GlobalDesktopEffectsOptions = {
   useEffect(() => {
     const bodyStyle = document.body.style;
     bodyStyle.setProperty('--font-color', settings.fontColor || '#FFFFFF');
-    bodyStyle.setProperty('--screen-saver-font-color', settings.screenSaver.fontColor || '#FFFFFF');
     bodyStyle.setProperty('--clock-widget-font-color', settings.clockWidgetFontColor || '#FFFFFF');
     bodyStyle.setProperty('--background-blur', `${settings.backgroundBlur || 0}px`);
   }, [
     settings.fontColor,
-    settings.screenSaver.fontColor,
     settings.clockWidgetFontColor,
     settings.backgroundBlur,
   ]);
@@ -183,7 +181,6 @@ export function useGlobalDesktopEffects(options: GlobalDesktopEffectsOptions = {
       const state = useAppStore.getState();
       if (
         state.openModalCount > 0 ||
-        state.screensaverActive ||
         state.screens.length <= 1 ||
         opts.isDragging ||
         opts.isContextMenuOpen

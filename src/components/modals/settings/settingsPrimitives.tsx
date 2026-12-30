@@ -7,26 +7,141 @@ export interface SettingsStatusMsg {
   text: string;
 }
 
+export interface SettingsIconStyle {
+  gradient: string;
+  innerBorder?: string;
+  glowShadow?: string;
+}
+
+export const SETTINGS_NAV_ICON_STYLES: Record<string, SettingsIconStyle> = {
+  account: {
+    gradient: 'linear-gradient(180deg, #42a0ff 0%, #0b69e3 100%)',
+    innerBorder: 'inset 0 1px 0 rgba(255,255,255,0.42), inset 0 -0.5px 0 rgba(0,0,0,0.14)',
+  },
+  appearance: {
+    gradient: 'linear-gradient(180deg, #52545a 0%, #1c1d21 100%)',
+    innerBorder: 'inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -0.5px 0 rgba(0,0,0,0.25)',
+  },
+  background: {
+    gradient: 'linear-gradient(180deg, #5ad9f2 0%, #1794e6 100%)',
+    innerBorder: 'inset 0 1px 0 rgba(255,255,255,0.48), inset 0 -0.5px 0 rgba(0,0,0,0.12)',
+  },
+  general: {
+    gradient: 'linear-gradient(180deg, #c2c6cc 0%, #868b93 100%)',
+    innerBorder: 'inset 0 1px 0 rgba(255,255,255,0.58), inset 0 -0.5px 0 rgba(0,0,0,0.18)',
+  },
+  mail: {
+    gradient: 'linear-gradient(180deg, #4aaeff 0%, #0b70e8 100%)',
+    innerBorder: 'inset 0 1px 0 rgba(255,255,255,0.44), inset 0 -0.5px 0 rgba(0,0,0,0.14)',
+  },
+  ai: {
+    gradient: 'linear-gradient(180deg, #9b88ff 0%, #5749db 100%)',
+    innerBorder: 'inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -0.5px 0 rgba(0,0,0,0.16)',
+  },
+};
+
+interface SettingsIconBadgeProps {
+  icon: React.ReactNode;
+  iconStyle: SettingsIconStyle;
+  size?: 'sm' | 'md' | 'lg';
+  className?: string;
+}
+
+export const SettingsIconBadge: React.FC<SettingsIconBadgeProps> = ({
+  icon,
+  iconStyle,
+  size = 'sm',
+  className = '',
+}) => {
+  const dimClass =
+    size === 'lg'
+      ? 'h-[54px] w-[54px] rounded-[15px]'
+      : size === 'md'
+      ? 'h-[28px] w-[28px] rounded-[8px]'
+      : 'h-[22px] w-[22px] rounded-[6.5px]';
+  const shadow =
+    size === 'lg'
+      ? '0 8px 18px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08)'
+      : '0 1px 2px rgba(0,0,0,0.12)';
+  const combinedShadow = iconStyle.innerBorder
+    ? `${iconStyle.innerBorder}, ${shadow}`
+    : shadow;
+
+  return (
+    <span
+      style={{
+        background: iconStyle.gradient,
+        boxShadow: combinedShadow,
+      }}
+      className={`inline-flex shrink-0 items-center justify-center ${dimClass} ${className}`}
+    >
+      {icon}
+    </span>
+  );
+};
+
+interface SettingsPageHeroProps {
+  icon: React.ReactNode;
+  iconStyle: SettingsIconStyle;
+  title: string;
+  description?: string;
+  dark: boolean;
+}
+
+export const SettingsPageHero: React.FC<SettingsPageHeroProps> = ({
+  icon,
+  iconStyle,
+  title,
+  description,
+  dark,
+}) => (
+  <section
+    className={`flex flex-col items-center justify-center rounded-[18px] px-6 py-5 text-center ${
+      dark
+        ? 'bg-white/[0.055] ring-1 ring-inset ring-white/[0.09] shadow-[0_1px_3px_rgba(0,0,0,0.2)]'
+        : 'bg-white ring-1 ring-inset ring-black/[0.045] shadow-[0_1px_3px_rgba(15,23,42,0.04)]'
+    }`}
+  >
+    <SettingsIconBadge icon={icon} iconStyle={iconStyle} size="lg" />
+    <h2
+      className={`mt-2.5 text-[18px] font-semibold tracking-[-0.02em] ${
+        dark ? 'text-white/95' : 'text-[#1d1d1f]'
+      }`}
+    >
+      {title}
+    </h2>
+    {description && (
+      <p
+        className={`mt-1 max-w-[420px] text-[12px] leading-relaxed ${
+          dark ? 'text-white/54' : 'text-[#6e6e73]'
+        }`}
+      >
+        {description}
+      </p>
+    )}
+  </section>
+);
+
 export function getSettingsButtonClasses(isDark: boolean) {
   const primaryBtnClass = isDark
-    ? 'inline-flex h-[28px] items-center justify-center gap-1.5 rounded-[7px] bg-[#0a84ff] hover:bg-[#1a8eff] active:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed px-3 text-[12.5px] font-medium text-white shadow-[0_0.5px_1.5px_rgba(0,0,0,0.32),inset_0_0.5px_0_rgba(255,255,255,0.24)] transition-colors cursor-pointer'
-    : 'inline-flex h-[28px] items-center justify-center gap-1.5 rounded-[7px] bg-[#007aff] hover:bg-[#006ee6] active:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed px-3 text-[12.5px] font-medium text-white shadow-[0_0.5px_1.5px_rgba(0,0,0,0.12),inset_0_0.5px_0_rgba(255,255,255,0.26)] transition-colors cursor-pointer';
+    ? 'inline-flex h-[30px] items-center justify-center gap-1.5 rounded-full bg-[#0a84ff] hover:bg-[#1f8eff] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed px-3.5 text-[12.5px] font-medium text-white shadow-[0_1px_4px_rgba(10,132,255,0.3),inset_0_0.5px_0_rgba(255,255,255,0.28)] transition-[background-color,transform] duration-100 cursor-pointer'
+    : 'inline-flex h-[30px] items-center justify-center gap-1.5 rounded-full bg-[#0064dc] hover:bg-[#0058c4] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed px-3.5 text-[12.5px] font-medium text-white shadow-[0_1px_3px_rgba(0,100,220,0.22),inset_0_0.5px_0_rgba(255,255,255,0.28)] transition-[background-color,transform] duration-100 cursor-pointer';
 
   const secondaryBtnClass = isDark
-    ? 'inline-flex h-[28px] items-center justify-center gap-1.5 rounded-[7px] bg-white/[0.11] hover:bg-white/[0.16] active:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed px-3 text-[12.5px] font-medium text-white/90 ring-1 ring-inset ring-white/[0.12] shadow-[0_0.5px_1px_rgba(0,0,0,0.24),inset_0_0.5px_0_rgba(255,255,255,0.1)] transition-colors cursor-pointer'
-    : 'inline-flex h-[28px] items-center justify-center gap-1.5 rounded-[7px] bg-white hover:bg-[#f7f7f8] active:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed px-3 text-[12.5px] font-medium text-[#1d1d1f] ring-1 ring-inset ring-black/[0.11] shadow-[0_0.5px_1.5px_rgba(0,0,0,0.05)] transition-colors cursor-pointer';
+    ? 'inline-flex h-[30px] items-center justify-center gap-1.5 rounded-full bg-white/[0.11] hover:bg-white/[0.17] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed px-3.5 text-[12.5px] font-medium text-white/92 ring-1 ring-inset ring-white/[0.12] shadow-[0_1px_2px_rgba(0,0,0,0.22),inset_0_0.5px_0_rgba(255,255,255,0.1)] transition-[background-color,transform] duration-100 cursor-pointer'
+    : 'inline-flex h-[30px] items-center justify-center gap-1.5 rounded-full bg-white hover:bg-[#f4f4f6] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed px-3.5 text-[12.5px] font-medium text-[#1d1d1f] ring-1 ring-inset ring-black/[0.09] shadow-[0_1px_2px_rgba(0,0,0,0.045)] transition-[background-color,transform] duration-100 cursor-pointer';
 
   const destructiveSubtleBtnClass = isDark
-    ? 'inline-flex h-[28px] items-center justify-center gap-1.5 rounded-[7px] bg-[#ff453a]/16 hover:bg-[#ff453a]/24 active:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed px-3 text-[12.5px] font-medium text-[#ff6961] ring-1 ring-inset ring-[#ff453a]/25 transition-colors cursor-pointer'
-    : 'inline-flex h-[28px] items-center justify-center gap-1.5 rounded-[7px] bg-[#ff3b30]/[0.08] hover:bg-[#ff3b30]/[0.14] active:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed px-3 text-[12.5px] font-medium text-[#d70015] ring-1 ring-inset ring-[#ff3b30]/20 transition-colors cursor-pointer';
+    ? 'inline-flex h-[30px] items-center justify-center gap-1.5 rounded-full bg-[#ff453a]/16 hover:bg-[#ff453a]/24 active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed px-3.5 text-[12.5px] font-medium text-[#ff6961] ring-1 ring-inset ring-[#ff453a]/25 transition-[background-color,transform] duration-100 cursor-pointer'
+    : 'inline-flex h-[30px] items-center justify-center gap-1.5 rounded-full bg-[#ff3b30]/[0.08] hover:bg-[#ff3b30]/[0.14] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed px-3.5 text-[12.5px] font-medium text-[#d70015] ring-1 ring-inset ring-[#ff3b30]/20 transition-[background-color,transform] duration-100 cursor-pointer';
 
   const destructiveSolidBtnClass = isDark
-    ? 'inline-flex h-[28px] items-center justify-center gap-1.5 rounded-[7px] bg-[#ff453a] hover:bg-[#ff5e54] active:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed px-3 text-[12.5px] font-medium text-white shadow-[0_0.5px_1.5px_rgba(0,0,0,0.28)] transition-colors cursor-pointer'
-    : 'inline-flex h-[28px] items-center justify-center gap-1.5 rounded-[7px] bg-[#ff3b30] hover:bg-[#e02d23] active:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed px-3 text-[12.5px] font-medium text-white shadow-[0_0.5px_1.5px_rgba(0,0,0,0.14)] transition-colors cursor-pointer';
+    ? 'inline-flex h-[30px] items-center justify-center gap-1.5 rounded-full bg-[#ff453a] hover:bg-[#ff5e54] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed px-3.5 text-[12.5px] font-medium text-white shadow-[0_1px_3px_rgba(0,0,0,0.28)] transition-[background-color,transform] duration-100 cursor-pointer'
+    : 'inline-flex h-[30px] items-center justify-center gap-1.5 rounded-full bg-[#ff3b30] hover:bg-[#e02d23] active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed px-3.5 text-[12.5px] font-medium text-white shadow-[0_1px_3px_rgba(255,59,48,0.22)] transition-[background-color,transform] duration-100 cursor-pointer';
 
   const selectedThumbRing = isDark
     ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#1f2024]'
-    : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-white';
+    : 'ring-2 ring-[#0064dc] ring-offset-2 ring-offset-white';
 
   return {
     primaryBtnClass,
@@ -39,8 +154,8 @@ export function getSettingsButtonClasses(isDark: boolean) {
 
 export function getSettingsFieldClass(isDark: boolean): string {
   return isDark
-    ? 'rounded-[7px] bg-white/[0.07] px-2.5 py-1.5 text-[12.5px] text-white/92 placeholder:text-white/34 ring-1 ring-inset ring-white/[0.11] outline-none transition focus:bg-white/[0.10] focus:ring-[2px] focus:ring-[#0a84ff]/75 disabled:opacity-45 disabled:cursor-not-allowed'
-    : 'rounded-[7px] bg-black/[0.035] px-2.5 py-1.5 text-[12.5px] text-[#1d1d1f] placeholder:text-[#86868b] ring-1 ring-inset ring-black/[0.08] outline-none transition focus:bg-white focus:ring-[2px] focus:ring-[#007aff]/65 disabled:opacity-45 disabled:cursor-not-allowed';
+    ? 'rounded-[10px] bg-white/[0.07] px-3 py-1.5 text-[12.5px] text-white/92 placeholder:text-white/36 ring-1 ring-inset ring-white/[0.11] outline-none transition focus:bg-white/[0.10] focus:ring-[2px] focus:ring-[#0a84ff]/75 disabled:opacity-45 disabled:cursor-not-allowed'
+    : 'rounded-[10px] bg-black/[0.04] px-3 py-1.5 text-[12.5px] text-[#1d1d1f] placeholder:text-[#86868b] ring-1 ring-inset ring-black/[0.06] outline-none transition focus:bg-white focus:ring-[2px] focus:ring-[#0064dc]/60 disabled:opacity-45 disabled:cursor-not-allowed';
 }
 
 interface SettingsGroupProps {
@@ -60,11 +175,11 @@ export const SettingsGroup: React.FC<SettingsGroupProps> = ({
 }) => (
   <section className="min-w-0 space-y-1.5">
     {(title || trailing) && (
-      <div className="flex min-w-0 items-center justify-between gap-2 px-1">
+      <div className="flex min-w-0 items-center justify-between gap-2 px-2">
         {title ? (
           <h3
-            className={`truncate text-[12px] font-semibold tracking-[-0.006em] ${
-              dark ? 'text-white/82' : 'text-[#1d1d1f]/86'
+            className={`truncate text-[12.5px] font-semibold tracking-[-0.008em] ${
+              dark ? 'text-white/78' : 'text-[#1d1d1f]/82'
             }`}
           >
             {title}
@@ -76,17 +191,17 @@ export const SettingsGroup: React.FC<SettingsGroupProps> = ({
       </div>
     )}
     <div
-      className={`min-w-0 overflow-hidden rounded-[11px] ${
+      className={`min-w-0 overflow-hidden rounded-[16px] ${
         dark
-          ? 'bg-white/[0.055] ring-1 ring-inset ring-white/[0.085]'
-          : 'bg-white/90 ring-1 ring-inset ring-black/[0.065] shadow-[0_0.5px_1.5px_rgba(0,0,0,0.03)]'
+          ? 'bg-white/[0.055] ring-1 ring-inset ring-white/[0.09] shadow-[0_1px_2px_rgba(0,0,0,0.18)]'
+          : 'bg-white ring-1 ring-inset ring-black/[0.045] shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
       }`}
     >
       {children}
     </div>
     {footer && (
       <div
-        className={`px-1 pt-0.5 text-[11.5px] leading-relaxed break-words ${
+        className={`px-2 pt-0.5 text-[11.5px] leading-relaxed break-words ${
           dark ? 'text-white/46' : 'text-[#6e6e73]'
         }`}
       >
@@ -114,10 +229,10 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
   children,
 }) => (
   <div
-    className={`relative flex min-h-[42px] min-w-0 items-center justify-between gap-4 px-3.5 py-2 ${
+    className={`relative flex min-h-[46px] min-w-0 items-center justify-between gap-4 px-4 py-2.5 ${
       divided
-        ? `before:pointer-events-none before:absolute before:top-0 before:left-3.5 before:right-3.5 before:h-px ${
-            dark ? 'before:bg-white/[0.075]' : 'before:bg-black/[0.06]'
+        ? `before:pointer-events-none before:absolute before:top-0 before:left-4 before:right-4 before:h-px ${
+            dark ? 'before:bg-white/[0.07]' : 'before:bg-black/[0.055]'
           }`
         : ''
     }`}
@@ -158,7 +273,7 @@ export const ColorSwatches: React.FC<ColorSwatchesProps> = ({ colors, value, onC
   );
   const ringClass = dark
     ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#24252a]'
-    : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-white';
+    : 'ring-2 ring-[#0064dc] ring-offset-2 ring-offset-white';
   return (
     <div className="flex flex-wrap items-center gap-2">
       {colors.map((color) => {
@@ -248,13 +363,13 @@ export const IconStyleCard: React.FC<IconStyleCardProps> = ({
       className="group flex w-[84px] flex-col items-center gap-1.5 text-center cursor-pointer"
     >
       <div
-        className={`relative grid h-[54px] w-full grid-cols-2 place-items-center gap-1.5 overflow-hidden rounded-[8px] px-3 py-2 transition ${
+        className={`relative grid h-[56px] w-full grid-cols-2 place-items-center gap-1.5 overflow-hidden rounded-[11px] px-3 py-2 transition ${
           previewSurface.canvasClass
         } ${
           active
             ? dark
-              ? 'ring-2 ring-[#0a84ff] ring-offset-1 ring-offset-[#222328]'
-              : 'ring-2 ring-[#007aff] ring-offset-1 ring-offset-white'
+              ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#222328]'
+              : 'ring-2 ring-[#0064dc] ring-offset-2 ring-offset-white'
             : dark
             ? 'ring-1 ring-inset ring-white/14 group-hover:ring-white/26'
             : 'ring-1 ring-inset ring-black/10 group-hover:ring-black/20'
@@ -278,7 +393,7 @@ export const IconStyleCard: React.FC<IconStyleCardProps> = ({
           active
             ? dark
               ? 'text-[#0a84ff]'
-              : 'text-[#007aff]'
+              : 'text-[#0064dc]'
             : dark
             ? 'text-white/70 group-hover:text-white/92'
             : 'text-[#48484a] group-hover:text-[#1d1d1f]'

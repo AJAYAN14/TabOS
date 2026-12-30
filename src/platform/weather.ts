@@ -1,12 +1,157 @@
 import type {
+  WeatherAlertItem,
+  WeatherClimateAverages,
   WeatherDailyItem,
   WeatherHourlyItem,
   WeatherMinutelyData,
+  WeatherMonthlyAverage,
   WeatherSnapshot,
   WeatherWidgetData,
 } from '../types';
 
 export const WEATHER_CACHE_TTL_MS = 10 * 60 * 1000;
+const CLIMATE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+interface OpenMeteoArchiveResponse {
+  daily?: {
+    time?: string[];
+    temperature_2m_max?: Array<number | null>;
+    temperature_2m_min?: Array<number | null>;
+    precipitation_sum?: Array<number | null>;
+  };
+}
+
+function getTodayMonthDayKey(now = new Date()): string {
+  return `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+export function isClimateAverageFresh(
+  avg?: WeatherClimateAverages | null,
+  now = new Date()
+): boolean {
+  if (!avg || typeof avg.updatedAt !== 'number') return false;
+  if (!Array.isArray(avg.monthly) || avg.monthly.length !== 12) return false;
+  if (avg.dayKey !== getTodayMonthDayKey(now)) return false;
+  return Date.now() - avg.updatedAt < CLIMATE_CACHE_TTL_MS;
+}
+
+async function fetchClimateAverages(
+  coord?: string,
+  existing?: WeatherClimateAverages | null
+): Promise<WeatherClimateAverages | undefined> {
+  if (isClimateAverageFresh(existing)) return existing!;
+  if (!coord) return undefined;
+  const parts = coord.split(',');
+  if (parts.length !== 2) return undefined;
+  const lon = Number(parts[0]);
+  const lat = Number(parts[1]);
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return undefined;
+
+  const now = new Date();
+  const endYear = now.getFullYear() - 1;
+  const startYear = endYear - 9;
+  const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${encodeURIComponent(
+    lat.toFixed(2)
+  )}&longitude=${encodeURIComponent(
+    lon.toFixed(2)
+  )}&start_date=${startYear}-01-01&end_date=${endYear}-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto`;
+
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return existing ?? undefined;
+    const data = (await res.json()) as OpenMeteoArchiveResponse;
+    const times = data.daily?.time;
+    const maxArr = data.daily?.temperature_2m_max;
+    const minArr = data.daily?.temperature_2m_min;
+    const precipArr = data.daily?.precipitation_sum;
+    if (
+      !Array.isArray(times) ||
+      !Array.isArray(maxArr) ||
+      !Array.isArray(minArr) ||
+      times.length < 300
+    ) {
+      return existing ?? undefined;
+    }
+
+    const targetMonth = now.getMonth() + 1;
+    const targetDay = now.getDate();
+    const targetMs = Date.UTC(2024, targetMonth - 1, targetDay);
+
+    let dayHighSum = 0;
+    let dayLowSum = 0;
+    let dayPrecipSum = 0;
+    let dayCount = 0;
+    let rangeMin = Number.POSITIVE_INFINITY;
+    let rangeMax = Number.NEGATIVE_INFINITY;
+
+    const monthStats = Array.from({ length: 12 }, () => ({
+      highSum: 0,
+      lowSum: 0,
+      tempCount: 0,
+      precipSum: 0,
+      years: new Set<number>(),
+    }));
+
+    for (let i = 0; i < times.length; i += 1) {
+      const ds = times[i];
+      const match = ds.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!match) continue;
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      const day = Number(match[3]);
+      const mx = maxArr[i];
+      const mn = minArr[i];
+      const pr = precipArr?.[i];
+      if (month < 1 || month > 12) continue;
+
+      const ms = monthStats[month - 1];
+      if (typeof mx === 'number' && Number.isFinite(mx) && typeof mn === 'number' && Number.isFinite(mn)) {
+        ms.highSum += mx;
+        ms.lowSum += mn;
+        ms.tempCount += 1;
+
+        const curRefMs = Date.UTC(2024, month - 1, day);
+        let diffDays = Math.abs(Math.round((curRefMs - targetMs) / 86_400_000));
+        if (diffDays > 183) diffDays = 366 - diffDays;
+        if (diffDays <= 3) {
+          dayHighSum += mx;
+          dayLowSum += mn;
+          dayPrecipSum += typeof pr === 'number' && Number.isFinite(pr) ? pr : 0;
+          dayCount += 1;
+          if (mn < rangeMin) rangeMin = mn;
+          if (mx > rangeMax) rangeMax = mx;
+        }
+      }
+      if (typeof pr === 'number' && Number.isFinite(pr)) {
+        ms.precipSum += pr;
+        ms.years.add(year);
+      }
+    }
+
+    if (dayCount === 0) return existing ?? undefined;
+
+    const monthly: WeatherMonthlyAverage[] = monthStats.map((ms, idx) => ({
+      month: idx + 1,
+      avgHigh: ms.tempCount > 0 ? Math.round(ms.highSum / ms.tempCount) : 0,
+      avgLow: ms.tempCount > 0 ? Math.round(ms.lowSum / ms.tempCount) : 0,
+      avgPrecip: ms.years.size > 0 ? Math.round(ms.precipSum / ms.years.size) : 0,
+    }));
+
+    return {
+      updatedAt: Date.now(),
+      dayKey: getTodayMonthDayKey(now),
+      yearsSpan: `${startYear}–${endYear}`,
+      todayAvgHigh: Math.round(dayHighSum / dayCount),
+      todayAvgLow: Math.round(dayLowSum / dayCount),
+      todayRangeMin: Math.round(Number.isFinite(rangeMin) ? rangeMin : dayLowSum / dayCount),
+      todayRangeMax: Math.round(Number.isFinite(rangeMax) ? rangeMax : dayHighSum / dayCount),
+      todayAvgPrecip: Math.round((dayPrecipSum / dayCount) * 10) / 10,
+      monthly,
+    };
+  } catch {
+    return existing ?? undefined;
+  }
+}
 
 export interface WeatherCityOption {
   id: string;
@@ -24,6 +169,7 @@ export interface WeatherCredentials {
 
 interface QWeatherNowResponse {
   code: string;
+  fxLink?: string;
   now?: {
     temp: string;
     text: string;
@@ -47,6 +193,12 @@ interface QWeatherAirNowResponse {
     aqi?: string;
     category?: string;
     primary?: string;
+    pm2p5?: string;
+    pm10?: string;
+    no2?: string;
+    so2?: string;
+    co?: string;
+    o3?: string;
   };
 }
 
@@ -79,6 +231,33 @@ interface QWeather24HResponse {
     icon: string;
     text: string;
     pop?: string;
+    wind360?: string;
+    windDir?: string;
+    windScale?: string;
+    windSpeed?: string;
+    humidity?: string;
+    precip?: string;
+    pressure?: string;
+    dew?: string;
+  }>;
+}
+
+interface QWeatherWarningResponse {
+  code: string;
+  fxLink?: string;
+  warning?: Array<{
+    id?: string;
+    sender?: string;
+    pubTime?: string;
+    title?: string;
+    startTime?: string;
+    endTime?: string;
+    status?: string;
+    level?: string;
+    severity?: string;
+    severityColor?: string;
+    typeName?: string;
+    text?: string;
   }>;
 }
 
@@ -124,6 +303,22 @@ export function resolveWeatherCredentials(override?: WeatherCredentials): {
 export function isWeatherCacheFresh(cached?: WeatherSnapshot | null): boolean {
   if (!cached || typeof cached.updatedAt !== 'number') return false;
   if (!Array.isArray(cached.hourly) || !Array.isArray(cached.daily)) return false;
+  if (cached.hourly.length > 0) {
+    const sample = cached.hourly[0];
+    if (
+      sample.windSpeed === undefined &&
+      sample.humidity === undefined &&
+      sample.pressure === undefined
+    ) {
+      return false;
+    }
+  }
+  if (cached.aqi && !cached.aqiPollutants) {
+    return false;
+  }
+  if (cached.alerts && cached.alerts.length > 0 && !cached.alertFxLink && !cached.fxLink) {
+    return false;
+  }
   return Date.now() - cached.updatedAt < WEATHER_CACHE_TTL_MS;
 }
 
@@ -255,7 +450,22 @@ async function fetchAirNow(
   apiHost: string,
   apiKey: string,
   locationId: string
-): Promise<{ aqi: string; category?: string; primary?: string } | undefined> {
+): Promise<
+  | {
+      aqi: string;
+      category?: string;
+      primary?: string;
+      pollutants?: {
+        pm2p5?: string;
+        pm10?: string;
+        no2?: string;
+        so2?: string;
+        co?: string;
+        o3?: string;
+      };
+    }
+  | undefined
+> {
   try {
     const url = `https://${apiHost}/v7/air/now?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
     const res = await fetch(url);
@@ -266,6 +476,14 @@ async function fetchAirNow(
       aqi: data.now.aqi,
       category: data.now.category,
       primary: data.now.primary && data.now.primary !== 'NA' ? data.now.primary : undefined,
+      pollutants: {
+        pm2p5: data.now.pm2p5,
+        pm10: data.now.pm10,
+        no2: data.now.no2,
+        so2: data.now.so2,
+        co: data.now.co,
+        o3: data.now.o3,
+      },
     };
   } catch {
     return undefined;
@@ -337,10 +555,93 @@ async function fetchHourlyForecast(
       icon: h.icon,
       text: h.text,
       pop: h.pop,
+      wind360: h.wind360,
+      windDir: h.windDir,
+      windScale: h.windScale,
+      windSpeed: h.windSpeed,
+      humidity: h.humidity,
+      precip: h.precip,
+      pressure: h.pressure,
+      dew: h.dew,
     }));
   } catch {
     return [];
   }
+}
+
+async function fetchWeatherWarnings(
+  apiHost: string,
+  apiKey: string,
+  locationId: string
+): Promise<{ items: WeatherAlertItem[]; fxLink?: string } | undefined> {
+  try {
+    const url = `https://${apiHost}/v7/warning/now?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url);
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as QWeatherWarningResponse;
+    if (data.code !== '200' || !Array.isArray(data.warning) || data.warning.length === 0) {
+      return undefined;
+    }
+    const items = data.warning
+      .filter((w) => Boolean(w.title && w.text))
+      .slice(0, 5)
+      .map((w, idx) => ({
+        id: w.id || `${locationId}-warn-${idx}`,
+        sender: w.sender,
+        pubTime: w.pubTime,
+        title: w.title ?? '',
+        startTime: w.startTime,
+        endTime: w.endTime,
+        status: w.status,
+        level: w.level,
+        severity: w.severity,
+        severityColor: w.severityColor,
+        typeName: w.typeName,
+        text: w.text ?? '',
+      }));
+    if (items.length === 0) return undefined;
+    return { items, fxLink: data.fxLink };
+  } catch {
+    return undefined;
+  }
+}
+
+function extractIsoOffset(iso?: string): string | undefined {
+  if (!iso) return undefined;
+  const match = iso.match(/([+-]\d{2}:\d{2}|Z)$/);
+  if (!match) return undefined;
+  return match[1] === 'Z' ? '+00:00' : match[1];
+}
+
+export function formatCityLocalClock(utcOffset?: string, nowMs = Date.now()): string {
+  if (!utcOffset) {
+    const d = new Date(nowMs);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+  const m = utcOffset.match(/^([+-])(\d{2}):(\d{2})$/);
+  if (!m) {
+    const d = new Date(nowMs);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+  const sign = m[1] === '-' ? -1 : 1;
+  const offsetMin = sign * (Number(m[2]) * 60 + Number(m[3]));
+  const shifted = new Date(nowMs + offsetMin * 60_000);
+  return `${String(shifted.getUTCHours()).padStart(2, '0')}:${String(shifted.getUTCMinutes()).padStart(2, '0')}`;
+}
+
+export type PressureTrend = 'rising' | 'falling' | 'steady';
+
+export function computePressureTrend(hourly?: WeatherHourlyItem[]): PressureTrend | null {
+  if (!hourly || hourly.length < 4) return null;
+  const pts = hourly
+    .slice(0, 6)
+    .map((h) => Number(h.pressure))
+    .filter((v) => Number.isFinite(v));
+  if (pts.length < 3) return null;
+  const delta = pts[pts.length - 1] - pts[0];
+  if (delta >= 1.5) return 'rising';
+  if (delta <= -1.5) return 'falling';
+  return 'steady';
 }
 
 async function fetchMinutelyForecast(
@@ -392,7 +693,7 @@ export async function fetchWeatherSnapshot(
   config: Pick<
     WeatherWidgetData,
     'locationMode' | 'customLocationId' | 'customLocationName' | 'apiHost' | 'apiKey'
-  > & { coord?: string }
+  > & { coord?: string; existingClimate?: WeatherClimateAverages | null }
 ): Promise<WeatherSnapshot> {
   const { apiHost, apiKey } = resolveWeatherCredentials({
     apiHost: config.apiHost,
@@ -452,12 +753,14 @@ export async function fetchWeatherSnapshot(
 
   const nowUrl = `https://${apiHost}/v7/weather/now?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
 
-  const [nowRes, dailyData, hourly, minutely, airNow] = await Promise.all([
+  const [nowRes, dailyData, hourly, minutely, airNow, alerts, climateAverages] = await Promise.all([
     fetch(nowUrl),
     fetchDailyForecast(apiHost, apiKey, locationId),
     fetchHourlyForecast(apiHost, apiKey, locationId),
     fetchMinutelyForecast(apiHost, apiKey, locationCoord),
     fetchAirNow(apiHost, apiKey, locationId),
+    fetchWeatherWarnings(apiHost, apiKey, locationId),
+    fetchClimateAverages(locationCoord, config.existingClimate),
   ]);
 
   if (!nowRes.ok) {
@@ -519,9 +822,15 @@ export async function fetchWeatherSnapshot(
     aqi: airNow?.aqi,
     aqiCategory: airNow?.category,
     aqiPrimary: airNow?.primary,
+    aqiPollutants: airNow?.pollutants,
     hourly,
     daily,
     minutely,
+    alerts: alerts?.items,
+    alertFxLink: alerts?.fxLink,
+    fxLink: nowData.fxLink,
+    climateAverages,
+    utcOffset: extractIsoOffset(hourly[0]?.fxTime),
     isFallbackLocation,
     updatedAt: Date.now(),
   };

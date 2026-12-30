@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarDays, Inbox } from 'lucide-react';
+import { CalendarClock, CalendarDays } from 'lucide-react';
 import type { CalendarNotification } from '../../../types';
 import type { LocaleMessages } from '../../../i18n';
 import type { CalendarViewMode } from './calendarModalUtils';
@@ -13,7 +13,7 @@ interface CalendarInboxPopoverProps {
   systemDark: boolean;
   flatControlPillClass: string;
   viewMode?: CalendarViewMode;
-  unreadCount: number;
+  unreadCount?: number;
   t: LocaleMessages;
   onToggleSidebar: () => void;
   onToggleInbox: () => void;
@@ -28,7 +28,6 @@ export const CalendarInboxPopover: React.FC<CalendarInboxPopoverProps> = ({
   inboxOpen,
   systemDark,
   flatControlPillClass,
-  unreadCount,
   t,
   onToggleSidebar,
   onToggleInbox,
@@ -69,8 +68,9 @@ export const CalendarInboxPopover: React.FC<CalendarInboxPopoverProps> = ({
       <button
         type="button"
         onClick={onToggleInbox}
-        aria-label={t.calendarInboxTitle}
-        title={t.calendarInboxTitle}
+        aria-label={t.calendarAgendaTitle}
+        aria-pressed={sidebarOpen && inboxOpen}
+        title={t.calendarAgendaTitle}
         className={`relative flex h-6 w-7 items-center justify-center rounded-full transition cursor-pointer ${
           sidebarOpen && inboxOpen
             ? systemDark
@@ -81,13 +81,7 @@ export const CalendarInboxPopover: React.FC<CalendarInboxPopoverProps> = ({
             : 'hover:bg-black/[0.07]'
         }`}
       >
-        <Inbox className="h-[14px] w-[14px] opacity-80" />
-        {unreadCount > 0 && (
-          <span
-            aria-hidden="true"
-            className="absolute right-[5px] top-[5px] h-1.5 w-1.5 rounded-full bg-[#ff3b30]"
-          />
-        )}
+        <CalendarClock className="h-[14px] w-[14px] opacity-80" />
       </button>
     </div>
   </div>

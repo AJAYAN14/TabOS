@@ -3,8 +3,6 @@ import type { zhCore } from '../zh/core';
 export const enCore: typeof zhCore = {
   addWidget: 'Add Widget',
   settings: 'Settings',
-  screensaver: 'Screen Saver',
-  startScreensaver: 'Start Screen Saver',
   enterEditMode: 'Enter Edit Mode',
   exitEditMode: 'Exit Edit Mode',
   wallpaperSettings: 'Wallpaper Settings',

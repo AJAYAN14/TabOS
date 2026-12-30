@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, Repeat, Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Repeat, Search, Sparkles, X } from 'lucide-react';
 import type {
   CalendarEvent,
   CalendarGroup,
@@ -72,6 +72,7 @@ interface CalendarInspectorPanelProps {
   onDeleteEvent: (id: string) => void;
   onUnsubscribeCalendar?: (calendarId: string) => void;
   onHideHolidaysLayer?: () => void;
+  onAskAiForEvent?: (event: CalendarEvent) => void;
 }
 
 function getRepeatLabel(repeat: CalendarRepeat | undefined, t: LocaleMessages): string {
@@ -162,6 +163,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
   onDeleteEvent,
   onUnsubscribeCalendar,
   onHideHolidaysLayer,
+  onAskAiForEvent,
 }) => {
   const [localDraft, setLocalDraft] = React.useState<EventDraftState | null>(null);
   const localEventIdRef = React.useRef<string | null>(null);
@@ -791,7 +793,14 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
                   <span
                     className="h-2 w-2 rounded-full"
                     style={{
-                      backgroundColor: systemDark ? '#bf5af2' : '#af52de',
+                      backgroundColor:
+                        selectedHoliday.holidayKind === 'work'
+                          ? systemDark
+                            ? '#8e8e93'
+                            : '#636366'
+                          : systemDark
+                          ? '#bf5af2'
+                          : '#af52de',
                     }}
                   />
                   <span className="max-w-[96px] truncate">
@@ -806,7 +815,11 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
                 {formatFullDateWithWeekday(selectedHoliday.startDate, lang)}
               </div>
               <div className={`mt-1 flex items-center justify-between ${mutedText}`}>
-                <span className="text-[11px]">{t.todoRepeatYearly}</span>
+                <span className="text-[11px]">
+                  {selectedHoliday.holidayKind === 'work'
+                    ? t.calendarHolidayWorkdayLegend
+                    : t.todoRepeatYearly}
+                </span>
                 <Repeat className="h-3.5 w-3.5 opacity-60" />
               </div>
             </div>
@@ -823,7 +836,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
                     : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.1] shadow-[0_1px_2px_rgba(0,0,0,0.05)] hover:bg-black/[0.03]'
                 }`}
               >
-                {t.calendarSubscriptionUnsubscribe}
+                {t.calendarHideHolidays}
               </button>
             </div>
           )}
@@ -904,6 +917,20 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
             onSubmit={() => applySelectedEventPatch(localDraft)}
             onDeleteEvent={onDeleteEvent}
           />
+          {selectedEvent && onAskAiForEvent && (
+            <button
+              type="button"
+              onClick={() => onAskAiForEvent(selectedEvent)}
+              className={`mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium transition cursor-pointer ${
+                systemDark
+                  ? 'bg-[#0a84ff]/18 text-[#66b2ff] hover:bg-[#0a84ff]/28'
+                  : 'bg-[#007aff]/10 text-[#007aff] hover:bg-[#007aff]/18'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{t.calendarAiAskEvent}</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="flex flex-1 min-h-[160px] items-center justify-center">

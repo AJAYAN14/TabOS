@@ -14,12 +14,24 @@ interface ProviderOAuthConfig {
   redirectPath: string;
 }
 
+export const GMAIL_SETTINGS_BASIC_SCOPE = 'https://www.googleapis.com/auth/gmail.settings.basic';
+
+export function hasGmailSettingsScope(scope?: string): boolean {
+  if (!scope) return false;
+  const tokens = scope.split(/\s+/).filter(Boolean);
+  return (
+    tokens.includes(GMAIL_SETTINGS_BASIC_SCOPE) ||
+    tokens.includes('https://mail.google.com/')
+  );
+}
+
 export const MAIL_OAUTH_CONFIGS: Record<MailProvider, ProviderOAuthConfig> = {
   gmail: {
     authEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenEndpoint: 'https://oauth2.googleapis.com/token',
     scopes: [
       'https://www.googleapis.com/auth/gmail.modify',
+      GMAIL_SETTINGS_BASIC_SCOPE,
       'https://www.googleapis.com/auth/userinfo.email',
     ],
     requiredOrigins: [
@@ -110,16 +122,54 @@ interface TokenEndpointResponse {
   error_description?: string;
 }
 
+const OAUTH_FETCH_TIMEOUT_MS = 15_000;
+const SILENT_AUTH_TIMEOUT_MS = 20_000;
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new MailServiceError('NETWORK_ERROR', 'OAuth request timed out');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function exchangeToken(
   provider: MailProvider,
   params: URLSearchParams
 ): Promise<TokenEndpointResponse> {
   const config = MAIL_OAUTH_CONFIGS[provider];
-  const response = await fetch(config.tokenEndpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: params.toString(),
-  });
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(
+      config.tokenEndpoint,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString(),
+      },
+      OAUTH_FETCH_TIMEOUT_MS
+    );
+  } catch (err) {
+    if (err instanceof MailServiceError) {
+      throw new MailServiceError(err.code, err.message, { provider });
+    }
+    throw new MailServiceError(
+      'NETWORK_ERROR',
+      err instanceof Error ? err.message : 'Network error',
+      { provider }
+    );
+  }
 
   const payload = (await response.json().catch(() => ({}))) as TokenEndpointResponse;
   if (!response.ok || !payload.access_token) {
@@ -138,17 +188,21 @@ async function fetchAccountEmail(
 ): Promise<string | undefined> {
   try {
     if (provider === 'gmail') {
-      const res = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
+      const res = await fetchWithTimeout(
+        'https://www.googleapis.com/oauth2/v2/userinfo',
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+        OAUTH_FETCH_TIMEOUT_MS
+      );
       if (!res.ok) return undefined;
       const data = (await res.json()) as { email?: string };
       return typeof data.email === 'string' && data.email.trim() ? data.email.trim() : undefined;
     }
 
-    const res = await fetch('https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName', {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const res = await fetchWithTimeout(
+      'https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName',
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+      OAUTH_FETCH_TIMEOUT_MS
+    );
     if (!res.ok) return undefined;
     const data = (await res.json()) as { mail?: string; userPrincipalName?: string };
     const email = data.mail || data.userPrincipalName;
@@ -297,6 +351,7 @@ export async function connectMailAccount(
 }
 
 let gmailSilentRefreshInFlight: Promise<string> | null = null;
+const refreshTokenInFlight = new Map<MailProvider, Promise<string>>();
 
 async function silentRefreshGmailToken(
   existing: MailTokenRecord,
@@ -319,9 +374,23 @@ async function silentRefreshGmailToken(
   }
 
   const redirectResult = await new Promise<string>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(
+        new MailServiceError('TOKEN_EXPIRED', 'Silent authorization timed out', {
+          provider: 'gmail',
+        })
+      );
+    }, SILENT_AUTH_TIMEOUT_MS);
+
     chrome.identity.launchWebAuthFlow(
       { url: authUrl.toString(), interactive: false },
       (responseUrl) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         const runtimeErr = chrome.runtime?.lastError?.message;
         if (runtimeErr || !responseUrl) {
           reject(
@@ -412,26 +481,38 @@ export async function getValidMailAccessToken(
     throw new MailServiceError('TOKEN_EXPIRED', `${provider} access token expired`, { provider });
   }
 
-  const params = new URLSearchParams({
-    client_id: trimmedClientId,
-    grant_type: 'refresh_token',
-    refresh_token: existing.refreshToken,
+  const existingRefresh = refreshTokenInFlight.get(provider);
+  if (existingRefresh) {
+    return existingRefresh;
+  }
+
+  const refreshPromise = (async () => {
+    const params = new URLSearchParams({
+      client_id: trimmedClientId,
+      grant_type: 'refresh_token',
+      refresh_token: existing.refreshToken!,
+    });
+
+    const refreshed = await exchangeToken(provider, params);
+    const expiresInSec =
+      typeof refreshed.expires_in === 'number' && Number.isFinite(refreshed.expires_in)
+        ? refreshed.expires_in
+        : 3600;
+
+    const nextRecord: MailTokenRecord = {
+      ...existing,
+      accessToken: refreshed.access_token ?? '',
+      refreshToken: refreshed.refresh_token ?? existing.refreshToken,
+      expiresAt: Date.now() + expiresInSec * 1000,
+      updatedAt: Date.now(),
+    };
+
+    await saveMailToken(nextRecord);
+    return nextRecord.accessToken;
+  })().finally(() => {
+    refreshTokenInFlight.delete(provider);
   });
 
-  const refreshed = await exchangeToken(provider, params);
-  const expiresInSec =
-    typeof refreshed.expires_in === 'number' && Number.isFinite(refreshed.expires_in)
-      ? refreshed.expires_in
-      : 3600;
-
-  const nextRecord: MailTokenRecord = {
-    ...existing,
-    accessToken: refreshed.access_token ?? '',
-    refreshToken: refreshed.refresh_token ?? existing.refreshToken,
-    expiresAt: Date.now() + expiresInSec * 1000,
-    updatedAt: Date.now(),
-  };
-
-  await saveMailToken(nextRecord);
-  return nextRecord.accessToken;
+  refreshTokenInFlight.set(provider, refreshPromise);
+  return refreshPromise;
 }

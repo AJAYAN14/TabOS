@@ -336,7 +336,7 @@ function buildNoteCandidates(params: {
 }): PromptCandidate[] {
   const { notes, now, maxTitleChars, t } = params;
   const nonEmptyNotes = [...notes]
-    .filter((note) => note.text.trim().length > 0)
+    .filter((note) => !note.deletedAt && note.text.trim().length > 0)
     .sort(
       (a, b) =>
         (b.dateModified ?? b.dateAdded ?? 0) - (a.dateModified ?? a.dateAdded ?? 0)

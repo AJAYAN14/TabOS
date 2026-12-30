@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Settings } from 'lucide-react';
 import { useAppStore } from '../../../store/useAppStore';
 import { useSyncStore } from '../../../store/useSyncStore';
 import { useToastStore } from '../../../store/useToastStore';
@@ -8,7 +8,9 @@ import { useT } from '../../../i18n';
 import { LiquidSwitch } from '../../ui/LiquidControls';
 import { MacSelect } from '../../ui/MacPickers';
 import {
+  SETTINGS_NAV_ICON_STYLES,
   SettingsGroup,
+  SettingsPageHero,
   SettingsRow,
   getSettingsButtonClasses,
   type SettingsStatusMsg,
@@ -110,6 +112,14 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
 
   return (
     <div className="min-w-0 space-y-5">
+      <SettingsPageHero
+        icon={<Settings className="h-[26px] w-[26px] text-white" strokeWidth={2} />}
+        iconStyle={SETTINGS_NAV_ICON_STYLES.general}
+        title={t.settingsNavGeneral}
+        description={`${t.settingsTimeAndLinksSection} · ${t.settingsBackupSection}`}
+        dark={isDark}
+      />
+
       <SettingsGroup title={t.settingsTimeAndLinksSection} dark={isDark}>
         <SettingsRow label={t.timeFormat} dark={isDark}>
           <MacSelect<12 | 24>
@@ -195,10 +205,10 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
 
         {pendingResetAction === 'layout' && (
           <div
-            className={`flex flex-wrap items-center justify-between gap-2.5 border-t px-3.5 py-2.5 text-[12px] ${
+            className={`flex flex-wrap items-center justify-between gap-2.5 border-t px-4 py-3 text-[12px] ${
               isDark
                 ? 'border-white/[0.08] bg-[#ff9f0a]/10 text-[#ffd60a]'
-                : 'border-black/[0.06] bg-[#ff9500]/[0.07] text-[#8f5300]'
+                : 'border-black/[0.055] bg-[#ff9500]/[0.07] text-[#8f5300]'
             }`}
           >
             <span className="min-w-0 break-words">{t.resetDesktopLayoutConfirm}</span>
@@ -238,10 +248,10 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
 
         {pendingResetAction === 'all' && (
           <div
-            className={`flex flex-wrap items-center justify-between gap-2.5 border-t px-3.5 py-2.5 text-[12px] ${
+            className={`flex flex-wrap items-center justify-between gap-2.5 border-t px-4 py-3 text-[12px] ${
               isDark
                 ? 'border-white/[0.08] bg-[#ff453a]/12 text-[#ff6961]'
-                : 'border-black/[0.06] bg-[#ff3b30]/[0.07] text-[#c41411]'
+                : 'border-black/[0.055] bg-[#ff3b30]/[0.07] text-[#c41411]'
             }`}
           >
             <span className="min-w-0 break-words">

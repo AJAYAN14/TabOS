@@ -1,9 +1,31 @@
-import type { BookmarkData, CountdownWidgetData, FolderData } from '../../types';
+import type {
+  BookmarkData,
+  CalendarWidgetData,
+  CountdownWidgetData,
+  FolderData,
+  NotepadWidgetData,
+  TodoWidgetData,
+} from '../../types';
 import { formatDisplayDomain, isSafeHttpLikeUrl, normalizeUrl } from '../../platform/browser';
+import { addDaysToDateKey, serializeEventsToICS } from '../calendar';
+import { dispatchCalendarUiCommand } from '../calendarCommands';
+import { dispatchTodoUiCommand } from '../todoCommands';
 import { getLocalDateKey, resolveItemListId } from '../todo';
+import {
+  appendContentToNote,
+  buildNoteContentFromInput,
+  toggleChecklistItemInNote,
+} from '../noteMarkdown';
 import type { AppStore } from '../../store/slices/types';
 import type { AiActionUndoData, AiProposedAction } from './types';
-import { DATE_RE, normalizeHexColor } from './shared';
+import {
+  DATE_RE,
+  createCountdownDateItemId,
+  getCountdownDateItemsFromWidget,
+  normalizeHexColor,
+  syncCountdownDateItemsPatch,
+} from './shared';
+import { collectCountdownWidgets } from './collectors';
 
 export type AiActionStoreDeps = Pick<
   AppStore,
@@ -36,12 +58,22 @@ export type AiActionStoreDeps = Pick<
       AppStore,
       | 'screens'
       | 'dock'
+      | 'calendars'
+      | 'calendarPrefs'
+      | 'updateCalendarEvent'
+      | 'addCalendar'
+      | 'updateCalendar'
+      | 'removeCalendar'
+      | 'restoreCalendarSnapshot'
+      | 'updateCalendarPrefs'
+      | 'importCalendarEvents'
       | 'todoLists'
       | 'addTodoList'
       | 'editTodoList'
       | 'removeTodoList'
       | 'restoreTodoListSnapshot'
       | 'clearTodoHistory'
+      | 'reorderTodos'
       | 'addItemToActiveScreen'
       | 'updateScreenItem'
       | 'removeScreenItem'
@@ -52,6 +84,20 @@ export type AiActionStoreDeps = Pick<
       | 'weatherCities'
       | 'addWeatherCity'
       | 'removeWeatherCity'
+      | 'noteFolders'
+      | 'editNote'
+      | 'updateNote'
+      | 'toggleNotePin'
+      | 'duplicateNote'
+      | 'moveNoteToFolder'
+      | 'softDeleteNote'
+      | 'restoreDeletedNote'
+      | 'permanentlyDeleteNote'
+      | 'emptyTrashNotes'
+      | 'addNoteFolder'
+      | 'renameNoteFolder'
+      | 'removeNoteFolder'
+      | 'restoreNoteFolderSnapshot'
     >
   >;
 
@@ -75,12 +121,647 @@ export function executeProposedAction(
         startTime: p.allDay ? undefined : p.startTime || '09:00',
         endTime: p.allDay ? undefined : p.endTime || '10:00',
         repeat: p.repeat,
+        ...(p.location ? { location: p.location } : {}),
+        ...(p.url ? { url: p.url } : {}),
+        ...(p.travelTimeMinutes !== undefined ? { travelTimeMinutes: p.travelTimeMinutes } : {}),
+        ...(p.alertMinutes !== undefined ? { alertMinutes: p.alertMinutes } : {}),
+        ...(p.status ? { status: p.status } : {}),
         notes: p.notes,
       });
       return id
         ? { ok: true, undoData: { type: 'remove_created_calendar_event', id } }
         : { ok: false, error: '日程创建失败' };
     }
+
+    case 'update_calendar_event': {
+      if (!store.updateCalendarEvent) {
+        return { ok: false, error: '当前环境不支持修改日程' };
+      }
+      const p = action.payload;
+      const target = store.calendarEvents.find((ev) => ev.id === p.eventId);
+      if (!target) {
+        return { ok: false, error: '目标日程不存在' };
+      }
+      const previous = {
+        title: target.title,
+        calendarId: target.calendarId,
+        startDate: target.startDate,
+        endDate: target.endDate,
+        allDay: target.allDay,
+        startTime: target.startTime,
+        endTime: target.endTime,
+        repeat: target.repeat ?? 'none',
+        repeatUntil: target.repeatUntil,
+        excludedDates: target.excludedDates ? [...target.excludedDates] : undefined,
+        location: target.location,
+        url: target.url,
+        travelTimeMinutes: target.travelTimeMinutes,
+        alertMinutes: target.alertMinutes,
+        status: target.status,
+        notes: target.notes,
+      };
+      const storePatch: Record<string, unknown> = {};
+      if (p.patch.title !== undefined) storePatch.title = p.patch.title.trim() || target.title;
+      if (p.patch.calendarId !== undefined) storePatch.calendarId = p.patch.calendarId;
+      if (p.patch.startDate !== undefined) storePatch.startDate = p.patch.startDate;
+      if (p.patch.endDate !== undefined) storePatch.endDate = p.patch.endDate;
+      if (p.patch.allDay !== undefined) storePatch.allDay = p.patch.allDay;
+      if ('startTime' in p.patch) storePatch.startTime = p.patch.startTime ?? undefined;
+      if ('endTime' in p.patch) storePatch.endTime = p.patch.endTime ?? undefined;
+      if (p.patch.repeat !== undefined) storePatch.repeat = p.patch.repeat;
+      if ('repeatUntil' in (p.patch as Record<string, unknown>)) {
+        const rawRu = (p.patch as Record<string, unknown>).repeatUntil;
+        storePatch.repeatUntil = typeof rawRu === 'string' ? rawRu : undefined;
+      }
+      if ('location' in p.patch) storePatch.location = p.patch.location ?? undefined;
+      if ('url' in p.patch) storePatch.url = p.patch.url ?? undefined;
+      if ('travelTimeMinutes' in p.patch) {
+        storePatch.travelTimeMinutes = p.patch.travelTimeMinutes ?? undefined;
+      }
+      if ('alertMinutes' in p.patch) storePatch.alertMinutes = p.patch.alertMinutes;
+      if (p.patch.status !== undefined) storePatch.status = p.patch.status;
+      if (p.patch.notes !== undefined) storePatch.notes = p.patch.notes;
+
+      if (
+        (p.scope === 'single' || p.scope === 'future') &&
+        p.occurrenceDate &&
+        (target.repeat ?? 'none') !== 'none'
+      ) {
+        const occDate = p.occurrenceDate;
+        const nextAllDay = p.patch.allDay ?? target.allDay;
+        const nextStartDate =
+          typeof p.patch.startDate === 'string' ? p.patch.startDate : occDate;
+        const nextEndDate =
+          typeof p.patch.endDate === 'string' && p.patch.endDate >= nextStartDate
+            ? p.patch.endDate
+            : nextStartDate;
+        const nextStartTime = nextAllDay
+          ? undefined
+          : 'startTime' in p.patch
+          ? p.patch.startTime ?? undefined
+          : target.startTime ?? '09:00';
+        const nextEndTime = nextAllDay
+          ? undefined
+          : 'endTime' in p.patch
+          ? p.patch.endTime ?? undefined
+          : target.endTime ?? '10:00';
+
+        if (p.scope === 'single') {
+          const nextExcluded = Array.from(
+            new Set([...(target.excludedDates ?? []), occDate])
+          ).sort();
+          store.updateCalendarEvent(target.id, { excludedDates: nextExcluded });
+          const createdId = store.addCalendarEvent({
+            calendarId: p.patch.calendarId ?? target.calendarId,
+            title: p.patch.title?.trim() || target.title,
+            startDate: nextStartDate,
+            endDate: nextEndDate,
+            allDay: nextAllDay,
+            startTime: nextStartTime,
+            endTime: nextEndTime,
+            repeat: 'none',
+            location: 'location' in p.patch ? p.patch.location ?? undefined : target.location,
+            url: 'url' in p.patch ? p.patch.url ?? undefined : target.url,
+            travelTimeMinutes:
+              'travelTimeMinutes' in p.patch
+                ? p.patch.travelTimeMinutes ?? undefined
+                : target.travelTimeMinutes,
+            alertMinutes:
+              'alertMinutes' in p.patch ? p.patch.alertMinutes : target.alertMinutes,
+            status: p.patch.status ?? target.status,
+            notes: p.patch.notes ?? target.notes ?? '',
+          });
+          return {
+            ok: true,
+            undoData: {
+              type: 'revert_scoped_calendar_event',
+              originalEventId: target.id,
+              previous,
+              createdEventIds: createdId ? [createdId] : [],
+            },
+          };
+        }
+
+        const prevUntil = addDaysToDateKey(occDate, -1);
+        if (prevUntil < target.startDate) {
+          store.updateCalendarEvent(target.id, storePatch);
+          return {
+            ok: true,
+            undoData: { type: 'revert_update_calendar_event', id: target.id, previous },
+          };
+        }
+        store.updateCalendarEvent(target.id, { repeatUntil: prevUntil });
+        const createdId = store.addCalendarEvent({
+          calendarId: p.patch.calendarId ?? target.calendarId,
+          title: p.patch.title?.trim() || target.title,
+          startDate: nextStartDate,
+          endDate: nextEndDate,
+          allDay: nextAllDay,
+          startTime: nextStartTime,
+          endTime: nextEndTime,
+          repeat: p.patch.repeat ?? target.repeat ?? 'none',
+          repeatUntil: target.repeatUntil,
+          location: 'location' in p.patch ? p.patch.location ?? undefined : target.location,
+          url: 'url' in p.patch ? p.patch.url ?? undefined : target.url,
+          travelTimeMinutes:
+            'travelTimeMinutes' in p.patch
+              ? p.patch.travelTimeMinutes ?? undefined
+              : target.travelTimeMinutes,
+          alertMinutes:
+            'alertMinutes' in p.patch ? p.patch.alertMinutes : target.alertMinutes,
+          status: p.patch.status ?? target.status,
+          notes: p.patch.notes ?? target.notes ?? '',
+        });
+        return {
+          ok: true,
+          undoData: {
+            type: 'revert_scoped_calendar_event',
+            originalEventId: target.id,
+            previous,
+            createdEventIds: createdId ? [createdId] : [],
+          },
+        };
+      }
+
+      store.updateCalendarEvent(target.id, storePatch);
+      return {
+        ok: true,
+        undoData: { type: 'revert_update_calendar_event', id: target.id, previous },
+      };
+    }
+
+    case 'batch_update_calendar_events': {
+      if (!store.updateCalendarEvent) {
+        return { ok: false, error: '当前环境不支持批量修改日程' };
+      }
+      const p = action.payload;
+      const selected = p.items.filter((it) => it.selected);
+      if (selected.length === 0) {
+        return { ok: false, error: '请至少勾选 1 条日程' };
+      }
+      const revertItems: Array<{ id: string; previous: Record<string, unknown> }> = [];
+      for (const it of selected) {
+        const target = store.calendarEvents.find((ev) => ev.id === it.eventId);
+        if (!target) continue;
+        revertItems.push({
+          id: target.id,
+          previous: {
+            calendarId: target.calendarId,
+            startDate: target.startDate,
+            endDate: target.endDate,
+            allDay: target.allDay,
+            startTime: target.startTime,
+            endTime: target.endTime,
+            repeat: target.repeat ?? 'none',
+            travelTimeMinutes: target.travelTimeMinutes,
+            alertMinutes: target.alertMinutes,
+            status: target.status,
+          },
+        });
+        const storePatch: Record<string, unknown> = {};
+        if (p.dateShiftDays) {
+          storePatch.startDate = addDaysToDateKey(target.startDate, p.dateShiftDays);
+          storePatch.endDate = addDaysToDateKey(target.endDate, p.dateShiftDays);
+        }
+        if (p.patch.calendarId !== undefined) storePatch.calendarId = p.patch.calendarId;
+        if (p.patch.allDay !== undefined) storePatch.allDay = p.patch.allDay;
+        if (p.patch.repeat !== undefined) storePatch.repeat = p.patch.repeat;
+        if (p.patch.status !== undefined) storePatch.status = p.patch.status;
+        if ('travelTimeMinutes' in p.patch) {
+          storePatch.travelTimeMinutes = p.patch.travelTimeMinutes ?? undefined;
+        }
+        if ('alertMinutes' in p.patch) storePatch.alertMinutes = p.patch.alertMinutes;
+        store.updateCalendarEvent(target.id, storePatch);
+      }
+      if (revertItems.length === 0) {
+        return { ok: false, error: '所选日程均不存在' };
+      }
+      return {
+        ok: true,
+        undoData: { type: 'revert_batch_update_calendar_events', items: revertItems },
+      };
+    }
+
+    case 'batch_delete_calendar_events': {
+      const selected = action.payload.items.filter((it) => it.selected);
+      if (selected.length === 0) {
+        return { ok: false, error: '请至少勾选 1 条日程' };
+      }
+      const removed = [];
+      for (const it of selected) {
+        const target = store.calendarEvents.find((ev) => ev.id === it.eventId);
+        if (!target) continue;
+        removed.push(structuredClone(target));
+        store.removeCalendarEvent(target.id);
+      }
+      if (removed.length === 0) {
+        return { ok: false, error: '所选日程均不存在' };
+      }
+      return {
+        ok: true,
+        undoData: { type: 'restore_calendar_events', items: removed },
+      };
+    }
+
+    case 'add_calendar': {
+      if (!store.addCalendar) {
+        return { ok: false, error: '当前环境不支持新建日历分组' };
+      }
+      const p = action.payload;
+      if (!p.name.trim()) {
+        return { ok: false, error: '日历名称不能为空' };
+      }
+      const id = store.addCalendar(p.name.trim(), p.color);
+      if (!id) {
+        return { ok: false, error: '新建日历分组失败' };
+      }
+      if (
+        store.updateCalendar &&
+        (p.customColorHex ||
+          p.groupName ||
+          p.description ||
+          p.ignoreAlerts !== undefined ||
+          p.visible !== undefined)
+      ) {
+        store.updateCalendar(id, {
+          ...(p.customColorHex ? { customColorHex: p.customColorHex } : {}),
+          ...(p.groupName ? { groupName: p.groupName } : {}),
+          ...(p.description ? { description: p.description } : {}),
+          ...(p.ignoreAlerts !== undefined ? { ignoreAlerts: p.ignoreAlerts } : {}),
+          ...(p.visible !== undefined ? { visible: p.visible } : {}),
+        });
+      }
+      return { ok: true, undoData: { type: 'remove_created_calendar', id } };
+    }
+
+    case 'update_calendar': {
+      if (!store.updateCalendar || !store.calendars) {
+        return { ok: false, error: '当前环境不支持修改日历分组' };
+      }
+      const p = action.payload;
+      const target = store.calendars.find((c) => c.id === p.calendarId);
+      if (!target) {
+        return { ok: false, error: '目标日历分组不存在' };
+      }
+      const previous = {
+        name: target.name,
+        color: target.color,
+        visible: target.visible,
+        groupName: target.groupName,
+        description: target.description,
+        ignoreAlerts: target.ignoreAlerts,
+        customColorHex: target.customColorHex,
+      };
+      store.updateCalendar(target.id, {
+        ...(p.patch.name !== undefined ? { name: p.patch.name } : {}),
+        ...(p.patch.color !== undefined ? { color: p.patch.color } : {}),
+        ...(p.patch.visible !== undefined ? { visible: p.patch.visible } : {}),
+        ...('groupName' in p.patch ? { groupName: p.patch.groupName ?? undefined } : {}),
+        ...('description' in p.patch ? { description: p.patch.description ?? undefined } : {}),
+        ...(p.patch.ignoreAlerts !== undefined ? { ignoreAlerts: p.patch.ignoreAlerts } : {}),
+        ...('customColorHex' in p.patch
+          ? { customColorHex: p.patch.customColorHex ?? undefined }
+          : {}),
+      });
+      return { ok: true, undoData: { type: 'revert_update_calendar', id: target.id, previous } };
+    }
+
+    case 'delete_calendar': {
+      if (!store.removeCalendar || !store.calendars) {
+        return { ok: false, error: '当前环境不支持删除日历分组' };
+      }
+      if (store.calendars.length <= 1) {
+        return { ok: false, error: '至少需要保留 1 个日历分组' };
+      }
+      const idx = store.calendars.findIndex((c) => c.id === action.payload.calendarId);
+      if (idx === -1) {
+        return { ok: false, error: '目标日历分组不存在' };
+      }
+      const target = store.calendars[idx];
+      const relatedEvents = store.calendarEvents
+        .filter((ev) => ev.calendarId === target.id)
+        .map((ev) => structuredClone(ev));
+      store.removeCalendar(target.id);
+      return {
+        ok: true,
+        undoData: {
+          type: 'restore_deleted_calendar',
+          calendar: structuredClone(target),
+          originalIndex: idx,
+          events: relatedEvents,
+        },
+      };
+    }
+
+    case 'update_calendar_prefs': {
+      if (!store.updateCalendarPrefs || !store.calendarPrefs) {
+        return { ok: false, error: '当前环境不支持修改日历偏好' };
+      }
+      const p = action.payload.patch;
+      const previous: Record<string, unknown> = {};
+      for (const key of Object.keys(p) as Array<keyof typeof p>) {
+        previous[key] = store.calendarPrefs[key];
+      }
+      store.updateCalendarPrefs(p);
+      return { ok: true, undoData: { type: 'revert_update_calendar_prefs', previous } };
+    }
+
+    case 'refresh_calendar_subscriptions':
+      return { ok: false, error: '订阅刷新需在确认卡片中异步拉取执行' };
+
+    case 'reschedule_calendar_events': {
+      if (!store.updateCalendarEvent) {
+        return { ok: false, error: '当前环境不支持批量重排日程' };
+      }
+      const selected = action.payload.items.filter((it) => it.selected);
+      if (selected.length === 0) {
+        return { ok: false, error: '请至少勾选 1 条日程' };
+      }
+      const revertItems: Array<{ id: string; previous: Record<string, unknown> }> = [];
+      for (const it of selected) {
+        const target = store.calendarEvents.find((ev) => ev.id === it.eventId);
+        if (!target) continue;
+        revertItems.push({
+          id: target.id,
+          previous: {
+            calendarId: target.calendarId,
+            startDate: target.startDate,
+            endDate: target.endDate,
+            allDay: target.allDay,
+            startTime: target.startTime,
+            endTime: target.endTime,
+          },
+        });
+        const nextAllDay = it.allDay ?? target.allDay;
+        store.updateCalendarEvent(target.id, {
+          startDate: it.startDate,
+          endDate: it.endDate >= it.startDate ? it.endDate : it.startDate,
+          allDay: nextAllDay,
+          startTime: nextAllDay ? undefined : it.startTime ?? target.startTime ?? '09:00',
+          endTime: nextAllDay ? undefined : it.endTime ?? target.endTime ?? '10:00',
+          ...(it.calendarId ? { calendarId: it.calendarId } : {}),
+        });
+      }
+      if (revertItems.length === 0) {
+        return { ok: false, error: '所选日程均不存在' };
+      }
+      return {
+        ok: true,
+        undoData: { type: 'revert_batch_update_calendar_events', items: revertItems },
+      };
+    }
+
+    case 'plan_time_blocks': {
+      const selected = action.payload.items.filter((it) => it.selected);
+      if (selected.length === 0) {
+        return { ok: false, error: '请至少勾选 1 个时间块' };
+      }
+      const createdEventIds: string[] = [];
+      const previousTodos: Array<{ id: string; dueDate?: string; dueTime?: string }> = [];
+      for (const it of selected) {
+        const id = store.addCalendarEvent({
+          calendarId: it.calendarId,
+          title: it.title.trim(),
+          startDate: it.date,
+          endDate: it.date,
+          allDay: false,
+          startTime: it.startTime,
+          endTime: it.endTime,
+          repeat: 'none',
+          status: 'busy',
+          notes: it.notes ?? '',
+          ...(it.sourceType === 'todo' && it.sourceId ? { sourceTodoId: it.sourceId } : {}),
+        });
+        if (id) createdEventIds.push(id);
+        if (it.sourceType === 'todo' && it.sourceId && it.syncTodoDue) {
+          const todo = store.todos.find((td) => td.id === it.sourceId);
+          if (todo) {
+            previousTodos.push({ id: todo.id, dueDate: todo.dueDate, dueTime: todo.dueTime });
+            store.updateTodo(todo.id, { dueDate: it.date, dueTime: it.startTime });
+          }
+        }
+      }
+      if (createdEventIds.length === 0) {
+        return { ok: false, error: '时间块写入失败' };
+      }
+      return {
+        ok: true,
+        undoData: { type: 'revert_plan_time_blocks', createdEventIds, previousTodos },
+      };
+    }
+
+    case 'respond_calendar_notification': {
+      if (!store.updateCalendarPrefs || !store.calendarPrefs) {
+        return { ok: false, error: '当前环境不支持处理日历通知' };
+      }
+      const prevNotifs = structuredClone(store.calendarPrefs.notifications ?? []);
+      const selectedIds = new Set(
+        action.payload.items.filter((it) => it.selected).map((it) => it.notificationId)
+      );
+      if (selectedIds.size === 0) {
+        return { ok: false, error: '请至少勾选 1 条通知' };
+      }
+      const nextNotifs =
+        action.payload.action === 'clear_processed'
+          ? prevNotifs.filter((n) => !selectedIds.has(n.id))
+          : prevNotifs.map((n) =>
+              selectedIds.has(n.id)
+                ? {
+                    ...n,
+                    status: action.payload.action as Exclude<
+                      typeof action.payload.action,
+                      'clear_processed'
+                    >,
+                    respondedAt: Date.now(),
+                  }
+                : n
+            );
+      store.updateCalendarPrefs({ notifications: nextNotifs });
+      return {
+        ok: true,
+        undoData: { type: 'revert_calendar_notifications', previous: prevNotifs },
+      };
+    }
+
+    case 'manage_calendar_groups': {
+      if (!store.updateCalendarPrefs || !store.calendarPrefs) {
+        return { ok: false, error: '当前环境不支持管理日历分组' };
+      }
+      const prevGroups = [...(store.calendarPrefs.calendarGroups ?? [])];
+      const prevCalNames = (store.calendars ?? []).map((c) => ({
+        id: c.id,
+        groupName: c.groupName,
+      }));
+      const { operation, name, newName } = action.payload;
+      if (operation === 'add') {
+        const nextGroups = Array.from(new Set([...prevGroups, name]));
+        store.updateCalendarPrefs({ calendarGroups: nextGroups });
+      } else if (operation === 'rename' && newName) {
+        const nextGroups = prevGroups.map((g) => (g === name ? newName : g));
+        if (!nextGroups.includes(newName)) nextGroups.push(newName);
+        store.updateCalendarPrefs({ calendarGroups: nextGroups });
+        if (store.updateCalendar) {
+          for (const c of store.calendars ?? []) {
+            if (c.groupName === name) {
+              store.updateCalendar(c.id, { groupName: newName });
+            }
+          }
+        }
+      } else if (operation === 'delete') {
+        const nextGroups = prevGroups.filter((g) => g !== name);
+        store.updateCalendarPrefs({ calendarGroups: nextGroups });
+        if (store.updateCalendar) {
+          for (const c of store.calendars ?? []) {
+            if (c.groupName === name) {
+              store.updateCalendar(c.id, { groupName: undefined });
+            }
+          }
+        }
+      }
+      return {
+        ok: true,
+        undoData: {
+          type: 'revert_manage_calendar_groups',
+          previousGroups: prevGroups,
+          previousCalendarGroupNames: prevCalNames,
+        },
+      };
+    }
+
+    case 'focus_calendar': {
+      if (typeof window !== 'undefined') {
+        dispatchCalendarUiCommand({
+          viewMode: action.payload.viewMode,
+          dateKey: action.payload.dateKey,
+          eventId: action.payload.eventId,
+        });
+        window.dispatchEvent(new CustomEvent('tabos:open-calendar'));
+      }
+      return { ok: true };
+    }
+
+    case 'update_calendar_widget': {
+      const p = action.payload;
+      const screen = (store.screens ?? []).find((sc) => sc.id === p.screenId);
+      const item = screen?.layout.find((it) => it.id === p.itemId);
+      if (!screen || !item) {
+        return { ok: false, error: '目标日历小组件不存在' };
+      }
+      if (typeof p.stackIndex === 'number') {
+        if (item.data.type !== 'stack' || !store.commitGridLayout) {
+          return { ok: false, error: '无法更新堆叠中的日历小组件' };
+        }
+        const prevChild = item.data.items[p.stackIndex];
+        if (!prevChild || prevChild.type !== 'calendar') {
+          return { ok: false, error: '目标日历小组件不存在' };
+        }
+        const previous = {
+          weekStartsOn: prevChild.weekStartsOn,
+          viewType: prevChild.viewType,
+        };
+        const nextChild: CalendarWidgetData = {
+          ...prevChild,
+          ...(p.weekStartsOn !== undefined ? { weekStartsOn: p.weekStartsOn } : {}),
+          ...(p.viewType !== undefined ? { viewType: p.viewType } : {}),
+        };
+        const nextItems = item.data.items.map((child, idx) =>
+          idx === p.stackIndex ? nextChild : child
+        );
+        const nextLayout = screen.layout.map((it) =>
+          it.id === item.id && it.data.type === 'stack'
+            ? { ...it, data: { ...it.data, items: nextItems } }
+            : it
+        );
+        store.commitGridLayout(screen.id, nextLayout);
+        return {
+          ok: true,
+          undoData: {
+            type: 'revert_update_calendar_widget',
+            screenId: screen.id,
+            itemId: item.id,
+            stackIndex: p.stackIndex,
+            previous,
+          },
+        };
+      }
+      if (item.data.type !== 'calendar' || !store.updateScreenItem) {
+        return { ok: false, error: '目标日历小组件不存在' };
+      }
+      const previous = {
+        weekStartsOn: item.data.weekStartsOn,
+        viewType: item.data.viewType,
+      };
+      store.updateScreenItem(screen.id, item.id, {
+        ...(p.weekStartsOn !== undefined ? { weekStartsOn: p.weekStartsOn } : {}),
+        ...(p.viewType !== undefined ? { viewType: p.viewType } : {}),
+      });
+      return {
+        ok: true,
+        undoData: {
+          type: 'revert_update_calendar_widget',
+          screenId: screen.id,
+          itemId: item.id,
+          previous,
+        },
+      };
+    }
+
+    case 'export_calendar_ics': {
+      const p = action.payload;
+      const filtered = store.calendarEvents.filter((ev) => {
+        if (p.calendarId && ev.calendarId !== p.calendarId) return false;
+        if (p.startDate && ev.endDate < p.startDate) return false;
+        if (p.endDate && ev.startDate > p.endDate) return false;
+        return true;
+      });
+      if (filtered.length === 0) {
+        return { ok: false, error: '当前筛选范围内没有可导出的日程' };
+      }
+      const icsContent = serializeEventsToICS(filtered, store.calendars ?? []);
+      if (typeof document !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = p.filename || 'tabos-calendar.ics';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      return { ok: true };
+    }
+
+    case 'remove_calendar_event_attachment': {
+      if (!store.updateCalendarEvent) {
+        return { ok: false, error: '当前环境不支持移除附件' };
+      }
+      const target = store.calendarEvents.find((ev) => ev.id === action.payload.eventId);
+      if (!target || !target.attachments || target.attachments.length === 0) {
+        return { ok: false, error: '目标日程或附件不存在' };
+      }
+      const previousAttachments = structuredClone(target.attachments);
+      const nextAttachments = target.attachments.filter(
+        (att) => att.id !== action.payload.attachmentId
+      );
+      if (nextAttachments.length === previousAttachments.length) {
+        return { ok: false, error: '目标附件不存在' };
+      }
+      store.updateCalendarEvent(target.id, {
+        attachments: nextAttachments.length > 0 ? nextAttachments : undefined,
+      });
+      return {
+        ok: true,
+        undoData: {
+          type: 'restore_calendar_event_attachment',
+          eventId: target.id,
+          previousAttachments,
+        },
+      };
+    }
+
+    case 'subscribe_calendar':
+      return { ok: false, error: '日历订阅需在确认卡片中异步拉取执行' };
 
     case 'add_todo': {
       const p = action.payload;
@@ -165,6 +846,7 @@ export function executeProposedAction(
         id: string;
         previous: Record<string, unknown>;
       }> = [];
+      const todayKey = getLocalDateKey();
       for (const it of selected) {
         const target = store.todos.find((t) => t.id === it.todoId);
         if (!target) continue;
@@ -182,7 +864,24 @@ export function executeProposedAction(
             repeatAnchorDay: target.repeatAnchorDay,
           },
         });
-        store.updateTodo(target.id, storePatch);
+        const itemPatch: Record<string, unknown> = { ...storePatch };
+        if (p.dateShiftDays && !('dueDate' in p.patch)) {
+          if (target.dueDate && DATE_RE.test(target.dueDate)) {
+            itemPatch.dueDate = addDaysToDateKey(target.dueDate, p.dateShiftDays);
+          } else {
+            itemPatch.dueDate = addDaysToDateKey(todayKey, p.dateShiftDays);
+          }
+        }
+        const effectiveDueDate =
+          'dueDate' in itemPatch ? (itemPatch.dueDate as string | undefined) : target.dueDate;
+        if (
+          'dueTime' in p.patch &&
+          p.patch.dueTime &&
+          !effectiveDueDate
+        ) {
+          itemPatch.dueDate = todayKey;
+        }
+        store.updateTodo(target.id, itemPatch);
       }
       if (revertItems.length === 0) {
         return { ok: false, error: '所选待办均不存在或已完成' };
@@ -192,6 +891,236 @@ export function executeProposedAction(
         undoData: {
           type: 'revert_batch_update_todos',
           items: revertItems,
+        },
+      };
+    }
+
+    case 'batch_delete_todos': {
+      const selected = action.payload.items.filter((it) => it.selected);
+      if (selected.length === 0) {
+        return { ok: false, error: '请至少勾选 1 条待办' };
+      }
+      const removedMap = new Map<string, typeof store.todos[number]>();
+      for (const it of selected) {
+        const target = store.todos.find((t) => t.id === it.todoId);
+        if (!target) continue;
+        removedMap.set(target.id, structuredClone(target));
+        for (const child of store.todos) {
+          if (child.parentId === target.id) {
+            removedMap.set(child.id, structuredClone(child));
+          }
+        }
+      }
+      if (removedMap.size === 0) {
+        return { ok: false, error: '所选待办均不存在或已完成' };
+      }
+      for (const it of selected) {
+        if (removedMap.has(it.todoId)) {
+          store.removeTodo(it.todoId);
+        }
+      }
+      return {
+        ok: true,
+        undoData: { type: 'restore_todos', items: Array.from(removedMap.values()) },
+      };
+    }
+
+    case 'reschedule_todos': {
+      const selected = action.payload.items.filter((it) => it.selected);
+      if (selected.length === 0) {
+        return { ok: false, error: '请至少勾选 1 条待办' };
+      }
+      const todayKey = getLocalDateKey();
+      const revertItems: Array<{ id: string; previous: Record<string, unknown> }> = [];
+      for (const it of selected) {
+        const target = store.todos.find((t) => t.id === it.todoId);
+        if (!target) continue;
+        revertItems.push({
+          id: target.id,
+          previous: {
+            listId: target.listId,
+            dueDate: target.dueDate,
+            dueTime: target.dueTime,
+            priority: target.priority ?? 'none',
+            flagged: Boolean(target.flagged),
+            repeat: target.repeat ?? 'none',
+            repeatAnchorDay: target.repeatAnchorDay,
+          },
+        });
+        const patch: Record<string, unknown> = {};
+        if ('dueDate' in it) patch.dueDate = it.dueDate ?? undefined;
+        if ('dueTime' in it) patch.dueTime = it.dueTime ?? undefined;
+        if (it.listId !== undefined) patch.listId = it.listId;
+        if (it.priority !== undefined) patch.priority = it.priority;
+        if (it.flagged !== undefined) patch.flagged = it.flagged;
+        const effectiveDueDate =
+          'dueDate' in patch ? (patch.dueDate as string | undefined) : target.dueDate;
+        if ('dueTime' in it && it.dueTime && !effectiveDueDate) {
+          patch.dueDate = todayKey;
+        }
+        store.updateTodo(target.id, patch);
+      }
+      if (revertItems.length === 0) {
+        return { ok: false, error: '所选待办均不存在或已完成' };
+      }
+      return {
+        ok: true,
+        undoData: { type: 'revert_batch_update_todos', items: revertItems },
+      };
+    }
+
+    case 'duplicate_todo': {
+      const p = action.payload;
+      const source = store.todos.find((t) => t.id === p.sourceTodoId);
+      if (!source) {
+        return { ok: false, error: '源待办不存在或已完成' };
+      }
+      const createdIds: string[] = [];
+      const newDueDate = p.dueDate ?? source.dueDate;
+      const newId = store.addTodo(p.title.trim() || `${source.title} 副本`, source.text ?? '', {
+        listId: p.listId ?? source.listId,
+        icon: source.icon,
+        color: source.color,
+        dueDate: newDueDate,
+        dueTime: newDueDate ? p.dueTime ?? source.dueTime : undefined,
+        priority: source.priority ?? 'none',
+        flagged: Boolean(source.flagged),
+        repeat: source.repeat ?? 'none',
+      });
+      if (!newId) {
+        return { ok: false, error: '复制待办失败' };
+      }
+      createdIds.push(newId);
+      if (p.includeSubtasks !== false) {
+        const children = store.todos.filter((c) => c.parentId === source.id);
+        for (const child of children) {
+          const childId = store.addTodo(child.title, child.text ?? '', {
+            listId: p.listId ?? source.listId,
+            parentId: newId,
+            icon: child.icon,
+            color: child.color,
+            dueDate: child.dueDate,
+            dueTime: child.dueDate ? child.dueTime : undefined,
+            priority: child.priority ?? 'none',
+            flagged: Boolean(child.flagged),
+            repeat: child.repeat ?? 'none',
+          });
+          if (childId) createdIds.push(childId);
+        }
+      }
+      return {
+        ok: true,
+        undoData:
+          createdIds.length === 1
+            ? { type: 'remove_created_todo', id: createdIds[0] }
+            : { type: 'remove_created_todos', ids: createdIds },
+      };
+    }
+
+    case 'reorder_todos': {
+      if (!store.reorderTodos) {
+        return { ok: false, error: '当前环境不支持调整待办排序' };
+      }
+      const p = action.payload;
+      const fromIdx = store.todos.findIndex((t) => t.id === p.fromId);
+      const toIdx = store.todos.findIndex((t) => t.id === p.toId);
+      if (fromIdx === -1 || toIdx === -1) {
+        return { ok: false, error: '目标待办不存在或已完成' };
+      }
+      const previousTodos = store.todos.map((t) => ({ ...t }));
+      store.reorderTodos(p.fromId, p.toId);
+      return {
+        ok: true,
+        undoData: { type: 'revert_reorder_todos', previousTodos },
+      };
+    }
+
+    case 'focus_todo': {
+      if (typeof window !== 'undefined') {
+        const p = action.payload;
+        dispatchTodoUiCommand({
+          nav:
+            p.navKind === 'completed'
+              ? { kind: 'completed' }
+              : p.navKind === 'list' && p.listId
+              ? { kind: 'list', listId: p.listId }
+              : p.navKind === 'smart' && p.smartView
+              ? { kind: 'smart', smartView: p.smartView }
+              : undefined,
+          todoId: p.todoId,
+          searchQuery: p.searchQuery,
+        });
+        window.dispatchEvent(new CustomEvent('tabos:open-reminders'));
+      }
+      return { ok: true };
+    }
+
+    case 'update_todo_widget': {
+      const p = action.payload;
+      const screen = (store.screens ?? []).find((sc) => sc.id === p.screenId);
+      const item = screen?.layout.find((it) => it.id === p.itemId);
+      if (!screen || !item) {
+        return { ok: false, error: '目标提醒事项小组件不存在' };
+      }
+      if (typeof p.stackIndex === 'number') {
+        if (item.data.type !== 'stack' || !store.commitGridLayout) {
+          return { ok: false, error: '无法更新堆叠中的提醒事项小组件' };
+        }
+        const prevChild = item.data.items[p.stackIndex];
+        if (!prevChild || prevChild.type !== 'todo') {
+          return { ok: false, error: '目标提醒事项小组件不存在' };
+        }
+        const previous = {
+          filterMode: prevChild.filterMode,
+          smartView: prevChild.smartView,
+          listId: prevChild.listId,
+        };
+        const nextChild: TodoWidgetData =
+          p.filterMode === 'list'
+            ? { ...prevChild, filterMode: 'list', listId: p.listId }
+            : { ...prevChild, filterMode: 'smart', smartView: p.smartView ?? 'all', listId: undefined };
+        const nextItems = item.data.items.map((child, idx) =>
+          idx === p.stackIndex ? nextChild : child
+        );
+        const nextLayout = screen.layout.map((it) =>
+          it.id === item.id && it.data.type === 'stack'
+            ? { ...it, data: { ...it.data, items: nextItems } }
+            : it
+        );
+        store.commitGridLayout(screen.id, nextLayout);
+        return {
+          ok: true,
+          undoData: {
+            type: 'revert_update_todo_widget',
+            screenId: screen.id,
+            itemId: item.id,
+            stackIndex: p.stackIndex,
+            previous,
+          },
+        };
+      }
+      if (item.data.type !== 'todo' || !store.updateScreenItem) {
+        return { ok: false, error: '目标提醒事项小组件不存在' };
+      }
+      const previous = {
+        filterMode: item.data.filterMode,
+        smartView: item.data.smartView,
+        listId: item.data.listId,
+      };
+      store.updateScreenItem(
+        screen.id,
+        item.id,
+        p.filterMode === 'list'
+          ? { filterMode: 'list', listId: p.listId }
+          : { filterMode: 'smart', smartView: p.smartView ?? 'all', listId: undefined }
+      );
+      return {
+        ok: true,
+        undoData: {
+          type: 'revert_update_todo_widget',
+          screenId: screen.id,
+          itemId: item.id,
+          previous,
         },
       };
     }
@@ -419,13 +1348,479 @@ export function executeProposedAction(
     }
 
     case 'add_note': {
-      if (!action.payload.text.trim()) {
-        return { ok: false, error: '便签内容不能为空' };
+      const p = action.payload;
+      if (!p.text.trim()) {
+        return { ok: false, error: '备忘录内容不能为空' };
       }
-      const id = store.addNote(action.payload.text.trim());
+      const built = buildNoteContentFromInput(p.text.trim(), p.format ?? 'auto');
+      const id = store.addNote(built.text, {
+        ...(p.folderId ? { folderId: p.folderId } : {}),
+        bodyHtml: built.bodyHtml,
+      });
+      if (!id) return { ok: false, error: '备忘录创建失败' };
+      if (p.pinned && store.updateNote) {
+        store.updateNote(id, { pinned: true });
+      }
+      return { ok: true, undoData: { type: 'remove_created_note', id } };
+    }
+
+    case 'update_note': {
+      if (!store.updateNote) {
+        return { ok: false, error: '当前环境不支持修改备忘录' };
+      }
+      const p = action.payload;
+      const target = store.notes.find((n) => n.id === p.noteId);
+      if (!target) {
+        return { ok: false, error: '目标备忘录不存在' };
+      }
+      const previous = {
+        text: target.text,
+        bodyHtml: target.bodyHtml,
+        folderId: target.folderId,
+        pinned: target.pinned,
+        deletedAt: target.deletedAt,
+      };
+      const patch: Record<string, unknown> = {};
+      if (p.text !== undefined && p.text.trim()) {
+        const built = buildNoteContentFromInput(p.text.trim(), p.format ?? 'auto');
+        patch.text = built.text;
+        patch.bodyHtml = built.bodyHtml;
+      }
+      if (p.folderId !== undefined) patch.folderId = p.folderId;
+      if (p.pinned !== undefined) patch.pinned = p.pinned;
+      store.updateNote(target.id, patch);
+      return {
+        ok: true,
+        undoData: { type: 'revert_update_note', id: target.id, previous },
+      };
+    }
+
+    case 'append_note': {
+      if (!store.editNote && !store.updateNote) {
+        return { ok: false, error: '当前环境不支持追加备忘录内容' };
+      }
+      const p = action.payload;
+      const target = store.notes.find((n) => n.id === p.noteId);
+      if (!target) {
+        return { ok: false, error: '目标备忘录不存在' };
+      }
+      const previous = {
+        text: target.text,
+        bodyHtml: target.bodyHtml,
+        folderId: target.folderId,
+        pinned: target.pinned,
+        deletedAt: target.deletedAt,
+      };
+      const appended = appendContentToNote(target, p.content, p.format ?? 'auto');
+      if (store.editNote) {
+        store.editNote(target.id, appended.text, appended.bodyHtml);
+      } else {
+        store.updateNote!(target.id, { text: appended.text, bodyHtml: appended.bodyHtml });
+      }
+      return {
+        ok: true,
+        undoData: { type: 'revert_update_note', id: target.id, previous },
+      };
+    }
+
+    case 'toggle_checklist_item': {
+      if (!store.editNote && !store.updateNote) {
+        return { ok: false, error: '当前环境不支持更新清单项' };
+      }
+      const p = action.payload;
+      const target = store.notes.find((n) => n.id === p.noteId);
+      if (!target) {
+        return { ok: false, error: '目标备忘录不存在' };
+      }
+      const toggled = toggleChecklistItemInNote(target, {
+        index: p.itemIndex,
+        text: p.itemText,
+        checked: p.nextChecked,
+      });
+      if (!toggled) {
+        return { ok: false, error: '未找到对应的清单项' };
+      }
+      const previous = {
+        text: target.text,
+        bodyHtml: target.bodyHtml,
+        folderId: target.folderId,
+        pinned: target.pinned,
+        deletedAt: target.deletedAt,
+      };
+      if (store.editNote) {
+        store.editNote(target.id, toggled.text, toggled.bodyHtml);
+      } else {
+        store.updateNote!(target.id, { text: toggled.text, bodyHtml: toggled.bodyHtml });
+      }
+      return {
+        ok: true,
+        undoData: { type: 'revert_update_note', id: target.id, previous },
+      };
+    }
+
+    case 'move_note': {
+      const p = action.payload;
+      const target = store.notes.find((n) => n.id === p.noteId);
+      if (!target) {
+        return { ok: false, error: '目标备忘录不存在' };
+      }
+      const previous = {
+        text: target.text,
+        bodyHtml: target.bodyHtml,
+        folderId: target.folderId,
+        pinned: target.pinned,
+        deletedAt: target.deletedAt,
+      };
+      if (store.moveNoteToFolder) {
+        store.moveNoteToFolder(target.id, p.targetFolderId);
+      } else if (store.updateNote) {
+        store.updateNote(target.id, { folderId: p.targetFolderId, deletedAt: null });
+      } else {
+        return { ok: false, error: '当前环境不支持移动备忘录' };
+      }
+      return {
+        ok: true,
+        undoData: { type: 'revert_update_note', id: target.id, previous },
+      };
+    }
+
+    case 'pin_note': {
+      const p = action.payload;
+      const target = store.notes.find((n) => n.id === p.noteId);
+      if (!target) {
+        return { ok: false, error: '目标备忘录不存在' };
+      }
+      const previous = {
+        text: target.text,
+        bodyHtml: target.bodyHtml,
+        folderId: target.folderId,
+        pinned: target.pinned,
+        deletedAt: target.deletedAt,
+      };
+      if (store.updateNote) {
+        store.updateNote(target.id, { pinned: p.pinned });
+      } else if (store.toggleNotePin) {
+        if (Boolean(target.pinned) !== p.pinned) {
+          store.toggleNotePin(target.id);
+        }
+      } else {
+        return { ok: false, error: '当前环境不支持置顶备忘录' };
+      }
+      return {
+        ok: true,
+        undoData: { type: 'revert_update_note', id: target.id, previous },
+      };
+    }
+
+    case 'duplicate_note': {
+      if (!store.duplicateNote) {
+        return { ok: false, error: '当前环境不支持复制备忘录' };
+      }
+      const target = store.notes.find((n) => n.id === action.payload.sourceNoteId);
+      if (!target) {
+        return { ok: false, error: '源备忘录不存在' };
+      }
+      const newId = store.duplicateNote(target.id);
+      return newId
+        ? { ok: true, undoData: { type: 'remove_created_note', id: newId } }
+        : { ok: false, error: '复制备忘录失败' };
+    }
+
+    case 'restore_note': {
+      const target = store.notes.find((n) => n.id === action.payload.noteId);
+      if (!target) {
+        return { ok: false, error: '目标备忘录不存在' };
+      }
+      const previous = {
+        text: target.text,
+        bodyHtml: target.bodyHtml,
+        folderId: target.folderId,
+        pinned: target.pinned,
+        deletedAt: target.deletedAt,
+      };
+      if (store.restoreDeletedNote) {
+        store.restoreDeletedNote(target.id);
+      } else if (store.updateNote) {
+        store.updateNote(target.id, { deletedAt: null });
+      } else {
+        return { ok: false, error: '当前环境不支持恢复备忘录' };
+      }
+      return {
+        ok: true,
+        undoData: { type: 'revert_update_note', id: target.id, previous },
+      };
+    }
+
+    case 'permanently_delete_note': {
+      const target = store.notes.find((n) => n.id === action.payload.noteId);
+      if (!target) {
+        return { ok: false, error: '目标备忘录不存在' };
+      }
+      const snapshotItem = structuredClone(target);
+      if (store.permanentlyDeleteNote) {
+        store.permanentlyDeleteNote(target.id);
+      } else {
+        store.removeNote(target.id);
+      }
+      return {
+        ok: true,
+        undoData: { type: 'restore_notes', items: [snapshotItem] },
+      };
+    }
+
+    case 'empty_notes_trash': {
+      const trashed = store.notes.filter((n) => Boolean(n.deletedAt)).map((n) => structuredClone(n));
+      if (trashed.length === 0) {
+        return { ok: false, error: '回收站已经是空的' };
+      }
+      if (store.emptyTrashNotes) {
+        store.emptyTrashNotes();
+      } else {
+        for (const item of trashed) store.removeNote(item.id);
+      }
+      return {
+        ok: true,
+        undoData: { type: 'restore_notes', items: trashed },
+      };
+    }
+
+    case 'add_note_folder': {
+      if (!store.addNoteFolder) {
+        return { ok: false, error: '当前环境不支持新建备忘录文件夹' };
+      }
+      const id = store.addNoteFolder(action.payload.name.trim());
       return id
-        ? { ok: true, undoData: { type: 'remove_created_note', id } }
-        : { ok: false, error: '便签创建失败' };
+        ? { ok: true, undoData: { type: 'remove_created_note_folder', id } }
+        : { ok: false, error: '新建文件夹失败' };
+    }
+
+    case 'rename_note_folder': {
+      if (!store.renameNoteFolder) {
+        return { ok: false, error: '当前环境不支持重命名文件夹' };
+      }
+      const target = (store.noteFolders ?? []).find((f) => f.id === action.payload.folderId);
+      if (!target) {
+        return { ok: false, error: '目标文件夹不存在' };
+      }
+      store.renameNoteFolder(target.id, action.payload.newName.trim());
+      return {
+        ok: true,
+        undoData: {
+          type: 'revert_rename_note_folder',
+          id: target.id,
+          previousName: target.name,
+        },
+      };
+    }
+
+    case 'delete_note_folder': {
+      if (!store.removeNoteFolder || !store.noteFolders) {
+        return { ok: false, error: '当前环境不支持删除文件夹' };
+      }
+      const idx = store.noteFolders.findIndex((f) => f.id === action.payload.folderId);
+      if (idx === -1) {
+        return { ok: false, error: '目标文件夹不存在' };
+      }
+      const target = store.noteFolders[idx];
+      const affectedNotes = store.notes
+        .filter((n) => n.folderId === target.id)
+        .map((n) => ({
+          id: n.id,
+          folderId: n.folderId,
+          deletedAt: n.deletedAt,
+          pinned: n.pinned,
+        }));
+      store.removeNoteFolder(target.id);
+      return {
+        ok: true,
+        undoData: {
+          type: 'restore_deleted_note_folder',
+          folder: { ...target },
+          originalIndex: idx,
+          affectedNotes,
+        },
+      };
+    }
+
+    case 'batch_move_notes': {
+      const selected = action.payload.items.filter((it) => it.selected);
+      if (selected.length === 0) {
+        return { ok: false, error: '请至少勾选 1 篇备忘录' };
+      }
+      const revertItems: Array<{
+        id: string;
+        previous: Pick<typeof store.notes[number], 'folderId' | 'pinned' | 'deletedAt'>;
+      }> = [];
+      for (const it of selected) {
+        const target = store.notes.find((n) => n.id === it.noteId);
+        if (!target) continue;
+        revertItems.push({
+          id: target.id,
+          previous: {
+            folderId: target.folderId,
+            pinned: target.pinned,
+            deletedAt: target.deletedAt,
+          },
+        });
+        if (store.moveNoteToFolder) {
+          store.moveNoteToFolder(target.id, action.payload.targetFolderId);
+        } else if (store.updateNote) {
+          store.updateNote(target.id, {
+            folderId: action.payload.targetFolderId,
+            deletedAt: null,
+          });
+        }
+      }
+      if (revertItems.length === 0) {
+        return { ok: false, error: '所选备忘录均不存在' };
+      }
+      return {
+        ok: true,
+        undoData: { type: 'revert_batch_update_notes', items: revertItems },
+      };
+    }
+
+    case 'batch_delete_notes': {
+      const selected = action.payload.items.filter((it) => it.selected);
+      if (selected.length === 0) {
+        return { ok: false, error: '请至少勾选 1 篇备忘录' };
+      }
+      const revertItems: Array<{
+        id: string;
+        previous: Pick<typeof store.notes[number], 'folderId' | 'pinned' | 'deletedAt'>;
+      }> = [];
+      const fallbackRemoved = [];
+      for (const it of selected) {
+        const target = store.notes.find((n) => n.id === it.noteId);
+        if (!target) continue;
+        if (store.softDeleteNote) {
+          revertItems.push({
+            id: target.id,
+            previous: {
+              folderId: target.folderId,
+              pinned: target.pinned,
+              deletedAt: target.deletedAt,
+            },
+          });
+          store.softDeleteNote(target.id);
+        } else if (store.updateNote) {
+          revertItems.push({
+            id: target.id,
+            previous: {
+              folderId: target.folderId,
+              pinned: target.pinned,
+              deletedAt: target.deletedAt,
+            },
+          });
+          store.updateNote(target.id, { deletedAt: Date.now(), pinned: false });
+        } else {
+          fallbackRemoved.push(structuredClone(target));
+          store.removeNote(target.id);
+        }
+      }
+      if (revertItems.length === 0 && fallbackRemoved.length === 0) {
+        return { ok: false, error: '所选备忘录均不存在' };
+      }
+      return {
+        ok: true,
+        undoData:
+          fallbackRemoved.length > 0
+            ? { type: 'restore_notes', items: fallbackRemoved }
+            : { type: 'revert_batch_update_notes', items: revertItems },
+      };
+    }
+
+    case 'batch_pin_notes': {
+      const selected = action.payload.items.filter((it) => it.selected);
+      if (selected.length === 0) {
+        return { ok: false, error: '请至少勾选 1 篇备忘录' };
+      }
+      const revertItems: Array<{
+        id: string;
+        previous: Pick<typeof store.notes[number], 'folderId' | 'pinned' | 'deletedAt'>;
+      }> = [];
+      for (const it of selected) {
+        const target = store.notes.find((n) => n.id === it.noteId);
+        if (!target) continue;
+        revertItems.push({
+          id: target.id,
+          previous: {
+            folderId: target.folderId,
+            pinned: target.pinned,
+            deletedAt: target.deletedAt,
+          },
+        });
+        if (store.updateNote) {
+          store.updateNote(target.id, { pinned: action.payload.pinned });
+        } else if (store.toggleNotePin && Boolean(target.pinned) !== action.payload.pinned) {
+          store.toggleNotePin(target.id);
+        }
+      }
+      if (revertItems.length === 0) {
+        return { ok: false, error: '所选备忘录均不存在' };
+      }
+      return {
+        ok: true,
+        undoData: { type: 'revert_batch_update_notes', items: revertItems },
+      };
+    }
+
+    case 'pin_note_to_widget': {
+      const p = action.payload;
+      if (!p.screenId || !p.itemId) {
+        return { ok: false, error: '未找到桌面备忘录小组件' };
+      }
+      const screen = (store.screens ?? []).find((sc) => sc.id === p.screenId);
+      const item = screen?.layout.find((it) => it.id === p.itemId);
+      if (!screen || !item) {
+        return { ok: false, error: '目标备忘录小组件不存在' };
+      }
+      const nextPatch: Partial<NotepadWidgetData> = p.unpin
+        ? { pinnedNoteId: undefined, viewType: 'open' }
+        : { pinnedNoteId: p.noteId, viewType: 'closed' };
+
+      if (typeof p.stackIndex === 'number') {
+        if (item.data.type !== 'stack' || !store.commitGridLayout) {
+          return { ok: false, error: '无法更新堆叠中的备忘录小组件' };
+        }
+        const prevChild = item.data.items[p.stackIndex];
+        if (!prevChild || prevChild.type !== 'notepad') {
+          return { ok: false, error: '目标备忘录小组件不存在' };
+        }
+        const undoData: AiActionUndoData = {
+          type: 'revert_pin_note_to_widget',
+          screenId: screen.id,
+          itemId: item.id,
+          stackIndex: p.stackIndex,
+          previousPinnedNoteId: prevChild.pinnedNoteId,
+          previousViewType: prevChild.viewType,
+        };
+        const nextItems = item.data.items.map((child, idx) =>
+          idx === p.stackIndex && child.type === 'notepad'
+            ? { ...child, ...nextPatch }
+            : child
+        );
+        const nextLayout = screen.layout.map((it) =>
+          it.id === item.id && it.data.type === 'stack'
+            ? { ...it, data: { ...it.data, items: nextItems } }
+            : it
+        );
+        store.commitGridLayout(screen.id, nextLayout);
+        return { ok: true, undoData };
+      }
+
+      if (item.data.type !== 'notepad' || !store.updateScreenItem) {
+        return { ok: false, error: '目标备忘录小组件不存在' };
+      }
+      const undoData: AiActionUndoData = {
+        type: 'revert_pin_note_to_widget',
+        screenId: screen.id,
+        itemId: item.id,
+        previousPinnedNoteId: item.data.pinnedNoteId,
+        previousViewType: item.data.viewType,
+      };
+      store.updateScreenItem(screen.id, item.id, nextPatch);
+      return { ok: true, undoData };
     }
 
     case 'add_habit': {
@@ -528,12 +1923,36 @@ export function executeProposedAction(
     case 'delete_note': {
       const target = store.notes.find((n) => n.id === action.payload.noteId);
       if (!target) {
-        return { ok: false, error: '目标便签不存在' };
+        return { ok: false, error: '目标备忘录不存在' };
       }
+      if (action.payload.permanent) {
+        const snapshotItem = structuredClone(target);
+        if (store.permanentlyDeleteNote) store.permanentlyDeleteNote(target.id);
+        else store.removeNote(target.id);
+        return {
+          ok: true,
+          undoData: { type: 'restore_notes', items: [snapshotItem] },
+        };
+      }
+      if (store.softDeleteNote) {
+        const previous = {
+          text: target.text,
+          bodyHtml: target.bodyHtml,
+          folderId: target.folderId,
+          pinned: target.pinned,
+          deletedAt: target.deletedAt,
+        };
+        store.softDeleteNote(target.id);
+        return {
+          ok: true,
+          undoData: { type: 'revert_update_note', id: target.id, previous },
+        };
+      }
+      const snapshotItem = structuredClone(target);
       store.removeNote(target.id);
       return {
         ok: true,
-        undoData: { type: 'restore_notes', items: [{ ...target }] },
+        undoData: { type: 'restore_notes', items: [snapshotItem] },
       };
     }
 
@@ -542,10 +1961,55 @@ export function executeProposedAction(
       if (!target) {
         return { ok: false, error: '目标日程不存在' };
       }
+      const { scope, occurrenceDate } = action.payload;
+      if (
+        store.updateCalendarEvent &&
+        (scope === 'single' || scope === 'future') &&
+        occurrenceDate &&
+        (target.repeat ?? 'none') !== 'none'
+      ) {
+        const previous = {
+          repeatUntil: target.repeatUntil,
+          excludedDates: target.excludedDates ? [...target.excludedDates] : undefined,
+        };
+        if (scope === 'single') {
+          const nextExcluded = Array.from(
+            new Set([...(target.excludedDates ?? []), occurrenceDate])
+          ).sort();
+          store.updateCalendarEvent(target.id, { excludedDates: nextExcluded });
+          return {
+            ok: true,
+            undoData: {
+              type: 'revert_scoped_calendar_event',
+              originalEventId: target.id,
+              previous,
+              createdEventIds: [],
+            },
+          };
+        }
+        const prevUntil = addDaysToDateKey(occurrenceDate, -1);
+        if (prevUntil < target.startDate) {
+          store.removeCalendarEvent(target.id);
+          return {
+            ok: true,
+            undoData: { type: 'restore_calendar_events', items: [structuredClone(target)] },
+          };
+        }
+        store.updateCalendarEvent(target.id, { repeatUntil: prevUntil });
+        return {
+          ok: true,
+          undoData: {
+            type: 'revert_scoped_calendar_event',
+            originalEventId: target.id,
+            previous,
+            createdEventIds: [],
+          },
+        };
+      }
       store.removeCalendarEvent(target.id);
       return {
         ok: true,
-        undoData: { type: 'restore_calendar_events', items: [{ ...target }] },
+        undoData: { type: 'restore_calendar_events', items: [structuredClone(target)] },
       };
     }
 
@@ -554,6 +2018,114 @@ export function executeProposedAction(
       if (!p.title.trim()) {
         return { ok: false, error: '倒数日标题不能为空' };
       }
+      const cleanTitle = p.title.trim();
+      const accentColor = normalizeHexColor(p.accentColor, '#007aff');
+
+      if (p.mode !== 'timer') {
+        const targetDate = DATE_RE.test(p.targetDate) ? p.targetDate : getLocalDateKey();
+        const repeat: 'none' | 'yearly' = p.repeat === 'yearly' ? 'yearly' : 'none';
+        const newDateItem = {
+          id: createCountdownDateItemId(),
+          title: cleanTitle,
+          targetDate,
+          accentColor,
+          repeat,
+        };
+
+        const existingCountdowns = collectCountdownWidgets(store.screens ?? []).filter(
+          (c) => c.data.mode === 'date'
+        );
+        const targetWidget =
+          (p.targetRefId
+            ? existingCountdowns.find((c) => c.refId === p.targetRefId)
+            : undefined) ?? existingCountdowns[0];
+
+        if (targetWidget) {
+          const screen = (store.screens ?? []).find((sc) => sc.id === targetWidget.screenId);
+          const item = screen?.layout.find((it) => it.id === targetWidget.itemId);
+          if (screen && item) {
+            const prevData = structuredClone(targetWidget.data);
+            const currentDates = getCountdownDateItemsFromWidget(prevData);
+            const nextDates = [...currentDates, newDateItem];
+            const patch = syncCountdownDateItemsPatch(nextDates);
+
+            if (typeof targetWidget.stackIndex === 'number') {
+              if (item.data.type !== 'stack' || !store.commitGridLayout) {
+                return { ok: false, error: '无法追加到堆叠中的倒数日小组件' };
+              }
+              const nextChild: CountdownWidgetData = { ...prevData, ...patch };
+              const nextItems = item.data.items.map((child, idx) =>
+                idx === targetWidget.stackIndex ? nextChild : child
+              );
+              const nextLayout = screen.layout.map((it) =>
+                it.id === targetWidget.itemId && it.data.type === 'stack'
+                  ? { ...it, data: { ...it.data, items: nextItems } }
+                  : it
+              );
+              store.commitGridLayout(screen.id, nextLayout);
+              return {
+                ok: true,
+                undoData: {
+                  type: 'restore_updated_countdown',
+                  screenId: screen.id,
+                  itemId: item.id,
+                  stackIndex: targetWidget.stackIndex,
+                  previousData: prevData,
+                },
+              };
+            }
+
+            if (store.updateScreenItem) {
+              store.updateScreenItem(screen.id, item.id, patch);
+              return {
+                ok: true,
+                undoData: {
+                  type: 'restore_updated_countdown',
+                  screenId: screen.id,
+                  itemId: item.id,
+                  previousData: prevData,
+                },
+              };
+            }
+          }
+        }
+
+        if (!store.addItemToActiveScreen) {
+          return { ok: false, error: '当前环境不支持添加桌面小组件' };
+        }
+        const prevIds = new Set<string>();
+        for (const sc of store.screens ?? []) {
+          for (const it of sc.layout) {
+            prevIds.add(`${sc.id}:${it.id}`);
+          }
+        }
+        const data: CountdownWidgetData = {
+          type: 'countdown',
+          mode: 'date',
+          title: cleanTitle,
+          accentColor,
+          targetDate,
+          repeat,
+          dates: [newDateItem],
+        };
+        const added = store.addItemToActiveScreen(data, 1, 1);
+        if (!added) {
+          return { ok: false, error: '倒数日小组件添加失败' };
+        }
+        let createdUndo: AiActionUndoData | undefined;
+        const latestScreens = (getLatestStore ? getLatestStore() : store).screens ?? [];
+        for (const sc of latestScreens) {
+          for (const it of sc.layout) {
+            if (it.data.type === 'countdown' && !prevIds.has(`${sc.id}:${it.id}`)) {
+              createdUndo = { type: 'remove_created_countdown', screenId: sc.id, itemId: it.id };
+              break;
+            }
+          }
+          if (createdUndo) break;
+        }
+        return { ok: true, undoData: createdUndo };
+      }
+
       if (!store.addItemToActiveScreen) {
         return { ok: false, error: '当前环境不支持添加桌面小组件' };
       }
@@ -563,25 +2135,16 @@ export function executeProposedAction(
           prevIds.add(`${sc.id}:${it.id}`);
         }
       }
-      const data: CountdownWidgetData =
-        p.mode === 'timer'
-          ? {
-              type: 'countdown',
-              mode: 'timer',
-              title: p.title.trim(),
-              accentColor: normalizeHexColor(p.accentColor, '#007aff'),
-              durationSec: Math.max(60, p.durationSec || 1500),
-              remainingSec: Math.max(60, p.durationSec || 1500),
-              endTime: null,
-              status: 'idle',
-            }
-          : {
-              type: 'countdown',
-              mode: 'date',
-              title: p.title.trim(),
-              accentColor: normalizeHexColor(p.accentColor, '#007aff'),
-              targetDate: DATE_RE.test(p.targetDate) ? p.targetDate : getLocalDateKey(),
-            };
+      const data: CountdownWidgetData = {
+        type: 'countdown',
+        mode: 'timer',
+        title: cleanTitle,
+        accentColor,
+        durationSec: Math.max(60, p.durationSec || 1500),
+        remainingSec: Math.max(60, p.durationSec || 1500),
+        endTime: null,
+        status: 'idle',
+      };
       const added = store.addItemToActiveScreen(data, 1, 1);
       if (!added) {
         return { ok: false, error: '倒数日小组件添加失败' };
@@ -608,6 +2171,39 @@ export function executeProposedAction(
       if (!screen || !item) {
         return { ok: false, error: '目标倒数日小组件不存在' };
       }
+
+      const buildUpdatedCountdownData = (prev: CountdownWidgetData): CountdownWidgetData => {
+        if (prev.mode !== 'date') {
+          return {
+            ...prev,
+            title: p.title.trim() || prev.title,
+            durationSec: Math.max(60, p.durationSec || prev.durationSec || 1500),
+            remainingSec:
+              prev.status === 'running'
+                ? prev.remainingSec
+                : Math.max(60, p.durationSec || prev.durationSec || 1500),
+            accentColor: normalizeHexColor(p.accentColor, prev.accentColor),
+          };
+        }
+        const items = getCountdownDateItemsFromWidget(prev);
+        let targetIdx = p.dateItemId ? items.findIndex((d) => d.id === p.dateItemId) : -1;
+        if (targetIdx === -1) targetIdx = 0;
+        const target = items[targetIdx];
+        const nextItem = {
+          ...target,
+          title: p.title.trim() || target.title,
+          targetDate: DATE_RE.test(p.targetDate) ? p.targetDate : target.targetDate,
+          accentColor: normalizeHexColor(p.accentColor, target.accentColor || prev.accentColor),
+          repeat:
+            p.repeat === 'yearly' ? 'yearly' : p.repeat === 'none' ? 'none' : target.repeat,
+        };
+        const nextDates = items.map((d, idx) => (idx === targetIdx ? nextItem : d));
+        return {
+          ...prev,
+          ...syncCountdownDateItemsPatch(nextDates),
+        };
+      };
+
       if (typeof p.stackIndex === 'number') {
         if (item.data.type !== 'stack' || !store.commitGridLayout) {
           return { ok: false, error: '无法更新堆叠中的倒数日小组件' };
@@ -616,24 +2212,8 @@ export function executeProposedAction(
         if (!prevChild || prevChild.type !== 'countdown') {
           return { ok: false, error: '目标倒数日小组件不存在' };
         }
-        const nextChild: CountdownWidgetData =
-          prevChild.mode === 'date'
-            ? {
-                ...prevChild,
-                title: p.title.trim() || prevChild.title,
-                targetDate: DATE_RE.test(p.targetDate) ? p.targetDate : prevChild.targetDate,
-                accentColor: normalizeHexColor(p.accentColor, prevChild.accentColor),
-              }
-            : {
-                ...prevChild,
-                title: p.title.trim() || prevChild.title,
-                durationSec: Math.max(60, p.durationSec || prevChild.durationSec || 1500),
-                remainingSec:
-                  prevChild.status === 'running'
-                    ? prevChild.remainingSec
-                    : Math.max(60, p.durationSec || prevChild.durationSec || 1500),
-                accentColor: normalizeHexColor(p.accentColor, prevChild.accentColor),
-              };
+        const prevSnapshot = structuredClone(prevChild);
+        const nextChild = buildUpdatedCountdownData(prevChild);
         const nextItems = item.data.items.map((child, idx) =>
           idx === p.stackIndex ? nextChild : child
         );
@@ -650,7 +2230,7 @@ export function executeProposedAction(
             screenId: screen.id,
             itemId: item.id,
             stackIndex: p.stackIndex,
-            previousData: { ...prevChild },
+            previousData: prevSnapshot,
           },
         };
       }
@@ -658,24 +2238,9 @@ export function executeProposedAction(
       if (item.data.type !== 'countdown' || !store.updateScreenItem) {
         return { ok: false, error: '目标倒数日小组件不存在' };
       }
-      const prevData = { ...item.data };
-      const patch: Partial<CountdownWidgetData> =
-        prevData.mode === 'date'
-          ? {
-              title: p.title.trim() || prevData.title,
-              targetDate: DATE_RE.test(p.targetDate) ? p.targetDate : prevData.targetDate,
-              accentColor: normalizeHexColor(p.accentColor, prevData.accentColor),
-            }
-          : {
-              title: p.title.trim() || prevData.title,
-              durationSec: Math.max(60, p.durationSec || prevData.durationSec || 1500),
-              remainingSec:
-                prevData.status === 'running'
-                  ? prevData.remainingSec
-                  : Math.max(60, p.durationSec || prevData.durationSec || 1500),
-              accentColor: normalizeHexColor(p.accentColor, prevData.accentColor),
-            };
-      store.updateScreenItem(screen.id, item.id, patch);
+      const prevData = structuredClone(item.data);
+      const nextData = buildUpdatedCountdownData(prevData);
+      store.updateScreenItem(screen.id, item.id, nextData);
       return {
         ok: true,
         undoData: {
@@ -695,6 +2260,23 @@ export function executeProposedAction(
       if (!screen || !item) {
         return { ok: false, error: '目标倒数日小组件不存在' };
       }
+
+      const tryRemoveSingleDateItem = (
+        prev: CountdownWidgetData
+      ): Partial<CountdownWidgetData> | null => {
+        if (prev.mode !== 'date') return null;
+        const items = getCountdownDateItemsFromWidget(prev);
+        if (items.length <= 1) return null;
+        let removeIdx = p.dateItemId ? items.findIndex((d) => d.id === p.dateItemId) : -1;
+        if (removeIdx === -1) {
+          const lower = p.title.trim().toLowerCase();
+          removeIdx = items.findIndex((d) => (d.title || '').trim().toLowerCase() === lower);
+        }
+        if (removeIdx === -1) return null;
+        const nextDates = items.filter((_, idx) => idx !== removeIdx);
+        return syncCountdownDateItemsPatch(nextDates);
+      };
+
       if (typeof p.stackIndex === 'number') {
         if (item.data.type !== 'stack' || !store.commitGridLayout) {
           return { ok: false, error: '无法删除堆叠中的倒数日小组件' };
@@ -703,6 +2285,31 @@ export function executeProposedAction(
         if (!prevChild || prevChild.type !== 'countdown') {
           return { ok: false, error: '目标倒数日小组件不存在' };
         }
+        const partialPatch = tryRemoveSingleDateItem(prevChild);
+        if (partialPatch) {
+          const prevSnapshot = structuredClone(prevChild);
+          const nextChild: CountdownWidgetData = { ...prevChild, ...partialPatch };
+          const nextItems = item.data.items.map((child, idx) =>
+            idx === p.stackIndex ? nextChild : child
+          );
+          const nextLayout = screen.layout.map((it) =>
+            it.id === item.id && it.data.type === 'stack'
+              ? { ...it, data: { ...it.data, items: nextItems } }
+              : it
+          );
+          store.commitGridLayout(screen.id, nextLayout);
+          return {
+            ok: true,
+            undoData: {
+              type: 'restore_updated_countdown',
+              screenId: screen.id,
+              itemId: item.id,
+              stackIndex: p.stackIndex,
+              previousData: prevSnapshot,
+            },
+          };
+        }
+
         const previousStackItems = item.data.items.map((c) => ({ ...c }));
         const remaining = item.data.items.filter((_, idx) => idx !== p.stackIndex);
         const nextLayout =
@@ -737,7 +2344,24 @@ export function executeProposedAction(
         };
       }
 
-      if (item.data.type !== 'countdown' || !store.removeScreenItem) {
+      if (item.data.type !== 'countdown') {
+        return { ok: false, error: '目标倒数日小组件不存在' };
+      }
+      const partialPatch = tryRemoveSingleDateItem(item.data);
+      if (partialPatch && store.updateScreenItem) {
+        const prevSnapshot = structuredClone(item.data);
+        store.updateScreenItem(screen.id, item.id, partialPatch);
+        return {
+          ok: true,
+          undoData: {
+            type: 'restore_updated_countdown',
+            screenId: screen.id,
+            itemId: item.id,
+            previousData: prevSnapshot,
+          },
+        };
+      }
+      if (!store.removeScreenItem) {
         return { ok: false, error: '目标倒数日小组件不存在' };
       }
       const previousItem = structuredClone(item);
@@ -1091,13 +2715,16 @@ export function executeProposedAction(
     case 'forward_email':
     case 'mark_spam':
     case 'move_email':
+    case 'block_sender':
+    case 'unsubscribe_email':
       return { ok: false, error: '邮件操作需在确认卡片中逐条异步执行' };
   }
 }
 
 export function revertProposedAction(
   undoData: AiActionUndoData | undefined,
-  store: AiActionStoreDeps
+  store: AiActionStoreDeps,
+  getLatestStore?: () => AiActionStoreDeps
 ): { ok: boolean; error?: string } {
   if (!undoData) {
     return { ok: false, error: '当前操作不支持撤销' };
@@ -1108,9 +2735,205 @@ export function revertProposedAction(
       store.removeCalendarEvent(undoData.id);
       return { ok: true };
 
+    case 'revert_update_calendar_event':
+      if (!store.updateCalendarEvent) {
+        return { ok: false, error: '当前环境不支持撤销日程修改' };
+      }
+      store.updateCalendarEvent(undoData.id, undoData.previous);
+      return { ok: true };
+
+    case 'revert_batch_update_calendar_events':
+      if (!store.updateCalendarEvent) {
+        return { ok: false, error: '当前环境不支持撤销批量日程修改' };
+      }
+      for (const it of undoData.items) {
+        store.updateCalendarEvent(it.id, it.previous);
+      }
+      return { ok: true };
+
+    case 'remove_created_calendar':
+      if (!store.removeCalendar) {
+        return { ok: false, error: '当前环境不支持撤销新建日历' };
+      }
+      store.removeCalendar(undoData.id);
+      return { ok: true };
+
+    case 'revert_update_calendar':
+      if (!store.updateCalendar) {
+        return { ok: false, error: '当前环境不支持撤销日历修改' };
+      }
+      store.updateCalendar(undoData.id, undoData.previous);
+      return { ok: true };
+
+    case 'restore_deleted_calendar':
+      if (!store.restoreCalendarSnapshot) {
+        return { ok: false, error: '当前环境不支持恢复已删除日历' };
+      }
+      store.restoreCalendarSnapshot({
+        calendar: undoData.calendar,
+        originalIndex: undoData.originalIndex,
+        events: undoData.events,
+      });
+      return { ok: true };
+
+    case 'revert_update_calendar_prefs':
+      if (!store.updateCalendarPrefs) {
+        return { ok: false, error: '当前环境不支持撤销日历偏好修改' };
+      }
+      store.updateCalendarPrefs(undoData.previous);
+      return { ok: true };
+
+    case 'revert_refresh_calendar_subscriptions': {
+      for (const id of undoData.addedEventIds) {
+        store.removeCalendarEvent(id);
+      }
+      if (undoData.previousEvents.length > 0) {
+        store.restoreCalendarEvents(undoData.previousEvents);
+      }
+      if (store.updateCalendar) {
+        for (const c of undoData.previousCalendars) {
+          store.updateCalendar(c.id, { lastSyncedAt: c.lastSyncedAt });
+        }
+      }
+      return { ok: true };
+    }
+
+    case 'revert_scoped_calendar_event': {
+      for (const id of undoData.createdEventIds) {
+        store.removeCalendarEvent(id);
+      }
+      if (!store.updateCalendarEvent) {
+        return { ok: false, error: '当前环境不支持撤销日程修改' };
+      }
+      store.updateCalendarEvent(undoData.originalEventId, undoData.previous);
+      return { ok: true };
+    }
+
+    case 'revert_plan_time_blocks': {
+      for (const id of undoData.createdEventIds) {
+        store.removeCalendarEvent(id);
+      }
+      for (const td of undoData.previousTodos) {
+        store.updateTodo(td.id, { dueDate: td.dueDate, dueTime: td.dueTime });
+      }
+      return { ok: true };
+    }
+
+    case 'revert_calendar_notifications': {
+      if (!store.updateCalendarPrefs) {
+        return { ok: false, error: '当前环境不支持撤销通知处理' };
+      }
+      store.updateCalendarPrefs({ notifications: undoData.previous });
+      return { ok: true };
+    }
+
+    case 'revert_manage_calendar_groups': {
+      if (!store.updateCalendarPrefs) {
+        return { ok: false, error: '当前环境不支持撤销分组修改' };
+      }
+      store.updateCalendarPrefs({ calendarGroups: undoData.previousGroups });
+      if (store.updateCalendar) {
+        for (const c of undoData.previousCalendarGroupNames) {
+          store.updateCalendar(c.id, { groupName: c.groupName });
+        }
+      }
+      return { ok: true };
+    }
+
+    case 'revert_update_calendar_widget': {
+      const screen = (store.screens ?? []).find((sc) => sc.id === undoData.screenId);
+      const item = screen?.layout.find((it) => it.id === undoData.itemId);
+      if (!screen || !item) {
+        return { ok: false, error: '目标日历小组件不存在' };
+      }
+      if (typeof undoData.stackIndex === 'number') {
+        if (item.data.type !== 'stack' || !store.commitGridLayout) {
+          return { ok: false, error: '无法撤销堆叠日历小组件修改' };
+        }
+        const nextItems = item.data.items.map((child, idx) =>
+          idx === undoData.stackIndex && child.type === 'calendar'
+            ? { ...child, ...undoData.previous }
+            : child
+        );
+        const nextLayout = screen.layout.map((it) =>
+          it.id === item.id && it.data.type === 'stack'
+            ? { ...it, data: { ...it.data, items: nextItems } }
+            : it
+        );
+        store.commitGridLayout(screen.id, nextLayout);
+        return { ok: true };
+      }
+      if (!store.updateScreenItem) {
+        return { ok: false, error: '当前环境不支持撤销日历小组件修改' };
+      }
+      store.updateScreenItem(screen.id, item.id, undoData.previous);
+      return { ok: true };
+    }
+
+    case 'restore_calendar_event_attachment': {
+      if (!store.updateCalendarEvent) {
+        return { ok: false, error: '当前环境不支持恢复附件' };
+      }
+      store.updateCalendarEvent(undoData.eventId, {
+        attachments: undoData.previousAttachments,
+      });
+      return { ok: true };
+    }
+
     case 'remove_created_todo':
       store.removeTodo(undoData.id);
       return { ok: true };
+
+    case 'remove_created_todos':
+      for (let i = undoData.ids.length - 1; i >= 0; i -= 1) {
+        store.removeTodo(undoData.ids[i]);
+      }
+      return { ok: true };
+
+    case 'revert_reorder_todos': {
+      if (!store.reorderTodos) {
+        return { ok: false, error: '当前环境不支持撤销待办排序' };
+      }
+      for (let i = 0; i < undoData.previousTodos.length; i += 1) {
+        const targetId = undoData.previousTodos[i].id;
+        const latest = getLatestStore ? getLatestStore().todos : store.todos;
+        const curIdx = latest.findIndex((t) => t.id === targetId);
+        if (curIdx !== -1 && curIdx !== i && i < latest.length) {
+          store.reorderTodos(targetId, latest[i].id);
+        }
+      }
+      return { ok: true };
+    }
+
+    case 'revert_update_todo_widget': {
+      const screen = (store.screens ?? []).find((sc) => sc.id === undoData.screenId);
+      const item = screen?.layout.find((it) => it.id === undoData.itemId);
+      if (!screen || !item) {
+        return { ok: false, error: '目标提醒事项小组件不存在' };
+      }
+      if (typeof undoData.stackIndex === 'number') {
+        if (item.data.type !== 'stack' || !store.commitGridLayout) {
+          return { ok: false, error: '无法撤销堆叠中的提醒事项小组件' };
+        }
+        const nextItems = item.data.items.map((child, idx) =>
+          idx === undoData.stackIndex && child.type === 'todo'
+            ? { ...child, ...undoData.previous }
+            : child
+        );
+        const nextLayout = screen.layout.map((it) =>
+          it.id === item.id && it.data.type === 'stack'
+            ? { ...it, data: { ...it.data, items: nextItems } }
+            : it
+        );
+        store.commitGridLayout(screen.id, nextLayout);
+        return { ok: true };
+      }
+      if (item.data.type !== 'todo' || !store.updateScreenItem) {
+        return { ok: false, error: '无法撤销提醒事项小组件设置' };
+      }
+      store.updateScreenItem(screen.id, item.id, undoData.previous);
+      return { ok: true };
+    }
 
     case 'revert_update_todo':
       store.updateTodo(undoData.id, undoData.previous);
@@ -1174,6 +2997,73 @@ export function revertProposedAction(
     case 'remove_created_note':
       store.removeNote(undoData.id);
       return { ok: true };
+
+    case 'revert_update_note':
+      if (!store.updateNote) {
+        return { ok: false, error: '当前环境不支持撤销备忘录修改' };
+      }
+      store.updateNote(undoData.id, undoData.previous);
+      return { ok: true };
+
+    case 'revert_batch_update_notes':
+      if (!store.updateNote) {
+        return { ok: false, error: '当前环境不支持撤销批量备忘录修改' };
+      }
+      for (const it of undoData.items) {
+        store.updateNote(it.id, it.previous);
+      }
+      return { ok: true };
+
+    case 'remove_created_note_folder':
+      if (!store.removeNoteFolder) {
+        return { ok: false, error: '当前环境不支持撤销新建文件夹' };
+      }
+      store.removeNoteFolder(undoData.id);
+      return { ok: true };
+
+    case 'revert_rename_note_folder':
+      if (!store.renameNoteFolder) {
+        return { ok: false, error: '当前环境不支持撤销重命名文件夹' };
+      }
+      store.renameNoteFolder(undoData.id, undoData.previousName);
+      return { ok: true };
+
+    case 'restore_deleted_note_folder':
+      if (!store.restoreNoteFolderSnapshot) {
+        return { ok: false, error: '当前环境不支持恢复已删除文件夹' };
+      }
+      store.restoreNoteFolderSnapshot({
+        folder: undoData.folder,
+        originalIndex: undoData.originalIndex,
+        affectedNotes: undoData.affectedNotes,
+      });
+      return { ok: true };
+
+    case 'revert_pin_note_to_widget': {
+      const screen = (store.screens ?? []).find((sc) => sc.id === undoData.screenId);
+      if (!screen) return { ok: false, error: '目标桌面不存在' };
+      const restorePatch: Partial<NotepadWidgetData> = {
+        pinnedNoteId: undoData.previousPinnedNoteId,
+        viewType: undoData.previousViewType,
+      };
+      if (typeof undoData.stackIndex === 'number') {
+        if (!store.commitGridLayout) return { ok: false, error: '当前环境不支持撤销堆叠小组件' };
+        const nextLayout = screen.layout.map((it) => {
+          if (it.id !== undoData.itemId || it.data.type !== 'stack') return it;
+          const nextItems = it.data.items.map((child, idx) =>
+            idx === undoData.stackIndex && child.type === 'notepad'
+              ? { ...child, ...restorePatch }
+              : child
+          );
+          return { ...it, data: { ...it.data, items: nextItems } };
+        });
+        store.commitGridLayout(screen.id, nextLayout);
+        return { ok: true };
+      }
+      if (!store.updateScreenItem) return { ok: false, error: '当前环境不支持撤销小组件' };
+      store.updateScreenItem(screen.id, undoData.itemId, restorePatch);
+      return { ok: true };
+    }
 
     case 'remove_created_habit':
       store.removeHabit(undoData.id);
@@ -1371,6 +3261,7 @@ export function revertProposedAction(
     case 'delete_created_draft':
     case 'revert_spam_email':
     case 'revert_move_email':
+    case 'delete_created_gmail_filters':
       return { ok: false, error: '邮件撤销恢复需在确认卡片中异步执行' };
   }
 }

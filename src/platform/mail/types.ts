@@ -26,12 +26,21 @@ export interface MailAttachmentInput {
   size: number;
 }
 
+export interface MailUnsubscribeInfo {
+  httpsUrl?: string;
+  mailtoAddress?: string;
+  mailtoSubject?: string;
+  mailtoBody?: string;
+  oneClick: boolean;
+}
+
 export interface MailMessageDetail extends MailMessageSummary {
   to?: string;
   cc?: string;
   bodyText: string;
   truncated: boolean;
   attachments?: MailAttachmentMeta[];
+  unsubscribe?: MailUnsubscribeInfo;
 }
 
 export interface MailThreadDetail {
@@ -54,6 +63,7 @@ export type MailErrorCode =
   | 'WEB_ENV_UNSUPPORTED'
   | 'MISSING_CLIENT_ID'
   | 'PERMISSION_DENIED'
+  | 'SCOPE_MISSING'
   | 'OAUTH_CANCELLED'
   | 'OAUTH_FAILED'
   | 'NOT_CONNECTED'
@@ -274,4 +284,44 @@ export interface MailStarResult {
 export interface MailBatchRestoreResult {
   restored: MailRestoreResult[];
   failed: MailBatchItemFailure[];
+}
+
+export type GmailFilterActionMode = 'trash' | 'spam' | 'archive';
+
+export interface GmailSenderFilter {
+  id: string;
+  from: string;
+  query?: string;
+  addLabelIds?: string[];
+  removeLabelIds?: string[];
+}
+
+export interface GmailBlockSendersResult {
+  created: Array<{ filterId: string; sender: string }>;
+  skipped: Array<{ sender: string; reason: 'already_exists' }>;
+  failed: Array<{ sender: string; error: string; code?: MailErrorCode }>;
+  mode: GmailFilterActionMode;
+  createdAt: number;
+}
+
+export type MailUnsubscribeMethod = 'one_click' | 'mailto' | 'open_url';
+
+export interface MailUnsubscribeTarget {
+  provider: MailProvider;
+  messageId?: string;
+  from?: string;
+  subject?: string;
+  method: MailUnsubscribeMethod;
+  httpsUrl?: string;
+  mailtoAddress?: string;
+  mailtoSubject?: string;
+  mailtoBody?: string;
+}
+
+export interface MailUnsubscribeItemResult {
+  key: string;
+  ok: boolean;
+  method: MailUnsubscribeMethod;
+  fallbackOpenUrl?: string;
+  error?: string;
 }

@@ -4,6 +4,7 @@ import {
   Copy,
   Link2,
   Loader2,
+  Mail,
   ShieldCheck,
   Unlink,
 } from 'lucide-react';
@@ -26,7 +27,9 @@ import { LiquidSwitch } from '../../ui/LiquidControls';
 import {
   getSettingsButtonClasses,
   getSettingsFieldClass,
+  SETTINGS_NAV_ICON_STYLES,
   SettingsGroup,
+  SettingsPageHero,
   SettingsRow,
   type SettingsStatusMsg,
 } from './settingsPrimitives';
@@ -190,30 +193,21 @@ export const MailSettingsPane: React.FC<MailSettingsPaneProps> = ({
   );
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-1 px-1">
-        <div
-          className={`text-[14px] font-semibold ${
-            isDark ? 'text-white/92' : 'text-[#1d1d1f]'
-          }`}
-        >
-          {t.mailSettingsTitle}
-        </div>
-        <p
-          className={`text-[12px] leading-relaxed ${
-            isDark ? 'text-white/56' : 'text-[#6e6e73]'
-          }`}
-        >
-          {t.mailSettingsDesc}
-        </p>
-      </div>
+    <div className="min-w-0 space-y-5">
+      <SettingsPageHero
+        icon={<Mail className="h-[26px] w-[26px] text-white" strokeWidth={2} />}
+        iconStyle={SETTINGS_NAV_ICON_STYLES.mail}
+        title={t.mailSettingsTitle}
+        description={t.mailSettingsDesc}
+        dark={isDark}
+      />
 
       {!oauthSupported && (
         <div
-          className={`rounded-[11px] px-3.5 py-2.5 text-[12px] leading-relaxed ${
+          className={`rounded-[16px] px-4 py-3 text-[12px] leading-relaxed ${
             isDark
               ? 'bg-[#ff9f0a]/12 text-[#ffd479] ring-1 ring-inset ring-[#ff9f0a]/28'
-              : 'bg-[#ff9500]/[0.09] text-[#9a5700] ring-1 ring-inset ring-[#ff9500]/22'
+              : 'bg-[#ff9500]/[0.08] text-[#9a5700] ring-1 ring-inset ring-[#ff9500]/22'
           }`}
         >
           {t.mailSettingsWebNotice}

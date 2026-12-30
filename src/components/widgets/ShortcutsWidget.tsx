@@ -1,6 +1,6 @@
 import React from 'react';
-import { ExternalLink, MoonStar, Settings, Sparkles, Zap } from 'lucide-react';
-import type { ShortcutActionItem, ShortcutsWidgetData } from '../../types';
+import { ExternalLink, Settings, Sparkles, Zap } from 'lucide-react';
+import type { ShortcutActionItem, ShortcutActionType, ShortcutsWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { openLink } from '../../platform/browser';
@@ -20,6 +20,17 @@ interface ShortcutsWidgetProps {
   onOpenSettings?: () => void;
 }
 
+const SUPPORTED_SHORTCUT_ACTIONS = new Set<ShortcutActionType>([
+  'open_urls',
+  'toggle_theme',
+  'open_settings',
+]);
+
+export function filterSupportedShortcutItems(items?: ShortcutActionItem[]): ShortcutActionItem[] {
+  const valid = (items || []).filter((it) => SUPPORTED_SHORTCUT_ACTIONS.has(it.actionType));
+  return valid.length > 0 ? valid : createDefaultShortcutItems();
+}
+
 export function createDefaultShortcutItems(): ShortcutActionItem[] {
   return [
     {
@@ -34,12 +45,6 @@ export function createDefaultShortcutItems(): ShortcutActionItem[] {
       label: '深浅外观',
       color: '#5856d6',
       actionType: 'toggle_theme',
-    },
-    {
-      id: 'sc-saver',
-      label: '开启屏保',
-      color: '#34c759',
-      actionType: 'start_screensaver',
     },
     {
       id: 'sc-settings',
@@ -60,14 +65,13 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
 }) => {
   const t = useT();
   const updateSettings = useAppStore((s) => s.updateSettings);
-  const setScreensaverActive = useAppStore((s) => s.setScreensaverActive);
   const surface = useWidgetSurface();
 
   const isDark = surface.isDark;
   const is1x1 = widthCells === 1 && heightCells === 1;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
-  const items = data.items && data.items.length > 0 ? data.items : createDefaultShortcutItems();
+  const items = filterSupportedShortcutItems(data.items);
   const visibleItems = is1x1 ? items.slice(0, 1) : is2x2 ? items.slice(0, 4) : items.slice(0, 2);
 
   const runAction = (e: React.MouseEvent, item: ShortcutActionItem) => {
@@ -82,9 +86,6 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
       case 'toggle_theme':
         updateSettings({ theme: isDark ? 'light' : 'dark' });
         break;
-      case 'start_screensaver':
-        setScreensaverActive(true);
-        break;
       case 'open_settings':
         onOpenSettings?.();
         break;
@@ -95,8 +96,6 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
     switch (item.actionType) {
       case 'toggle_theme':
         return <Sparkles className="h-[1.7vmin] w-[1.7vmin]" />;
-      case 'start_screensaver':
-        return <MoonStar className="h-[1.7vmin] w-[1.7vmin]" />;
       case 'open_settings':
         return <Settings className="h-[1.7vmin] w-[1.7vmin]" />;
       case 'open_urls':

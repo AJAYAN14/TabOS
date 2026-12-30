@@ -46,6 +46,7 @@ interface AiAssistantModalProps {
   initialDraftOnly?: boolean;
   onConsumeInitialPrompt?: () => void;
   onOpenAiSettings: () => void;
+  onOpenNote?: (noteId: string) => void;
   onMinimizeWindow?: (
     dialogEl: HTMLDivElement | null,
     onBeforeMinimize?: () => void
@@ -64,6 +65,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   initialDraftOnly = false,
   onConsumeInitialPrompt,
   onOpenAiSettings,
+  onOpenNote,
   onMinimizeWindow,
   dialogElementRef,
   backdropElementRef,
@@ -115,6 +117,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   const todos = useAppStore((s) => s.todos);
   const habits = useAppStore((s) => s.habits);
   const notes = useAppStore((s) => s.notes);
+  const noteFolders = useAppStore((s) => s.noteFolders);
   const accountDisplay = useAccountDisplay();
   const showToast = useToastStore((s) => s.showToast);
 
@@ -478,6 +481,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                       isFullscreen={session.isFullscreen}
                       calendars={calendars}
                       todoLists={todoLists}
+                      noteFolders={noteFolders}
+                      pendingActionIds={actions.pendingActionIds}
                       accountDisplay={accountDisplay}
                       textSecondary={textSecondary}
                       primaryBtnClass={primaryBtnClass}
@@ -490,6 +495,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                       onCancelAction={actions.handleCancelAction}
                       onUndoAction={actions.handleUndoAction}
                       onConfirmAll={actions.handleConfirmAllInMessage}
+                      onOpenNote={onOpenNote}
                     />
                   ))}
                 </div>

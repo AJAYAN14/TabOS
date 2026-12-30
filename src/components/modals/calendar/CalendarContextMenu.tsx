@@ -19,6 +19,7 @@ import type {
   CalendarEvent,
   CalendarGroup,
   CalendarPrefs,
+  HolidayRegion,
 } from '../../../types';
 import {
   CALENDAR_COLORS,
@@ -77,6 +78,8 @@ interface CalendarContextMenuProps {
   onChangeWeekStartsOn: (weekStartsOn: 0 | 1) => void;
   onToggleRemindersLayer: () => void;
   onToggleHolidaysLayer: () => void;
+  onChangeHolidayRegion?: (region: HolidayRegion) => void;
+  onSyncCnHolidays?: () => void;
   onToggleAllDayEvents?: () => void;
   onToggleCompletedReminders?: () => void;
   onToggleTravelTime?: () => void;
@@ -114,6 +117,8 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
   onChangeWeekStartsOn,
   onToggleRemindersLayer,
   onToggleHolidaysLayer,
+  onChangeHolidayRegion,
+  onSyncCnHolidays,
   onToggleAllDayEvents,
   onToggleCompletedReminders,
   onToggleTravelTime,
@@ -625,19 +630,72 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
               {calendarPrefs.showTravelTime !== false && <Check className="h-3.5 w-3.5" />}
             </button>
           )}
-          {lang === 'zh-CN' && (
-            <button
-              type="button"
-              onClick={() => {
-                onToggleHolidaysLayer();
-                onCloseMenu();
-              }}
-              className={`${itemClass} justify-between`}
-            >
-              <span>{t.calendarLayerHolidays}</span>
-              {calendarPrefs.showHolidays && <Check className="h-3.5 w-3.5" />}
-            </button>
+          <button
+            type="button"
+            onClick={() => {
+              onToggleHolidaysLayer();
+              onCloseMenu();
+            }}
+            className={`${itemClass} justify-between`}
+          >
+            <span>{t.calendarLayerHolidays}</span>
+            {calendarPrefs.showHolidays && <Check className="h-3.5 w-3.5" />}
+          </button>
+          {onChangeHolidayRegion && (
+            <>
+              <div className={dividerClass} />
+              <div
+                className={`px-2.5 pt-1 pb-0.5 text-[11px] font-semibold ${
+                  systemDark ? 'text-white/45' : 'text-[#8e8e93]'
+                }`}
+              >
+                {t.calendarHolidayRegionLabel}
+              </div>
+              {(
+                [
+                  { id: 'auto', label: t.calendarHolidayRegionAuto },
+                  { id: 'cn', label: t.calendarHolidayRegionCN },
+                  { id: 'us', label: t.calendarHolidayRegionUS },
+                  { id: 'uk', label: t.calendarHolidayRegionUK },
+                  { id: 'global', label: t.calendarHolidayRegionGlobal },
+                ] as const
+              ).map((opt) => {
+                const active = (calendarPrefs.holidayRegion ?? 'auto') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      onChangeHolidayRegion(opt.id);
+                      onCloseMenu();
+                    }}
+                    className={`${itemClass} justify-between`}
+                  >
+                    <span>{opt.label}</span>
+                    {active && <Check className="h-3.5 w-3.5" />}
+                  </button>
+                );
+              })}
+            </>
           )}
+          {onSyncCnHolidays &&
+            ((calendarPrefs.holidayRegion ?? 'auto') === 'cn' ||
+              ((calendarPrefs.holidayRegion ?? 'auto') === 'auto' && lang === 'zh-CN')) && (
+              <>
+                <div className={dividerClass} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSyncCnHolidays();
+                    onCloseMenu();
+                  }}
+                  className={itemClass}
+                >
+                  <RefreshCw className="h-[13.5px] w-[13.5px] shrink-0 opacity-85" />
+                  <span>{t.calendarHolidaySyncNow}</span>
+                </button>
+              </>
+            )}
         </div>
       )}
     </div>,

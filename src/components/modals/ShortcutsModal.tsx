@@ -9,7 +9,7 @@ import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { Modal, macFieldClass } from '../ui/Modal';
 import { MacSelect } from '../ui/MacPickers';
-import { createDefaultShortcutItems } from '../widgets/ShortcutsWidget';
+import { filterSupportedShortcutItems } from '../widgets/ShortcutsWidget';
 
 interface ShortcutsModalProps {
   open: boolean;
@@ -30,7 +30,7 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
   const systemDark = useSystemDark();
   if (!open || !data) return null;
 
-  const items = data.items && data.items.length > 0 ? data.items : createDefaultShortcutItems();
+  const items = filterSupportedShortcutItems(data.items);
   const labelClass = systemDark ? 'text-white/58' : 'text-[#6e6e73]';
 
   const updateItem = (id: string, patch: Partial<ShortcutActionItem>) => {
@@ -99,7 +99,6 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
                     { value: 'open_urls', label: t.shortcutsActionOpenUrls },
                     { value: 'toggle_theme', label: t.shortcutsActionToggleTheme },
                     { value: 'open_settings', label: t.shortcutsActionOpenSettings },
-                    { value: 'start_screensaver', label: t.shortcutsActionScreensaver },
                   ]}
                   dark={systemDark}
                   size="sm"

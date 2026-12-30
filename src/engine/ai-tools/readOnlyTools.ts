@@ -5,9 +5,32 @@ import type {
   TodoItem,
   WeatherWidgetData,
 } from '../../types';
-import { addDaysToDateKey, getOccurrencesForDate } from '../calendar';
+import { addDaysToDateKey, getLunarDateInfo, getOccurrencesForDate, parseTimeMinutes } from '../calendar';
+import {
+  collectRegionalHolidaySpans,
+  fetchCnHolidaysForYear,
+  getCnOfficialHolidayDaysForYear,
+  mergeCnHolidayDaysToSpans,
+  resolveHolidayRegion,
+  shouldFetchCnHolidayYear,
+} from '../holidays';
 import { computeTodoCounts, getLocalDateKey, isTodoOverdue } from '../todo';
 import { isHabitScheduledToday } from '../habits';
+import { extractChecklistItems, extractNoteTitleAndPreview } from '../noteMarkdown';
+import {
+  ALL_NOTES_FOLDER_ID,
+  DEFAULT_NOTE_FOLDER_ID,
+  TRASH_FOLDER_ID,
+  getNoteCreatedTime,
+  getNoteFolderId,
+  getNoteTime,
+  isNoteDeleted,
+  noteHasAttachment,
+  noteHasChecklist,
+  noteHasTable,
+  noteToMarkdown,
+} from '../../components/modals/notepad/notesUtils';
+import { loadImageFromDB } from '../../platform/storage';
 import type { AiToolCall } from '../../platform/ai';
 import { fetchWeatherSnapshot, searchWeatherCities } from '../../platform/weather';
 import { fetchRssFeed } from '../../platform/rss';
@@ -23,13 +46,19 @@ import {
   type SystemCpuUsageSnapshot,
 } from '../../platform/browser';
 import {
+  listGmailSenderFilters,
   listMailFolders,
   queryMailMessages,
   readMailMessage,
   readMailThread,
 } from '../../platform/mail/service';
-import type { MailFolder, MailProvider } from '../../platform/mail/types';
-import type { AiRssUpdateEvent, AiWeatherUpdateEvent, AiWorkspaceSnapshot } from './types';
+import { MailServiceError, type MailFolder, type MailProvider } from '../../platform/mail/types';
+import type {
+  AiHolidayCacheUpdateEvent,
+  AiRssUpdateEvent,
+  AiWeatherUpdateEvent,
+  AiWorkspaceSnapshot,
+} from './types';
 import {
   expandCountdownEntries,
   formatDateOffset,
@@ -521,13 +550,161 @@ async function executeQuerySystemStatusTool(): Promise<string> {
   });
 }
 
+async function executeQueryHolidaysTool(
+  args: Record<string, unknown>,
+  snapshot: AiWorkspaceSnapshot,
+  now: Date,
+  onHolidaysUpdated?: (event: AiHolidayCacheUpdateEvent) => void
+): Promise<string> {
+  const rawYear = typeof args.year === 'number' && Number.isFinite(args.year)
+    ? Math.trunc(args.year)
+    : now.getFullYear();
+  const year = Math.max(2007, Math.min(2100, rawYear));
+  const holidayName =
+    typeof args.holidayName === 'string' ? args.holidayName.trim().toLowerCase() : '';
+  const onlyWorkdays = Boolean(args.onlyWorkdays);
+  const forceRefresh = Boolean(args.refresh);
+  const nowMs = now.getTime();
+
+  const region = onlyWorkdays
+    ? 'cn'
+    : resolveHolidayRegion(snapshot.calendarPrefs?.holidayRegion, snapshot.lang);
+
+  if (region !== 'cn') {
+    const startDate = new Date(year, 0, 1);
+    const endDate = new Date(year, 11, 31);
+    const spans = collectRegionalHolidaySpans(
+      [
+        {
+          date: startDate,
+          dateKey: `${year}-01-01`,
+          year,
+          month: 0,
+          day: 1,
+          isCurrentMonth: true,
+          isToday: false,
+          isWeekend: false,
+          lunar: getLunarDateInfo(startDate),
+        },
+        {
+          date: endDate,
+          dateKey: `${year}-12-31`,
+          year,
+          month: 11,
+          day: 31,
+          isCurrentMonth: true,
+          isToday: false,
+          isWeekend: false,
+          lunar: getLunarDateInfo(endDate),
+        },
+      ],
+      region,
+      snapshot.lang,
+      snapshot.calendarPrefs?.cachedCnHolidays
+    ).filter((sp) => !holidayName || sp.title.toLowerCase().includes(holidayName));
+
+    return JSON.stringify({
+      ok: true,
+      region,
+      year,
+      source: 'builtin',
+      hasWorkdayAdjustments: false,
+      holidays: spans.map((sp) => ({
+        name: sp.title,
+        startDate: sp.startDate,
+        endDate: sp.endDate,
+      })),
+      workdays: [],
+    });
+  }
+
+  let cachedMap = snapshot.calendarPrefs?.cachedCnHolidays;
+  let refreshed = false;
+  let syncAttempted = false;
+
+  const currentLocal = getCnOfficialHolidayDaysForYear(year, cachedMap);
+  const needsFetch =
+    forceRefresh || shouldFetchCnHolidayYear(year, cachedMap, nowMs);
+
+  if (needsFetch) {
+    syncAttempted = true;
+    const fetchedDays = await fetchCnHolidaysForYear(year);
+    if (fetchedDays && fetchedDays.length > 0) {
+      const cache = { days: fetchedDays, fetchedAt: nowMs };
+      cachedMap = { ...(cachedMap ?? {}), [String(year)]: cache };
+      refreshed = true;
+      onHolidaysUpdated?.({ year, cache });
+    }
+  }
+
+  const resolved = refreshed
+    ? getCnOfficialHolidayDaysForYear(year, cachedMap)
+    : currentLocal;
+
+  const matchedDays = resolved.days.filter(
+    (d) => !holidayName || d.name.toLowerCase().includes(holidayName)
+  );
+
+  const workdayEntries = matchedDays
+    .filter((d) => !d.isOffDay)
+    .map((d) => ({
+      name: d.name,
+      date: d.date,
+    }));
+
+  const offDayEntries = onlyWorkdays
+    ? []
+    : mergeCnHolidayDaysToSpans(matchedDays.filter((d) => d.isOffDay)).map((sp) => ({
+        name: sp.title.replace(/\s*\(休\)$/, ''),
+        startDate: sp.startDate,
+        endDate: sp.endDate,
+      }));
+
+  const hasWorkdayAdjustments = resolved.days.some((d) => !d.isOffDay);
+
+  let note: string | undefined;
+  if (resolved.source === 'none') {
+    note = syncAttempted
+      ? `暂无 ${year} 年节假日数据，联网同步官方 holiday-cn 数据也未成功。`
+      : `暂无 ${year} 年节假日数据。`;
+  } else if (resolved.source === 'builtin' && !hasWorkdayAdjustments) {
+    note = `当前仅读取到内置的 ${year} 年基础放假表，未包含官方调休补班日期${
+      syncAttempted ? '（联网同步官方 holiday-cn 暂未获取到）' : ''
+    }，请如实说明无法确认调休补班，切勿自行猜测。`;
+  } else if (resolved.source === 'synced' && !hasWorkdayAdjustments) {
+    note = `已同步 ${year} 年官方数据，该年度暂无标记为调休补班的日期。`;
+  }
+
+  return JSON.stringify({
+    ok: resolved.source !== 'none',
+    region: 'cn',
+    year,
+    source: resolved.source,
+    refreshed,
+    ...(resolved.fetchedAt ? { syncedAt: new Date(resolved.fetchedAt).toISOString() } : {}),
+    hasWorkdayAdjustments,
+    offDaySpans: offDayEntries,
+    workdays: workdayEntries,
+    ...(note ? { note } : {}),
+  });
+}
+
 export async function executeReadOnlyToolAsync(
   call: AiToolCall,
   snapshot: AiWorkspaceSnapshot,
   now: Date = new Date(),
   onWeatherUpdated?: (event: AiWeatherUpdateEvent) => void,
-  onRssUpdated?: (event: AiRssUpdateEvent) => void
+  onRssUpdated?: (event: AiRssUpdateEvent) => void,
+  onHolidaysUpdated?: (event: AiHolidayCacheUpdateEvent) => void
 ): Promise<string> {
+  if (call.function.name === 'query_holidays') {
+    return executeQueryHolidaysTool(
+      safeParseArgs(call.function.arguments),
+      snapshot,
+      now,
+      onHolidaysUpdated
+    );
+  }
   if (call.function.name === 'query_weather') {
     return executeQueryWeatherTool(
       safeParseArgs(call.function.arguments),
@@ -548,6 +725,73 @@ export async function executeReadOnlyToolAsync(
   }
   if (call.function.name === 'query_system_status') {
     return executeQuerySystemStatusTool();
+  }
+  if (call.function.name === 'read_note_attachment') {
+    const args = safeParseArgs(call.function.arguments);
+    const noteId = typeof args.noteId === 'string' ? args.noteId.trim() : '';
+    const attachmentId = typeof args.attachmentId === 'string' ? args.attachmentId.trim() : '';
+    if (!noteId || !attachmentId) {
+      return JSON.stringify({ ok: false, error: 'noteId and attachmentId are required' });
+    }
+    const note = snapshot.notes.find((n) => n.id === noteId);
+    const att = note?.attachments?.find((a) => a.id === attachmentId);
+    if (!note || !att) {
+      return JSON.stringify({ ok: false, error: '未找到对应的备忘录或附件' });
+    }
+    const dataUrl = await loadImageFromDB(att.id);
+    if (!dataUrl) {
+      return JSON.stringify({ ok: false, error: '本地存储中未找到该附件内容' });
+    }
+    const isImage = att.mimeType.startsWith('image/');
+    if (isImage) {
+      const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+      return JSON.stringify({
+        ok: true,
+        kind: 'image',
+        noteId: note.id,
+        attachment: { id: att.id, name: att.name, mimeType: att.mimeType, size: att.size },
+        ...(match ? { imageMimeType: match[1], imageBase64Length: match[2].length } : {}),
+        message: '已定位本地图片附件。若当前模型支持视觉识别，系统已将图片附加到上下文供分析。',
+      });
+    }
+    const isTextLike =
+      att.mimeType.startsWith('text/') ||
+      att.mimeType === 'application/json' ||
+      /\.(txt|md|markdown|json|csv|xml|yaml|yml|log|ts|tsx|js|jsx|css|html)$/i.test(att.name);
+    if (isTextLike) {
+      try {
+        const commaIdx = dataUrl.indexOf(',');
+        const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : '';
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        const decoded = new TextDecoder('utf-8').decode(bytes);
+        const maxChars = 8000;
+        return JSON.stringify({
+          ok: true,
+          kind: 'text',
+          noteId: note.id,
+          attachment: { id: att.id, name: att.name, mimeType: att.mimeType, size: att.size },
+          content: decoded.slice(0, maxChars),
+          truncated: decoded.length > maxChars,
+        });
+      } catch {
+        return JSON.stringify({
+          ok: false,
+          error: '文本附件解码失败',
+          attachment: { id: att.id, name: att.name, mimeType: att.mimeType, size: att.size },
+        });
+      }
+    }
+    return JSON.stringify({
+      ok: true,
+      kind: 'binary',
+      noteId: note.id,
+      attachment: { id: att.id, name: att.name, mimeType: att.mimeType, size: att.size },
+      message: '该附件为二进制文件，暂仅提供元信息预览。',
+    });
   }
   if (call.function.name === 'query_emails') {
     const args = safeParseArgs(call.function.arguments);
@@ -628,6 +872,7 @@ export async function executeReadOnlyToolAsync(
           bodyText: detail.bodyText,
           truncated: detail.truncated,
           ...(detail.attachments?.length ? { attachments: detail.attachments } : {}),
+          ...(detail.unsubscribe ? { unsubscribe: detail.unsubscribe } : {}),
         },
       });
     } catch (err) {
@@ -678,6 +923,29 @@ export async function executeReadOnlyToolAsync(
       ...(res.errors.length > 0 ? { errors: res.errors } : {}),
     });
   }
+  if (call.function.name === 'list_mail_filters') {
+    try {
+      const filters = await listGmailSenderFilters(snapshot.mailSettings);
+      return JSON.stringify({
+        ok: true,
+        count: filters.length,
+        filters,
+      });
+    } catch (err) {
+      if (err instanceof MailServiceError && err.code === 'SCOPE_MISSING') {
+        return JSON.stringify({
+          ok: false,
+          reason: 'scope_missing',
+          message: err.message,
+        });
+      }
+      return JSON.stringify({
+        ok: false,
+        reason: 'list_filters_failed',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
   return executeReadOnlyTool(call, snapshot, now);
 }
 
@@ -694,11 +962,24 @@ export function executeReadOnlyTool(
       const startDate = normalizeDateString(args.startDate, todayKey);
       const rawEndDate = normalizeDateString(args.endDate, formatDateOffset(now, 7));
       const endDate = rawEndDate >= startDate ? rawEndDate : startDate;
+      const includeHidden = Boolean(args.includeHidden);
+      const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
+      const rawCalFilter =
+        typeof args.calendarId === 'string' ? args.calendarId.trim().toLowerCase() : '';
+      const matchedCalendar = rawCalFilter
+        ? snapshot.calendars.find(
+            (c) =>
+              c.id.toLowerCase() === rawCalFilter ||
+              c.name.toLowerCase() === rawCalFilter ||
+              c.name.toLowerCase().includes(rawCalFilter)
+          )
+        : undefined;
       const calMap = new Map(snapshot.calendars.map((c) => [c.id, c.name]));
 
       const expandedEvents: Array<{
         id: string;
         title: string;
+        calendarId: string;
         calendar: string;
         startDate: string;
         endDate: string;
@@ -706,56 +987,163 @@ export function executeReadOnlyTool(
         startTime: string | null;
         endTime: string | null;
         repeat: CalendarRepeat;
+        repeatUntil?: string;
+        excludedDates?: string[];
+        sourceTodoId?: string;
+        location?: string;
+        url?: string;
+        attachments?: Array<{ id: string; name: string; size: number; type: string }>;
+        travelTimeMinutes?: number;
+        alertMinutes?: number | null;
+        status: 'busy' | 'free';
         notes: string;
       }> = [];
       const seenSingleEventIds = new Set<string>();
-      const maxSpanDays = 90;
+      const conflicts: Array<{
+        dateKey: string;
+        eventA: { id: string; title: string; startTime: string; endTime: string };
+        eventB: { id: string; title: string; startTime: string; endTime: string };
+      }> = [];
+      const seenConflictKeys = new Set<string>();
+      let allDayCount = 0;
+      let timedCount = 0;
+      let busyEventCount = 0;
+      let totalDurationMinutes = 0;
+
+      const formatMins = (mins: number) => {
+        const clamped = Math.max(0, Math.min(24 * 60, Math.round(mins)));
+        return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`;
+      };
+
+      const maxSpanDays = 366;
+      const offset =
+        typeof args.offset === 'number' && Number.isFinite(args.offset) && args.offset >= 0
+          ? Math.floor(args.offset)
+          : 0;
+      const limit =
+        typeof args.limit === 'number' && Number.isFinite(args.limit) && args.limit > 0
+          ? Math.min(200, Math.max(1, Math.floor(args.limit)))
+          : 60;
       let cursor = startDate;
 
       for (let step = 0; step <= maxSpanDays && cursor <= endDate; step += 1) {
         const dayOccurrences = getOccurrencesForDate(
           cursor,
           snapshot.calendarEvents,
-          snapshot.calendars
-        );
+          snapshot.calendars,
+          { includeHiddenCalendars: includeHidden }
+        ).filter((occ) => {
+          if (rawCalFilter) {
+            if (matchedCalendar) {
+              if (occ.event.calendarId !== matchedCalendar.id) return false;
+            } else {
+              return false;
+            }
+          }
+          if (keyword) {
+            const hay = `${occ.event.title} ${occ.event.location ?? ''} ${occ.event.notes ?? ''}`.toLowerCase();
+            if (!hay.includes(keyword)) return false;
+          }
+          return true;
+        });
+
+        const busyTimed = dayOccurrences
+          .filter((occ) => !occ.allDay && (occ.event.status ?? 'busy') !== 'free')
+          .sort((a, b) => a.startMinutes - b.startMinutes);
+        for (let i = 0; i < busyTimed.length; i += 1) {
+          for (let j = i + 1; j < busyTimed.length; j += 1) {
+            const a = busyTimed[i];
+            const b = busyTimed[j];
+            if (b.startMinutes < a.endMinutes) {
+              const pairIds = [a.event.id, b.event.id].sort().join(':');
+              const cKey = `${cursor}:${pairIds}`;
+              if (!seenConflictKeys.has(cKey)) {
+                seenConflictKeys.add(cKey);
+                conflicts.push({
+                  dateKey: cursor,
+                  eventA: {
+                    id: a.event.id,
+                    title: a.event.title,
+                    startTime: formatMins(a.startMinutes),
+                    endTime: formatMins(a.endMinutes),
+                  },
+                  eventB: {
+                    id: b.event.id,
+                    title: b.event.title,
+                    startTime: formatMins(b.startMinutes),
+                    endTime: formatMins(b.endMinutes),
+                  },
+                });
+              }
+            } else {
+              break;
+            }
+          }
+        }
+
         for (const occ of dayOccurrences) {
           const ev = occ.event;
           const repeat = ev.repeat ?? 'none';
+          const status: 'busy' | 'free' = ev.status === 'free' ? 'free' : 'busy';
+          if (occ.allDay) {
+            allDayCount += 1;
+          } else {
+            timedCount += 1;
+            totalDurationMinutes += Math.max(0, occ.endMinutes - occ.startMinutes);
+          }
+          if (status === 'busy') busyEventCount += 1;
+
+          const pushEvent = (evStartDate: string, evEndDate: string) => {
+            expandedEvents.push({
+              id: ev.id,
+              title: ev.title,
+              calendarId: ev.calendarId,
+              calendar: calMap.get(ev.calendarId) ?? ev.calendarId,
+              startDate: evStartDate,
+              endDate: evEndDate,
+              allDay: ev.allDay,
+              startTime: ev.startTime ?? null,
+              endTime: ev.endTime ?? null,
+              repeat,
+              ...(ev.repeatUntil ? { repeatUntil: ev.repeatUntil } : {}),
+              ...(ev.excludedDates && ev.excludedDates.length > 0
+                ? { excludedDates: ev.excludedDates }
+                : {}),
+              ...(ev.sourceTodoId ? { sourceTodoId: ev.sourceTodoId } : {}),
+              ...(ev.location ? { location: ev.location } : {}),
+              ...(ev.url ? { url: ev.url } : {}),
+              ...(ev.attachments && ev.attachments.length > 0
+                ? {
+                    attachments: ev.attachments.map((att) => ({
+                      id: att.id,
+                      name: att.name,
+                      size: att.size,
+                      type: att.type,
+                    })),
+                  }
+                : {}),
+              ...(ev.travelTimeMinutes !== undefined
+                ? { travelTimeMinutes: ev.travelTimeMinutes }
+                : {}),
+              ...(ev.alertMinutes !== undefined ? { alertMinutes: ev.alertMinutes } : {}),
+              status,
+              notes: ev.notes ?? '',
+            });
+          };
+
           if (repeat === 'none') {
             if (seenSingleEventIds.has(ev.id)) continue;
             seenSingleEventIds.add(ev.id);
-            expandedEvents.push({
-              id: ev.id,
-              title: ev.title,
-              calendar: calMap.get(ev.calendarId) ?? ev.calendarId,
-              startDate: ev.startDate,
-              endDate: ev.endDate,
-              allDay: ev.allDay,
-              startTime: ev.startTime ?? null,
-              endTime: ev.endTime ?? null,
-              repeat,
-              notes: ev.notes ?? '',
-            });
+            pushEvent(ev.startDate, ev.endDate);
           } else {
             if (occ.isContinuation && cursor > startDate) continue;
-            expandedEvents.push({
-              id: ev.id,
-              title: ev.title,
-              calendar: calMap.get(ev.calendarId) ?? ev.calendarId,
-              startDate: cursor,
-              endDate: cursor,
-              allDay: ev.allDay,
-              startTime: ev.startTime ?? null,
-              endTime: ev.endTime ?? null,
-              repeat,
-              notes: ev.notes ?? '',
-            });
+            pushEvent(cursor, cursor);
           }
         }
         cursor = addDaysToDateKey(cursor, 1);
       }
 
-      const events = expandedEvents.slice(0, 30);
+      const events = expandedEvents.slice(offset, offset + limit);
 
       const scheduledTodos = snapshot.todos
         .filter((t) => t.dueDate && t.dueDate >= startDate && t.dueDate <= endDate)
@@ -770,22 +1158,328 @@ export function executeReadOnlyTool(
           flagged: Boolean(t.flagged),
         }));
 
+      const region = resolveHolidayRegion(snapshot.calendarPrefs?.holidayRegion, snapshot.lang);
+      const startYear = Number(startDate.slice(0, 4));
+      const endYear = Number(endDate.slice(0, 4));
+      const holidays: Array<{
+        date: string;
+        name: string;
+        isOffDay: boolean;
+      }> = [];
+      let holidaySource: 'synced' | 'builtin' | 'none' = 'none';
+      if (region === 'cn') {
+        for (let y = startYear; y <= endYear; y += 1) {
+          const resolved = getCnOfficialHolidayDaysForYear(y, snapshot.calendarPrefs?.cachedCnHolidays);
+          if (resolved.source === 'synced') holidaySource = 'synced';
+          else if (resolved.source === 'builtin' && holidaySource === 'none') holidaySource = 'builtin';
+          for (const d of resolved.days) {
+            if (d.date >= startDate && d.date <= endDate) {
+              holidays.push({ date: d.date, name: d.name, isOffDay: d.isOffDay });
+            }
+          }
+        }
+      }
+
       return JSON.stringify({
         range: { startDate, endDate },
         calendarEvents: events,
+        offset,
+        limit,
+        truncated: offset + events.length < expandedEvents.length,
+        hasMore: offset + events.length < expandedEvents.length,
         scheduledTodos,
+        stats: {
+          eventCount: expandedEvents.length,
+          allDayCount,
+          timedCount,
+          busyEventCount,
+          totalDurationMinutes,
+          conflictCount: conflicts.length,
+        },
+        ...(conflicts.length > 0 ? { conflicts: conflicts.slice(0, 15) } : {}),
+        ...(holidays.length > 0 ? { holidaySource, holidays } : {}),
+      });
+    }
+
+    case 'summarize_schedule': {
+      const monthStartKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+      const startDate = normalizeDateString(args.startDate, monthStartKey);
+      const rawEndDate = normalizeDateString(args.endDate, formatDateOffset(now, 30));
+      const endDate = rawEndDate >= startDate ? rawEndDate : startDate;
+      const includeHidden = Boolean(args.includeHidden);
+      const calMap = new Map(snapshot.calendars.map((c) => [c.id, c.name]));
+
+      let eventCount = 0;
+      let allDayCount = 0;
+      let timedCount = 0;
+      let totalDurationMinutes = 0;
+      let conflictCount = 0;
+      const byCalendar = new Map<string, { calendarId: string; name: string; count: number; durationMinutes: number }>();
+      const byMonth = new Map<string, { month: string; count: number; durationMinutes: number }>();
+      const byDay = new Map<string, { dateKey: string; count: number; durationMinutes: number }>();
+
+      let cursor = startDate;
+      for (let step = 0; step <= 366 && cursor <= endDate; step += 1) {
+        const occs = getOccurrencesForDate(cursor, snapshot.calendarEvents, snapshot.calendars, {
+          includeHiddenCalendars: includeHidden,
+        });
+        const busyTimed = occs
+          .filter((occ) => !occ.allDay && (occ.event.status ?? 'busy') !== 'free')
+          .sort((a, b) => a.startMinutes - b.startMinutes);
+        for (let i = 0; i < busyTimed.length; i += 1) {
+          for (let j = i + 1; j < busyTimed.length; j += 1) {
+            if (busyTimed[j].startMinutes < busyTimed[i].endMinutes) {
+              conflictCount += 1;
+            } else {
+              break;
+            }
+          }
+        }
+        for (const occ of occs) {
+          const ev = occ.event;
+          const repeat = ev.repeat ?? 'none';
+          if (repeat !== 'none' && occ.isContinuation && cursor > startDate) continue;
+          const dur = occ.allDay ? 0 : Math.max(0, occ.endMinutes - occ.startMinutes);
+          eventCount += 1;
+          if (occ.allDay) allDayCount += 1;
+          else timedCount += 1;
+          totalDurationMinutes += dur;
+
+          const calName = calMap.get(ev.calendarId) ?? ev.calendarId;
+          const calRow = byCalendar.get(ev.calendarId) ?? {
+            calendarId: ev.calendarId,
+            name: calName,
+            count: 0,
+            durationMinutes: 0,
+          };
+          calRow.count += 1;
+          calRow.durationMinutes += dur;
+          byCalendar.set(ev.calendarId, calRow);
+
+          const mKey = cursor.slice(0, 7);
+          const mRow = byMonth.get(mKey) ?? { month: mKey, count: 0, durationMinutes: 0 };
+          mRow.count += 1;
+          mRow.durationMinutes += dur;
+          byMonth.set(mKey, mRow);
+
+          const dRow = byDay.get(cursor) ?? { dateKey: cursor, count: 0, durationMinutes: 0 };
+          dRow.count += 1;
+          dRow.durationMinutes += dur;
+          byDay.set(cursor, dRow);
+        }
+        cursor = addDaysToDateKey(cursor, 1);
+      }
+
+      const busiestDays = Array.from(byDay.values())
+        .sort((a, b) => b.durationMinutes - a.durationMinutes || b.count - a.count)
+        .slice(0, 5);
+
+      return JSON.stringify({
+        range: { startDate, endDate },
+        eventCount,
+        allDayCount,
+        timedCount,
+        totalDurationMinutes,
+        conflictCount,
+        byCalendar: Array.from(byCalendar.values()).sort((a, b) => b.count - a.count),
+        byMonth: Array.from(byMonth.values()).sort((a, b) => a.month.localeCompare(b.month)),
+        busiestDays,
+      });
+    }
+
+    case 'query_calendar_notifications': {
+      const statusFilter = typeof args.status === 'string' ? args.status.trim() : 'all';
+      const all = snapshot.calendarPrefs?.notifications ?? [];
+      const filtered = all.filter((n) => statusFilter === 'all' || n.status === statusFilter);
+      return JSON.stringify({
+        total: all.length,
+        pendingCount: all.filter((n) => n.status === 'pending').length,
+        notifications: filtered.slice(0, 50).map((n) => ({
+          id: n.id,
+          kind: n.kind,
+          status: n.status,
+          title: n.title,
+          dateKey: n.dateKey,
+          ...(n.timeText ? { timeText: n.timeText } : {}),
+          ...(n.organizer ? { organizer: n.organizer } : {}),
+          ...(n.message ? { message: n.message } : {}),
+          ...(n.eventId ? { eventId: n.eventId } : {}),
+        })),
+      });
+    }
+
+    case 'find_free_slots': {
+      const startDate = normalizeDateString(args.startDate, todayKey);
+      const rawEndDate = normalizeDateString(args.endDate, formatDateOffset(now, 6));
+      const endDate = rawEndDate >= startDate ? rawEndDate : startDate;
+      const minDurationMinutes =
+        typeof args.minDurationMinutes === 'number' && Number.isFinite(args.minDurationMinutes)
+          ? Math.max(10, Math.min(480, Math.round(args.minDurationMinutes)))
+          : 30;
+      const rawStartHour =
+        typeof args.dayStartHour === 'number' && Number.isFinite(args.dayStartHour)
+          ? Math.round(args.dayStartHour)
+          : snapshot.calendarPrefs?.dayStartHour ?? 9;
+      const rawEndHour =
+        typeof args.dayEndHour === 'number' && Number.isFinite(args.dayEndHour)
+          ? Math.round(args.dayEndHour)
+          : snapshot.calendarPrefs?.dayEndHour ?? 18;
+      const dayStartHour = Math.max(0, Math.min(23, rawStartHour));
+      const dayEndHour = Math.max(dayStartHour + 1, Math.min(24, rawEndHour));
+      const includeTravelTime = args.includeTravelTime !== false;
+      const includeTodos = Boolean(args.includeTodos);
+      const skipOffDays = Boolean(args.skipOffDays);
+
+      const windowStart = dayStartHour * 60;
+      const windowEnd = dayEndHour * 60;
+      const region = resolveHolidayRegion(snapshot.calendarPrefs?.holidayRegion, snapshot.lang);
+      const offDaySet = new Set<string>();
+      const workdaySet = new Set<string>();
+      if (region === 'cn') {
+        const y0 = Number(startDate.slice(0, 4));
+        const y1 = Number(endDate.slice(0, 4));
+        for (let y = y0; y <= y1; y += 1) {
+          const resolved = getCnOfficialHolidayDaysForYear(y, snapshot.calendarPrefs?.cachedCnHolidays);
+          for (const d of resolved.days) {
+            if (d.isOffDay) offDaySet.add(d.date);
+            else workdaySet.add(d.date);
+          }
+        }
+      }
+
+      const formatMins = (mins: number) => {
+        const clamped = Math.max(0, Math.min(24 * 60, Math.round(mins)));
+        return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`;
+      };
+
+      const days: Array<{
+        dateKey: string;
+        isOffDay: boolean;
+        isMakeupWorkday: boolean;
+        slots: Array<{ startTime: string; endTime: string; durationMinutes: number }>;
+        totalFreeMinutes: number;
+      }> = [];
+      let totalFreeMinutesAll = 0;
+
+      let cursor = startDate;
+      for (let step = 0; step <= 91 && cursor <= endDate; step += 1) {
+        const parts = cursor.split('-').map(Number);
+        const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+        const isWeekend = dt.getDay() === 0 || dt.getDay() === 6;
+        const isMakeupWorkday = workdaySet.has(cursor);
+        const isOffDay = offDaySet.has(cursor) || (isWeekend && !isMakeupWorkday);
+
+        if (skipOffDays && isOffDay) {
+          cursor = addDaysToDateKey(cursor, 1);
+          continue;
+        }
+
+        const intervals: Array<[number, number]> = [];
+        const occs = getOccurrencesForDate(cursor, snapshot.calendarEvents, snapshot.calendars);
+        for (const occ of occs) {
+          if (occ.allDay || occ.event.status === 'free') continue;
+          const travel = includeTravelTime ? Math.max(0, occ.event.travelTimeMinutes ?? 0) : 0;
+          const s = Math.max(windowStart, occ.startMinutes - travel);
+          const e = Math.min(windowEnd, occ.endMinutes);
+          if (e > s) intervals.push([s, e]);
+        }
+
+        if (includeTodos) {
+          const defaultDur = snapshot.calendarPrefs?.defaultDurationMinutes ?? 30;
+          for (const td of snapshot.todos) {
+            if (td.dueDate !== cursor || !td.dueTime) continue;
+            const mins = parseTimeMinutes(td.dueTime);
+            if (mins === null) continue;
+            const s = Math.max(windowStart, mins);
+            const e = Math.min(windowEnd, mins + Math.max(15, defaultDur));
+            if (e > s) intervals.push([s, e]);
+          }
+        }
+
+        intervals.sort((a, b) => a[0] - b[0]);
+        const merged: Array<[number, number]> = [];
+        for (const iv of intervals) {
+          const last = merged[merged.length - 1];
+          if (last && iv[0] <= last[1]) {
+            last[1] = Math.max(last[1], iv[1]);
+          } else {
+            merged.push([iv[0], iv[1]]);
+          }
+        }
+
+        const slots: Array<{ startTime: string; endTime: string; durationMinutes: number }> = [];
+        let freeCursor = windowStart;
+        for (const [bs, be] of merged) {
+          if (bs - freeCursor >= minDurationMinutes) {
+            slots.push({
+              startTime: formatMins(freeCursor),
+              endTime: formatMins(bs),
+              durationMinutes: bs - freeCursor,
+            });
+          }
+          freeCursor = Math.max(freeCursor, be);
+        }
+        if (windowEnd - freeCursor >= minDurationMinutes) {
+          slots.push({
+            startTime: formatMins(freeCursor),
+            endTime: formatMins(windowEnd),
+            durationMinutes: windowEnd - freeCursor,
+          });
+        }
+
+        const dayFree = slots.reduce((sum, s) => sum + s.durationMinutes, 0);
+        totalFreeMinutesAll += dayFree;
+        days.push({
+          dateKey: cursor,
+          isOffDay,
+          isMakeupWorkday,
+          slots,
+          totalFreeMinutes: dayFree,
+        });
+        cursor = addDaysToDateKey(cursor, 1);
+      }
+
+      return JSON.stringify({
+        range: { startDate, endDate },
+        workHours: { startHour: dayStartHour, endHour: dayEndHour },
+        minDurationMinutes,
+        totalFreeMinutes: totalFreeMinutesAll,
+        days,
       });
     }
 
     case 'query_todos': {
       const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
       const listId = typeof args.listId === 'string' ? args.listId.trim() : '';
+      const resolvedListId = listId
+        ? snapshot.todoLists.find(
+            (l) =>
+              l.id === listId ||
+              l.name.toLowerCase() === listId.toLowerCase() ||
+              l.name.toLowerCase().includes(listId.toLowerCase())
+          )?.id ?? listId
+        : '';
       const view = typeof args.view === 'string' ? args.view.trim() : 'all';
       const priority = typeof args.priority === 'string' ? args.priority.trim() : '';
       const flaggedFilter = typeof args.flagged === 'boolean' ? args.flagged : undefined;
       const dueFrom = normalizeDateString(args.dueFrom, '');
       const dueTo = normalizeDateString(args.dueTo, '');
       const includeCompleted = Boolean(args.includeCompleted);
+      const sortBy =
+        args.sortBy === 'dueDate' ||
+        args.sortBy === 'priority' ||
+        args.sortBy === 'created' ||
+        args.sortBy === 'title'
+          ? args.sortBy
+          : 'manual';
+      const offset =
+        typeof args.offset === 'number' && Number.isFinite(args.offset) && args.offset >= 0
+          ? Math.floor(args.offset)
+          : 0;
+      const limit =
+        typeof args.limit === 'number' && Number.isFinite(args.limit) && args.limit > 0
+          ? Math.min(200, Math.max(1, Math.floor(args.limit)))
+          : 40;
       const listMap = new Map(snapshot.todoLists.map((l) => [l.id, l.name]));
       const childCountMap = new Map<string, number>();
       for (const t of snapshot.todos) {
@@ -794,8 +1488,10 @@ export function executeReadOnlyTool(
         }
       }
 
+      const priorityRank: Record<string, number> = { high: 3, medium: 2, low: 1, none: 0 };
+
       const filterTodo = (t: TodoItem, isHistory = false) => {
-        if (listId && t.listId !== listId) return false;
+        if (resolvedListId && t.listId !== resolvedListId) return false;
         if (keyword) {
           const hay = `${t.title} ${t.text ?? ''}`.toLowerCase();
           if (!hay.includes(keyword)) return false;
@@ -813,26 +1509,41 @@ export function executeReadOnlyTool(
         return true;
       };
 
-      const items = snapshot.todos
-        .filter((t) => filterTodo(t, false))
-        .slice(0, 40)
-        .map((t) => ({
-          id: t.id,
-          title: t.title,
-          notes: t.text ?? '',
-          listId: t.listId ?? '',
-          list: listMap.get(t.listId ?? '') ?? t.listId ?? '',
-          parentId: t.parentId ?? null,
-          childCount: childCountMap.get(t.id) ?? 0,
-          dueDate: t.dueDate ?? null,
-          dueTime: t.dueTime ?? null,
-          isOverdue: isTodoOverdue(t, now),
-          repeat: t.repeat ?? 'none',
-          priority: t.priority ?? 'none',
-          flagged: Boolean(t.flagged),
-          icon: t.icon ?? null,
-          color: t.color ?? null,
-        }));
+      const matchedActive = snapshot.todos.filter((t) => filterTodo(t, false));
+      const sortedActive = matchedActive.slice();
+      if (sortBy === 'dueDate') {
+        sortedActive.sort((a, b) => {
+          const ka = a.dueDate ? `${a.dueDate}T${a.dueTime || '23:59'}` : '9999-99-99T99:99';
+          const kb = b.dueDate ? `${b.dueDate}T${b.dueTime || '23:59'}` : '9999-99-99T99:99';
+          return ka.localeCompare(kb);
+        });
+      } else if (sortBy === 'priority') {
+        sortedActive.sort(
+          (a, b) => (priorityRank[b.priority ?? 'none'] ?? 0) - (priorityRank[a.priority ?? 'none'] ?? 0)
+        );
+      } else if (sortBy === 'created') {
+        sortedActive.sort((a, b) => (b.dateAdded ?? 0) - (a.dateAdded ?? 0));
+      } else if (sortBy === 'title') {
+        sortedActive.sort((a, b) => a.title.localeCompare(b.title));
+      }
+
+      const items = sortedActive.slice(offset, offset + limit).map((t) => ({
+        id: t.id,
+        title: t.title,
+        notes: t.text ?? '',
+        listId: t.listId ?? '',
+        list: listMap.get(t.listId ?? '') ?? t.listId ?? '',
+        parentId: t.parentId ?? null,
+        childCount: childCountMap.get(t.id) ?? 0,
+        dueDate: t.dueDate ?? null,
+        dueTime: t.dueTime ?? null,
+        isOverdue: isTodoOverdue(t, now),
+        repeat: t.repeat ?? 'none',
+        priority: t.priority ?? 'none',
+        flagged: Boolean(t.flagged),
+        icon: t.icon ?? null,
+        color: t.color ?? null,
+      }));
 
       const counts = computeTodoCounts(snapshot.todos, snapshot.todoLists, todayKey);
       const lists = snapshot.todoLists.map((l) => ({
@@ -843,40 +1554,358 @@ export function executeReadOnlyTool(
       }));
 
       if (!includeCompleted) {
-        return JSON.stringify({ count: items.length, counts, lists, todos: items });
+        return JSON.stringify({
+          count: items.length,
+          totalMatched: sortedActive.length,
+          offset,
+          limit,
+          hasMore: offset + items.length < sortedActive.length,
+          counts,
+          lists,
+          todos: items,
+        });
       }
 
-      const completedTodos = (snapshot.todosHistory ?? [])
-        .filter((t) => filterTodo(t, true))
-        .slice(0, 30)
-        .map((t) => ({
-          id: t.id,
-          title: t.title,
-          listId: t.listId ?? '',
-          list: listMap.get(t.listId ?? '') ?? t.listId ?? '',
-          dateCompleted: t.dateCompleted ?? null,
-        }));
+      const matchedHistory = (snapshot.todosHistory ?? []).filter((t) => filterTodo(t, true));
+      const completedTodos = matchedHistory.slice(offset, offset + limit).map((t) => ({
+        id: t.id,
+        title: t.title,
+        listId: t.listId ?? '',
+        list: listMap.get(t.listId ?? '') ?? t.listId ?? '',
+        dateCompleted: t.dateCompleted ?? null,
+      }));
 
       return JSON.stringify({
         count: items.length,
+        totalMatched: sortedActive.length,
+        offset,
+        limit,
+        hasMore: offset + items.length < sortedActive.length,
         counts,
         lists,
         todos: items,
         completedCount: completedTodos.length,
+        completedTotalMatched: matchedHistory.length,
+        completedHasMore: offset + completedTodos.length < matchedHistory.length,
         completedTodos,
+      });
+    }
+
+    case 'summarize_todos': {
+      const listIdFilter = typeof args.listId === 'string' ? args.listId.trim() : '';
+      const resolvedListId = listIdFilter
+        ? snapshot.todoLists.find(
+            (l) =>
+              l.id === listIdFilter ||
+              l.name.toLowerCase() === listIdFilter.toLowerCase() ||
+              l.name.toLowerCase().includes(listIdFilter.toLowerCase())
+          )?.id ?? listIdFilter
+        : '';
+      const scopedActive = resolvedListId
+        ? snapshot.todos.filter((t) => (t.listId ?? snapshot.todoLists[0]?.id) === resolvedListId)
+        : snapshot.todos;
+      const scopedHistory = (snapshot.todosHistory ?? []).filter(
+        (t) => !resolvedListId || (t.listId ?? snapshot.todoLists[0]?.id) === resolvedListId
+      );
+
+      let overdueCount = 0;
+      let dueTodayCount = 0;
+      let scheduledCount = 0;
+      let unscheduledCount = 0;
+      let flaggedCount = 0;
+      let repeatCount = 0;
+      let subtaskCount = 0;
+      const byPriority: Record<'high' | 'medium' | 'low' | 'none', number> = {
+        high: 0,
+        medium: 0,
+        low: 0,
+        none: 0,
+      };
+      const byListCounts = new Map<string, number>();
+      const upcoming7Days: Record<string, number> = {};
+      for (let i = 0; i < 7; i += 1) {
+        upcoming7Days[addDaysToDateKey(todayKey, i)] = 0;
+      }
+
+      for (const t of scopedActive) {
+        if (isTodoOverdue(t, now)) overdueCount += 1;
+        if (t.dueDate === todayKey) dueTodayCount += 1;
+        if (t.dueDate) {
+          scheduledCount += 1;
+          if (t.dueDate in upcoming7Days) {
+            upcoming7Days[t.dueDate] += 1;
+          }
+        } else {
+          unscheduledCount += 1;
+        }
+        if (t.flagged) flaggedCount += 1;
+        if (t.repeat && t.repeat !== 'none') repeatCount += 1;
+        if (t.parentId) subtaskCount += 1;
+        const pKey = (t.priority ?? 'none') as 'high' | 'medium' | 'low' | 'none';
+        byPriority[pKey] = (byPriority[pKey] ?? 0) + 1;
+        const lid = t.listId ?? snapshot.todoLists[0]?.id ?? '';
+        byListCounts.set(lid, (byListCounts.get(lid) ?? 0) + 1);
+      }
+
+      const sevenDaysAgoMs = now.getTime() - 7 * 86_400_000;
+      const completedLast7Days = scopedHistory.filter(
+        (h) => typeof h.dateCompleted === 'number' && h.dateCompleted >= sevenDaysAgoMs
+      ).length;
+
+      const byList = snapshot.todoLists
+        .filter((l) => !resolvedListId || l.id === resolvedListId)
+        .map((l) => ({
+          id: l.id,
+          name: l.name,
+          activeCount: byListCounts.get(l.id) ?? 0,
+        }));
+
+      const overdueSamples = scopedActive
+        .filter((t) => isTodoOverdue(t, now))
+        .slice(0, 10)
+        .map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate, dueTime: t.dueTime ?? null }));
+
+      return JSON.stringify({
+        ok: true,
+        todayKey,
+        scopedListId: resolvedListId || null,
+        totalActive: scopedActive.length,
+        totalCompleted: scopedHistory.length,
+        completedLast7Days,
+        overdueCount,
+        dueTodayCount,
+        scheduledCount,
+        unscheduledCount,
+        flaggedCount,
+        repeatCount,
+        subtaskCount,
+        byPriority,
+        byList,
+        upcoming7Days,
+        overdueSamples,
       });
     }
 
     case 'query_notes': {
       const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
-      const notes = snapshot.notes
-        .filter((n) => (!keyword ? true : n.text.toLowerCase().includes(keyword)))
-        .slice(0, 15)
-        .map((n) => ({
+      const rawFolderFilter = typeof args.folderId === 'string' ? args.folderId.trim() : '';
+      const includeDeleted = Boolean(args.includeDeleted) || rawFolderFilter === TRASH_FOLDER_ID;
+      const pinnedFilter = typeof args.pinned === 'boolean' ? args.pinned : undefined;
+      const hasChecklistFilter =
+        typeof args.hasChecklist === 'boolean' ? args.hasChecklist : undefined;
+      const hasTableFilter = typeof args.hasTable === 'boolean' ? args.hasTable : undefined;
+      const hasAttachmentFilter =
+        typeof args.hasAttachment === 'boolean' ? args.hasAttachment : undefined;
+      const updatedFrom = normalizeDateString(args.updatedFrom, '');
+      const updatedTo = normalizeDateString(args.updatedTo, '');
+      const sortBy =
+        args.sortBy === 'created' || args.sortBy === 'title' ? args.sortBy : 'modified';
+      const limit =
+        typeof args.limit === 'number' && Number.isFinite(args.limit) && args.limit > 0
+          ? Math.min(50, Math.max(1, Math.floor(args.limit)))
+          : 20;
+
+      const folders = snapshot.noteFolders ?? [];
+      const folderNameMap = new Map<string, string>();
+      folderNameMap.set(DEFAULT_NOTE_FOLDER_ID, '备忘录');
+      for (const f of folders) folderNameMap.set(f.id, f.name);
+
+      let resolvedFolderId = '';
+      if (rawFolderFilter) {
+        if (
+          rawFolderFilter === ALL_NOTES_FOLDER_ID ||
+          rawFolderFilter === DEFAULT_NOTE_FOLDER_ID ||
+          rawFolderFilter === TRASH_FOLDER_ID
+        ) {
+          resolvedFolderId = rawFolderFilter;
+        } else if (rawFolderFilter === '全部' || rawFolderFilter === '全部备忘录') {
+          resolvedFolderId = ALL_NOTES_FOLDER_ID;
+        } else if (rawFolderFilter === '备忘录' || rawFolderFilter === '默认' || rawFolderFilter === '默认文件夹') {
+          resolvedFolderId = DEFAULT_NOTE_FOLDER_ID;
+        } else if (rawFolderFilter === '回收站' || rawFolderFilter === '最近删除' || rawFolderFilter === '废纸篓') {
+          resolvedFolderId = TRASH_FOLDER_ID;
+        } else {
+          const lower = rawFolderFilter.toLowerCase();
+          const hit =
+            folders.find((f) => f.id === rawFolderFilter) ??
+            folders.find((f) => f.name.toLowerCase() === lower) ??
+            folders.find((f) => f.name.toLowerCase().includes(lower));
+          resolvedFolderId = hit ? hit.id : '__not_found__';
+        }
+      }
+
+      const byFolder: Record<string, number> = {};
+      let activeTotal = 0;
+      let defaultTotal = 0;
+      let trashTotal = 0;
+      for (const n of snapshot.notes) {
+        if (isNoteDeleted(n)) {
+          trashTotal += 1;
+          continue;
+        }
+        activeTotal += 1;
+        const fid = getNoteFolderId(n);
+        if (fid === DEFAULT_NOTE_FOLDER_ID) defaultTotal += 1;
+        else byFolder[fid] = (byFolder[fid] ?? 0) + 1;
+      }
+
+      const filtered = snapshot.notes.filter((n) => {
+        const deleted = isNoteDeleted(n);
+        if (resolvedFolderId === '__not_found__') return false;
+        if (resolvedFolderId === TRASH_FOLDER_ID) {
+          if (!deleted) return false;
+        } else if (deleted && !includeDeleted) {
+          return false;
+        } else if (
+          resolvedFolderId &&
+          resolvedFolderId !== ALL_NOTES_FOLDER_ID &&
+          !deleted &&
+          getNoteFolderId(n) !== resolvedFolderId
+        ) {
+          return false;
+        }
+
+        if (pinnedFilter !== undefined && Boolean(n.pinned) !== pinnedFilter) return false;
+        if (hasChecklistFilter !== undefined && noteHasChecklist(n) !== hasChecklistFilter) {
+          return false;
+        }
+        if (hasTableFilter !== undefined && noteHasTable(n) !== hasTableFilter) return false;
+        if (hasAttachmentFilter !== undefined && noteHasAttachment(n) !== hasAttachmentFilter) {
+          return false;
+        }
+
+        if (updatedFrom || updatedTo) {
+          const modKey = getLocalDateKey(new Date(getNoteTime(n) || 0));
+          if (updatedFrom && modKey < updatedFrom) return false;
+          if (updatedTo && modKey > updatedTo) return false;
+        }
+
+        if (keyword) {
+          const attMatch = (n.attachments ?? []).some((a) =>
+            a.name.toLowerCase().includes(keyword)
+          );
+          if (!n.text.toLowerCase().includes(keyword) && !attMatch) return false;
+        }
+        return true;
+      });
+
+      const sorted = [...filtered].sort((a, b) => {
+        if (Boolean(b.pinned) !== Boolean(a.pinned) && resolvedFolderId !== TRASH_FOLDER_ID) {
+          return Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+        }
+        if (sortBy === 'title') {
+          return extractNoteTitleAndPreview(a).title.localeCompare(
+            extractNoteTitleAndPreview(b).title,
+            snapshot.lang
+          );
+        }
+        if (sortBy === 'created') {
+          return getNoteCreatedTime(b) - getNoteCreatedTime(a);
+        }
+        return getNoteTime(b) - getNoteTime(a);
+      });
+
+      const notes = sorted.slice(0, limit).map((n) => {
+        const summary = extractNoteTitleAndPreview(n);
+        const fid = getNoteFolderId(n);
+        const checklist = noteHasChecklist(n) ? extractChecklistItems(n) : [];
+        return {
           id: n.id,
-          preview: n.text.slice(0, 200),
-        }));
-      return JSON.stringify({ count: notes.length, notes });
+          title: summary.title,
+          preview: n.text.slice(0, 260),
+          folderId: fid,
+          folderName: isNoteDeleted(n) ? '最近删除' : folderNameMap.get(fid) ?? '备忘录',
+          pinned: Boolean(n.pinned),
+          deleted: isNoteDeleted(n),
+          dateAdded: getNoteCreatedTime(n) || null,
+          dateModified: getNoteTime(n) || null,
+          hasChecklist: noteHasChecklist(n),
+          ...(checklist.length > 0
+            ? {
+                checklistSummary: {
+                  total: checklist.length,
+                  checked: checklist.filter((c) => c.checked).length,
+                },
+              }
+            : {}),
+          hasTable: noteHasTable(n),
+          attachmentCount: n.attachments?.length ?? 0,
+        };
+      });
+
+      return JSON.stringify({
+        count: notes.length,
+        totalMatched: filtered.length,
+        truncated: filtered.length > limit,
+        counts: {
+          active: activeTotal,
+          defaultFolder: defaultTotal,
+          trash: trashTotal,
+          byFolder,
+        },
+        folders: [
+          { id: DEFAULT_NOTE_FOLDER_ID, name: '备忘录', count: defaultTotal },
+          ...folders.map((f) => ({ id: f.id, name: f.name, count: byFolder[f.id] ?? 0 })),
+        ],
+        notes,
+      });
+    }
+
+    case 'read_note': {
+      const rawId = typeof args.noteId === 'string' ? args.noteId.trim() : '';
+      const rawKeyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
+      const matched =
+        (rawId ? snapshot.notes.find((n) => n.id === rawId) : undefined) ??
+        (rawKeyword
+          ? snapshot.notes.find(
+              (n) => !isNoteDeleted(n) && extractNoteTitleAndPreview(n).title.toLowerCase() === rawKeyword
+            ) ??
+            snapshot.notes.find(
+              (n) => !isNoteDeleted(n) && n.text.toLowerCase().includes(rawKeyword)
+            ) ??
+            snapshot.notes.find((n) => n.text.toLowerCase().includes(rawKeyword))
+          : undefined);
+      if (!matched) {
+        return JSON.stringify({ ok: false, error: '未找到匹配的备忘录' });
+      }
+      const folders = snapshot.noteFolders ?? [];
+      const fid = getNoteFolderId(matched);
+      const folderName = isNoteDeleted(matched)
+        ? '最近删除'
+        : fid === DEFAULT_NOTE_FOLDER_ID
+        ? '备忘录'
+        : folders.find((f) => f.id === fid)?.name ?? '备忘录';
+      const markdown = noteToMarkdown(matched);
+      const maxChars = 16000;
+      const summary = extractNoteTitleAndPreview(matched);
+      const checklistItems = extractChecklistItems(matched);
+      return JSON.stringify({
+        ok: true,
+        note: {
+          id: matched.id,
+          title: summary.title,
+          folderId: fid,
+          folderName,
+          pinned: Boolean(matched.pinned),
+          deleted: isNoteDeleted(matched),
+          deletedAt: matched.deletedAt ?? null,
+          dateAdded: getNoteCreatedTime(matched) || null,
+          dateModified: getNoteTime(matched) || null,
+          text: matched.text.slice(0, maxChars),
+          markdown: markdown.slice(0, maxChars),
+          truncated: matched.text.length > maxChars || markdown.length > maxChars,
+          hasChecklist: checklistItems.length > 0,
+          checklistItems,
+          hasTable: noteHasTable(matched),
+          attachments: (matched.attachments ?? []).map((a) => ({
+            id: a.id,
+            name: a.name,
+            mimeType: a.mimeType,
+            size: a.size,
+            isImage: a.mimeType.startsWith('image/'),
+          })),
+        },
+      });
     }
 
     case 'query_habits': {
@@ -899,6 +1928,7 @@ export function executeReadOnlyTool(
         .filter((entry) => !keyword || entry.title.toLowerCase().includes(keyword))
         .map((entry) => ({
           refId: entry.refId,
+          ...(entry.dateItemId ? { dateItemId: entry.dateItemId } : {}),
           title: entry.title,
           mode: entry.mode,
           inStack: entry.inStack,

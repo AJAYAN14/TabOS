@@ -61,7 +61,6 @@ describe('persistence migration pipeline', () => {
     expect(result!.activeScreenId).toBe('s1');
     expect(result!.screens[0].layout.map((i) => i.id)).toEqual(['clock-1']);
     expect(result!.settings.backgroundBlur).toBe(12);
-    expect(result!.settings.screenSaver.delaySec).toBe(20);
     expect(result!.settings.background.type).toBe('preset');
     expect(result!.settings.aiPetEnabled).toBe(true);
     expect(result!.settings.aiPetSize).toBe(AI_PET_DEFAULT_SIZE);

@@ -1,8 +1,6 @@
 export const zhCore = {
   addWidget: '添加小组件',
   settings: '设置',
-  screensaver: '屏保',
-  startScreensaver: '开启屏保',
   enterEditMode: '进入编辑模式',
   exitEditMode: '退出编辑模式',
   wallpaperSettings: '壁纸设置',

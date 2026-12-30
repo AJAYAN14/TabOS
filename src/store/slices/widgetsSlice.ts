@@ -629,6 +629,34 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         };
       }),
 
+    restoreNoteFolderSnapshot: (snapshot) =>
+      commit((s) => {
+        const exists = s.noteFolders.some((f) => f.id === snapshot.folder.id);
+        let nextFolders = s.noteFolders;
+        if (!exists) {
+          nextFolders = [...s.noteFolders];
+          const insertAt =
+            typeof snapshot.originalIndex === 'number' && snapshot.originalIndex >= 0
+              ? Math.min(snapshot.originalIndex, nextFolders.length)
+              : nextFolders.length;
+          nextFolders.splice(insertAt, 0, snapshot.folder);
+        }
+        const restoreMap = new Map(snapshot.affectedNotes.map((item) => [item.id, item]));
+        return {
+          noteFolders: nextFolders,
+          notes: s.notes.map((n) => {
+            const prev = restoreMap.get(n.id);
+            if (!prev) return n;
+            return {
+              ...n,
+              folderId: prev.folderId ?? DEFAULT_NOTE_FOLDER_ID,
+              deletedAt: prev.deletedAt ?? null,
+              pinned: prev.pinned ?? false,
+            };
+          }),
+        };
+      }),
+
     addHabit: (habit) => {
       const id = uid('habit');
       const now = Date.now();
@@ -766,6 +794,26 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         };
       }),
 
+    restoreCalendarSnapshot: ({ calendar, originalIndex, events }) =>
+      commit((s) => {
+        const nextCalendars = s.calendars.some((c) => c.id === calendar.id)
+          ? s.calendars
+          : [
+              ...s.calendars.slice(0, Math.max(0, Math.min(originalIndex, s.calendars.length))),
+              calendar,
+              ...s.calendars.slice(Math.max(0, Math.min(originalIndex, s.calendars.length))),
+            ];
+        const existingEventIds = new Set(s.calendarEvents.map((ev) => ev.id));
+        const restoredEvents = events.filter((ev) => !existingEventIds.has(ev.id));
+        return {
+          calendars: nextCalendars,
+          calendarEvents:
+            restoredEvents.length > 0
+              ? [...s.calendarEvents, ...restoredEvents]
+              : s.calendarEvents,
+        };
+      }),
+
     addCalendarEvent: (input) => {
       const trimmedTitle = input.title.trim();
       if (!trimmedTitle) return '';
@@ -787,6 +835,17 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
           startTime: input.allDay ? undefined : input.startTime || '09:00',
           endTime: input.allDay ? undefined : input.endTime || '10:00',
           repeat: input.repeat ?? 'none',
+          ...(input.repeatUntil !== undefined ? { repeatUntil: input.repeatUntil } : {}),
+          ...(input.excludedDates !== undefined ? { excludedDates: input.excludedDates } : {}),
+          ...(input.sourceTodoId !== undefined ? { sourceTodoId: input.sourceTodoId } : {}),
+          ...(input.location !== undefined ? { location: input.location } : {}),
+          ...(input.url !== undefined ? { url: input.url } : {}),
+          ...(input.attachments !== undefined ? { attachments: input.attachments } : {}),
+          ...(input.travelTimeMinutes !== undefined
+            ? { travelTimeMinutes: input.travelTimeMinutes }
+            : {}),
+          ...(input.alertMinutes !== undefined ? { alertMinutes: input.alertMinutes } : {}),
+          ...(input.status !== undefined ? { status: input.status } : {}),
           notes: input.notes ?? '',
           createdAt: now,
           updatedAt: now,
@@ -860,6 +919,17 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
             startTime: item.allDay ? undefined : item.startTime || '09:00',
             endTime: item.allDay ? undefined : item.endTime || '10:00',
             repeat: item.repeat ?? 'none',
+            ...(item.repeatUntil !== undefined ? { repeatUntil: item.repeatUntil } : {}),
+            ...(item.excludedDates !== undefined ? { excludedDates: item.excludedDates } : {}),
+            ...(item.sourceTodoId !== undefined ? { sourceTodoId: item.sourceTodoId } : {}),
+            ...(item.location !== undefined ? { location: item.location } : {}),
+            ...(item.url !== undefined ? { url: item.url } : {}),
+            ...(item.attachments !== undefined ? { attachments: item.attachments } : {}),
+            ...(item.travelTimeMinutes !== undefined
+              ? { travelTimeMinutes: item.travelTimeMinutes }
+              : {}),
+            ...(item.alertMinutes !== undefined ? { alertMinutes: item.alertMinutes } : {}),
+            ...(item.status !== undefined ? { status: item.status } : {}),
             notes: item.notes ?? '',
             createdAt: now + i,
             updatedAt: now + i,

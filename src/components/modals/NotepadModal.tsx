@@ -48,6 +48,8 @@ interface NotepadModalProps {
   onConsumePendingNoteId?: () => void;
   widgetData?: NotepadWidgetData | null;
   onUpdateWidget?: (patch: Partial<NotepadWidgetData>) => void;
+  onOpenAiSettings?: () => void;
+  onSendToAiAssistant?: (prompt: string) => void;
   onClose: () => void;
 }
 
@@ -68,6 +70,8 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
   onConsumePendingNoteId,
   widgetData,
   onUpdateWidget,
+  onOpenAiSettings,
+  onSendToAiAssistant,
   onClose,
 }) => {
   const t = useT();
@@ -104,6 +108,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [copied, setCopied] = useState(false);
   const [checklistSignal, setChecklistSignal] = useState(0);
+  const [aiToggleSignal, setAiToggleSignal] = useState(0);
 
   const copyTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -269,6 +274,11 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
         if (lower === 'l' && e.shiftKey) {
           e.preventDefault();
           setChecklistSignal((v) => v + 1);
+          return;
+        }
+        if (lower === 'j' && !e.shiftKey) {
+          e.preventDefault();
+          setAiToggleSignal((v) => v + 1);
           return;
         }
       }
@@ -651,6 +661,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
             editorScrollRef={editorScrollRef}
             commitEditorRef={commitEditorRef}
             checklistSignal={checklistSignal}
+            aiToggleSignal={aiToggleSignal}
             onFocusEditor={() => setFocusPane('editor')}
             onNewNote={handleNewNote}
             onTogglePinNote={toggleNotePin}
@@ -660,6 +671,8 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
             onSearchChange={setSearchQuery}
             onFilterTagChange={setFilterTag}
             onEditNoteContent={editNote}
+            onOpenAiSettings={onOpenAiSettings}
+            onSendToAiAssistant={onSendToAiAssistant}
           />
 
           {confirmAction && confirmDialogCopy && (
