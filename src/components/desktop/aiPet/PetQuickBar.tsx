@@ -60,7 +60,7 @@ export const PetDanmakuOverlay: React.FC<PetDanmakuOverlayProps> = ({
 
   const surfaceCls = isDark
     ? 'border-white/16 bg-[#1c1c1e]/82 text-white/92 hover:bg-[#2c2c2e]/90'
-    : 'border-white/75 bg-white/86 text-[#1d1d1f] hover:bg-white/96';
+    : 'border-white/75 bg-white/86 text-[#1c1c1e] hover:bg-white/96';
 
   const chipCls = isDark
     ? 'bg-[#0a84ff]/24 text-[#64d2ff] ring-1 ring-inset ring-[#64d2ff]/28 hover:bg-[#0a84ff]/36'
@@ -220,14 +220,14 @@ export const PetAmbientOverlay: React.FC<PetAmbientOverlayProps> = ({
         <div className="pointer-events-none absolute -top-2 right-0 flex flex-col items-end">
           <span
             className={`ai-pet-zzz text-[11px] font-bold tracking-tight ${
-              isDark ? 'text-white/80' : 'text-[#1d1d1f]/65'
+              isDark ? 'text-white/80' : 'text-[#1c1c1e]/65'
             }`}
           >
             Z
           </span>
           <span
             className={`ai-pet-zzz -mt-2 mr-2 text-[9px] font-semibold tracking-tight ${
-              isDark ? 'text-white/62' : 'text-[#1d1d1f]/48'
+              isDark ? 'text-white/62' : 'text-[#1c1c1e]/48'
             }`}
             style={{ animationDelay: '0.8s' }}
           >
@@ -264,7 +264,7 @@ export const PetAmbientOverlay: React.FC<PetAmbientOverlayProps> = ({
           className={`ai-pet-juggle-ball pointer-events-none absolute top-1/2 left-1/2 -ml-1.5 -mt-1.5 h-3 w-3 rounded-full shadow-sm ${
             isDark
               ? 'bg-white/90 ring-1 ring-black/20'
-              : 'bg-[#1d1d1f]/82 ring-1 ring-white/80'
+              : 'bg-[#1c1c1e]/82 ring-1 ring-white/80'
           }`}
         />
       )}
@@ -293,7 +293,7 @@ export const PetAmbientOverlay: React.FC<PetAmbientOverlayProps> = ({
             ) : b.kind === 'note' ? (
               <Music
                 className={`h-3.5 w-3.5 ${
-                  isDark ? 'text-white/82' : 'text-[#1d1d1f]/75'
+                  isDark ? 'text-white/82' : 'text-[#1c1c1e]/75'
                 }`}
               />
             ) : (
@@ -520,11 +520,11 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
 
   const glassSurfaceClass = isDark
     ? 'border-white/18 bg-[#1c1c1e]/88 text-white/92 shadow-[0_12px_28px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.1)]'
-    : 'border-white/85 bg-white/90 text-[#1d1d1f] shadow-[0_10px_24px_rgba(15,23,42,0.2),inset_0_1px_0_rgba(255,255,255,0.88)]';
+    : 'border-white/85 bg-white/90 text-[#1c1c1e] shadow-[0_10px_24px_rgba(15,23,42,0.2),inset_0_1px_0_rgba(255,255,255,0.88)]';
 
   const tooltipClass = isDark
     ? 'border-white/15 bg-[#1c1c1e]/92 text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.36)]'
-    : 'border-white/80 bg-[#1d1d1f]/88 text-white shadow-[0_6px_18px_rgba(15,23,42,0.24)]';
+    : 'border-white/80 bg-[#1c1c1e]/88 text-white shadow-[0_6px_18px_rgba(15,23,42,0.24)]';
 
   const renderColorEditor = () => {
     const isCustomActive = !AI_PET_PRESET_COLORS.some(

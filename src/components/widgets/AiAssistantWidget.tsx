@@ -105,8 +105,8 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
     }));
   }, [calendarEvents, calendars, habits, is2x2, lang, notes, t, todos]);
 
-  const textPrimary = isDark ? 'text-white/95' : 'text-[#1d1d1f]';
-  const textSecondary = isDark ? 'text-white/58' : 'text-[#6e6e73]';
+  const textPrimary = isDark ? 'text-white/95' : 'text-[#1c1c1e]';
+  const textSecondary = isDark ? 'text-white/58' : 'text-[#6c6c70]';
 
   const outerStyle: React.CSSProperties = {
     ...getWidgetSurfaceStyle(surface),
@@ -229,7 +229,7 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
               }}
               placeholder={aiReady || preview ? t.aiAssistantShortPlaceholder : t.translateMissingKeyTip}
               className={`min-w-0 flex-1 bg-transparent text-[clamp(12.5px,10cqh,14.5px)] outline-none ${
-                isDark ? 'text-white placeholder:text-white/40' : 'text-[#1d1d1f] placeholder:text-black/40'
+                isDark ? 'text-white placeholder:text-white/40' : 'text-[#1c1c1e] placeholder:text-black/40'
               }`}
             />
             <button
@@ -293,7 +293,7 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
               className={`flex items-center gap-1.5 rounded-[11px] px-2.5 py-2 text-left text-[clamp(11.5px,4cqh,13px)] font-medium transition cursor-pointer ${
                 isDark
                   ? 'bg-white/[0.06] text-white/88 hover:bg-white/[0.11]'
-                  : 'bg-black/[0.04] text-[#1d1d1f] hover:bg-black/[0.07]'
+                  : 'bg-black/[0.04] text-[#1c1c1e] hover:bg-black/[0.07]'
               }`}
             >
               <span className="shrink-0">{chip.icon}</span>
@@ -324,7 +324,7 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
             }}
             placeholder={aiReady || preview ? t.aiAssistantShortPlaceholder : t.translateMissingKeyTip}
             className={`min-w-0 flex-1 bg-transparent text-[clamp(12.5px,4.4cqh,14px)] outline-none ${
-              isDark ? 'text-white placeholder:text-white/40' : 'text-[#1d1d1f] placeholder:text-black/40'
+              isDark ? 'text-white placeholder:text-white/40' : 'text-[#1c1c1e] placeholder:text-black/40'
             }`}
           />
           <button

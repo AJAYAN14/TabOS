@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { isZhLang, type SupportedLang } from '../../../i18n/types';
 import type { LocaleMessages } from '../../../i18n';
 import type { CalendarHeadingDisplay } from './calendarHeading';
 import type { CalendarViewMode } from './calendarModalUtils';
@@ -10,7 +11,7 @@ interface CalendarHeaderBarProps {
   dayViewWeekdayText?: string;
   dayViewLunarSubtitle: string;
   hideNavControls?: boolean;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   showHolidays: boolean;
   yearLegendText: string;
   systemDark: boolean;
@@ -50,7 +51,7 @@ export const CalendarHeaderBar: React.FC<CalendarHeaderBarProps> = ({
         {headingDisplay.lightText && (
           <span
             className={`text-[26px] sm:text-[28px] font-light tracking-[-0.015em] tabular-nums ${
-              systemDark ? 'text-white/58' : 'text-[#6e6e73]'
+              systemDark ? 'text-white/58' : 'text-[#6c6c70]'
             }`}
           >
             {headingDisplay.lightText}
@@ -63,7 +64,7 @@ export const CalendarHeaderBar: React.FC<CalendarHeaderBarProps> = ({
           {viewMode === 'year' && lang === 'zh-CN' && showHolidays && (
             <div
               className={`hidden sm:flex items-center gap-3 text-[11.5px] ${
-                systemDark ? 'text-white/75' : 'text-[#3c3c43]'
+                systemDark ? 'text-white/75' : 'text-[#3a3a3c]'
               }`}
             >
               <span className="inline-flex items-center gap-1.5">
@@ -126,7 +127,7 @@ export const CalendarHeaderBar: React.FC<CalendarHeaderBarProps> = ({
       <div className="flex items-center justify-between gap-3 leading-none pt-1">
         <span
           className={`text-[13.5px] font-medium ${
-            systemDark ? 'text-white/88' : 'text-[#1d1d1f]'
+            systemDark ? 'text-white/88' : 'text-[#1c1c1e]'
           }`}
         >
           {dayViewWeekdayText}
@@ -134,7 +135,7 @@ export const CalendarHeaderBar: React.FC<CalendarHeaderBarProps> = ({
         {dayViewLunarSubtitle && (
           <span
             className={`text-[13px] font-medium ${
-              systemDark ? 'text-white/75' : 'text-[#1d1d1f]'
+              systemDark ? 'text-white/75' : 'text-[#1c1c1e]'
             }`}
           >
             {dayViewLunarSubtitle}

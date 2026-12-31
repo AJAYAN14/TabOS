@@ -137,7 +137,7 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
     <div
       style={surfaceStyle}
       className={`h-full w-full select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
-        isDark ? 'text-white' : 'text-[#1d1d1f]'
+        isDark ? 'text-white' : 'text-[#1c1c1e]'
       }`}
     >
       <div className="flex h-full w-full flex-col justify-between p-[clamp(10px,7cqmin,18px)]">
@@ -220,7 +220,7 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
                     }}
                     aria-label={t.downloadsShowFolder}
                     className={`flex h-[clamp(20px,11cqmin,26px)] w-[clamp(20px,11cqmin,26px)] shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
-                      isDark ? 'hover:bg-white/15 text-white/70' : 'hover:bg-black/10 text-[#6e6e73]'
+                      isDark ? 'hover:bg-white/15 text-white/70' : 'hover:bg-black/10 text-[#6c6c70]'
                     }`}
                   >
                     <FolderOpen className="h-[clamp(11px,5.8cqmin,14px)] w-[clamp(11px,5.8cqmin,14px)]" />

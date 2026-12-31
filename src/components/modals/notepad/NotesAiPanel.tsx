@@ -96,32 +96,32 @@ export const NotesAiPanel: React.FC<NotesAiPanelProps> = ({
   };
 
   const panelCls = systemDark
-    ? 'bg-[#2a2a2d] text-white/92 ring-1 ring-inset ring-white/[0.11] shadow-[0_18px_48px_rgba(0,0,0,0.5),0_2px_10px_rgba(0,0,0,0.3)]'
-    : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07] shadow-[0_16px_42px_rgba(0,0,0,0.12),0_2px_10px_rgba(0,0,0,0.05)]';
+    ? 'bg-[#2c2c2e] text-white/92 ring-1 ring-inset ring-white/[0.11] shadow-[0_18px_48px_rgba(0,0,0,0.5),0_2px_10px_rgba(0,0,0,0.3)]'
+    : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.07] shadow-[0_16px_42px_rgba(0,0,0,0.12),0_2px_10px_rgba(0,0,0,0.05)]';
 
   const inputWrapCls = systemDark
     ? 'bg-white/[0.06] ring-1 ring-inset ring-white/[0.08] focus-within:bg-white/[0.08] focus-within:ring-white/[0.22]'
-    : 'bg-[#f4f4f6] ring-1 ring-inset ring-black/[0.04] focus-within:bg-[#f0f0f3] focus-within:ring-black/[0.16]';
+    : 'bg-[#f2f2f7] ring-1 ring-inset ring-black/[0.04] focus-within:bg-[#f0f0f3] focus-within:ring-black/[0.16]';
 
   const tileBaseCls = systemDark
     ? 'bg-white/[0.055] text-white/86 hover:bg-white/[0.11] hover:text-white active:scale-[0.98]'
-    : 'bg-[#f5f5f7] text-[#1d1d1f]/88 hover:bg-[#ebebf0] hover:text-[#1d1d1f] active:scale-[0.98]';
+    : 'bg-[#f2f2f7] text-[#1c1c1e]/88 hover:bg-[#ebebf0] hover:text-[#1c1c1e] active:scale-[0.98]';
 
   const tileActiveCls = systemDark
-    ? 'bg-[#ffcc0a]/18 text-[#ffd60a] ring-1 ring-inset ring-[#ffcc0a]/35'
-    : 'bg-[#fff4cc] text-[#7a5400] ring-1 ring-inset ring-[#e5a900]/32';
+    ? 'bg-[#ffcc00]/18 text-[#ffd60a] ring-1 ring-inset ring-[#ffcc00]/35'
+    : 'bg-[#ffe0ab] text-[#a97d4f] ring-1 ring-inset ring-[#ffb340]/32';
 
   const subtleBtnCls = systemDark
     ? 'text-white/62 hover:bg-white/[0.08] hover:text-white/92'
-    : 'text-[#6e6e73] hover:bg-black/[0.05] hover:text-[#1d1d1f]';
+    : 'text-[#6c6c70] hover:bg-black/[0.05] hover:text-[#1c1c1e]';
 
   const secondaryActionCls = systemDark
     ? 'bg-white/[0.09] text-white/88 hover:bg-white/[0.15]'
-    : 'bg-[#f2f2f5] text-[#1d1d1f] hover:bg-[#e5e5ea]';
+    : 'bg-[#f2f2f7] text-[#1c1c1e] hover:bg-[#e5e5ea]';
 
   const primaryActionCls = systemDark
-    ? 'bg-[#f5f5f7] text-[#1d1d1f] hover:bg-white'
-    : 'bg-[#1d1d1f] text-white hover:bg-[#323234]';
+    ? 'bg-[#f2f2f7] text-[#1c1c1e] hover:bg-white'
+    : 'bg-[#1c1c1e] text-white hover:bg-[#323234]';
 
   const dividerCls = systemDark ? 'border-white/[0.07]' : 'border-black/[0.06]';
   const mutedTextCls = systemDark ? 'text-white/44' : 'text-[#8e8e93]';
@@ -134,7 +134,7 @@ export const NotesAiPanel: React.FC<NotesAiPanelProps> = ({
           <div className="flex items-center justify-between gap-3 px-1 py-0.5 text-[12.5px]">
             <div className="flex min-w-0 items-center gap-2">
               <Sparkles className={`h-3.5 w-3.5 shrink-0 ${mutedTextCls}`} />
-              <span className={`truncate ${systemDark ? 'text-white/75' : 'text-[#6e6e73]'}`}>
+              <span className={`truncate ${systemDark ? 'text-white/75' : 'text-[#6c6c70]'}`}>
                 {t.notepadAiMissingConfig}
               </span>
             </div>
@@ -166,7 +166,7 @@ export const NotesAiPanel: React.FC<NotesAiPanelProps> = ({
               >
                 <Sparkles
                   className={`h-[14px] w-[14px] shrink-0 ${
-                    systemDark ? 'text-[#ffd60a]/85' : 'text-[#b88600]'
+                    systemDark ? 'text-[#ffd60a]/85' : 'text-[#ffb340]'
                   }`}
                 />
                 <input
@@ -189,7 +189,7 @@ export const NotesAiPanel: React.FC<NotesAiPanelProps> = ({
                   className={`min-w-0 flex-1 bg-transparent text-[13px] outline-none ${
                     systemDark
                       ? 'text-white/92 placeholder:text-white/40'
-                      : 'text-[#1d1d1f] placeholder:text-[#8e8e93]'
+                      : 'text-[#1c1c1e] placeholder:text-[#8e8e93]'
                   }`}
                 />
                 <span className={`shrink-0 pr-1 text-[11px] font-medium select-none ${mutedTextCls}`}>
@@ -201,7 +201,7 @@ export const NotesAiPanel: React.FC<NotesAiPanelProps> = ({
                     onClick={onStop}
                     aria-label={t.notepadAiStop}
                     title={t.notepadAiStop}
-                    className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-full bg-[#ff453a] text-white transition hover:bg-[#ff5b52] active:scale-95 cursor-pointer"
+                    className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-full bg-[#ff453a] text-white transition hover:bg-[#ff6961] active:scale-95 cursor-pointer"
                   >
                     <Square className="h-2.5 w-2.5 fill-current" />
                   </button>
@@ -240,7 +240,7 @@ export const NotesAiPanel: React.FC<NotesAiPanelProps> = ({
               <div
                 className={`rounded-[10px] px-3 py-1.5 text-[12px] ${
                   systemDark
-                    ? 'bg-[#ff453a]/14 text-[#ff8a80]'
+                    ? 'bg-[#ff453a]/14 text-[#e99475]'
                     : 'bg-[#ff3b30]/8 text-[#c92a2a]'
                 }`}
               >
@@ -253,7 +253,7 @@ export const NotesAiPanel: React.FC<NotesAiPanelProps> = ({
                 className={`rounded-[14px] border p-3 ${
                   systemDark
                     ? 'border-white/[0.08] bg-[#1e1e21]'
-                    : 'border-black/[0.06] bg-[#fafafa]'
+                    : 'border-black/[0.06] bg-[#ffffff]'
                 }`}
               >
                 <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]">
@@ -262,7 +262,7 @@ export const NotesAiPanel: React.FC<NotesAiPanelProps> = ({
                 </div>
                 <div
                   className={`max-h-[164px] overflow-y-auto whitespace-pre-wrap break-words text-[13px] leading-[1.6] ${
-                    systemDark ? 'text-white/90' : 'text-[#1d1d1f]'
+                    systemDark ? 'text-white/90' : 'text-[#1c1c1e]'
                   }`}
                 >
                   {resultText || '…'}
@@ -381,8 +381,8 @@ export const NotesAiPanel: React.FC<NotesAiPanelProps> = ({
                     onClick={onExtractActions}
                     className={`inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition cursor-pointer disabled:opacity-45 ${
                       systemDark
-                        ? 'text-[#ffd60a]/90 hover:bg-[#ffcc0a]/14'
-                        : 'text-[#9a6b00] hover:bg-[#ffcc00]/16'
+                        ? 'text-[#ffd60a]/90 hover:bg-[#ffcc00]/14'
+                        : 'text-[#a97d4f] hover:bg-[#ffcc00]/16'
                     }`}
                   >
                     <ListChecks className="h-3.5 w-3.5 stroke-[1.9]" />

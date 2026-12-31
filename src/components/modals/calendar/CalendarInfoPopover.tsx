@@ -89,8 +89,8 @@ export const CalendarInfoPopover: React.FC<CalendarInfoPopoverProps> = ({
         style={{ width: '320px', fontFamily: MAC_SYSTEM_FONT }}
         className={`rounded-[16px] border p-4 backdrop-blur-2xl select-none ${
           systemDark
-            ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white shadow-[0_24px_60px_rgba(0,0,0,0.62)]'
-            : 'bg-white/98 border-black/[0.1] text-[#1d1d1f] shadow-[0_20px_48px_rgba(15,23,42,0.22)]'
+            ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white shadow-[0_24px_60px_rgba(0,0,0,0.62)]'
+            : 'bg-white/98 border-black/[0.1] text-[#1c1c1e] shadow-[0_20px_48px_rgba(15,23,42,0.22)]'
         }`}
       >
         <div className="mb-3 text-[14px] font-semibold">{t.calendarGetInfo}</div>
@@ -104,7 +104,7 @@ export const CalendarInfoPopover: React.FC<CalendarInfoPopoverProps> = ({
               className={`flex-1 min-w-0 rounded-[8px] px-2.5 py-1.5 text-[13px] font-medium outline-none ring-1 ${
                 systemDark
                   ? 'bg-white/[0.07] text-white ring-white/[0.1] focus:ring-[#0a84ff]'
-                  : 'bg-black/[0.04] text-[#1d1d1f] ring-black/[0.08] focus:ring-[#007aff]'
+                  : 'bg-black/[0.04] text-[#1c1c1e] ring-black/[0.08] focus:ring-[#007aff]'
               }`}
             />
             <label
@@ -160,14 +160,14 @@ export const CalendarInfoPopover: React.FC<CalendarInfoPopoverProps> = ({
             className={`w-full resize-none rounded-[8px] px-2.5 py-1.5 text-[12px] outline-none ${
               systemDark
                 ? 'bg-white/[0.06] text-white placeholder:text-white/35'
-                : 'bg-black/[0.04] text-[#1d1d1f] placeholder:text-[#8e8e93]'
+                : 'bg-black/[0.04] text-[#1c1c1e] placeholder:text-[#8e8e93]'
             }`}
           />
 
           {calendar.isSubscription && calendar.subscriptionUrl && (
             <div
               className={`rounded-[8px] px-2.5 py-1.5 text-[11px] break-all ${
-                systemDark ? 'bg-white/[0.05] text-white/55' : 'bg-black/[0.035] text-[#6e6e73]'
+                systemDark ? 'bg-white/[0.05] text-white/55' : 'bg-black/[0.035] text-[#6c6c70]'
               }`}
             >
               {calendar.subscriptionUrl}
@@ -175,7 +175,7 @@ export const CalendarInfoPopover: React.FC<CalendarInfoPopoverProps> = ({
           )}
 
           <label className="flex items-center justify-between text-[12px] cursor-pointer">
-            <span className={systemDark ? 'text-white/75' : 'text-[#3c3c43]'}>
+            <span className={systemDark ? 'text-white/75' : 'text-[#3a3a3c]'}>
               {t.calendarIgnoreAlerts}
             </span>
             <input
@@ -218,7 +218,7 @@ export const CalendarInfoPopover: React.FC<CalendarInfoPopoverProps> = ({
               className={`rounded-full px-3 py-1 text-[12px] font-medium cursor-pointer ${
                 systemDark
                   ? 'text-white/65 hover:bg-white/[0.08]'
-                  : 'text-[#6e6e73] hover:bg-black/[0.05]'
+                  : 'text-[#6c6c70] hover:bg-black/[0.05]'
               }`}
             >
               {t.cancel}
@@ -228,8 +228,8 @@ export const CalendarInfoPopover: React.FC<CalendarInfoPopoverProps> = ({
               onClick={commit}
               className={`rounded-full px-3.5 py-1 text-[12px] font-medium text-white cursor-pointer ${
                 systemDark
-                  ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-                  : 'bg-[#007aff] hover:bg-[#0066d6]'
+                  ? 'bg-[#0a84ff] hover:bg-[#409cff]'
+                  : 'bg-[#007aff] hover:bg-[#007aff]'
               }`}
             >
               {t.done}

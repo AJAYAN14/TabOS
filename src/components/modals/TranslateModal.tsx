@@ -108,16 +108,16 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
   );
   const aiReady = hasUsableAiConfig(aiSettings);
   const appleBlue = systemDark ? '#0a84ff' : '#007aff';
-  const textPrimary = systemDark ? 'text-[#f5f5f7]' : 'text-[#1d1d1f]';
-  const labelClass = systemDark ? 'text-[#98989d]' : 'text-[#6e6e73]';
+  const textPrimary = systemDark ? 'text-[#f2f2f7]' : 'text-[#1c1c1e]';
+  const labelClass = systemDark ? 'text-[#98989d]' : 'text-[#6c6c70]';
   const tertiaryClass = systemDark ? 'text-white/38' : 'text-[#8e8e93]';
   const pillBtnClass = systemDark
-    ? 'bg-[#2c2c2e] text-[#f5f5f7] hover:bg-[#3a3a3c]'
-    : 'bg-[#f2f2f7] text-[#1d1d1f] hover:bg-[#e5e5ea]';
+    ? 'bg-[#2c2c2e] text-[#f2f2f7] hover:bg-[#3a3a3c]'
+    : 'bg-[#f2f2f7] text-[#1c1c1e] hover:bg-[#e5e5ea]';
 
   const sourceOpt = getTranslateLanguageOption(sourceLang);
   const targetOpt = getTranslateLanguageOption(targetLang);
-  const targetLabel = lang === 'zh-CN' ? targetOpt.labelZh : targetOpt.labelEn;
+  const targetLabel = lang === 'zh-CN' || lang === 'zh-TW' ? targetOpt.labelZh : targetOpt.labelEn;
   const hasInput = Boolean(sourceText.trim());
   const canTranslate = hasInput && !loading;
 
@@ -299,8 +299,8 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
       bodyClassName="flex flex-1 min-h-0 flex-col p-0"
       surfaceClassName={
         systemDark
-          ? 'bg-[#1c1c1e] text-[#f5f5f7] ring-1 ring-inset ring-white/[0.12]'
-          : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08]'
+          ? 'bg-[#1c1c1e] text-[#f2f2f7] ring-1 ring-inset ring-white/[0.12]'
+          : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.08]'
       }
       headerClassName={
         systemDark
@@ -311,8 +311,8 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
         <button
           type="button"
           onClick={() => setSidebarOpen((prev) => !prev)}
-          aria-label={lang === 'zh-CN' ? '切换历史与收藏侧边栏' : 'Toggle history sidebar'}
-          title={lang === 'zh-CN' ? '历史与收藏' : 'History & Saved'}
+          aria-label={t.translateToggleSidebar}
+          title={t.translateHistoryTitle}
           className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition active:scale-[0.95] cursor-pointer ${
             sidebarOpen
               ? systemDark
@@ -335,7 +335,7 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
             onChange={(next) => onUpdate({ sourceLang: next })}
             options={TRANSLATE_LANGUAGES.map((opt) => ({
               value: opt.code,
-              label: lang === 'zh-CN' ? opt.labelZh : opt.labelEn,
+              label: lang === 'zh-CN' || lang === 'zh-TW' ? opt.labelZh : opt.labelEn,
             }))}
             dark={systemDark}
             size="none"
@@ -343,7 +343,7 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
             className={`w-full rounded-full px-3 py-1 text-center text-[13px] font-medium ${
               systemDark
                 ? 'bg-[#3a3a3c] text-white hover:bg-[#48484a]'
-                : 'bg-white text-[#1d1d1f] shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-white'
+                : 'bg-white text-[#1c1c1e] shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-white'
             }`}
           />
           <button
@@ -362,7 +362,7 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
             onChange={(next) => onUpdate({ targetLang: next })}
             options={TARGET_LANGUAGES.map((opt) => ({
               value: opt.code,
-              label: lang === 'zh-CN' ? opt.labelZh : opt.labelEn,
+              label: lang === 'zh-CN' || lang === 'zh-TW' ? opt.labelZh : opt.labelEn,
             }))}
             dark={systemDark}
             size="none"
@@ -408,7 +408,7 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
             >
               <div className="flex items-center justify-between">
                 <span className={`text-[13px] font-semibold ${textPrimary}`}>
-                  {lang === 'zh-CN' ? '历史与收藏' : 'Recent & Saved'}
+                  {t.translateHistoryTitle}
                 </span>
                 {historyList.some((item) => !item.favorite) && (
                   <button
@@ -416,7 +416,7 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
                     onClick={handleClearUnfavorited}
                     className={`text-[11.5px] transition cursor-pointer ${labelClass} hover:opacity-80`}
                   >
-                    {lang === 'zh-CN' ? '清空' : 'Clear'}
+                    {t.translateClearHistory}
                   </button>
                 )}
               </div>
@@ -433,13 +433,11 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
                     historyFilter === 'all'
                       ? systemDark
                         ? 'bg-[#3a3a3c] text-white'
-                        : 'bg-white text-[#1d1d1f] shadow-xs'
+                        : 'bg-white text-[#1c1c1e] shadow-xs'
                       : labelClass
                   }`}
                 >
-                  {lang === 'zh-CN'
-                    ? `全部 (${historyList.length})`
-                    : `All (${historyList.length})`}
+                  {t.translateTabAll.replace('{count}', String(historyList.length))}
                 </button>
                 <button
                   type="button"
@@ -448,13 +446,11 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
                     historyFilter === 'favorites'
                       ? systemDark
                         ? 'bg-[#3a3a3c] text-white'
-                        : 'bg-white text-[#1d1d1f] shadow-xs'
+                        : 'bg-white text-[#1c1c1e] shadow-xs'
                       : labelClass
                   }`}
                 >
-                  {lang === 'zh-CN'
-                    ? `收藏 (${historyList.filter((i) => i.favorite).length})`
-                    : `Saved (${historyList.filter((i) => i.favorite).length})`}
+                  {t.translateTabSaved.replace('{count}', String(historyList.filter((i) => i.favorite).length))}
                 </button>
               </div>
             </div>
@@ -464,12 +460,8 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
                 <div className={`flex h-full flex-col items-center justify-center px-4 text-center ${tertiaryClass}`}>
                   <p className="text-[12.5px]">
                     {historyFilter === 'favorites'
-                      ? lang === 'zh-CN'
-                        ? '暂无收藏的翻译记录'
-                        : 'No saved translations yet'
-                      : lang === 'zh-CN'
-                      ? '翻译后的内容会自动保存在这里'
-                      : 'Translations will appear here'}
+                      ? t.translateEmptySaved
+                      : t.translateEmptyHistory}
                   </p>
                 </div>
               ) : (
@@ -560,7 +552,7 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
                   onClose();
                   onOpenAiSettings();
                 }}
-                className="rounded-lg bg-[#007aff] px-3 py-1 text-[12px] font-medium text-white hover:bg-[#0066d6] transition cursor-pointer"
+                className="rounded-lg bg-[#007aff] px-3 py-1 text-[12px] font-medium text-white hover:bg-[#007aff] transition cursor-pointer"
               >
                 {t.translateGoSettings}
               </button>
@@ -581,10 +573,10 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
                 <AppleTranslateIcon className="h-[18px] w-[18px] shrink-0" />
                 <span className={`text-[12px] font-medium ${labelClass}`}>
                   {sourceOpt.code === 'auto'
-                    ? sourceOpt.labelZh
-                    : lang === 'zh-CN'
-                    ? '原文'
-                    : 'Source'}
+                    ? lang === 'zh-CN' || lang === 'zh-TW'
+                      ? sourceOpt.labelZh
+                      : sourceOpt.labelEn
+                    : t.translateSourceLabel}
                 </span>
               </div>
               {sourceText && (
@@ -617,8 +609,8 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
                 isFullscreen ? 'text-[18.5px]' : 'text-[17px]'
               } ${
                 systemDark
-                  ? 'text-[#f5f5f7] placeholder:text-white/30'
-                  : 'text-[#1d1d1f] placeholder:text-black/30'
+                  ? 'text-[#f2f2f7] placeholder:text-white/30'
+                  : 'text-[#1c1c1e] placeholder:text-black/30'
               }`}
             />
 
@@ -668,7 +660,7 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
                   <button
                     type="button"
                     onClick={handleToggleFavorite}
-                    aria-label={lang === 'zh-CN' ? '收藏翻译' : 'Save translation'}
+                    aria-label={t.translateSaveAria}
                     className={`rounded-full p-1 transition cursor-pointer ${
                       currentHistoryItem?.favorite
                         ? 'text-[#ff9f0a]'

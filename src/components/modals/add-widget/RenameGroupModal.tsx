@@ -53,7 +53,7 @@ export const RenameGroupModal: React.FC<RenameGroupModalProps> = ({
       >
         <h2
           className={`mb-4 text-[16px] font-semibold ${
-            isDark ? 'text-white' : 'text-[#1d1d1f]'
+            isDark ? 'text-white' : 'text-[#1c1c1e]'
           }`}
         >
           {t.appLibraryMenuRenameGroup}
@@ -68,7 +68,7 @@ export const RenameGroupModal: React.FC<RenameGroupModalProps> = ({
             className={`h-[42px] w-full rounded-[12px] border px-3.5 text-[14px] outline-none transition ${
               isDark
                 ? 'border-white/[0.12] bg-white/[0.08] text-white focus:border-[#0a84ff]'
-                : 'border-black/[0.09] bg-white/90 text-[#1d1d1f] focus:border-[#007aff]'
+                : 'border-black/[0.09] bg-white/90 text-[#1c1c1e] focus:border-[#007aff]'
             }`}
           />
           <div className="flex items-center justify-end gap-2.5">
@@ -87,8 +87,8 @@ export const RenameGroupModal: React.FC<RenameGroupModalProps> = ({
               type="submit"
               className={`h-[36px] rounded-[10px] px-5 text-[13px] font-medium text-white transition cursor-pointer ${
                 isDark
-                  ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-                  : 'bg-[#007aff] hover:bg-[#0066d6]'
+                  ? 'bg-[#0a84ff] hover:bg-[#409cff]'
+                  : 'bg-[#007aff] hover:bg-[#007aff]'
               }`}
             >
               {t.save}

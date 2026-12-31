@@ -21,6 +21,7 @@ import { useT } from '../../i18n';
 import { useAppStore } from '../../store/useAppStore';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
+import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls, macFieldClass } from '../ui/Modal';
 import { CollapsibleSidebar } from '../ui/CollapsibleSidebar';
@@ -29,6 +30,7 @@ import { MAC_ROUNDED_FONT, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import {
   COUNTDOWN_CAROUSEL_INTERVALS,
   COUNTDOWN_COLORS,
+  HourglassGraphic,
   computeDaysDiff,
   createCountdownDateId,
   formatMMSS,
@@ -50,11 +52,11 @@ const TIMER_PRESETS: Array<{ min: number; color: string }> = [
 
 const HERO_GRADIENTS: Record<string, string> = {
   '#007aff': 'linear-gradient(180deg, #1a88ff 0%, #007aff 100%)',
-  '#34c759': 'linear-gradient(180deg, #3dd163 0%, #2fb851 100%)',
+  '#34c759': 'linear-gradient(180deg, #34c759 0%, #2fb851 100%)',
   '#ff9500': 'linear-gradient(180deg, #ffa01a 0%, #f08900 100%)',
-  '#ff3b30': 'linear-gradient(180deg, #ff5147 0%, #f03227 100%)',
-  '#af52de': 'linear-gradient(180deg, #bb64e6 0%, #a242d1 100%)',
-  '#ff2d55': 'linear-gradient(180deg, #ff4568 0%, #eb244b 100%)',
+  '#ff3b30': 'linear-gradient(180deg, #ff453a 0%, #ff3b30 100%)',
+  '#af52de': 'linear-gradient(180deg, #bb64e6 0%, #af52de 100%)',
+  '#ff2d55': 'linear-gradient(180deg, #ff375f 0%, #eb244b 100%)',
 };
 
 type CountdownDateSortMode =
@@ -102,6 +104,12 @@ interface CountdownModalProps {
   data: CountdownWidgetData | null;
   onUpdate: (patch: Partial<CountdownWidgetData>) => void;
   onClose: () => void;
+  minimized?: boolean;
+  onMinimizeWindow?: (dialogEl: HTMLDivElement | null, beforeMinimize?: () => void) => void;
+  dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  backdropElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  hiddenForGenie?: boolean;
+  skipEnterAnimation?: boolean;
 }
 
 export const CountdownModal: React.FC<CountdownModalProps> = ({
@@ -109,6 +117,12 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
   data,
   onUpdate,
   onClose,
+  minimized = false,
+  onMinimizeWindow,
+  dialogElementRef,
+  backdropElementRef,
+  hiddenForGenie = false,
+  skipEnterAnimation = false,
 }) => {
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
@@ -153,6 +167,28 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
     dampingRatio: 1.0,
     exitDurationMs: 185,
     animateBackdropOpacity: false,
+    skipEnterAnimation,
+  });
+
+  const {
+    isDormantMinimized,
+    hiddenForGenieRef,
+    minimizedRef,
+    skipEnterAnimationRef,
+    handleMinimizeClick,
+    genieBackdropClassName,
+    genieDialogClassName,
+  } = useGenieWindowBinding({
+    open,
+    minimized,
+    hiddenForGenie,
+    skipEnterAnimation,
+    dialogRef,
+    backdropRef,
+    dialogElementRef,
+    backdropElementRef,
+    onMinimizeWindow,
+    onClose,
   });
 
   const surfaceRef = useSquircle<HTMLDivElement>(null, {
@@ -169,25 +205,28 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
       setCreateOpen(false);
       return;
     }
-    setActiveTab(data?.mode === 'date' ? 'date' : 'timer');
+    if (minimizedRef.current) return;
+    if (!skipEnterAnimationRef.current) {
+      setActiveTab(data?.mode === 'date' ? 'date' : 'timer');
+    }
     registerModal();
     return () => {
       unregisterModal();
     };
-  }, [open, registerModal, unregisterModal]);
+  }, [open, minimized, registerModal, unregisterModal]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || isDormantMinimized) return;
     setNowMs(Date.now());
     if (!isRunning) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 500);
+    const id = window.setInterval(() => setNowMs(Date.now()), 250);
     return () => window.clearInterval(id);
-  }, [open, isRunning]);
+  }, [open, isRunning, isDormantMinimized]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || hiddenForGenieRef.current) return;
       if (createOpen) {
         setCreateOpen(false);
       } else if (searchOpen || searchQuery) {
@@ -199,7 +238,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, createOpen, searchOpen, searchQuery, requestClose]);
+  }, [open, createOpen, searchOpen, searchQuery, requestClose, hiddenForGenieRef]);
 
   const dateItems = useMemo(() => {
     if (!data) return [];
@@ -252,7 +291,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
     return sorted.map(({ item }) => item);
   }, [dateItems, searchQuery, sortMode, nowMs, lang, t.countdownDefaultDateTitle]);
 
-  if (!open || !data) return null;
+  if (!open || !data || isDormantMinimized) return null;
 
   const selectedIndex = Math.max(
     0,
@@ -273,23 +312,26 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
   const isLeapDayAnchor = rawTargetStr.endsWith('-02-29');
   const diffDays = computeDaysDiff(targetStr, nowDate);
   const yearInfo = computeYearProgress(targetStr);
-  const progress = totalSec > 0 ? Math.max(0, Math.min(1, remainingSec / totalSec)) : 0;
-  const ringR = 92;
-  const ringC = 2 * Math.PI * ringR;
+  const elapsedProgress =
+    totalSec > 0
+      ? isRunning && typeof data.endTime === 'number'
+        ? Math.max(0, Math.min(1, 1 - (data.endTime - nowMs) / (totalSec * 1000)))
+        : Math.max(0, Math.min(1, 1 - remainingSec / totalSec))
+      : 1;
 
   const flatControlPillClass = systemDark
     ? 'bg-white/[0.08] hover:bg-white/[0.14] text-white/92 ring-1 ring-inset ring-white/[0.12] shadow-[0_1px_3px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-md'
-    : 'bg-white/90 hover:bg-black/[0.04] text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07] shadow-[0_1px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md';
+    : 'bg-white/90 hover:bg-black/[0.04] text-[#1c1c1e] ring-1 ring-inset ring-black/[0.07] shadow-[0_1px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md';
 
   const flatGroupTrackClass = systemDark
     ? 'bg-white/[0.07] text-white/92 ring-1 ring-inset ring-white/[0.12] shadow-[0_1px_4px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md'
-    : 'bg-white/90 text-[#1d1d1f] ring-1 ring-inset ring-black/[0.07] shadow-[0_1px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md';
+    : 'bg-white/90 text-[#1c1c1e] ring-1 ring-inset ring-black/[0.07] shadow-[0_1px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md';
 
   const borderClass = systemDark ? 'border-white/[0.09]' : 'border-black/[0.075]';
-  const sidebarBgClass = systemDark ? 'bg-[#262629]' : 'bg-[#f5f5f7]';
-  const cardBgClass = systemDark ? 'bg-white/[0.055]' : 'bg-[#f5f5f7]';
+  const sidebarBgClass = systemDark ? 'bg-[#242426]' : 'bg-[#f2f2f7]';
+  const cardBgClass = systemDark ? 'bg-white/[0.055]' : 'bg-[#f2f2f7]';
   const mutedTextClass = systemDark ? 'text-white/46' : 'text-[#8e8e93]';
-  const secondaryTextClass = systemDark ? 'text-white/72' : 'text-[#3c3c43]';
+  const secondaryTextClass = systemDark ? 'text-white/72' : 'text-[#3a3a3c]';
   const selectedRowClass = systemDark ? 'bg-[#0a84ff]/22' : 'bg-[#007aff]/11';
   const accentBlueClass = systemDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]';
   const heroBg = HERO_GRADIENTS[accent] || accent;
@@ -415,22 +457,22 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
   const dateMetaParts = [targetStr];
   if (activeDateItem.repeat === 'yearly') dateMetaParts.push(t.countdownRepeatYearly);
   if (selectedIndex === 0) {
-    dateMetaParts.push(lang === 'zh-CN' ? '置顶' : 'Pinned');
+    dateMetaParts.push(t.countdownPinned);
   }
 
   return (
     <div
       ref={backdropRef}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[8px] ${
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c1e]/34 backdrop-blur-[8px] ${
         fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''}`}
+      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div
         ref={dialogRef}
-        className={`flex will-change-transform ${
+        className={`flex will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen'
             : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]`
@@ -442,14 +484,15 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
           style={{ fontFamily: MAC_SYSTEM_FONT }}
           className={`relative flex min-h-0 flex-1 overflow-hidden ${
             systemDark
-              ? 'bg-[#1e1e20] text-white/94 ring-1 ring-inset ring-white/[0.14]'
-              : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08]'
+              ? 'bg-[#1c1c1e] text-white/94 ring-1 ring-inset ring-white/[0.14]'
+              : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.08]'
           } ${fullscreen ? 'rounded-none' : 'rounded-[3vmin]'}`}
         >
           <MacWindowCornerControls
             positionClass="left-4 top-[22px]"
             variant={systemDark ? 'dark' : 'light'}
             onClose={requestClose}
+            onMinimize={handleMinimizeClick}
             onToggleFullscreen={() => setFullscreen((v) => !v)}
             fullscreen={fullscreen}
           />
@@ -463,8 +506,8 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setSidebarOpen(false)}
-                  aria-label={lang === 'zh-CN' ? '收起侧边栏' : 'Hide Sidebar'}
-                  title={lang === 'zh-CN' ? '收起侧边栏' : 'Hide Sidebar'}
+                  aria-label={t.countdownHideSidebar}
+                  title={t.countdownHideSidebar}
                   className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
                 >
                   <PanelLeft className="h-[14px] w-[14px]" />
@@ -475,27 +518,27 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                   <>
                     <div className="flex items-center justify-between gap-2 px-1.5 pb-1.5">
                       <span className={`text-[11px] font-semibold ${mutedTextClass}`}>
-                        {lang === 'zh-CN' ? '排序' : 'Sort'}
+                        {t.countdownSortLabel}
                       </span>
                       <MacSelect<CountdownDateSortMode>
                         value={sortMode}
                         onChange={setSortMode}
                         dark={systemDark}
                         size="xs"
-                        ariaLabel={lang === 'zh-CN' ? '倒数日排序' : 'Sort countdowns'}
+                        ariaLabel={t.countdownSortAriaLabel}
                         options={[
-                          { value: 'default', label: lang === 'zh-CN' ? '默认顺序' : 'Default' },
-                          { value: 'soonest', label: lang === 'zh-CN' ? '到期最快' : 'Soonest' },
-                          { value: 'latest', label: lang === 'zh-CN' ? '到期最晚' : 'Latest' },
-                          { value: 'newest', label: lang === 'zh-CN' ? '最新添加' : 'Newest Added' },
-                          { value: 'oldest', label: lang === 'zh-CN' ? '最早添加' : 'Oldest Added' },
-                          { value: 'title', label: lang === 'zh-CN' ? '按名称' : 'Title' },
+                          { value: 'default', label: t.countdownSortDefault },
+                          { value: 'soonest', label: t.countdownSortSoonest },
+                          { value: 'latest', label: t.countdownSortLatest },
+                          { value: 'newest', label: t.countdownSortNewest },
+                          { value: 'oldest', label: t.countdownSortOldest },
+                          { value: 'title', label: t.countdownSortTitle },
                         ]}
                       />
                     </div>
                     {filteredDateItems.length === 0 ? (
                       <div className={`py-10 text-center text-[12px] ${mutedTextClass}`}>
-                        {lang === 'zh-CN' ? '无匹配倒数日' : 'No matching dates'}
+                        {t.countdownNoMatchingDates}
                       </div>
                     ) : (
                       filteredDateItems.map((item) => {
@@ -509,7 +552,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                       const badge =
                         itemDiff === 0
                           ? t.countdownToday
-                          : `${Math.abs(itemDiff)} ${itemDiff > 0 ? (lang === 'zh-CN' ? '天后' : 'd left') : (lang === 'zh-CN' ? '天前' : 'd ago')}`;
+                          : `${Math.abs(itemDiff)} ${itemDiff > 0 ? t.countdownDaysLeftShort : t.countdownDaysAgoShort}`;
                       return (
                         <button
                           key={item.id}
@@ -548,13 +591,9 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                             <span>{itemEffectiveDate}</span>
                             <span>
                               {realIdx === 0
-                                ? lang === 'zh-CN'
-                                  ? '置顶'
-                                  : 'Pinned'
+                                ? t.countdownPinned
                                 : item.repeat === 'yearly'
-                                ? lang === 'zh-CN'
-                                  ? '每年'
-                                  : 'Yearly'
+                                ? t.countdownYearly
                                 : ''}
                             </span>
                           </div>
@@ -566,7 +605,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                 ) : (
                   <>
                     <div className={`px-2.5 pb-1 text-[11px] font-semibold ${mutedTextClass}`}>
-                      {lang === 'zh-CN' ? '常用时长' : 'Presets'}
+                      {t.countdownPresetsTitle}
                     </div>
                     {TIMER_PRESETS.map((preset) => {
                       const active = totalSec === preset.min * 60;
@@ -574,7 +613,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                         <button
                           key={preset.min}
                           type="button"
-                          onClick={() => applyTimerMinutes(preset.min, preset.color)}
+                          onClick={() => applyTimerMinutes(preset.min)}
                           className={`w-full rounded-[11px] px-3 py-2.5 text-left transition cursor-pointer ${
                             active
                               ? selectedRowClass
@@ -587,7 +626,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                             <div className="flex min-w-0 items-center gap-2">
                               <span
                                 className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                style={{ backgroundColor: preset.color }}
+                                style={{ backgroundColor: active ? accent : preset.color }}
                               />
                               <span className="truncate text-[13px] font-semibold">
                                 {preset.min} {t.countdownMinutes}
@@ -596,9 +635,9 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                             {active && (
                               <span
                                 className="shrink-0 text-[11px] font-semibold"
-                                style={{ color: preset.color }}
+                                style={{ color: accent }}
                               >
-                                {lang === 'zh-CN' ? '当前' : 'Active'}
+                                {t.countdownActiveBadge}
                               </span>
                             )}
                           </div>
@@ -655,7 +694,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                                     ? `${accentBlueClass} text-white`
                                     : systemDark
                                     ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
-                                    : 'bg-black/[0.05] text-[#3c3c43] hover:bg-black/[0.09]'
+                                    : 'bg-black/[0.05] text-[#3a3a3c] hover:bg-black/[0.09]'
                                 }`}
                               >
                                 {t.countdownCarouselSeconds.replace('{sec}', String(sec))}
@@ -672,19 +711,13 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                   )
                 ) : (
                   <div className={`flex items-center justify-between text-[11.5px] ${mutedTextClass}`}>
-                    <span>{lang === 'zh-CN' ? '当前状态' : 'Status'}</span>
+                    <span>{t.countdownStatusLabel}</span>
                     <span className={`font-medium ${secondaryTextClass}`}>
                       {isRunning
-                        ? lang === 'zh-CN'
-                          ? '运行中'
-                          : 'Running'
+                        ? t.countdownStatusRunning
                         : data.status === 'paused'
-                        ? lang === 'zh-CN'
-                          ? '已暂停'
-                          : 'Paused'
-                        : lang === 'zh-CN'
-                        ? '就绪'
-                        : 'Ready'}
+                        ? t.countdownStatusPaused
+                        : t.countdownStatusReady}
                     </span>
                   </div>
                 )}
@@ -706,8 +739,8 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setSidebarOpen(true)}
-                    aria-label={lang === 'zh-CN' ? '展开侧边栏' : 'Show Sidebar'}
-                    title={lang === 'zh-CN' ? '展开侧边栏' : 'Show Sidebar'}
+                    aria-label={t.countdownShowSidebar}
+                    title={t.countdownShowSidebar}
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
                   >
                     <PanelLeft className="h-[14px] w-[14px]" />
@@ -760,10 +793,10 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                         active
                           ? systemDark
                             ? 'text-white font-semibold'
-                            : 'text-[#1d1d1f] font-semibold'
+                            : 'text-[#1c1c1e] font-semibold'
                           : systemDark
                           ? 'text-white/65 hover:text-white font-medium'
-                          : 'text-[#3c3c43] hover:text-[#1d1d1f] font-medium'
+                          : 'text-[#3a3a3c] hover:text-[#1c1c1e] font-medium'
                       }`}
                     >
                       {tab.label}
@@ -788,8 +821,8 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                         searchInputRef.current?.focus();
                       }
                     }}
-                    aria-label={lang === 'zh-CN' ? '搜索倒数日' : 'Search'}
-                    title={lang === 'zh-CN' ? '搜索倒数日' : 'Search'}
+                    aria-label={t.countdownSearchPlaceholder}
+                    title={t.countdownSearchPlaceholder}
                     className={`flex h-7 shrink-0 items-center justify-center transition-[width,opacity] duration-200 cursor-pointer ${
                       searchOpen ? 'w-4 opacity-60' : 'w-7 opacity-100'
                     }`}
@@ -803,7 +836,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder={lang === 'zh-CN' ? '搜索倒数日' : 'Search'}
+                        placeholder={t.countdownSearchPlaceholder}
                         className="w-full min-w-0 bg-transparent text-[12px] outline-none placeholder:opacity-50"
                       />
                       <button
@@ -832,9 +865,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                   {effectiveMode === 'date'
                     ? t.countdownDatesCount.replace('{count}', String(filteredDateItems.length))
                     : isRunning
-                    ? lang === 'zh-CN'
-                      ? '运行中'
-                      : 'Running'
+                    ? t.countdownStatusRunning
                     : `${Math.round(totalSec / 60)} ${t.countdownMinutes}`}
                 </span>
               </div>
@@ -844,11 +875,11 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                   onClick={() => handleSetDesktopMode(effectiveMode)}
                   className={`rounded-full px-3 py-1 text-[11.5px] font-medium transition active:scale-[0.97] cursor-pointer ${flatControlPillClass}`}
                 >
-                  {lang === 'zh-CN' ? '设为桌面显示' : 'Show on Desktop'}
+                  {t.countdownShowOnDesktop}
                 </button>
               ) : (
                 <span className={`text-[11.5px] font-medium ${mutedTextClass}`}>
-                  {lang === 'zh-CN' ? '桌面显示中' : 'Active on Desktop'}
+                  {t.countdownActiveOnDesktop}
                 </span>
               )}
             </div>
@@ -898,7 +929,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
 
                     <div className="mt-5 flex items-center gap-3 border-t border-white/18 pt-3.5 text-[11px] font-medium text-white/78 tabular-nums">
                       <span className="shrink-0">
-                        {lang === 'zh-CN' ? `${yearInfo.year} 年进度` : `${yearInfo.year}`}
+                        {t.countdownYearProgressLabel.replace('{year}', String(yearInfo.year))}
                       </span>
                       <div className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/24">
                         <div
@@ -907,7 +938,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                         />
                       </div>
                       <span className="shrink-0">
-                        {lang === 'zh-CN' ? `第 ${yearInfo.dayOfYear} 天` : `Day ${yearInfo.dayOfYear}`}
+                        {t.countdownDayOfYearLabel.replace('{day}', String(yearInfo.dayOfYear))}
                       </span>
                     </div>
                   </div>
@@ -959,7 +990,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                                   ? `${accentBlueClass} text-white`
                                   : systemDark
                                   ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
-                                  : 'bg-black/[0.05] text-[#3c3c43] hover:bg-black/[0.09]'
+                                  : 'bg-black/[0.05] text-[#3a3a3c] hover:bg-black/[0.09]'
                               }`}
                             >
                               {preset.label}
@@ -1001,7 +1032,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                                   active
                                     ? systemDark
                                       ? 'text-white'
-                                      : 'text-[#1d1d1f]'
+                                      : 'text-[#1c1c1e]'
                                     : mutedTextClass
                                 }`}
                               >
@@ -1033,8 +1064,8 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                             className={`h-5 w-5 rounded-full transition active:scale-95 cursor-pointer ${
                               accent === color
                                 ? systemDark
-                                  ? 'scale-110 ring-2 ring-offset-2 ring-offset-[#262629]'
-                                  : 'scale-110 ring-2 ring-offset-2 ring-offset-[#f5f5f7]'
+                                  ? 'scale-110 ring-2 ring-offset-2 ring-offset-[#242426]'
+                                  : 'scale-110 ring-2 ring-offset-2 ring-offset-[#f2f2f7]'
                                 : 'hover:scale-105'
                             }`}
                             style={{
@@ -1061,9 +1092,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                       <Pin className="h-3.5 w-3.5" />
                       <span>
                         {selectedIndex === 0
-                          ? lang === 'zh-CN'
-                            ? '已置顶在首位'
-                            : 'Pinned First'
+                          ? t.countdownPinnedFirst
                           : t.countdownPinFirst}
                       </span>
                     </button>
@@ -1084,38 +1113,36 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                 </div>
               ) : (
                 <div className="mx-auto my-auto flex w-full max-w-[440px] flex-col items-center space-y-6">
-                  <div className="relative flex h-[228px] w-[228px] items-center justify-center">
-                    <svg viewBox="0 0 216 216" className="h-full w-full -rotate-90">
-                      <circle
-                        cx="108"
-                        cy="108"
-                        r={ringR}
-                        fill="none"
-                        stroke={systemDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)'}
-                        strokeWidth="8"
+                  <div className="flex flex-col items-center gap-4 pt-1">
+                    <div
+                      onClick={handleToggleTimer}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleToggleTimer();
+                        }
+                      }}
+                      aria-label={isRunning ? t.countdownPause : t.countdownStart}
+                      className="w-[236px] transition-transform duration-150 active:scale-[0.97] cursor-pointer"
+                    >
+                      <HourglassGraphic
+                        elapsedProgress={elapsedProgress}
+                        accentColor={accent}
+                        trackColor={systemDark ? '#2c2c2e' : '#f0f1f4'}
+                        cutoutColor={systemDark ? '#1c1c1e' : '#ffffff'}
                       />
-                      <circle
-                        cx="108"
-                        cy="108"
-                        r={ringR}
-                        fill="none"
-                        stroke={accent}
-                        strokeWidth="8"
-                        strokeLinecap="round"
-                        strokeDasharray={ringC}
-                        strokeDashoffset={ringC * (1 - progress)}
-                        className="transition-[stroke-dashoffset] duration-300"
-                      />
-                    </svg>
-                    <div className="absolute flex flex-col items-center text-center">
-                      <span className={`mb-1.5 text-[12.5px] font-medium ${mutedTextClass}`}>
-                        {data.title || t.countdownDefaultTimerTitle}
-                      </span>
+                    </div>
+                    <div className="flex flex-col items-center text-center gap-1">
                       <span
-                        className="text-[46px] font-bold leading-none tabular-nums tracking-[-0.03em]"
-                        style={{ fontFamily: MAC_ROUNDED_FONT }}
+                        className="text-[50px] font-normal leading-none tabular-nums tracking-[0.01em]"
+                        style={{ fontFamily: "'Unlock', Georgia, 'Times New Roman', serif" }}
                       >
                         {formatMMSS(remainingSec)}
+                      </span>
+                      <span className={`text-[12.5px] font-medium ${mutedTextClass}`}>
+                        {data.title || t.countdownDefaultTimerTitle}
                       </span>
                     </div>
                   </div>
@@ -1129,12 +1156,12 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                     >
                       {isRunning ? (
                         <>
-                          <Pause className="h-4 w-4" />
+                          <Pause className="h-4 w-4 fill-current" />
                           <span>{t.countdownPause}</span>
                         </>
                       ) : (
                         <>
-                          <Play className="h-4 w-4" />
+                          <Play className="h-4 w-4 fill-current" />
                           <span>{data.status === 'paused' ? t.countdownResume : t.countdownStart}</span>
                         </>
                       )}
@@ -1167,7 +1194,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                                   ? `${accentBlueClass} text-white`
                                   : systemDark
                                   ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
-                                  : 'bg-black/[0.05] text-[#3c3c43] hover:bg-black/[0.09]'
+                                  : 'bg-black/[0.05] text-[#3a3a3c] hover:bg-black/[0.09]'
                               }`}
                             >
                               {preset.min} {t.countdownMinutes}
@@ -1192,7 +1219,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                             value={customMinutes}
                             onChange={(e) => setCustomMinutes(e.target.value)}
                             placeholder={t.countdownCustomMinutes}
-                            className={`w-[72px] rounded-full px-2 py-1 text-center text-[12px] ${macFieldClass(systemDark)}`}
+                            className={`w-[100px] rounded-full px-2.5 py-1 text-center text-[12px] ${macFieldClass(systemDark)}`}
                           />
                         </form>
                       </div>
@@ -1225,8 +1252,8 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                             className={`h-5 w-5 rounded-full transition active:scale-95 cursor-pointer ${
                               accent === color
                                 ? systemDark
-                                  ? 'scale-110 ring-2 ring-offset-2 ring-offset-[#262629]'
-                                  : 'scale-110 ring-2 ring-offset-2 ring-offset-[#f5f5f7]'
+                                  ? 'scale-110 ring-2 ring-offset-2 ring-offset-[#242426]'
+                                  : 'scale-110 ring-2 ring-offset-2 ring-offset-[#f2f2f7]'
                                 : 'hover:scale-105'
                             }`}
                             style={{
@@ -1256,8 +1283,8 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                 onSubmit={handleConfirmCreate}
                 className={`w-full max-w-[360px] rounded-[18px] border p-5 shadow-[0_20px_54px_rgba(0,0,0,0.28)] space-y-4 ${
                   systemDark
-                    ? 'border-white/[0.12] bg-[#2a2a2d] text-white/94'
-                    : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                    ? 'border-white/[0.12] bg-[#2c2c2e] text-white/94'
+                    : 'border-black/[0.08] bg-white text-[#1c1c1e]'
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -1288,7 +1315,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                       type="text"
                       value={draftTitle}
                       onChange={(e) => setDraftTitle(e.target.value)}
-                      placeholder={lang === 'zh-CN' ? '例如：生日、项目上线、考试' : 'e.g. Birthday, Launch'}
+                      placeholder={t.countdownTitleExamplePlaceholder}
                       className={`w-full px-3 py-2 text-[13px] ${macFieldClass(systemDark)}`}
                     />
                   </div>
@@ -1325,7 +1352,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                                 ? `${accentBlueClass} text-white`
                                 : systemDark
                                 ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
-                                : 'bg-black/[0.05] text-[#3c3c43] hover:bg-black/[0.09]'
+                                : 'bg-black/[0.05] text-[#3a3a3c] hover:bg-black/[0.09]'
                             }`}
                           >
                             {preset.label}
@@ -1366,7 +1393,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                               active
                                 ? systemDark
                                   ? 'text-white'
-                                  : 'text-[#1d1d1f]'
+                                  : 'text-[#1c1c1e]'
                                 : mutedTextClass
                             }`}
                           >
@@ -1391,7 +1418,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                           className={`h-5 w-5 rounded-full transition active:scale-95 cursor-pointer ${
                             draftColor === color
                               ? systemDark
-                                ? 'scale-110 ring-2 ring-offset-2 ring-offset-[#2a2a2d]'
+                                ? 'scale-110 ring-2 ring-offset-2 ring-offset-[#2c2c2e]'
                                 : 'scale-110 ring-2 ring-offset-2 ring-offset-white'
                               : 'hover:scale-105'
                           }`}
@@ -1412,7 +1439,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                     className={`h-8 rounded-full text-[12.5px] font-medium transition cursor-pointer ${
                       systemDark
                         ? 'bg-white/[0.12] text-white/88 hover:bg-white/[0.18]'
-                        : 'bg-black/[0.06] text-[#1d1d1f] hover:bg-black/[0.1]'
+                        : 'bg-black/[0.06] text-[#1c1c1e] hover:bg-black/[0.1]'
                     }`}
                   >
                     {t.cancel}
@@ -1426,7 +1453,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                         : 'opacity-40 cursor-default'
                     }`}
                   >
-                    {lang === 'zh-CN' ? '创建' : 'Create'}
+                    {t.countdownCreateBtn}
                   </button>
                 </div>
               </form>

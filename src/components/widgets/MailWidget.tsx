@@ -257,7 +257,7 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
     >
       <div
         className={`flex h-full w-full flex-col justify-between overflow-hidden ${
-          isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+          isDark ? 'text-white/92' : 'text-[#1c1c1e]'
         }`}
         style={{
           padding: 'clamp(10px, 7cqh, 16px) clamp(12px, 5.5cqw, 18px)',
@@ -306,10 +306,10 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
                       filter === 'all'
                         ? isDark
                           ? 'bg-white/[0.2] text-white'
-                          : 'bg-white text-[#1d1d1f] shadow-xs'
+                          : 'bg-white text-[#1c1c1e] shadow-xs'
                         : isDark
                         ? 'text-white/55 hover:text-white/80'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                        : 'text-[#6c6c70] hover:text-[#1c1c1e]'
                     }`}
                   >
                     {t.mailWidgetTabAll}
@@ -321,10 +321,10 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
                       filter === 'unread'
                         ? isDark
                           ? 'bg-white/[0.2] text-white'
-                          : 'bg-white text-[#1d1d1f] shadow-xs'
+                          : 'bg-white text-[#1c1c1e] shadow-xs'
                         : isDark
                         ? 'text-white/55 hover:text-white/80'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                        : 'text-[#6c6c70] hover:text-[#1c1c1e]'
                     }`}
                   >
                     {t.mailWidgetTabUnread}
@@ -340,7 +340,7 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
                   className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors cursor-pointer disabled:opacity-45 ${
                     isDark
                       ? 'text-white/65 hover:bg-white/[0.1] hover:text-white'
-                      : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                      : 'text-[#6c6c70] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
                   }`}
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -354,7 +354,7 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
           {!preview && !hasCheckedStatus && visibleMessages.length === 0 ? (
             <div
               className={`text-center text-[12px] ${
-                isDark ? 'text-white/48' : 'text-[#86868b]'
+                isDark ? 'text-white/48' : 'text-[#8e8e93]'
               }`}
             >
               {t.mailWidgetLoading}
@@ -370,7 +370,7 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
               {!isCompact && (
                 <p
                   className={`max-w-[90%] leading-snug ${
-                    isDark ? 'text-white/52' : 'text-[#6e6e73]'
+                    isDark ? 'text-white/52' : 'text-[#6c6c70]'
                   }`}
                   style={{ fontSize: 'clamp(10.5px, 5cqh, 12px)' }}
                 >
@@ -407,7 +407,7 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
                     isDark
                       ? 'bg-white/[0.12] text-white/90 hover:bg-white/[0.18]'
-                      : 'bg-black/[0.07] text-[#1d1d1f] hover:bg-black/[0.12]'
+                      : 'bg-black/[0.07] text-[#1c1c1e] hover:bg-black/[0.12]'
                   }`}
                 >
                   <Settings className="h-3 w-3" />
@@ -427,7 +427,7 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
           ) : visibleMessages.length === 0 ? (
             <div
               className={`text-center text-[12px] ${
-                isDark ? 'text-white/48' : 'text-[#86868b]'
+                isDark ? 'text-white/48' : 'text-[#8e8e93]'
               }`}
             >
               {loading
@@ -479,7 +479,7 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
                       </div>
                       <div
                         className={`truncate ${
-                          isDark ? 'text-white/52' : 'text-[#6e6e73]'
+                          isDark ? 'text-white/52' : 'text-[#6c6c70]'
                         }`}
                         style={{ fontSize: 'clamp(10px, 4.8cqh, 11.5px)' }}
                       >
@@ -491,7 +491,7 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
                   <div className="flex shrink-0 items-center gap-1 pt-0.5">
                     <span
                       className={`text-[10px] ${
-                        isDark ? 'text-white/42' : 'text-[#86868b]'
+                        isDark ? 'text-white/42' : 'text-[#8e8e93]'
                       }`}
                     >
                       {formatMailTime(msg.timestamp)}
@@ -499,7 +499,7 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
                     {!preview && (
                       <ExternalLink
                         className={`h-2.5 w-2.5 opacity-0 transition-opacity group-hover:opacity-60 ${
-                          isDark ? 'text-white' : 'text-[#1d1d1f]'
+                          isDark ? 'text-white' : 'text-[#1c1c1e]'
                         }`}
                       />
                     )}

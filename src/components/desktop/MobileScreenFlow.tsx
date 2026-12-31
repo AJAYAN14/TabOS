@@ -66,12 +66,12 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
             className={`flex w-full max-w-[320px] flex-col items-center rounded-[22px] border px-6 py-6 text-center shadow-lg ${
               systemDark
                 ? 'border-white/15 text-white/92'
-                : 'border-black/[0.08] text-[#1d1d1f]'
+                : 'border-black/[0.08] text-[#1c1c1e]'
             }`}
           >
             <div
               className={`mb-3 flex h-11 w-11 items-center justify-center rounded-2xl ${
-                systemDark ? 'bg-white/10 text-[#64b5ff]' : 'bg-[#007aff]/12 text-[#007aff]'
+                systemDark ? 'bg-white/10 text-[#1ea5fc]' : 'bg-[#007aff]/12 text-[#007aff]'
               }`}
             >
               <LayoutGrid className="h-5 w-5" />
@@ -79,7 +79,7 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
             <h3 className="text-[15px] font-semibold">{t.emptyScreenTitle}</h3>
             <p
               className={`mt-1.5 text-[12.5px] leading-relaxed ${
-                systemDark ? 'text-white/60' : 'text-[#6e6e73]'
+                systemDark ? 'text-white/60' : 'text-[#6c6c70]'
               }`}
             >
               {t.emptyScreenDesc}
@@ -198,7 +198,7 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
                       className={`absolute -left-2 -top-2 z-30 flex h-[24px] w-[24px] items-center justify-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.24),inset_0_0.5px_0_rgba(255,255,255,0.5)] transition active:scale-90 cursor-pointer ${
                         systemDark
                           ? 'bg-[#3a3a3c] text-white/92 ring-1 ring-white/18 hover:bg-[#ff453a] hover:text-white'
-                          : 'bg-[#e5e5ea] text-[#1d1d1f] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white'
+                          : 'bg-[#e5e5ea] text-[#1c1c1e] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white'
                       }`}
                       aria-label={t.widgetRemove}
                     >

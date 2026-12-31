@@ -135,7 +135,7 @@ export const AiTodoActionCards: React.FC<AiTodoActionCardsProps> = ({
     return (
       <div
         className={`space-y-2 rounded-[8px] px-2.5 py-2 text-[12.5px] ${
-          isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+          isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#ff3b30]/[0.06] text-[#1c1c1e]'
         }`}
       >
         {reason && <div className={`text-[11.5px] ${mutedText}`}>{reason}</div>}
@@ -185,7 +185,7 @@ export const AiTodoActionCards: React.FC<AiTodoActionCardsProps> = ({
     return (
       <div
         className={`space-y-2 rounded-[8px] px-2.5 py-2 text-[12.5px] ${
-          isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+          isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f2f2f7] text-[#1c1c1e]'
         }`}
       >
         {reason && <div className={`text-[11.5px] ${mutedText}`}>{reason}</div>}
@@ -231,7 +231,7 @@ export const AiTodoActionCards: React.FC<AiTodoActionCardsProps> = ({
                   <div className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] tabular-nums ${mutedText}`}>
                     {nextSchedule && (
                       <span>
-                        {origSchedule} → <span className={isDark ? 'text-[#66b2ff]' : 'text-[#007aff]'}>{nextSchedule}</span>
+                        {origSchedule} → <span className={isDark ? 'text-[#1ea5fc]' : 'text-[#007aff]'}>{nextSchedule}</span>
                       </span>
                     )}
                     {it.listId && (
@@ -332,7 +332,7 @@ export const AiTodoActionCards: React.FC<AiTodoActionCardsProps> = ({
     return (
       <div
         className={`space-y-1 rounded-[8px] px-2.5 py-2 text-[12.5px] ${
-          isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+          isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f2f2f7] text-[#1c1c1e]'
         }`}
       >
         <div className="font-medium">
@@ -355,7 +355,7 @@ export const AiTodoActionCards: React.FC<AiTodoActionCardsProps> = ({
     return (
       <div
         className={`rounded-[8px] px-2.5 py-2 text-[12.5px] ${
-          isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+          isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f2f2f7] text-[#1c1c1e]'
         }`}
       >
         打开提醒事项：{targetParts.join(' · ') || '默认视图'}

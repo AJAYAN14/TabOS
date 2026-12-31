@@ -1,3 +1,4 @@
+import type { SupportedLang } from '../../../i18n/types';
 import React from 'react';
 import {
   Check,
@@ -37,7 +38,7 @@ interface CalendarSidebarProps {
   inboxRepliedItems?: readonly CalendarNotification[];
   floatingSidebarClass: string;
   systemDark: boolean;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   accentRed: string;
   viewMode: CalendarViewMode;
   calendars: CalendarGroup[];
@@ -185,7 +186,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                     ? 'text-white'
                     : systemDark
                     ? 'text-white/60 hover:text-white'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    : 'text-[#6c6c70] hover:text-[#1c1c1e]'
                 }`}
               >
                 {t.calendarAgendaUpcomingTab}
@@ -198,7 +199,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                     ? 'text-white'
                     : systemDark
                     ? 'text-white/60 hover:text-white'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    : 'text-[#6c6c70] hover:text-[#1c1c1e]'
                 }`}
               >
                 {t.calendarAgendaPastTab}
@@ -268,7 +269,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                       </div>
                       <div
                         className={`mt-0.5 truncate pl-3.5 text-[10.5px] tabular-nums ${
-                          systemDark ? 'text-white/48' : 'text-[#6e6e73]'
+                          systemDark ? 'text-white/48' : 'text-[#6c6c70]'
                         }`}
                       >
                         {item.timeText}
@@ -354,7 +355,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                               className={`w-full min-w-0 rounded px-1 py-0 text-[12.5px] outline-none ring-1 ${
                                 systemDark
                                   ? 'bg-black/40 text-white ring-[#0a84ff]'
-                                  : 'bg-white text-[#1d1d1f] ring-[#007aff]'
+                                  : 'bg-white text-[#1c1c1e] ring-[#007aff]'
                               }`}
                             />
                           ) : (
@@ -367,7 +368,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                                   ? 'font-medium'
                                   : systemDark
                                   ? 'text-white/90'
-                                  : 'text-[#1d1d1f]'
+                                  : 'text-[#1c1c1e]'
                               }`}
                             >
                               {cal.name}
@@ -398,7 +399,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                               className={`flex h-5 w-5 shrink-0 items-center justify-center rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer ${
                                 systemDark
                                   ? 'text-white/55 hover:bg-white/10 hover:text-white'
-                                  : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                                  : 'text-[#6c6c70] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
                               }`}
                             >
                               <MoreHorizontal className="h-3.5 w-3.5" />
@@ -419,7 +420,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                 className={`flex w-full items-center gap-1.5 rounded-[8px] px-2 py-1 text-left text-[11.5px] transition-colors cursor-pointer ${
                   systemDark
                     ? 'text-white/44 hover:bg-white/[0.05] hover:text-white/85'
-                    : 'text-[#8e8e93] hover:bg-black/[0.04] hover:text-[#1d1d1f]'
+                    : 'text-[#8e8e93] hover:bg-black/[0.04] hover:text-[#1c1c1e]'
                 }`}
               >
                 <Plus className="h-3 w-3 shrink-0" />
@@ -432,7 +433,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                   className={`flex w-full items-center gap-1.5 rounded-[8px] px-2 py-1 text-left text-[11.5px] transition-colors cursor-pointer ${
                     systemDark
                       ? 'text-white/44 hover:bg-white/[0.05] hover:text-white/85'
-                      : 'text-[#8e8e93] hover:bg-black/[0.04] hover:text-[#1d1d1f]'
+                      : 'text-[#8e8e93] hover:bg-black/[0.04] hover:text-[#1c1c1e]'
                   }`}
                 >
                   <SubscriptionWavesIcon className="h-3 w-3 shrink-0" />
@@ -532,7 +533,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
               className={`inline-flex flex-1 items-center justify-center gap-1 rounded-[7px] py-1 text-[10.5px] font-medium transition-colors cursor-pointer ${
                 systemDark
                   ? 'text-white/52 hover:bg-white/[0.08] hover:text-white'
-                  : 'text-[#6e6e73] hover:bg-black/[0.055] hover:text-[#1d1d1f]'
+                  : 'text-[#6c6c70] hover:bg-black/[0.055] hover:text-[#1c1c1e]'
               }`}
             >
               <Upload className="h-3 w-3 shrink-0" />
@@ -547,7 +548,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
               } ${
                 systemDark
                   ? 'text-white/52 hover:bg-white/[0.08] hover:text-white'
-                  : 'text-[#6e6e73] hover:bg-black/[0.055] hover:text-[#1d1d1f]'
+                  : 'text-[#6c6c70] hover:bg-black/[0.055] hover:text-[#1c1c1e]'
               }`}
             >
               <Download className="h-3 w-3 shrink-0" />
@@ -557,7 +558,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
           {icsNotice && (
             <div
               className={`mt-1 px-2 text-[11px] ${
-                systemDark ? 'text-[#64b5ff]' : 'text-[#007aff]'
+                systemDark ? 'text-[#1ea5fc]' : 'text-[#007aff]'
               }`}
             >
               {icsNotice}
@@ -577,14 +578,14 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
             className={`flex h-5 w-5 items-center justify-center rounded-full transition cursor-pointer ${
               systemDark
                 ? 'text-white/55 hover:bg-white/10 hover:text-white'
-                : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                : 'text-[#6c6c70] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
             }`}
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
           <span
             className={`text-[11.5px] font-semibold tabular-nums ${
-              systemDark ? 'text-white/78' : 'text-[#3c3c43]'
+              systemDark ? 'text-white/78' : 'text-[#3a3a3c]'
             }`}
           >
             {miniMonthHeading}
@@ -596,7 +597,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
             className={`flex h-5 w-5 items-center justify-center rounded-full transition cursor-pointer ${
               systemDark
                 ? 'text-white/55 hover:bg-white/10 hover:text-white'
-                : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                : 'text-[#6c6c70] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
             }`}
           >
             <ChevronRight className="h-3.5 w-3.5" />
@@ -608,7 +609,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
             <div
               key={`${label}-${idx}`}
               className={`whitespace-nowrap text-center text-[9.5px] font-semibold tracking-tighter ${
-                systemDark ? 'text-white/50' : 'text-[#5c5c60]'
+                systemDark ? 'text-white/50' : 'text-[#636366]'
               }`}
             >
               {label}
@@ -632,17 +633,17 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                     ? viewMode === 'day'
                       ? systemDark
                         ? 'text-white font-bold hover:bg-white/[0.08]'
-                        : 'text-[#1d1d1f] font-bold hover:bg-black/[0.05]'
+                        : 'text-[#1c1c1e] font-bold hover:bg-black/[0.05]'
                       : systemDark
                       ? 'bg-white/[0.16] text-white font-semibold'
-                      : 'bg-black/[0.1] text-[#1d1d1f] font-semibold'
+                      : 'bg-black/[0.1] text-[#1c1c1e] font-semibold'
                     : !cell.isCurrentMonth
                     ? systemDark
                       ? 'text-white/28 hover:bg-white/[0.08]'
-                      : 'text-[#b5b5ba] hover:bg-black/[0.04]'
+                      : 'text-[#bcbcc0] hover:bg-black/[0.04]'
                     : systemDark
                     ? 'text-white/88 font-medium hover:bg-white/[0.08]'
-                    : 'text-[#1d1d1f] font-medium hover:bg-black/[0.05]'
+                    : 'text-[#1c1c1e] font-medium hover:bg-black/[0.05]'
                 }`}
                 style={cell.isToday ? { backgroundColor: accentRed } : undefined}
               >

@@ -276,7 +276,7 @@ const StackModalCard: React.FC<StackModalCardProps> = React.memo(
                 className={`pointer-events-auto absolute -left-2.5 -top-2.5 flex h-[24px] w-[24px] items-center justify-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.28),inset_0_0.5px_0_rgba(255,255,255,0.5)] transition active:scale-90 cursor-pointer ${
                   systemDark
                     ? 'bg-[#3a3a3c] text-white/92 ring-1 ring-white/18 hover:bg-[#ff453a] hover:text-white'
-                    : 'bg-[#e5e5ea] text-[#1d1d1f] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white'
+                    : 'bg-[#e5e5ea] text-[#1c1c1e] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white'
                 }`}
               >
                 <Minus className="h-3.5 w-3.5 stroke-[2.8]" />
@@ -1751,7 +1751,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         <div
           className={`flex items-center gap-2 rounded-full border p-1 backdrop-blur-2xl ${
             systemDark
-              ? 'border-white/[0.16] bg-[#1e1e22]/86 shadow-[0_12px_28px_rgba(0,0,0,0.42)]'
+              ? 'border-white/[0.16] bg-[#1c1c1e]/86 shadow-[0_12px_28px_rgba(0,0,0,0.42)]'
               : 'border-white/40 bg-black/28 shadow-[0_10px_24px_rgba(15,23,42,0.22)]'
           }`}
         >
@@ -1777,7 +1777,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
             aria-label={t.done}
             title={t.done}
             className={`rounded-full px-4 h-[28px] text-[12.5px] font-medium text-white transition active:scale-[0.96] cursor-pointer ${
-              systemDark ? 'bg-[#0a84ff] hover:bg-[#1e90ff]' : 'bg-[#007aff] hover:bg-[#0066d6]'
+              systemDark ? 'bg-[#0a84ff] hover:bg-[#409cff]' : 'bg-[#007aff] hover:bg-[#007aff]'
             }`}
           >
             {t.done}
@@ -1981,7 +1981,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
                   className={`flex w-[42px] flex-col items-center overflow-hidden rounded-full py-1 ${
                     systemDark
                       ? 'bg-[#2c2c2e] text-white ring-1 ring-white/[0.12] shadow-[0_10px_24px_rgba(0,0,0,0.38)]'
-                      : 'bg-white text-[#1d1d1f] ring-1 ring-black/[0.06] shadow-[0_8px_22px_rgba(15,23,42,0.16)]'
+                      : 'bg-white text-[#1c1c1e] ring-1 ring-black/[0.06] shadow-[0_8px_22px_rgba(15,23,42,0.16)]'
                   }`}
                 >
                   <button
@@ -2037,8 +2037,8 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
                     aria-label={t.stackReleaseCard}
                     className={`flex h-[42px] w-[42px] items-center justify-center rounded-full text-white transition active:scale-90 cursor-pointer shadow-[0_8px_20px_rgba(0,122,255,0.34)] ${
                       systemDark
-                        ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-                        : 'bg-[#007aff] hover:bg-[#0066d6]'
+                        ? 'bg-[#0a84ff] hover:bg-[#409cff]'
+                        : 'bg-[#007aff] hover:bg-[#007aff]'
                     }`}
                   >
                     <ArrowUpRight className="h-[18px] w-[18px] stroke-[2.3]" />

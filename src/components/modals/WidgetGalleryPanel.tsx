@@ -700,7 +700,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
           contentClassName="flex h-full w-full overflow-hidden"
           className={`w-[min(1000px,95vw)] h-[min(352px,44vh)] min-h-[296px] ${
             open ? 'pointer-events-auto' : 'pointer-events-none'
-          } ${systemDark ? 'text-white/92' : 'text-[#1d1d1f]'}`}
+          } ${systemDark ? 'text-white/92' : 'text-[#1c1c1e]'}`}
         >
             <aside
               className={`hidden sm:flex w-[196px] shrink-0 flex-col border-r p-3 ${dividerColor} ${
@@ -724,7 +724,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                   className={`w-full rounded-[8px] pl-8 pr-6 py-1.5 text-[12.5px] outline-none transition-colors ${
                     systemDark
                       ? 'bg-white/[0.08] text-white placeholder:text-white/38 focus:bg-white/[0.12]'
-                      : 'bg-black/[0.055] text-[#1d1d1f] placeholder:text-black/38 focus:bg-black/[0.075]'
+                      : 'bg-black/[0.055] text-[#1c1c1e] placeholder:text-black/38 focus:bg-black/[0.075]'
                   }`}
                 />
                 {searchQuery && (
@@ -753,7 +753,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                     !focusedWidget && !searchQuery.trim()
                       ? systemDark
                         ? 'bg-white/[0.14] text-white'
-                        : 'bg-black/[0.08] text-[#1d1d1f]'
+                        : 'bg-black/[0.08] text-[#1c1c1e]'
                       : systemDark
                       ? 'text-white/70 hover:bg-white/[0.07]'
                       : 'text-[#3a3a3c] hover:bg-black/[0.045]'
@@ -786,10 +786,10 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                         active
                           ? systemDark
                             ? 'bg-white/[0.14] text-white font-medium'
-                            : 'bg-black/[0.08] text-[#1d1d1f] font-medium'
+                            : 'bg-black/[0.08] text-[#1c1c1e] font-medium'
                           : systemDark
                           ? 'text-white/68 hover:bg-white/[0.06] hover:text-white/90'
-                          : 'text-[#48484a] hover:bg-black/[0.04] hover:text-[#1d1d1f]'
+                          : 'text-[#48484a] hover:bg-black/[0.04] hover:text-[#1c1c1e]'
                       }`}
                     >
                       <span className="h-[18px] w-[18px] shrink-0 overflow-hidden rounded-[5px] shadow-2xs">
@@ -811,7 +811,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                   className={`mt-2 pt-2 shrink-0 border-t text-left text-[12px] transition-colors cursor-pointer ${dividerColor} ${
                     systemDark
                       ? 'text-white/48 hover:text-white/82'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      : 'text-[#6c6c70] hover:text-[#1c1c1e]'
                   }`}
                 >
                   {t.widgetGalleryOpenBookmarks}
@@ -830,7 +830,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                       className={`-ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors cursor-pointer ${
                         systemDark
                           ? 'text-white/60 hover:bg-white/[0.10] hover:text-white'
-                          : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                          : 'text-[#6c6c70] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
                       }`}
                     >
                       <ChevronLeft className="h-4 w-4" />
@@ -867,7 +867,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                       className={`w-full rounded-[8px] pl-7 pr-2.5 py-1 text-[12px] outline-none ${
                         systemDark
                           ? 'bg-white/[0.09] text-white placeholder:text-white/40'
-                          : 'bg-black/[0.055] text-[#1d1d1f] placeholder:text-black/40'
+                          : 'bg-black/[0.055] text-[#1c1c1e] placeholder:text-black/40'
                       }`}
                     />
                   </div>
@@ -876,8 +876,8 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                     onClick={onClose}
                     className={`shrink-0 rounded-full px-3.5 h-[26px] text-[12px] font-medium text-white active:scale-[0.96] transition-colors cursor-pointer ${
                       systemDark
-                        ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-                        : 'bg-[#007aff] hover:bg-[#0066d6]'
+                        ? 'bg-[#0a84ff] hover:bg-[#409cff]'
+                        : 'bg-[#007aff] hover:bg-[#007aff]'
                     }`}
                   >
                     {t.done}
@@ -892,7 +892,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                 {filteredWidgets.length === 0 ? (
                   <div
                     className={`flex h-full items-center justify-center text-[13px] ${
-                      systemDark ? 'text-white/48' : 'text-[#6e6e73]'
+                      systemDark ? 'text-white/48' : 'text-[#6c6c70]'
                     }`}
                   >
                     {displayReplaceTarget && !searchQuery.trim()
@@ -1028,7 +1028,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
                                 <span
                                   style={{ maxWidth: `${boxW}px` }}
                                   className={`truncate text-[11px] font-medium leading-tight ${
-                                    systemDark ? 'text-white/58' : 'text-[#6e6e73]'
+                                    systemDark ? 'text-white/58' : 'text-[#6c6c70]'
                                   }`}
                                 >
                                   {cardCaption}

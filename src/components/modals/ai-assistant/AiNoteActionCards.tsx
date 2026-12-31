@@ -108,11 +108,11 @@ export const AiNoteActionCards: React.FC<AiNoteActionCardsProps> = ({
 
   const surfaceCls = isDark
     ? 'bg-white/[0.05] text-white/90'
-    : 'bg-[#f5f5f7] text-[#1d1d1f]';
+    : 'bg-[#f2f2f7] text-[#1c1c1e]';
 
   const dangerSurfaceCls = isDark
     ? 'bg-white/[0.05] text-white/88'
-    : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]';
+    : 'bg-[#ff3b30]/[0.06] text-[#1c1c1e]';
 
   const dangerHintCls = isDark ? 'text-[#ff857d]' : 'text-[#b42318]';
 
@@ -242,7 +242,7 @@ export const AiNoteActionCards: React.FC<AiNoteActionCardsProps> = ({
     case 'append_note':
       return (
         <div className="space-y-1.5">
-          <div className={`truncate text-[12.5px] font-medium ${isDark ? 'text-white/90' : 'text-[#1d1d1f]'}`}>
+          <div className={`truncate text-[12.5px] font-medium ${isDark ? 'text-white/90' : 'text-[#1c1c1e]'}`}>
             {action.payload.noteTitle}
           </div>
           <textarea
@@ -282,7 +282,7 @@ export const AiNoteActionCards: React.FC<AiNoteActionCardsProps> = ({
                   : 'bg-[#ffcc00]/22 text-[#8f6200]'
                 : isDark
                 ? 'bg-white/[0.1] text-white/70'
-                : 'bg-black/[0.06] text-[#6e6e73]'
+                : 'bg-black/[0.06] text-[#6c6c70]'
             }`}
           >
             {action.payload.nextChecked

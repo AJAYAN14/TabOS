@@ -5,7 +5,8 @@ import {
   getBrowserPasswordManagerInfo,
   normalizeUrlForCompare,
 } from '../platform/browser';
-import type { LocaleMessages, SupportedLang } from '../i18n';
+import { isZhLang, type SupportedLang } from '../i18n/types';
+import type { LocaleMessages } from '../i18n';
 import type { AiChatSession } from '../platform/aiSessions';
 import type {
   AppLibraryGroup,
@@ -353,7 +354,7 @@ export function searchDesktopAndLibrary({
     categoryTitleMap.set(grp.id, grp.title);
   }
   for (const cat of PRESET_SITE_CATEGORIES) {
-    categoryTitleMap.set(cat.id, lang === 'zh-CN' ? cat.labelZh : cat.labelEn);
+    categoryTitleMap.set(cat.id, isZhLang(lang) ? cat.labelZh : cat.labelEn);
   }
 
   const libraryResults: DesktopSearchResult[] = [];

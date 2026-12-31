@@ -1,3 +1,4 @@
+import { isZhLang } from '../../i18n/types';
 import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 import type { PersistedState } from '../../types';
 import {
@@ -354,13 +355,13 @@ export async function initSyncBridge(): Promise<void> {
         loadSyncMeta: loadPersistedSyncMeta,
         saveSyncMeta: savePersistedSyncMeta,
         onConflictToast: (reason) => {
-          const lang = useAppStore.getState().settings.lang;
+          const isZh = isZhLang(useAppStore.getState().settings.lang);
           const message =
             reason === 'initial_login'
-              ? lang === 'en'
+              ? !isZh
                 ? 'Cloud data differs from local. Open Settings → Account & Sync to choose.'
                 : '云端与本地数据不一致，请前往「设置 → 账户与同步」选择处理方式'
-              : lang === 'en'
+              : !isZh
               ? 'Sync conflict detected. Open Settings → Account & Sync to resolve.'
               : '检测到多端同步冲突，请前往「设置 → 账户与同步」处理';
           useToastStore.getState().showToast({ message, variant: 'default' });

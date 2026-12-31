@@ -77,8 +77,8 @@ export const CalendarQuickAddPopover: React.FC<CalendarQuickAddPopoverProps> = (
       }}
       className={`fixed z-[10130] rounded-[16px] border p-3 backdrop-blur-2xl select-none ${
         systemDark
-          ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white shadow-[0_20px_48px_rgba(0,0,0,0.58)]'
-          : 'bg-white/98 border-black/[0.1] text-[#1d1d1f] shadow-[0_18px_44px_rgba(15,23,42,0.2)]'
+          ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white shadow-[0_20px_48px_rgba(0,0,0,0.58)]'
+          : 'bg-white/98 border-black/[0.1] text-[#1c1c1e] shadow-[0_18px_44px_rgba(15,23,42,0.2)]'
       }`}
     >
       <div className="grid grid-cols-2 gap-2 pb-3">
@@ -130,7 +130,7 @@ export const CalendarQuickAddPopover: React.FC<CalendarQuickAddPopoverProps> = (
       >
         <div
           className={`mb-1.5 text-[11px] font-semibold ${
-            systemDark ? 'text-white/55' : 'text-[#6e6e73]'
+            systemDark ? 'text-white/55' : 'text-[#6c6c70]'
           }`}
         >
           {t.calendarQuickAddTitle}
@@ -165,7 +165,7 @@ export const CalendarQuickAddPopover: React.FC<CalendarQuickAddPopoverProps> = (
             className={`min-w-0 flex-1 rounded-[9px] px-2.5 py-1.5 text-[12.5px] outline-none ring-1 transition ${
               systemDark
                 ? 'bg-white/[0.07] text-white ring-white/[0.08] placeholder:text-white/35 focus:ring-[#0a84ff]'
-                : 'bg-black/[0.045] text-[#1d1d1f] ring-black/[0.05] placeholder:text-[#8e8e93] focus:ring-[#007aff]'
+                : 'bg-black/[0.045] text-[#1c1c1e] ring-black/[0.05] placeholder:text-[#8e8e93] focus:ring-[#007aff]'
             }`}
           />
           {onAskAiParse && (
@@ -183,7 +183,7 @@ export const CalendarQuickAddPopover: React.FC<CalendarQuickAddPopoverProps> = (
               aria-label={t.calendarAiQuickParse}
               className={`flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                 systemDark
-                  ? 'bg-[#0a84ff]/20 text-[#66b2ff] hover:bg-[#0a84ff]/30'
+                  ? 'bg-[#0a84ff]/20 text-[#1ea5fc] hover:bg-[#0a84ff]/30'
                   : 'bg-[#007aff]/12 text-[#007aff] hover:bg-[#007aff]/20'
               }`}
             >

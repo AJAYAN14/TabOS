@@ -1,3 +1,5 @@
+import type { SupportedLang } from '../i18n/types';
+
 export type WidgetType =
   | 'bookmark'
   | 'folder'
@@ -845,7 +847,7 @@ export interface AppSettings {
   clockWidgetFontColor: string;
   timeFormat: 12 | 24;
   openCase: 'current' | 'newTab';
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   theme: ThemeMode;
   widgetStyle?: WidgetStyle;
   iconStyle?: IconStyle;

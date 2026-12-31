@@ -317,7 +317,7 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
     : isDark
       ? 'rgba(255, 255, 255, 0.10)'
       : 'rgba(60, 60, 67, 0.12)';
-  const iconColor = isDark ? 'rgba(255, 255, 255, 0.92)' : '#1d1d1f';
+  const iconColor = isDark ? 'rgba(255, 255, 255, 0.92)' : '#1c1c1e';
 
   const items = useMemo<MetricRowItem[]>(() => {
     const iconSizeClass = isLarge
@@ -421,7 +421,7 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
     ...(isGlass ? undefined : getWidgetSurfaceStyle(surface)),
     fontFamily: MAC_SYSTEM_FONT,
     containerType: 'size',
-    color: isDark ? '#ffffff' : '#1d1d1f',
+    color: isDark ? '#ffffff' : '#1c1c1e',
   };
 
   const glassLayer = glassBackdropStyle ? (

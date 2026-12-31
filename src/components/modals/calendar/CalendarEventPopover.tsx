@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import type { CalendarGroup } from '../../../types';
-import type { LocaleMessages } from '../../../i18n';
+import type { LocaleMessages, SupportedLang } from '../../../i18n';
 import { MAC_RED, MAC_RED_DARK, MAC_SYSTEM_FONT } from '../../widgets/widgetTheme';
 import type { EventDraftState } from './calendarModalUtils';
 import { CalendarEventForm } from './CalendarEventForm';
@@ -14,7 +14,7 @@ interface CalendarEventPopoverProps {
   systemDark: boolean;
   weekStartsOn: 0 | 1;
   calendars: CalendarGroup[];
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   t: LocaleMessages;
   onChangeDraft: React.Dispatch<React.SetStateAction<EventDraftState | null>>;
   onSwitchToReminder?: () => void;
@@ -74,7 +74,7 @@ export const CalendarEventPopover: React.FC<CalendarEventPopoverProps> = ({
       className={`fixed z-[10120] rounded-[16px] border p-3 backdrop-blur-2xl select-none ${
         systemDark
           ? 'bg-[#26262a]/96 border-white/[0.14] text-white shadow-[0_22px_50px_rgba(0,0,0,0.58)]'
-          : 'bg-white/98 border-black/[0.1] text-[#1d1d1f] shadow-[0_18px_44px_rgba(15,23,42,0.22)]'
+          : 'bg-white/98 border-black/[0.1] text-[#1c1c1e] shadow-[0_18px_44px_rgba(15,23,42,0.22)]'
       }`}
     >
       {arrowSide && (
@@ -117,7 +117,7 @@ export const CalendarEventPopover: React.FC<CalendarEventPopoverProps> = ({
             className={`relative z-10 rounded-full py-[3px] text-[11.5px] font-semibold transition-colors cursor-pointer ${
               systemDark
                 ? 'text-white/60 hover:text-white'
-                : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                : 'text-[#6c6c70] hover:text-[#1c1c1e]'
             }`}
           >
             {t.calendarTabReminder}

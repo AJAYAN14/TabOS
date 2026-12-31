@@ -174,7 +174,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
           className={`fixed left-1/2 z-[11060] -translate-x-1/2 flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 shadow-[0_14px_30px_rgba(0,0,0,0.28)] ${
             systemDark
               ? 'border-white/15 text-white'
-              : 'border-black/10 text-[#1d1d1f]'
+              : 'border-black/10 text-[#1c1c1e]'
           }`}
         >
           <input
@@ -197,7 +197,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
             className={`w-[168px] rounded-full px-2.5 py-1 text-[12.5px] font-medium outline-none ${
               systemDark
                 ? 'bg-white/10 text-white placeholder:text-white/40 focus:ring-2 focus:ring-[#0a84ff]/70'
-                : 'bg-black/[0.05] text-[#1d1d1f] placeholder:text-black/35 focus:ring-2 focus:ring-[#007aff]/60'
+                : 'bg-black/[0.05] text-[#1c1c1e] placeholder:text-black/35 focus:ring-2 focus:ring-[#007aff]/60'
             }`}
           />
           <button
@@ -205,7 +205,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
             onClick={commitRename}
             aria-label={t.save}
             className={`flex h-6 w-6 items-center justify-center rounded-full text-white transition active:scale-95 cursor-pointer ${
-              systemDark ? 'bg-[#0a84ff] hover:bg-[#1e90ff]' : 'bg-[#007aff] hover:bg-[#0066d6]'
+              systemDark ? 'bg-[#0a84ff] hover:bg-[#409cff]' : 'bg-[#007aff] hover:bg-[#007aff]'
             }`}
           >
             <Check className="h-3.5 w-3.5 stroke-[2.5]" />
@@ -243,7 +243,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
               className={`pointer-events-none mb-2 flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium whitespace-nowrap shadow-[0_6px_18px_rgba(0,0,0,0.2)] ${
                 systemDark
                   ? 'border-white/15 text-white/92'
-                  : 'border-black/10 text-[#1d1d1f]'
+                  : 'border-black/10 text-[#1c1c1e]'
               }`}
             >
               <span>{hoveredScreen.name}</span>
@@ -365,7 +365,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
               : 'inset 0 1px 0 rgba(255, 255, 255, 0.75)'
           }
           contentClassName={`p-1.5 ${
-            systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
+            systemDark ? 'text-white/92' : 'text-[#1c1c1e]'
           }`}
           onMouseDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => {
@@ -385,7 +385,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
         >
             <div
               className={`px-2.5 py-1 text-[11px] font-semibold truncate ${
-                systemDark ? 'text-white/48' : 'text-[#86868b]'
+                systemDark ? 'text-white/48' : 'text-[#8e8e93]'
               }`}
             >
               {contextScreen.name}

@@ -1,3 +1,4 @@
+import { isZhLang } from '../../i18n/types';
 import type {
   AppLibraryGroup,
   AppLibraryItem,
@@ -421,7 +422,7 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
         if (target.data.type === 'bookmark') {
           const folderData: FolderData = {
             type: 'folder',
-            title: s.settings.lang === 'zh-CN' ? '文件夹' : 'Folder',
+            title: isZhLang(s.settings.lang) ? '文件夹' : 'Folder',
             items: [
               { id: uid('fbm'), data: target.data },
               { id: uid('fbm'), data: bmData },

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import type { WeatherDailyItem, WeatherSnapshot, WeatherWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
-import { useT } from '../../i18n';
+import { useT, type LocaleMessages, type SupportedLang } from '../../i18n';
+import { getIntlLocale, isZhLang } from '../../i18n/types';
 import {
   buildHourlyTimeline,
   fetchWeatherSnapshot,
@@ -22,58 +23,60 @@ import { WeatherBackdropEffects } from './weather/WeatherBackdropEffects';
 
 export { AppleLocationArrow, WeatherIcon, WeatherBackdropEffects };
 
-const PREVIEW_SNAPSHOT: WeatherSnapshot = {
-  location: '北京',
-  temp: '22',
-  tempMax: '26',
-  tempMin: '14',
-  text: '晴',
-  icon: '100',
-  feelsLike: '21',
-  humidity: '38',
-  windDir: '南风',
-  windScale: '2',
-  uvIndex: '6',
-  vis: '24',
-  pressure: '1016',
-  sunrise: '06:32',
-  sunset: '18:24',
-  hourly: [
-    { fxTime: '2026-05-01T14:00+08:00', temp: '22', icon: '100', text: '晴' },
-    { fxTime: '2026-05-01T15:00+08:00', temp: '24', icon: '100', text: '晴' },
-    { fxTime: '2026-05-01T16:00+08:00', temp: '25', icon: '101', text: '多云' },
-    { fxTime: '2026-05-01T17:00+08:00', temp: '24', icon: '101', text: '多云' },
-    { fxTime: '2026-05-01T18:00+08:00', temp: '21', icon: '101', text: '多云' },
-    { fxTime: '2026-05-01T19:00+08:00', temp: '19', icon: '150', text: '晴' },
-  ],
-  daily: [
-    { fxDate: '2026-05-01', tempMax: '26', tempMin: '14', iconDay: '100', textDay: '晴' },
-    { fxDate: '2026-05-02', tempMax: '28', tempMin: '16', iconDay: '101', textDay: '多云' },
-    { fxDate: '2026-05-03', tempMax: '21', tempMin: '12', iconDay: '305', textDay: '小雨', precip: '4.2' },
-    { fxDate: '2026-05-04', tempMax: '24', tempMin: '11', iconDay: '100', textDay: '晴' },
-    { fxDate: '2026-05-05', tempMax: '27', tempMin: '15', iconDay: '100', textDay: '晴' },
-  ],
-  minutely: {
-    summary: '未来2小时有小雨，雨势逐渐增强后转缓',
-    items: [
-      '0.12', '0.16', '0.20', '0.25', '0.32', '0.38', '0.44', '0.50',
-      '0.56', '0.62', '0.66', '0.60', '0.54', '0.48', '0.42', '0.36',
-      '0.30', '0.26', '0.22', '0.18', '0.14', '0.10', '0.08', '0.06',
-    ].map((precip, idx) => {
-      const totalMin = 16 * 60 + 45 + idx * 5;
-      const hh = String(Math.floor(totalMin / 60) % 24).padStart(2, '0');
-      const mm = String(totalMin % 60).padStart(2, '0');
-      return { fxTime: `2026-05-01T${hh}:${mm}+08:00`, precip, type: 'rain' };
-    }),
-  },
-  updatedAt: 0,
-};
+function buildPreviewSnapshot(t: LocaleMessages): WeatherSnapshot {
+  return {
+    location: t.widgetPreviewWeatherCity,
+    temp: '22',
+    tempMax: '26',
+    tempMin: '14',
+    text: t.widgetPreviewWeatherSunny,
+    icon: '100',
+    feelsLike: '21',
+    humidity: '38',
+    windDir: t.widgetPreviewWeatherSouthWind,
+    windScale: '2',
+    uvIndex: '6',
+    vis: '24',
+    pressure: '1016',
+    sunrise: '06:32',
+    sunset: '18:24',
+    hourly: [
+      { fxTime: '2026-05-01T14:00+08:00', temp: '22', icon: '100', text: t.widgetPreviewWeatherSunny },
+      { fxTime: '2026-05-01T15:00+08:00', temp: '24', icon: '100', text: t.widgetPreviewWeatherSunny },
+      { fxTime: '2026-05-01T16:00+08:00', temp: '25', icon: '101', text: t.widgetPreviewWeatherCloudy },
+      { fxTime: '2026-05-01T17:00+08:00', temp: '24', icon: '101', text: t.widgetPreviewWeatherCloudy },
+      { fxTime: '2026-05-01T18:00+08:00', temp: '21', icon: '101', text: t.widgetPreviewWeatherCloudy },
+      { fxTime: '2026-05-01T19:00+08:00', temp: '19', icon: '150', text: t.widgetPreviewWeatherSunny },
+    ],
+    daily: [
+      { fxDate: '2026-05-01', tempMax: '26', tempMin: '14', iconDay: '100', textDay: t.widgetPreviewWeatherSunny },
+      { fxDate: '2026-05-02', tempMax: '28', tempMin: '16', iconDay: '101', textDay: t.widgetPreviewWeatherCloudy },
+      { fxDate: '2026-05-03', tempMax: '21', tempMin: '12', iconDay: '305', textDay: t.widgetPreviewWeatherLightRain, precip: '4.2' },
+      { fxDate: '2026-05-04', tempMax: '24', tempMin: '11', iconDay: '100', textDay: t.widgetPreviewWeatherSunny },
+      { fxDate: '2026-05-05', tempMax: '27', tempMin: '15', iconDay: '100', textDay: t.widgetPreviewWeatherSunny },
+    ],
+    minutely: {
+      summary: t.widgetPreviewWeatherSummary,
+      items: [
+        '0.12', '0.16', '0.20', '0.25', '0.32', '0.38', '0.44', '0.50',
+        '0.56', '0.62', '0.66', '0.60', '0.54', '0.48', '0.42', '0.36',
+        '0.30', '0.26', '0.22', '0.18', '0.14', '0.10', '0.08', '0.06',
+      ].map((precip, idx) => {
+        const totalMin = 16 * 60 + 45 + idx * 5;
+        const hh = String(Math.floor(totalMin / 60) % 24).padStart(2, '0');
+        const mm = String(totalMin % 60).padStart(2, '0');
+        return { fxTime: `2026-05-01T${hh}:${mm}+08:00`, precip, type: 'rain' };
+      }),
+    },
+    updatedAt: 0,
+  };
+}
 
-export function formatHourlyLabel(fxTime: string, lang: 'zh-CN' | 'en'): string {
+export function formatHourlyLabel(fxTime: string, lang: SupportedLang): string {
   const match = fxTime.match(/T(\d{2}):/);
   const hour = match ? Number(match[1]) : new Date(fxTime).getHours();
   if (!Number.isFinite(hour)) return '--';
-  if (lang === 'zh-CN') return `${String(hour).padStart(2, '0')}:00`;
+  if (isZhLang(lang)) return `${String(hour).padStart(2, '0')}:00`;
   if (hour === 0) return '12AM';
   if (hour === 12) return '12PM';
   return hour > 12 ? `${hour - 12}PM` : `${hour}AM`;
@@ -82,17 +85,17 @@ export function formatHourlyLabel(fxTime: string, lang: 'zh-CN' | 'en'): string 
 export function formatDailyLabel(
   fxDate: string,
   index: number,
-  lang: 'zh-CN' | 'en',
+  lang: SupportedLang,
   todayLabel: string
 ): string {
   if (index === 0) return todayLabel;
   const parsed = new Date(`${fxDate}T12:00:00`);
   if (Number.isNaN(parsed.getTime())) return fxDate;
-  if (lang === 'zh-CN') {
+  if (isZhLang(lang)) {
     const names = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
     return names[parsed.getDay()] ?? fxDate;
   }
-  return parsed.toLocaleDateString('en-US', { weekday: 'short' });
+  return parsed.toLocaleDateString(getIntlLocale(lang), { weekday: 'short' });
 }
 
 function wu(n: number): string {
@@ -124,7 +127,7 @@ function getWeatherCardPaddingStyle(widthCells: number, heightCells: number): Re
 const AppleHighLowLabel: React.FC<{
   high: string;
   low: string;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   highLabel: string;
   lowLabel: string;
   size?: 'compact' | 'wide' | 'default';
@@ -629,7 +632,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const snapshot = preview ? PREVIEW_SNAPSHOT : data.cached ?? null;
+  const snapshot = preview ? buildPreviewSnapshot(t) : data.cached ?? null;
   const theme = getWeatherTheme(snapshot?.icon, snapshot?.sunrise, snapshot?.sunset);
   const is2x2 = widthCells >= 2 && heightCells >= 2;
   const is2x1 = widthCells >= 2 && heightCells === 1;

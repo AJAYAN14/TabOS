@@ -246,18 +246,18 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
 
   const showSidebar = session.isFullscreen ? session.sidebarOpen : session.historyOpen;
 
-  const textPrimary = isDark ? 'text-[#f5f5f7]' : 'text-[#1d1d1f]';
-  const textSecondary = isDark ? 'text-[#98989d]' : 'text-[#6e6e73]';
+  const textPrimary = isDark ? 'text-[#f2f2f7]' : 'text-[#1c1c1e]';
+  const textSecondary = isDark ? 'text-[#98989d]' : 'text-[#6c6c70]';
   const textSubtle = isDark ? 'text-white/40' : 'text-[#8e8e93]';
   const borderClass = isDark ? 'border-white/[0.08]' : 'border-black/[0.06]';
   const dividerClass = isDark ? 'divide-white/[0.07]' : 'divide-black/[0.06]';
-  const hoverRowClass = isDark ? 'hover:bg-white/[0.05]' : 'hover:bg-[#f7f7f8]';
+  const hoverRowClass = isDark ? 'hover:bg-white/[0.05]' : 'hover:bg-[#f2f2f7]';
   const primaryBtnClass = isDark
-    ? 'bg-[#f5f5f7] text-[#1d1d1f] hover:opacity-90'
-    : 'bg-[#1d1d1f] text-white hover:bg-[#323234]';
+    ? 'bg-[#f2f2f7] text-[#1c1c1e] hover:opacity-90'
+    : 'bg-[#1c1c1e] text-white hover:bg-[#363638]';
   const iconBtnClass = isDark
     ? 'hover:bg-white/[0.08] text-white/70 hover:text-white'
-    : 'hover:bg-black/[0.05] text-[#6e6e73] hover:text-[#1d1d1f]';
+    : 'hover:bg-black/[0.05] text-[#6c6c70] hover:text-[#1c1c1e]';
 
   const prevOpenRef = useRef(false);
   const suppressFocusSweepRef = useRef(false);
@@ -291,12 +291,12 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       }}
       surfaceClassName={
         isDark
-          ? 'bg-[#161618] text-[#f5f5f7] ring-1 ring-inset ring-white/[0.09]'
-          : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08]'
+          ? 'bg-[#1c1c1e] text-[#f2f2f7] ring-1 ring-inset ring-white/[0.09]'
+          : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.08]'
       }
       headerClassName={
         isDark
-          ? 'border-b border-white/[0.08] bg-[#161618]'
+          ? 'border-b border-white/[0.08] bg-[#1c1c1e]'
           : 'border-b border-black/[0.06] bg-white'
       }
       bodyClassName="!p-0 flex flex-col flex-1 min-h-0"
@@ -314,7 +314,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
             showSidebar
               ? isDark
                 ? 'bg-white/[0.1] text-white'
-                : 'bg-black/[0.06] text-[#1d1d1f]'
+                : 'bg-black/[0.06] text-[#1c1c1e]'
               : iconBtnClass
           }`}
         >
@@ -367,7 +367,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         </div>
       }
     >
-      <div className={`relative flex flex-1 min-h-0 overflow-hidden ${isDark ? 'bg-[#161618]' : 'bg-white'}`}>
+      <div className={`relative flex flex-1 min-h-0 overflow-hidden ${isDark ? 'bg-[#1c1c1e]' : 'bg-white'}`}>
         <AiAssistantSidebar
           showSidebar={showSidebar}
           isDark={isDark}
@@ -423,7 +423,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   {!aiReady && (
                     <div
                       className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${borderClass} ${
-                        isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'
+                        isDark ? 'bg-white/[0.04]' : 'bg-[#f2f2f7]'
                       }`}
                     >
                       <span className={`text-[12.5px] leading-snug ${textSecondary}`}>

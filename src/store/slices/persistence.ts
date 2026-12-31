@@ -18,7 +18,7 @@ import type {
   WidgetData,
   WorldClockSlot,
 } from '../../types';
-import type { SupportedLang } from '../../i18n/types';
+import { normalizeLang, type SupportedLang } from '../../i18n/types';
 import { PRESET_SITE_CATEGORIES } from '../../data/presets';
 import {
   getDefaultWorldClockCities,
@@ -774,7 +774,7 @@ export function migrateAndNormalizePersistedState(
       )
     : [];
 
-  const lang = migrated.settings?.lang === 'en' ? 'en' : 'zh-CN';
+  const lang = normalizeLang(migrated.settings?.lang);
   const normalizedTodoLists = normalizeTodoLists(migrated.todoLists, lang);
   const normalizedCalendars = normalizeCalendars(migrated.calendars, lang);
   const normalizedCalendarEvents = normalizeCalendarEvents(

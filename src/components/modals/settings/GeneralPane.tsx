@@ -4,7 +4,7 @@ import { useAppStore } from '../../../store/useAppStore';
 import { useSyncStore } from '../../../store/useSyncStore';
 import { useToastStore } from '../../../store/useToastStore';
 import { resetDesktopLayoutWithUndo } from '../../../utils/undoableDesktop';
-import { useT } from '../../../i18n';
+import { LANGUAGE_OPTIONS, useT, type SupportedLang } from '../../../i18n';
 import { LiquidSwitch } from '../../ui/LiquidControls';
 import { MacSelect } from '../../ui/MacPickers';
 import {
@@ -123,7 +123,22 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
       />
 
       <SettingsGroup title={t.settingsTimeAndLinksSection} dark={isDark}>
-        <SettingsRow label={t.timeFormat} dark={isDark}>
+        <SettingsRow label={t.language} dark={isDark}>
+          <MacSelect<SupportedLang>
+            value={settings.lang}
+            onChange={(lang) => updateSettings({ lang })}
+            options={LANGUAGE_OPTIONS.map((opt) => ({
+              value: opt.code,
+              label: opt.nativeLabel,
+            }))}
+            ariaLabel={t.language}
+            dark={isDark}
+            size="sm"
+            variant="bordered"
+          />
+        </SettingsRow>
+
+        <SettingsRow label={t.timeFormat} dark={isDark} divided>
           <MacSelect<12 | 24>
             value={settings.timeFormat}
             onChange={(timeFormat) => updateSettings({ timeFormat })}
@@ -227,7 +242,7 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
             className={`flex flex-wrap items-center justify-between gap-2.5 border-t px-4 py-3 text-[12px] ${
               isDark
                 ? 'border-white/[0.08] bg-[#ff9f0a]/10 text-[#ffd60a]'
-                : 'border-black/[0.055] bg-[#ff9500]/[0.07] text-[#8f5300]'
+                : 'border-black/[0.055] bg-[#ff9500]/[0.07] text-[#b25000]'
             }`}
           >
             <span className="min-w-0 break-words">{t.resetDesktopLayoutConfirm}</span>
@@ -270,7 +285,7 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
             className={`flex flex-wrap items-center justify-between gap-2.5 border-t px-4 py-3 text-[12px] ${
               isDark
                 ? 'border-white/[0.08] bg-[#ff453a]/12 text-[#ff6961]'
-                : 'border-black/[0.055] bg-[#ff3b30]/[0.07] text-[#c41411]'
+                : 'border-black/[0.055] bg-[#ff3b30]/[0.07] text-[#d70015]'
             }`}
           >
             <span className="min-w-0 break-words">

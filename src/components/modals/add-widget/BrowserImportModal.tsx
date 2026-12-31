@@ -131,14 +131,14 @@ export const BrowserImportRow: React.FC<BrowserImportRowProps> = ({
       <div className="min-w-0 flex-1">
         <div
           className={`truncate text-[13px] font-medium ${
-            isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+            isDark ? 'text-white/92' : 'text-[#1c1c1e]'
           }`}
         >
           {title || formatDisplayDomain(url)}
         </div>
         <div
           className={`truncate text-[11px] ${
-            isDark ? 'text-white/45' : 'text-[#6e6e73]'
+            isDark ? 'text-white/45' : 'text-[#6c6c70]'
           }`}
         >
           {subtitle}
@@ -155,7 +155,7 @@ export const BrowserImportRow: React.FC<BrowserImportRowProps> = ({
             className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-medium select-none ${
               isDark
                 ? 'bg-white/[0.08] text-white/48'
-                : 'bg-black/[0.055] text-[#86868b]'
+                : 'bg-black/[0.055] text-[#8e8e93]'
             }`}
           >
             <Check className="h-3 w-3 text-[#34c759]" />
@@ -167,7 +167,7 @@ export const BrowserImportRow: React.FC<BrowserImportRowProps> = ({
             onClick={() => onSaveSingleToLibrary({ title, url }, rowKey)}
             className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11.5px] font-medium transition cursor-pointer ${
               isDark
-                ? 'bg-[#0a84ff]/20 text-[#64b5ff] hover:bg-[#0a84ff] hover:text-white'
+                ? 'bg-[#0a84ff]/20 text-[#1ea5fc] hover:bg-[#0a84ff] hover:text-white'
                 : 'bg-[#007aff]/12 text-[#007aff] hover:bg-[#007aff] hover:text-white'
             }`}
           >
@@ -358,10 +358,10 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                     active
                       ? isDark
                         ? 'bg-white/[0.18] text-white shadow-xs'
-                        : 'bg-white text-[#1d1d1f] shadow-xs'
+                        : 'bg-white text-[#1c1c1e] shadow-xs'
                       : isDark
                       ? 'text-white/62 hover:text-white/90'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      : 'text-[#6c6c70] hover:text-[#1c1c1e]'
                   }`}
                 >
                   {item.icon}
@@ -400,7 +400,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
               className={`h-[38px] w-full rounded-xl border pl-9 pr-8 text-[13px] outline-none transition ${
                 isDark
                   ? 'border-white/[0.1] bg-white/[0.07] text-white placeholder:text-white/38 focus:border-[#0a84ff]'
-                  : 'border-black/[0.08] bg-white/85 text-[#1d1d1f] placeholder:text-black/38 focus:border-[#007aff]'
+                  : 'border-black/[0.08] bg-white/85 text-[#1c1c1e] placeholder:text-black/38 focus:border-[#007aff]'
               }`}
             />
             {browserSearch && (
@@ -436,14 +436,14 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                   </div>
                   <h4
                     className={`text-sm font-semibold ${
-                      isDark ? 'text-white' : 'text-[#1d1d1f]'
+                      isDark ? 'text-white' : 'text-[#1c1c1e]'
                     }`}
                   >
                     {t.extensionRequiredTitle}
                   </h4>
                   <p
                     className={`mt-1.5 text-xs leading-relaxed ${
-                      isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                      isDark ? 'text-white/55' : 'text-[#6c6c70]'
                     }`}
                   >
                     {t.tabsWebTip}
@@ -470,7 +470,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                               : 'bg-white text-[#007aff] shadow-2xs'
                             : isDark
                             ? 'text-white/60 hover:text-white'
-                            : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                            : 'text-[#6c6c70] hover:text-[#1c1c1e]'
                         }`}
                       >
                         {scope === 'current' ? t.currentWindow : t.allWindows}
@@ -493,7 +493,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                     }
                     className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
                       filteredTabs.length > 0
-                        ? 'bg-[#007aff] hover:bg-[#0066d6] text-white cursor-pointer'
+                        ? 'bg-[#007aff] hover:bg-[#007aff] text-white cursor-pointer'
                         : isDark
                         ? 'bg-white/[0.08] text-white/30 cursor-not-allowed'
                         : 'bg-black/[0.06] text-black/30 cursor-not-allowed'
@@ -511,7 +511,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                     <div className="flex h-full flex-col items-center justify-center gap-2.5 text-center">
                       <p
                         className={`text-sm ${
-                          isDark ? 'text-white/45' : 'text-[#86868b]'
+                          isDark ? 'text-white/45' : 'text-[#8e8e93]'
                         }`}
                       >
                         {t.emptyTabs}
@@ -597,14 +597,14 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                   </div>
                   <h4
                     className={`text-sm font-semibold ${
-                      isDark ? 'text-white' : 'text-[#1d1d1f]'
+                      isDark ? 'text-white' : 'text-[#1c1c1e]'
                     }`}
                   >
                     {t.extensionRequiredTitle}
                   </h4>
                   <p
                     className={`mt-1.5 text-xs leading-relaxed ${
-                      isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                      isDark ? 'text-white/55' : 'text-[#6c6c70]'
                     }`}
                   >
                     {t.historyWebTip}
@@ -629,14 +629,14 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                   </div>
                   <h4
                     className={`text-sm font-semibold ${
-                      isDark ? 'text-white' : 'text-[#1d1d1f]'
+                      isDark ? 'text-white' : 'text-[#1c1c1e]'
                     }`}
                   >
                     {t.historyAuthTitle}
                   </h4>
                   <p
                     className={`mt-1.5 text-xs leading-relaxed ${
-                      isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                      isDark ? 'text-white/55' : 'text-[#6c6c70]'
                     }`}
                   >
                     {t.historyAuthDesc}
@@ -644,7 +644,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                   <button
                     type="button"
                     onClick={onRequestHistoryPerm}
-                    className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
+                    className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#007aff] hover:bg-[#007aff] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
                   >
                     {t.grantHistoryPermission}
                   </button>
@@ -677,7 +677,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                               : 'bg-white text-[#007aff] shadow-2xs'
                             : isDark
                             ? 'text-white/60 hover:text-white'
-                            : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                            : 'text-[#6c6c70] hover:text-[#1c1c1e]'
                         }`}
                       >
                         {item.label}
@@ -707,7 +707,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                               : 'bg-white text-[#007aff] shadow-2xs'
                             : isDark
                             ? 'text-white/60 hover:text-white'
-                            : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                            : 'text-[#6c6c70] hover:text-[#1c1c1e]'
                         }`}
                       >
                         {item.label}
@@ -723,7 +723,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                     <div className="flex h-full flex-col items-center justify-center gap-2.5 text-center">
                       <p
                         className={`text-sm ${
-                          isDark ? 'text-white/45' : 'text-[#86868b]'
+                          isDark ? 'text-white/45' : 'text-[#8e8e93]'
                         }`}
                       >
                         {t.emptyHistory}
@@ -810,14 +810,14 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                   </div>
                   <h4
                     className={`text-sm font-semibold ${
-                      isDark ? 'text-white' : 'text-[#1d1d1f]'
+                      isDark ? 'text-white' : 'text-[#1c1c1e]'
                     }`}
                   >
                     {t.bookmarksAuthTitle}
                   </h4>
                   <p
                     className={`mt-1.5 text-xs leading-relaxed ${
-                      isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                      isDark ? 'text-white/55' : 'text-[#6c6c70]'
                     }`}
                   >
                     {t.bookmarksAuthDesc}
@@ -825,7 +825,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                   <button
                     type="button"
                     onClick={onRequestBookmarksPerm}
-                    className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
+                    className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#007aff] hover:bg-[#007aff] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
                   >
                     {t.grantBookmarksPermission}
                   </button>
@@ -845,14 +845,14 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                   </div>
                   <h4
                     className={`text-sm font-semibold ${
-                      isDark ? 'text-white' : 'text-[#1d1d1f]'
+                      isDark ? 'text-white' : 'text-[#1c1c1e]'
                     }`}
                   >
                     {t.browserBookmarks}
                   </h4>
                   <p
                     className={`mt-1.5 text-xs leading-relaxed ${
-                      isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                      isDark ? 'text-white/55' : 'text-[#6c6c70]'
                     }`}
                   >
                     {t.bookmarksWebTip}
@@ -865,7 +865,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                   <button
                     type="button"
                     onClick={() => htmlFileInputRef.current?.click()}
-                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#007aff] hover:bg-[#007aff] px-5 py-2 text-xs font-medium text-white transition cursor-pointer"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     <span>{t.importBookmarksHtml}</span>
@@ -882,11 +882,11 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                       className={`shrink-0 rounded-lg px-2 py-1 font-medium transition cursor-pointer ${
                         bookmarkPath.length === 0
                           ? isDark
-                            ? 'bg-[#0a84ff]/22 text-[#64b5ff]'
+                            ? 'bg-[#0a84ff]/22 text-[#1ea5fc]'
                             : 'bg-[#007aff]/12 text-[#007aff]'
                           : isDark
                           ? 'text-white/65 hover:bg-white/[0.08]'
-                          : 'text-[#6e6e73] hover:bg-black/[0.05]'
+                          : 'text-[#6c6c70] hover:bg-black/[0.05]'
                       }`}
                     >
                       {t.rootBookmarks}
@@ -904,11 +904,11 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                           className={`max-w-[140px] truncate rounded-lg px-2 py-1 font-medium transition cursor-pointer ${
                             idx === bookmarkPath.length - 1
                               ? isDark
-                                ? 'bg-[#0a84ff]/22 text-[#64b5ff]'
+                                ? 'bg-[#0a84ff]/22 text-[#1ea5fc]'
                                 : 'bg-[#007aff]/12 text-[#007aff]'
                               : isDark
                               ? 'text-white/65 hover:bg-white/[0.08]'
-                              : 'text-[#6e6e73] hover:bg-black/[0.05]'
+                              : 'text-[#6c6c70] hover:bg-black/[0.05]'
                           }`}
                         >
                           {folder.title}
@@ -948,7 +948,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                         }
                         className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
                           currentFolderBookmarks.length > 0
-                            ? 'bg-[#007aff] hover:bg-[#0066d6] text-white cursor-pointer'
+                            ? 'bg-[#007aff] hover:bg-[#007aff] text-white cursor-pointer'
                             : isDark
                             ? 'bg-white/[0.08] text-white/30 cursor-not-allowed'
                             : 'bg-black/[0.06] text-black/30 cursor-not-allowed'
@@ -973,7 +973,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                       <div className="flex h-full flex-col items-center justify-center gap-2.5 text-center">
                         <p
                           className={`text-sm ${
-                            isDark ? 'text-white/45' : 'text-[#86868b]'
+                            isDark ? 'text-white/45' : 'text-[#8e8e93]'
                           }`}
                         >
                           {t.emptyBookmarks}
@@ -1021,7 +1021,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                     currentFolderBookmarks.length === 0 ? (
                     <div
                       className={`flex h-full items-center justify-center text-sm ${
-                        isDark ? 'text-white/45' : 'text-[#86868b]'
+                        isDark ? 'text-white/45' : 'text-[#8e8e93]'
                       }`}
                     >
                       {t.emptyBookmarks}
@@ -1044,7 +1044,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                             <span
                               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
                                 isDark
-                                  ? 'bg-[#0a84ff]/20 text-[#64b5ff]'
+                                  ? 'bg-[#0a84ff]/20 text-[#1ea5fc]'
                                   : 'bg-[#007aff]/12 text-[#007aff]'
                               }`}
                             >
@@ -1052,14 +1052,14 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                             </span>
                             <span
                               className={`min-w-0 flex-1 truncate text-[13px] font-medium ${
-                                isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                                isDark ? 'text-white/92' : 'text-[#1c1c1e]'
                               }`}
                             >
                               {folder.title || t.defaultBookmarksFolderTitle}
                             </span>
                             <span
                               className={`shrink-0 text-[11px] ${
-                                isDark ? 'text-white/45' : 'text-[#86868b]'
+                                isDark ? 'text-white/45' : 'text-[#8e8e93]'
                               }`}
                             >
                               {childCount} {t.folderItemUnit}
@@ -1107,13 +1107,13 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
             data-theme={isDark ? 'dark' : 'light'}
             className={`mac-modal-glass absolute inset-x-6 bottom-3.5 z-20 flex items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 backdrop-blur-xl shadow-[0_14px_34px_rgba(0,0,0,0.28)] ${
               isDark
-                ? 'border-white/[0.15] bg-[#24252e]/92'
+                ? 'border-white/[0.15] bg-[#242426]/92'
                 : 'border-black/[0.08] bg-white/95'
             }`}
           >
             <span
               className={`text-xs font-semibold ${
-                isDark ? 'text-white' : 'text-[#1d1d1f]'
+                isDark ? 'text-white' : 'text-[#1c1c1e]'
               }`}
             >
               {t.selectedPrefix} {selectedItems.length} {t.selectedUnit}
@@ -1135,7 +1135,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
                 onClick={onBatchSaveToCollection}
                 className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                   isDark
-                    ? 'bg-[#0a84ff]/20 hover:bg-[#0a84ff]/30 text-[#64b5ff]'
+                    ? 'bg-[#0a84ff]/20 hover:bg-[#0a84ff]/30 text-[#1ea5fc]'
                     : 'bg-[#007aff]/12 hover:bg-[#007aff]/18 text-[#007aff]'
                 }`}
               >
@@ -1145,7 +1145,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
               <button
                 type="button"
                 onClick={onBatchMergeLibraryGroup}
-                className="inline-flex items-center gap-1 rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-3 py-1.5 text-xs font-medium text-white transition cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl bg-[#007aff] hover:bg-[#007aff] px-3 py-1.5 text-xs font-medium text-white transition cursor-pointer"
               >
                 <FolderPlus className="h-3.5 w-3.5" />
                 <span>{t.appLibraryImportMergeGroup}</span>

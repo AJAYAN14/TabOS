@@ -374,7 +374,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
               } ${
                 systemDark
                   ? 'bg-[#3a3a3c] text-white/92 ring-1 ring-white/18 hover:bg-[#ff453a] hover:text-white'
-                  : 'bg-[#e5e5ea] text-[#1d1d1f] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white'
+                  : 'bg-[#e5e5ea] text-[#1c1c1e] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white'
               }`}
               aria-label={removeLabel}
               title={removeLabel}
@@ -525,12 +525,12 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
               className={`flex max-w-[340px] flex-col items-center rounded-[24px] border px-7 py-6 text-center select-none ${
                 systemDark
                   ? 'border-white/15 text-white/92'
-                  : 'border-black/[0.08] text-[#1d1d1f]'
+                  : 'border-black/[0.08] text-[#1c1c1e]'
               }`}
             >
               <div
                 className={`mb-3 flex h-12 w-12 items-center justify-center rounded-2xl ${
-                  systemDark ? 'bg-white/10 text-[#64b5ff]' : 'bg-[#007aff]/12 text-[#007aff]'
+                  systemDark ? 'bg-white/10 text-[#1ea5fc]' : 'bg-[#007aff]/12 text-[#007aff]'
                 }`}
               >
                 <LayoutGrid className="h-6 w-6" />
@@ -540,7 +540,7 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
               </h3>
               <p
                 className={`mt-1.5 text-[12.5px] leading-relaxed ${
-                  systemDark ? 'text-white/60' : 'text-[#6e6e73]'
+                  systemDark ? 'text-white/60' : 'text-[#6c6c70]'
                 }`}
               >
                 {t.emptyScreenDesc}
@@ -552,8 +552,8 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
                     onClick={onAddWidget}
                     className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-semibold text-white transition active:scale-95 cursor-pointer ${
                       systemDark
-                        ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-                        : 'bg-[#007aff] hover:bg-[#0066d6]'
+                        ? 'bg-[#0a84ff] hover:bg-[#409cff]'
+                        : 'bg-[#007aff] hover:bg-[#007aff]'
                     }`}
                   >
                     <Plus className="h-3.5 w-3.5 stroke-[2.5]" />

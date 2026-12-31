@@ -78,7 +78,7 @@ export const AppleTranslateIcon: React.FC<{ className?: string }> = ({
         x="12.3"
         y="14.7"
         textAnchor="middle"
-        fill="#1d1d1f"
+        fill="#1c1c1e"
         fontSize="8.8"
         fontWeight="700"
         fontFamily="-apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif"
@@ -256,12 +256,12 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
   const sourceLabel = lang === 'zh-CN' ? sourceOpt.labelZh : sourceOpt.labelEn;
   const targetLabel = lang === 'zh-CN' ? targetOpt.labelZh : targetOpt.labelEn;
 
-  const textPrimary = isDark ? 'text-white/95' : 'text-[#1d1d1f]';
-  const textSecondary = isDark ? 'text-white/56' : 'text-[#6e6e73]';
+  const textPrimary = isDark ? 'text-white/95' : 'text-[#1c1c1e]';
+  const textSecondary = isDark ? 'text-white/56' : 'text-[#6c6c70]';
   const textTertiary = isDark ? 'text-white/36' : 'text-[#8e8e93]';
   const pillSurface = isDark
     ? 'bg-white/[0.09] text-white/88'
-    : 'bg-black/[0.055] text-[#1d1d1f]/85';
+    : 'bg-black/[0.055] text-[#1c1c1e]/85';
   const hairlineBg = isDark ? 'bg-white/[0.11]' : 'bg-black/[0.08]';
 
   // 1x1 小尺寸：Apple 原生大字号语言对卡，点击展开完整翻译窗口
@@ -382,7 +382,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
                 }}
                 placeholder={aiReady || preview ? t.translatePlaceholder : t.translateMissingKeyTip}
                 className={`min-w-0 flex-1 bg-transparent text-[clamp(12.5px,7cqh,14.5px)] outline-none ${
-                  isDark ? 'text-white placeholder:text-white/40' : 'text-[#1d1d1f] placeholder:text-black/40'
+                  isDark ? 'text-white placeholder:text-white/40' : 'text-[#1c1c1e] placeholder:text-black/40'
                 }`}
               />
               {!aiReady && !preview ? (
@@ -440,7 +440,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
                   }}
                   aria-label={t.translateCopy}
                   className={`shrink-0 rounded-full p-1 transition cursor-pointer ${
-                    isDark ? 'hover:bg-white/14 text-white/75' : 'hover:bg-black/[0.07] text-[#6e6e73]'
+                    isDark ? 'hover:bg-white/14 text-white/75' : 'hover:bg-black/[0.07] text-[#6c6c70]'
                   }`}
                 >
                   {copied ? (
@@ -496,7 +496,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
               size="none"
               variant="plain"
               className={`min-w-0 rounded-full px-2.5 py-0.5 text-[clamp(11.5px,3.2cqmin,14px)] font-medium disabled:!opacity-100 ${
-                isDark ? 'text-white/92 hover:bg-white/[0.08]' : 'text-[#1d1d1f] hover:bg-black/[0.05]'
+                isDark ? 'text-white/92 hover:bg-white/[0.08]' : 'text-[#1c1c1e] hover:bg-black/[0.05]'
               }`}
             />
             <button
@@ -539,7 +539,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
               onClick={onOpenAiSettings}
               aria-label={t.aiSettingsTab}
               className={`flex h-[clamp(26px,7.5cqmin,32px)] w-[clamp(26px,7.5cqmin,32px)] items-center justify-center rounded-full transition cursor-pointer ${
-                isDark ? 'hover:bg-white/12 text-white/65' : 'hover:bg-black/[0.06] text-[#6e6e73]'
+                isDark ? 'hover:bg-white/12 text-white/65' : 'hover:bg-black/[0.06] text-[#6c6c70]'
               }`}
             >
               <Settings className="h-4 w-4" />
@@ -586,7 +586,7 @@ export const TranslateWidget: React.FC<TranslateWidgetProps> = ({
             }}
             placeholder={t.translatePlaceholder}
             className={`w-full flex-1 resize-none bg-transparent text-[clamp(14px,3.9cqmin,17px)] font-normal leading-[1.48] tracking-[-0.01em] outline-none ${
-              isDark ? 'text-white/95 placeholder:text-white/34' : 'text-[#1d1d1f] placeholder:text-black/34'
+              isDark ? 'text-white/95 placeholder:text-white/34' : 'text-[#1c1c1e] placeholder:text-black/34'
             }`}
           />
 

@@ -85,8 +85,8 @@ export const AiAssistantMenus: React.FC<AiAssistantMenusProps> = ({
             }}
             className={`fixed z-[10140] min-w-[160px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
               isDark
-                ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
-                : 'bg-[#f5f5f7]/95 border-black/[0.09] text-[#1d1d1f] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
+                ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
+                : 'bg-[#f2f2f7]/95 border-black/[0.09] text-[#1c1c1e] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
             }`}
           >
             {msgContextMenu.canCopy && (
@@ -146,8 +146,8 @@ export const AiAssistantMenus: React.FC<AiAssistantMenusProps> = ({
             }}
             className={`fixed z-[10140] min-w-[156px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
               isDark
-                ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
-                : 'bg-[#f5f5f7]/95 border-black/[0.09] text-[#1d1d1f] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
+                ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
+                : 'bg-[#f2f2f7]/95 border-black/[0.09] text-[#1c1c1e] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
             }`}
           >
             <button
@@ -290,8 +290,8 @@ export const AiAssistantMenus: React.FC<AiAssistantMenusProps> = ({
             }}
             className={`fixed z-[10140] w-[252px] max-w-[calc(100vw-24px)] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
               isDark
-                ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
-                : 'bg-[#f5f5f7]/95 border-black/[0.09] text-[#1d1d1f] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
+                ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
+                : 'bg-[#f2f2f7]/95 border-black/[0.09] text-[#1c1c1e] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
             }`}
           >
             <div className="max-h-[260px] overflow-y-auto space-y-0.5">
@@ -309,7 +309,7 @@ export const AiAssistantMenus: React.FC<AiAssistantMenusProps> = ({
                       isActive
                         ? isDark
                           ? 'bg-white/[0.11] text-white'
-                          : 'bg-black/[0.07] text-[#1d1d1f]'
+                          : 'bg-black/[0.07] text-[#1c1c1e]'
                         : isDark
                         ? 'hover:bg-white/[0.08] text-white/82'
                         : 'hover:bg-black/[0.05] text-[#2c2c2e]'

@@ -196,7 +196,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
     action();
   };
 
-  const menuSurfaceClass = systemDark ? 'text-white/92' : 'text-[#1d1d1f]';
+  const menuSurfaceClass = systemDark ? 'text-white/92' : 'text-[#1c1c1e]';
 
   const itemHoverClass = systemDark
     ? 'hover:bg-[#0a84ff] hover:text-white'

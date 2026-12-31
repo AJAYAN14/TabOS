@@ -1,3 +1,4 @@
+import { getLangOption, isZhLang } from '../../i18n/types';
 import { DEFAULT_CALENDAR_ID } from '../calendar';
 import { DEFAULT_TODO_LIST_ID, getLocalDateKey } from '../todo';
 import { isHabitScheduledToday } from '../habits';
@@ -124,23 +125,24 @@ export function buildAssistantContextSnapshot(
   const userCallName =
     typeof snapshot.userCallName === 'string' ? snapshot.userCallName.trim() : '';
   const callNameParts: string[] = [];
+  const isZh = isZhLang(snapshot.lang);
   if (petName) {
     callNameParts.push(
-      snapshot.lang === 'en' ? `Your name is "${petName}"` : `你的名字是「${petName}」`
+      isZh ? `你的名字是「${petName}」` : `Your name is "${petName}"`
     );
   }
   if (userCallName) {
     callNameParts.push(
-      snapshot.lang === 'en'
-        ? `address the user as "${userCallName}"`
-        : `称呼用户为「${userCallName}」`
+      isZh
+        ? `称呼用户为「${userCallName}」`
+        : `address the user as "${userCallName}"`
     );
   }
   const callNameLine =
     callNameParts.length > 0
-      ? snapshot.lang === 'en'
-        ? `Preferred names: ${callNameParts.join('; ')} (use naturally and sparingly).`
-        : `专属称呼约定：${callNameParts.join('，')}（自然适量使用，不必每句重复）。`
+      ? isZh
+        ? `专属称呼约定：${callNameParts.join('，')}（自然适量使用，不必每句重复）。`
+        : `Preferred names: ${callNameParts.join('; ')} (use naturally and sparingly).`
       : '';
 
   const previousAssistantText =
@@ -371,6 +373,12 @@ export function buildAssistantContextSnapshot(
     '当前桌面倒数日小组件：',
     countdownSummary,
     ...proactiveSignalsBlock,
+    ...(snapshot.lang !== 'zh-CN'
+      ? [
+          '',
+          `Reply language priority: (1) explicit language of the user's latest message; (2) for ultra-short/ambiguous inputs ("ok", "thx", emoji, bare URL), keep the current conversation's language; (3) otherwise default to ${getLangOption(snapshot.lang).promptName} (${getLangOption(snapshot.lang).nativeLabel}). Do NOT fall back to Simplified Chinese.`,
+        ]
+      : []),
   ].join('\n');
 }
 
@@ -380,6 +388,7 @@ export function buildAssistantSystemPrompt(
 ): string {
   const staticPrompt = buildAssistantStaticSystemPrompt({
     jsonFallbackMode: options?.jsonFallbackMode,
+    lang: snapshot.lang,
   });
   const contextSnapshot = buildAssistantContextSnapshot(snapshot, options?.now ?? new Date());
   return `${staticPrompt}\n\n${contextSnapshot}`;

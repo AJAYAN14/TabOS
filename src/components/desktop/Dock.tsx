@@ -39,7 +39,7 @@ const DockTooltip: React.FC<{ label: string }> = ({ label }) => (
     style={{
       bottom: 'calc(var(--dock-item-size) * var(--dock-scale, 1) + 12px)',
     }}
-    className="pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 translate-y-1 opacity-0 transition-all duration-150 ease-out group-hover/dock-item:translate-y-0 group-hover/dock-item:opacity-100 whitespace-nowrap rounded-lg bg-[#1d1d1f]/90 px-2.5 py-1 text-[12px] font-medium leading-tight text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.28)] select-none"
+    className="pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 translate-y-1 opacity-0 transition-all duration-150 ease-out group-hover/dock-item:translate-y-0 group-hover/dock-item:opacity-100 whitespace-nowrap rounded-lg bg-[#1c1c1e]/90 px-2.5 py-1 text-[12px] font-medium leading-tight text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.28)] select-none"
   >
     {label}
   </span>
@@ -396,7 +396,7 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
           className={`absolute -left-1.5 -top-1.5 z-30 flex h-[20px] w-[20px] items-center justify-center rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.24),inset_0_0.5px_0_rgba(255,255,255,0.5)] transition active:scale-90 cursor-pointer ${
             isDark
               ? 'bg-[#3a3a3c] text-white/92 ring-1 ring-white/18 hover:bg-[#ff453a] hover:text-white'
-              : 'bg-[#e5e5ea] text-[#1d1d1f] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white'
+              : 'bg-[#e5e5ea] text-[#1c1c1e] ring-1 ring-black/10 hover:bg-[#ff3b30] hover:text-white'
           }`}
           aria-label="Remove from Dock"
         >

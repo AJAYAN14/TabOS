@@ -89,10 +89,10 @@ export const AiComposer: React.FC<AiComposerProps> = ({
           aiReady
             ? isDark
               ? 'border-white/[0.11] bg-[#1c1c1f] focus-within:border-white/[0.28]'
-              : 'border-black/[0.1] bg-white shadow-[0_2px_10px_rgba(0,0,0,0.03)] focus-within:border-[#1d1d1f]/35'
+              : 'border-black/[0.1] bg-white shadow-[0_2px_10px_rgba(0,0,0,0.03)] focus-within:border-[#1c1c1e]/35'
             : isDark
             ? 'border-white/[0.07] bg-white/[0.03] opacity-65'
-            : 'border-black/[0.06] bg-[#f7f7f8] opacity-75'
+            : 'border-black/[0.06] bg-[#f2f2f7] opacity-75'
         }`}
       >
         {aiReady && !suppressFocusSweep && (
@@ -120,7 +120,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
                 } text-[12px] ${
                   isDark
                     ? 'border-white/[0.11] bg-[#222225] text-white/88'
-                    : 'border-black/[0.08] bg-[#f7f7f8] text-[#1d1d1f]'
+                    : 'border-black/[0.08] bg-[#f2f2f7] text-[#1c1c1e]'
                 }`}
               >
                 {att.kind === 'image' && att.previewUrl ? (
@@ -148,7 +148,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
                       </div>
                       <div
                         className={`mt-0.5 flex items-center gap-1 text-[11px] leading-[14px] tabular-nums ${
-                          isDark ? 'text-white/48' : 'text-[#6e6e73]'
+                          isDark ? 'text-white/48' : 'text-[#6c6c70]'
                         }`}
                       >
                         <span>{getFileBadgeLabel(att.name)}</span>
@@ -165,7 +165,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
                   className={`ml-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
                     isDark
                       ? 'text-white/50 hover:bg-white/[0.15] hover:text-white'
-                      : 'text-[#8e8e93] hover:bg-black/[0.1] hover:text-[#1d1d1f]'
+                      : 'text-[#8e8e93] hover:bg-black/[0.1] hover:text-[#1c1c1e]'
                   }`}
                 >
                   <X className="h-3 w-3" />
@@ -221,7 +221,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
           className={`max-h-[280px] w-full resize-none bg-transparent py-0.5 pr-1.5 text-[13.5px] leading-snug outline-none disabled:cursor-not-allowed ${
             isDark
               ? 'text-white placeholder:text-white/38'
-              : 'text-[#1d1d1f] placeholder:text-[#8e8e93]'
+              : 'text-[#1c1c1e] placeholder:text-[#8e8e93]'
           }`}
         />
 
@@ -261,7 +261,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
               className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer ${
                 isDark
                   ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14] hover:text-white'
-                  : 'bg-black/[0.05] text-[#48484a] hover:bg-black/[0.09] hover:text-[#1d1d1f]'
+                  : 'bg-black/[0.05] text-[#48484a] hover:bg-black/[0.09] hover:text-[#1c1c1e]'
               }`}
             >
               <Plus className="h-4 w-4 stroke-[2.2]" />
@@ -279,10 +279,10 @@ export const AiComposer: React.FC<AiComposerProps> = ({
                   modelMenuAnchor
                     ? isDark
                       ? 'bg-white/[0.1] text-white'
-                      : 'bg-black/[0.06] text-[#1d1d1f]'
+                      : 'bg-black/[0.06] text-[#1c1c1e]'
                     : isDark
                     ? 'text-white/72 hover:bg-white/[0.08] hover:text-white'
-                    : 'text-[#48484a] hover:bg-black/[0.05] hover:text-[#1d1d1f]'
+                    : 'text-[#48484a] hover:bg-black/[0.05] hover:text-[#1c1c1e]'
                 }`}
               >
                 <ModelPlatformIcon platform={activePlatform} className="h-3.5 w-3.5" />
@@ -296,7 +296,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
             ) : usableModelConfigsCount === 1 ? (
               <div
                 className={`inline-flex max-w-[240px] items-center gap-1.5 px-2 py-1 text-[12.5px] font-medium ${
-                  isDark ? 'text-white/62' : 'text-[#6e6e73]'
+                  isDark ? 'text-white/62' : 'text-[#6c6c70]'
                 }`}
               >
                 <ModelPlatformIcon platform={activePlatform} className="h-3.5 w-3.5" />

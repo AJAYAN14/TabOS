@@ -171,8 +171,8 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
             style={{ left: `${Math.round(aiMenuRect.left)}px`, top: `${Math.round(aiMenuRect.top)}px` }}
             className={`fixed z-[10140] w-[208px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
               systemDark
-                ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white shadow-[0_18px_40px_rgba(0,0,0,0.55)]'
-                : 'bg-white/98 border-black/[0.1] text-[#1d1d1f] shadow-[0_16px_36px_rgba(15,23,42,0.18)]'
+                ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white shadow-[0_18px_40px_rgba(0,0,0,0.55)]'
+                : 'bg-white/98 border-black/[0.1] text-[#1c1c1e] shadow-[0_16px_36px_rgba(15,23,42,0.18)]'
             }`}
           >
             {[
@@ -250,10 +250,10 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
               active
                 ? systemDark
                   ? 'text-white font-semibold'
-                  : 'text-[#1d1d1f] font-semibold'
+                  : 'text-[#1c1c1e] font-semibold'
                 : systemDark
                 ? 'text-white/65 hover:text-white font-medium'
-                : 'text-[#3c3c43] hover:text-[#1d1d1f] font-medium'
+                : 'text-[#3a3a3c] hover:text-[#1c1c1e] font-medium'
             }`}
           >
             {tab.label}

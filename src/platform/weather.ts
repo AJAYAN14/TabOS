@@ -8,6 +8,7 @@ import type {
   WeatherSnapshot,
   WeatherWidgetData,
 } from '../types';
+import { isZhLang, type SupportedLang } from '../i18n/types';
 
 export const WEATHER_CACHE_TTL_MS = 10 * 60 * 1000;
 const CLIMATE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -1104,16 +1105,16 @@ export function getSunCycleState(
 
 export function formatSunCountdown(
   minutesUntil: number,
-  lang: 'zh-CN' | 'en',
+  lang: SupportedLang,
   labels: { soon: string; min: string; hr: string }
 ): string {
   const safeMin = Math.max(0, Math.round(minutesUntil));
   if (safeMin <= 1) return labels.soon;
   if (safeMin < 60) {
-    return lang === 'zh-CN' ? `${safeMin}${labels.min}` : `in ${safeMin} ${labels.min}`;
+    return isZhLang(lang) ? `${safeMin}${labels.min}` : `in ${safeMin} ${labels.min}`;
   }
   const hours = Math.max(1, Math.round(safeMin / 60));
-  return lang === 'zh-CN' ? `${hours}${labels.hr}` : `in ${hours} ${labels.hr}`;
+  return isZhLang(lang) ? `${hours}${labels.hr}` : `in ${hours} ${labels.hr}`;
 }
 
 export type HourlyTimelineEntry =

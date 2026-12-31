@@ -368,7 +368,7 @@ export const SearchEngineMenu: React.FC<SearchEngineMenuProps> = ({
       }}
       className={`fixed z-[10980] rounded-[20px] p-2.5 select-none will-change-transform ${
         isClosing ? 'pointer-events-none' : ''
-      } ${isDark ? 'bg-[#242428] text-white' : 'bg-white text-[#1d1d1f]'} ${className}`}
+      } ${isDark ? 'bg-[#242428] text-white' : 'bg-white text-[#1c1c1e]'} ${className}`}
     >
       <div className="space-y-1">
         {SEARCH_ENGINES.map((eng, idx) => {
@@ -421,7 +421,7 @@ export const SearchEngineMenu: React.FC<SearchEngineMenuProps> = ({
                 <div className="min-w-0 space-y-0.5 leading-none">
                   <div
                     className={`truncate text-[13.5px] font-medium ${
-                      isDark ? 'text-white' : 'text-[#1d1d1f]'
+                      isDark ? 'text-white' : 'text-[#1c1c1e]'
                     }`}
                   >
                     {SEARCH_ENGINE_LABELS[eng]}
@@ -540,7 +540,7 @@ const SearchWidgetView: React.FC<SearchWidgetViewProps> = ({
   const accent = isDark ? theme.accentDark : theme.accent;
   const isFive = categories.length === 5;
   const bodyBg = isDark ? '#1c1c1e' : '#ffffff';
-  const mutedTextColor = isDark ? 'rgba(255,255,255,0.56)' : '#86868b';
+  const mutedTextColor = isDark ? 'rgba(255,255,255,0.56)' : '#8e8e93';
   const headerGrad = `linear-gradient(125deg, ${
     isDark ? theme.deepFrom : theme.gradFrom
   } 0%, ${isDark ? theme.deepTo : theme.gradTo} 100%)`;
@@ -828,7 +828,7 @@ const SearchWidgetView: React.FC<SearchWidgetViewProps> = ({
           <div
             onClick={interactive ? onOpenSearch : undefined}
             style={{
-              backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#f4f5f7',
+              backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#f2f2f7',
               boxShadow: isDark
                 ? 'inset 0 0 0 1px rgba(255,255,255,0.07)'
                 : 'inset 0 0 0 1px rgba(15,23,42,0.05)',
@@ -1002,7 +1002,7 @@ const SearchWidgetView: React.FC<SearchWidgetViewProps> = ({
         <div
           onClick={interactive ? onOpenSearch : undefined}
           style={{
-            backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#f4f5f7',
+            backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#f2f2f7',
             boxShadow: isDark
               ? 'inset 0 0 0 1px rgba(255,255,255,0.08)'
               : 'inset 0 0 0 1px rgba(15,23,42,0.05)',

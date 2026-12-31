@@ -255,13 +255,13 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
     return (
       <div
         className={`space-y-1.5 rounded-[8px] px-2.5 py-2 text-[12.5px] ${
-          isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'
+          isDark ? 'bg-white/[0.04]' : 'bg-[#f2f2f7]'
         }`}
       >
         <div className="flex items-center justify-between gap-2">
           <span className="font-medium truncate">{action.payload.originalTitle}</span>
           {scopeText && (
-            <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium ${isDark ? 'bg-[#ff9f0a]/20 text-[#ffc466]' : 'bg-[#ff9500]/14 text-[#b85d00]'}`}>
+            <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium ${isDark ? 'bg-[#ff9f0a]/20 text-[#fecb4d]' : 'bg-[#ff9500]/14 text-[#b25000]'}`}>
               {scopeText}
             </span>
           )}
@@ -335,13 +335,13 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
       <div className="space-y-1.5">
         <div
           className={`rounded-[8px] px-2.5 py-2 text-[13px] font-medium ${
-            isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+            isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1c1c1e]'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="truncate">{action.payload.title}</span>
             {scopeText && (
-              <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium ${isDark ? 'bg-[#ff453a]/25 text-[#ff857d]' : 'bg-[#ff3b30]/12 text-[#b42318]'}`}>
+              <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium ${isDark ? 'bg-[#ff453a]/25 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#bf3138]'}`}>
                 {scopeText}
               </span>
             )}
@@ -357,7 +357,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
           </div>
         </div>
         {isPending && (
-          <p className={`text-[11.5px] ${isDark ? 'text-[#ff857d]' : 'text-[#b42318]'}`}>
+          <p className={`text-[11.5px] ${isDark ? 'text-[#ff6961]' : 'text-[#bf3138]'}`}>
             {t.aiAssistantDeleteHint}
           </p>
         )}
@@ -369,7 +369,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
     return (
       <div
         className={`space-y-2 rounded-[8px] px-2.5 py-2 text-[12.5px] ${
-          isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'
+          isDark ? 'bg-white/[0.04]' : 'bg-[#f2f2f7]'
         }`}
       >
         {action.payload.reason && <div className={`text-[11.5px] ${mutedText}`}>{action.payload.reason}</div>}
@@ -428,7 +428,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
 
   if (action.kind === 'reschedule_calendar_events') {
     return (
-      <div className={`space-y-2 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'}`}>
+      <div className={`space-y-2 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f2f2f7]'}`}>
         {action.payload.reason && <div className={`text-[11.5px] ${mutedText}`}>{action.payload.reason}</div>}
         <div className="max-h-48 space-y-1.5 overflow-y-auto">
           {action.payload.items.map((it) => (
@@ -470,7 +470,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
 
   if (action.kind === 'plan_time_blocks') {
     return (
-      <div className={`space-y-2 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'}`}>
+      <div className={`space-y-2 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f2f2f7]'}`}>
         {action.payload.reason && <div className={`text-[11.5px] ${mutedText}`}>{action.payload.reason}</div>}
         <div className="max-h-52 space-y-1.5 overflow-y-auto">
           {action.payload.items.map((it) => (
@@ -490,7 +490,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
                 />
                 <span className="truncate font-medium">{it.title}</span>
                 {it.sourceType === 'todo' && (
-                  <span className={`shrink-0 rounded px-1 py-0.2 text-[10px] ${isDark ? 'bg-[#0a84ff]/20 text-[#66b2ff]' : 'bg-[#007aff]/10 text-[#007aff]'}`}>
+                  <span className={`shrink-0 rounded px-1 py-0.2 text-[10px] ${isDark ? 'bg-[#0a84ff]/20 text-[#1ea5fc]' : 'bg-[#007aff]/10 text-[#007aff]'}`}>
                     待办
                   </span>
                 )}
@@ -515,7 +515,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
       clear_processed: '清理已处理通知',
     };
     return (
-      <div className={`space-y-1.5 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'}`}>
+      <div className={`space-y-1.5 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f2f2f7]'}`}>
         <div className="font-medium">{actionLabelMap[action.payload.action]}</div>
         <div className="max-h-36 space-y-1 overflow-y-auto">
           {action.payload.items.map((it) => (
@@ -545,7 +545,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
 
   if (action.kind === 'manage_calendar_groups') {
     return (
-      <div className={`rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'}`}>
+      <div className={`rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f2f2f7]'}`}>
         {action.payload.operation === 'add' && <div>新建分组：{action.payload.name}</div>}
         {action.payload.operation === 'rename' && (
           <div>
@@ -574,7 +574,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
       year: '年视图',
     };
     return (
-      <div className={`flex flex-wrap gap-1.5 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'}`}>
+      <div className={`flex flex-wrap gap-1.5 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f2f2f7]'}`}>
         {action.payload.viewMode && (
           <span className={`rounded px-1.5 py-0.5 ${isDark ? 'bg-white/[0.09]' : 'bg-black/[0.06]'}`}>
             视图 → {viewNameMap[action.payload.viewMode] ?? action.payload.viewMode}
@@ -596,7 +596,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
 
   if (action.kind === 'update_calendar_widget') {
     return (
-      <div className={`flex flex-wrap gap-1.5 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'}`}>
+      <div className={`flex flex-wrap gap-1.5 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f2f2f7]'}`}>
         {action.payload.viewType && (
           <span className={`rounded px-1.5 py-0.5 ${isDark ? 'bg-white/[0.09]' : 'bg-black/[0.06]'}`}>
             样式 → {action.payload.viewType}
@@ -613,7 +613,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
 
   if (action.kind === 'export_calendar_ics') {
     return (
-      <div className={`space-y-1 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'}`}>
+      <div className={`space-y-1 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f2f2f7]'}`}>
         <div className="font-mono text-[11.5px] truncate">{action.payload.filename}</div>
         <div className={`text-[11px] ${mutedText}`}>
           {action.payload.calendarName ? `${action.payload.calendarName} · ` : ''}
@@ -673,7 +673,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
 
   if (action.kind === 'update_calendar') {
     return (
-      <div className={`space-y-1.5 rounded-[8px] px-2.5 py-2 text-[12.5px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'}`}>
+      <div className={`space-y-1.5 rounded-[8px] px-2.5 py-2 text-[12.5px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f2f2f7]'}`}>
         <div className="font-medium">{action.payload.originalName}</div>
         <div className="flex flex-wrap gap-1.5 text-[11px]">
           {action.payload.patch.name && (
@@ -703,7 +703,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
 
   if (action.kind === 'delete_calendar') {
     return (
-      <div className={`rounded-[8px] px-2.5 py-2 text-[12.5px] ${isDark ? 'bg-[#ff453a]/10 text-white/90' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'}`}>
+      <div className={`rounded-[8px] px-2.5 py-2 text-[12.5px] ${isDark ? 'bg-[#ff453a]/10 text-white/90' : 'bg-[#ff3b30]/[0.06] text-[#1c1c1e]'}`}>
         <div className="font-medium">{action.payload.name}</div>
         <div className={`mt-0.5 text-[11.5px] ${mutedText}`}>
           将同时移除该日历下的 {action.payload.eventCount} 条日程（确认后可撤销恢复）
@@ -725,7 +725,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
       holidayRegion: '节假日地区',
     };
     return (
-      <div className={`flex flex-wrap gap-1.5 rounded-[8px] px-2.5 py-2 text-[11.5px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'}`}>
+      <div className={`flex flex-wrap gap-1.5 rounded-[8px] px-2.5 py-2 text-[11.5px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f2f2f7]'}`}>
         {Object.entries(action.payload.patch).map(([k, v]) => {
           const valueText =
             typeof v === 'boolean'
@@ -749,7 +749,7 @@ export const AiCalendarActionCards: React.FC<AiCalendarActionCardsProps> = ({
 
   if (action.kind === 'refresh_calendar_subscriptions') {
     return (
-      <div className={`space-y-1 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f7f7f8]'}`}>
+      <div className={`space-y-1 rounded-[8px] px-2.5 py-2 text-[12px] ${isDark ? 'bg-white/[0.04]' : 'bg-[#f2f2f7]'}`}>
         {action.payload.targets.map((sub) => (
           <div key={sub.id} className="truncate font-medium">
             {sub.name}

@@ -309,8 +309,8 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
     : '0';
 
   const appleBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
-  const textPrimary = isDark ? 'text-white/95' : 'text-[#1d1d1f]';
-  const textSecondary = isDark ? 'text-white/55' : 'text-[#6e6e73]';
+  const textPrimary = isDark ? 'text-white/95' : 'text-[#1c1c1e]';
+  const textSecondary = isDark ? 'text-white/55' : 'text-[#6c6c70]';
   const cardBgClass = isDark
     ? 'bg-white/[0.08] border border-white/[0.06]'
     : 'bg-black/[0.045] border border-black/[0.04]';
@@ -330,7 +330,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
             <AppleCalculatorIcon className="h-[34cqh] w-[34cqh] rounded-[8cqh] shadow-xs" />
             <span
               className={`flex h-[18cqh] w-[18cqh] items-center justify-center rounded-full ${
-                isDark ? 'bg-white/10 text-white/65' : 'bg-black/[0.05] text-[#6e6e73]'
+                isDark ? 'bg-white/10 text-white/65' : 'bg-black/[0.05] text-[#6c6c70]'
               }`}
             >
               <ArrowUpRight className="h-[10cqh] w-[10cqh]" />
@@ -396,7 +396,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
               className={`flex h-[32cqh] w-[32cqh] shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
                 isDark
                   ? 'bg-white/10 text-white/75 hover:bg-white/18 hover:text-white'
-                  : 'bg-black/[0.06] text-[#6e6e73] hover:bg-black/10 hover:text-[#1d1d1f]'
+                  : 'bg-black/[0.06] text-[#6c6c70] hover:bg-black/10 hover:text-[#1c1c1e]'
               }`}
             >
               <ArrowUpRight className="h-[16cqh] w-[16cqh]" />
@@ -447,7 +447,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
                     ? 'bg-[#ff9500] text-white shadow-xs'
                     : isDark
                     ? 'text-white/70 hover:text-white'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    : 'text-[#6c6c70] hover:text-[#1c1c1e]'
                 }`}
               >
                 {tab.label}
@@ -463,7 +463,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
               className={`flex h-[8.5cqh] w-[8.5cqh] shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
                 isDark
                   ? 'bg-white/10 text-white/75 hover:bg-white/18 hover:text-white'
-                  : 'bg-black/[0.06] text-[#6e6e73] hover:bg-black/10 hover:text-[#1d1d1f]'
+                  : 'bg-black/[0.06] text-[#6c6c70] hover:bg-black/10 hover:text-[#1c1c1e]'
               }`}
             >
               <ArrowUpRight className="h-[4.4cqh] w-[4.4cqh]" />
@@ -513,10 +513,10 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
                         : isUtility
                         ? isDark
                           ? 'bg-white/22 text-white hover:bg-white/28'
-                          : 'bg-black/[0.12] text-[#1d1d1f] hover:bg-black/[0.16]'
+                          : 'bg-black/[0.12] text-[#1c1c1e] hover:bg-black/[0.16]'
                         : isDark
                         ? 'bg-white/11 text-white hover:bg-white/17'
-                        : 'bg-black/[0.055] text-[#1d1d1f] hover:bg-black/[0.09]'
+                        : 'bg-black/[0.055] text-[#1c1c1e] hover:bg-black/[0.09]'
                     }`}
                   >
                     {key === '⌫' ? <Delete className="h-[5.2cqh] w-[5.2cqh]" /> : key}
@@ -549,7 +549,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
                       ? 'text-white shadow-xs'
                       : isDark
                       ? 'bg-white/10 text-white/75 hover:bg-white/15'
-                      : 'bg-black/[0.05] text-[#6e6e73] hover:bg-black/[0.08]'
+                      : 'bg-black/[0.05] text-[#6c6c70] hover:bg-black/[0.08]'
                   }`}
                   style={unitCat === c.id ? { backgroundColor: appleBlue } : undefined}
                 >

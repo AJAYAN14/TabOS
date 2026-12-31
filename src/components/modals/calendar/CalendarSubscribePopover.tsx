@@ -76,8 +76,8 @@ export const CalendarSubscribePopover: React.FC<CalendarSubscribePopoverProps> =
         style={{ width: '360px', fontFamily: MAC_SYSTEM_FONT }}
         className={`rounded-[16px] border p-4 backdrop-blur-2xl select-none ${
           systemDark
-            ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white shadow-[0_24px_60px_rgba(0,0,0,0.62)]'
-            : 'bg-white/98 border-black/[0.1] text-[#1d1d1f] shadow-[0_20px_48px_rgba(15,23,42,0.22)]'
+            ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white shadow-[0_24px_60px_rgba(0,0,0,0.62)]'
+            : 'bg-white/98 border-black/[0.1] text-[#1c1c1e] shadow-[0_20px_48px_rgba(15,23,42,0.22)]'
         }`}
       >
         <div className="mb-3 text-[14px] font-semibold">{t.calendarNewSubscription}</div>
@@ -91,7 +91,7 @@ export const CalendarSubscribePopover: React.FC<CalendarSubscribePopoverProps> =
             className={`w-full rounded-[9px] px-2.5 py-1.5 text-[12.5px] outline-none ring-1 ${
               systemDark
                 ? 'bg-white/[0.07] text-white ring-white/[0.1] placeholder:text-white/35 focus:ring-[#0a84ff]'
-                : 'bg-black/[0.04] text-[#1d1d1f] ring-black/[0.08] placeholder:text-[#8e8e93] focus:ring-[#007aff]'
+                : 'bg-black/[0.04] text-[#1c1c1e] ring-black/[0.08] placeholder:text-[#8e8e93] focus:ring-[#007aff]'
             }`}
           />
           <input
@@ -102,7 +102,7 @@ export const CalendarSubscribePopover: React.FC<CalendarSubscribePopoverProps> =
             className={`w-full rounded-[9px] px-2.5 py-1.5 text-[12.5px] outline-none ring-1 ${
               systemDark
                 ? 'bg-white/[0.07] text-white ring-white/[0.1] placeholder:text-white/35 focus:ring-[#0a84ff]'
-                : 'bg-black/[0.04] text-[#1d1d1f] ring-black/[0.08] placeholder:text-[#8e8e93] focus:ring-[#007aff]'
+                : 'bg-black/[0.04] text-[#1c1c1e] ring-black/[0.08] placeholder:text-[#8e8e93] focus:ring-[#007aff]'
             }`}
           />
           {errorMsg && (
@@ -117,7 +117,7 @@ export const CalendarSubscribePopover: React.FC<CalendarSubscribePopoverProps> =
               className={`rounded-full px-3 py-1 text-[12px] font-medium cursor-pointer ${
                 systemDark
                   ? 'text-white/65 hover:bg-white/[0.08]'
-                  : 'text-[#6e6e73] hover:bg-black/[0.05]'
+                  : 'text-[#6c6c70] hover:bg-black/[0.05]'
               }`}
             >
               {t.cancel}
@@ -127,8 +127,8 @@ export const CalendarSubscribePopover: React.FC<CalendarSubscribePopoverProps> =
               disabled={!url.trim() || loading}
               className={`rounded-full px-3.5 py-1 text-[12px] font-medium text-white cursor-pointer disabled:opacity-40 disabled:cursor-default ${
                 systemDark
-                  ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-                  : 'bg-[#007aff] hover:bg-[#0066d6]'
+                  ? 'bg-[#0a84ff] hover:bg-[#409cff]'
+                  : 'bg-[#007aff] hover:bg-[#007aff]'
               }`}
             >
               {loading ? '...' : t.calendarSubscriptionAdd}

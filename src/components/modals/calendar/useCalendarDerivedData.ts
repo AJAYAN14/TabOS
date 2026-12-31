@@ -1,3 +1,4 @@
+import { getIntlLocale, isZhLang, type SupportedLang } from '../../../i18n/types';
 import { useCallback, useMemo } from 'react';
 import type {
   CalendarEvent,
@@ -70,7 +71,7 @@ interface UseCalendarDerivedDataParams {
   calendarPrefs: CalendarPrefs;
   todos: TodoItem[];
   todosHistory: TodoItem[];
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   systemDark: boolean;
   t: LocaleMessages;
 }
@@ -337,10 +338,9 @@ export function useCalendarDerivedData({
     return Array.from({ length: 12 }, (_, mIdx) => {
       const cells = buildMonthGrid(viewYear, mIdx, nowTick, weekStartsOn);
       const weeks = Array.from({ length: 6 }, (_, rIdx) => cells.slice(rIdx * 7, rIdx * 7 + 7));
-      const label =
-        lang === 'zh-CN'
-          ? ZH_MONTH_NAMES[mIdx]
-          : new Date(viewYear, mIdx, 1).toLocaleDateString('en-US', { month: 'long' });
+      const label = new Date(viewYear, mIdx, 1).toLocaleDateString(getIntlLocale(lang), {
+        month: 'long',
+      });
       const isRealCurrentMonth =
         nowTick.getFullYear() === viewYear && nowTick.getMonth() === mIdx;
       return { monthIndex: mIdx, label, weeks, isRealCurrentMonth };

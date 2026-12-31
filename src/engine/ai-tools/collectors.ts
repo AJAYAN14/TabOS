@@ -1,3 +1,4 @@
+import { isZhLang, type SupportedLang } from '../../i18n/types';
 import type {
   AppLibraryGroup,
   AppLibraryItem,
@@ -324,16 +325,16 @@ export function collectBookmarkSummaries(
 export function collectLibrarySummaries(
   libraryItems: readonly AppLibraryItem[] = [],
   libraryGroups: readonly AppLibraryGroup[] = [],
-  lang: 'zh-CN' | 'en' = 'zh-CN'
+  lang: SupportedLang = 'zh-CN'
 ): LibraryEntrySummary[] {
-  const favoritesLabel = lang === 'en' ? 'Favorites' : '常用收藏';
+  const favoritesLabel = isZhLang(lang) ? '常用收藏' : 'Favorites';
   const groupTitleMap = new Map<string, string>();
   groupTitleMap.set('favorites', favoritesLabel);
   for (const grp of libraryGroups) {
     groupTitleMap.set(grp.id, grp.title);
   }
   for (const cat of PRESET_SITE_CATEGORIES) {
-    groupTitleMap.set(cat.id, lang === 'en' ? cat.labelEn : cat.labelZh);
+    groupTitleMap.set(cat.id, isZhLang(lang) ? cat.labelZh : cat.labelEn);
   }
 
   const result: LibraryEntrySummary[] = [];
@@ -355,7 +356,7 @@ export function collectLibrarySummaries(
   }
 
   for (const cat of PRESET_SITE_CATEGORIES) {
-    const categoryTitle = lang === 'en' ? cat.labelEn : cat.labelZh;
+    const categoryTitle = isZhLang(lang) ? cat.labelZh : cat.labelEn;
     for (const site of PRESET_SITES) {
       if (site.category !== cat.id) continue;
       result.push({

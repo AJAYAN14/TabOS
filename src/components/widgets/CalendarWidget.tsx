@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { CalendarColorId, CalendarWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
-import { useT } from '../../i18n';
+import { useT, type SupportedLang } from '../../i18n';
+import { getIntlLocale, isZhLang } from '../../i18n/types';
 import {
   addDaysToDate,
   buildMonthGrid,
@@ -76,20 +77,20 @@ function hexWithAlpha(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-function formatFullDateWeekday(date: Date, lang: 'zh-CN' | 'en'): string {
-  if (lang === 'zh-CN') {
+function formatFullDateWeekday(date: Date, lang: SupportedLang): string {
+  if (isZhLang(lang)) {
     return `${date.getMonth() + 1}月${date.getDate()}日 ${ZH_FULL_WEEKDAYS[date.getDay()]}`;
   }
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString(getIntlLocale(lang), {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
   });
 }
 
-function formatHourTickLabel(hour: number, lang: 'zh-CN' | 'en'): string {
+function formatHourTickLabel(hour: number, lang: SupportedLang): string {
   const h = ((hour % 24) + 24) % 24;
-  return lang === 'zh-CN' ? `${h}时` : `${h}:00`;
+  return isZhLang(lang) ? `${h}时` : `${h}:00`;
 }
 
 /** 根据该月实际跨度返回 5 行或 6 行网格，避免 2x1 与 2x2 末尾出现整行下月冗余 */
@@ -144,7 +145,7 @@ const MacCompactDateHeader: React.FC<{
   lunarDayTwoChars: [string, string];
   weekdayTwoChars: [string, string];
   enWeekday: string;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   isDark: boolean;
   accentRed: string;
   large?: boolean;
@@ -168,7 +169,7 @@ const MacCompactDateHeader: React.FC<{
     <div className={`flex items-center ${gapClass} leading-none select-none`}>
       <span
         className={`${numClass} font-medium leading-none tracking-[-0.03em] tabular-nums ${
-          isDark ? 'text-white' : 'text-[#1d1d1f]'
+          isDark ? 'text-white' : 'text-[#1c1c1e]'
         }`}
       >
         {date.getDate()}
@@ -244,7 +245,7 @@ const LIGHT_AGENDA_TONES: Record<string, AgendaTone> = {
   '#ff3b30': { bg: 'rgba(255, 235, 233, 0.92)', text: '#b81d18', sub: '#c9403c' },
   '#ff9500': { bg: 'rgba(255, 242, 224, 0.92)', text: '#9a4e00', sub: '#b56514' },
   '#34c759': { bg: 'rgba(229, 248, 234, 0.92)', text: '#176d30', sub: '#2a8244' },
-  '#af52de': { bg: 'rgba(244, 233, 253, 0.94)', text: '#6e23a8', sub: '#8d4ac2' },
+  '#af52de': { bg: 'rgba(244, 233, 253, 0.94)', text: '#8944ab', sub: '#8d4ac2' },
   '#d99b00': { bg: 'rgba(255, 246, 214, 0.92)', text: '#7d5600', sub: '#996d0f' },
   '#a2845e': { bg: 'rgba(242, 236, 228, 0.92)', text: '#5f462b', sub: '#785c3d' },
 };
@@ -255,7 +256,7 @@ const DARK_AGENDA_TEXT_COLORS: Record<string, string> = {
   '#ff9f0a': '#ffd591',
   '#30d158': '#8ce8a4',
   '#bf5af2': '#efd4ff',
-  '#ffd60a': '#ffea8a',
+  '#ffd60a': '#ffeb6d',
   '#ac8e68': '#e6d0b5',
 };
 
@@ -273,8 +274,8 @@ function getAgendaTone(colorHex: string, isDark: boolean): AgendaTone {
   if (preset) return preset;
   return {
     bg: hexWithAlpha(mixHex(colorHex, '#ffffff', 0.84), 0.92),
-    text: mixHex(colorHex, '#1d1d1f', 0.38),
-    sub: mixHex(colorHex, '#1d1d1f', 0.22),
+    text: mixHex(colorHex, '#1c1c1e', 0.38),
+    sub: mixHex(colorHex, '#1c1c1e', 0.22),
   };
 }
 
@@ -582,7 +583,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
   const todayEventText =
     todayLunar.lunarFestival ?? todayLunar.solarFestival ?? todayLunar.solarTerm ?? null;
   const verticalLunarLabel = `${todayLunar.monthLabel}${todayLunar.dayLabel}`;
-  const enShortMonth = today.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
+  const enShortMonth = today.toLocaleDateString(getIntlLocale(lang), { month: 'short' }).toUpperCase();
 
   const compactLunarTwoChars: [string, string] = useMemo(() => {
     const src =
@@ -617,7 +618,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
       (e) => !e.allDay && e.endMinutes > 9 * 60 && e.startMinutes < 16 * 60
     );
     const tickLineClass = isDark ? 'bg-white/[0.11]' : 'bg-black/[0.085]';
-    const hourTextClass = isDark ? 'text-white/52' : 'text-[#6e6e73]';
+    const hourTextClass = isDark ? 'text-white/52' : 'text-[#6c6c70]';
 
     return (
       <div
@@ -704,7 +705,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
             <div className="flex h-[10.2cqh] shrink-0 items-center justify-between gap-[1.6cqh] pl-[9cqh]">
               <span
                 className={`shrink-0 text-[3.5cqh] font-semibold leading-none ${
-                  isDark ? 'text-white/60' : 'text-[#6e6e73]'
+                  isDark ? 'text-white/60' : 'text-[#6c6c70]'
                 }`}
               >
                 {t.todoTomorrowQuick}
@@ -782,7 +783,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                   <span aria-hidden="true" className={`h-[3.2cqh] w-px shrink-0 ${ruleColor}`} />
                   <span
                     className={`truncate text-[3.4cqh] font-semibold ${
-                      isDark ? 'text-white/52' : 'text-[#6e6e73]'
+                      isDark ? 'text-white/52' : 'text-[#6c6c70]'
                     }`}
                   >
                     {verticalLunarLabel}
@@ -820,7 +821,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
               <div className="flex items-center gap-[1.8cqh] leading-none min-w-0">
                 <span
                   className={`truncate text-[3.5cqh] font-semibold ${
-                    isDark ? 'text-white/65' : 'text-[#6e6e73]'
+                    isDark ? 'text-white/65' : 'text-[#6c6c70]'
                   }`}
                 >
                   {formatFullDateWeekday(group.date, lang)}
@@ -908,7 +909,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                         : 'text-[#aeaeb2]'
                       : isDark
                       ? 'text-white/60'
-                      : 'text-[#6e6e73]'
+                      : 'text-[#6c6c70]'
                   }`}
                 >
                   {label}
@@ -1030,7 +1031,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                 <div className="flex h-[21cqh] shrink-0 items-center gap-[3cqh] leading-none min-w-0">
                   <span
                     className={`truncate text-[7.5cqh] font-semibold ${
-                      isDark ? 'text-white/62' : 'text-[#6e6e73]'
+                      isDark ? 'text-white/62' : 'text-[#6c6c70]'
                     }`}
                   >
                     {formatFullDateWeekday(nextGroup.date, lang)}
@@ -1245,7 +1246,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                             : cell.isWeekend
                             ? isDark
                               ? 'text-white/52 font-medium'
-                              : 'text-[#6e6e73] font-medium'
+                              : 'text-[#6c6c70] font-medium'
                             : isDark
                             ? 'text-white/92 font-semibold'
                             : 'text-[#1c1c1e] font-semibold'

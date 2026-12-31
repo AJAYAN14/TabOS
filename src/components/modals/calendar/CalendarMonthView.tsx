@@ -7,7 +7,7 @@ import {
   type CalendarCell,
   type CalendarEventOccurrence,
 } from '../../../engine/calendar';
-import type { LocaleMessages } from '../../../i18n';
+import type { LocaleMessages, SupportedLang } from '../../../i18n';
 import {
   MONTH_ALLDAY_LANE_H,
   MONTH_ALLDAY_MAX_LANES,
@@ -29,7 +29,7 @@ interface CalendarMonthViewProps {
   remindersByDate: Map<string, ProjectedReminder[]>;
   gridLineClass: string;
   systemDark: boolean;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   accentRed: string;
   t: LocaleMessages;
   getCellOccurrences: (dateKey: string) => CalendarEventOccurrence[];
@@ -116,7 +116,7 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
                   : 'text-[#8e8e93]'
                 : systemDark
                 ? 'text-white/70'
-                : 'text-[#3c3c43]'
+                : 'text-[#3a3a3c]'
             }`}
           >
             {label}
@@ -194,7 +194,7 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
                     : 'text-[#8e8e93]'
                   : systemDark
                   ? 'text-white/75'
-                  : 'text-[#3c3c43]';
+                  : 'text-[#3a3a3c]';
 
                 const solarTextColor = !cell.isCurrentMonth
                   ? systemDark
@@ -206,7 +206,7 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
                     : 'text-[#8e8e93] font-normal'
                   : systemDark
                   ? 'text-white/92 font-medium'
-                  : 'text-[#1d1d1f] font-medium';
+                  : 'text-[#1c1c1e] font-medium';
 
                 return (
                   <div
@@ -377,7 +377,7 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
                                 ? 'text-white font-medium'
                                 : systemDark
                                 ? 'text-white/88 hover:bg-white/[0.06]'
-                                : 'text-[#1d1d1f] hover:bg-black/[0.04]'
+                                : 'text-[#1c1c1e] hover:bg-black/[0.04]'
                             }`}
                           >
                             <span
@@ -392,7 +392,7 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
                                     ? 'text-white/85'
                                     : systemDark
                                     ? 'text-white/48'
-                                    : 'text-[#86868b]'
+                                    : 'text-[#8e8e93]'
                                 }`}
                               >
                                 {occ.event.startTime}
@@ -419,7 +419,7 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
                           } ${
                             systemDark
                               ? 'text-white/75 hover:bg-white/[0.06]'
-                              : 'text-[#3c3c43] hover:bg-black/[0.04]'
+                              : 'text-[#3a3a3c] hover:bg-black/[0.04]'
                           }`}
                         >
                           <button
@@ -456,7 +456,7 @@ export const CalendarMonthView: React.FC<CalendarMonthViewProps> = ({
                             onSelectDateAndSync(cell.date, 'day');
                           }}
                           className={`px-1 text-[10px] font-medium leading-none hover:underline cursor-pointer ${
-                            systemDark ? 'text-white/52' : 'text-[#6e6e73]'
+                            systemDark ? 'text-white/52' : 'text-[#6c6c70]'
                           }`}
                         >
                           {`${t.calendarMoreCountPrefix}${hiddenCount}${t.calendarMoreCountSuffix}`}

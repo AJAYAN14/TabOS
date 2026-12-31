@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
-import { useT } from '../../i18n';
+import { getIntlLocale, isZhLang, useT, type SupportedLang } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import {
   addDaysToDate,
@@ -43,11 +43,11 @@ function triggerVariantClass(variant: MacPickerVariant, dark: boolean): string {
   if (variant === 'bordered') {
     return dark
       ? 'border border-white/[0.12] bg-white/[0.08] text-white/92 hover:bg-white/[0.12]'
-      : 'border border-black/[0.12] bg-white text-[#1d1d1f] shadow-[0_0.5px_1.5px_rgba(0,0,0,0.07)] hover:bg-[#fafafa]';
+      : 'border border-black/[0.12] bg-white text-[#1c1c1e] shadow-[0_0.5px_1.5px_rgba(0,0,0,0.07)] hover:bg-[#fafafa]';
   }
   return dark
     ? 'bg-white/[0.09] text-white/92 hover:bg-white/[0.14]'
-    : 'bg-black/[0.05] text-[#1d1d1f] hover:bg-black/[0.08]';
+    : 'bg-black/[0.05] text-[#1c1c1e] hover:bg-black/[0.08]';
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -312,7 +312,7 @@ function usePickerPopover(align: 'start' | 'center' = 'start') {
         }}
         className={`z-[10400] flex flex-col rounded-[12px] select-none outline-none ${
           isClosing ? 'pointer-events-none' : ''
-        } ${dark ? 'text-white/92' : 'text-[#1d1d1f]'}`}
+        } ${dark ? 'text-white/92' : 'text-[#1c1c1e]'}`}
       >
         <div
           aria-hidden="true"
@@ -586,9 +586,13 @@ interface MacDatePickerProps {
   weekStartsOn?: 0 | 1;
 }
 
-function formatDateLabel(date: Date, isZh: boolean): string {
-  if (isZh) return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+function formatDateLabel(date: Date, lang: SupportedLang): string {
+  if (isZhLang(lang)) return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+  return date.toLocaleDateString(getIntlLocale(lang), {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
 export const MacDatePicker: React.FC<MacDatePickerProps> = ({
@@ -610,7 +614,7 @@ export const MacDatePicker: React.FC<MacDatePickerProps> = ({
   const systemDark = useSystemDark();
   const dark = darkProp ?? systemDark;
   const lang = useAppStore((s) => s.settings.lang);
-  const isZh = lang === 'zh-CN';
+  const isZh = isZhLang(lang);
   const accent = dark ? ACCENT_DARK : ACCENT_LIGHT;
   const pop = usePickerPopover('start');
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -711,16 +715,15 @@ export const MacDatePicker: React.FC<MacDatePickerProps> = ({
     }
   };
 
-  const headerLabel = isZh
-    ? mode === 'month'
-      ? `${viewYear}年`
-      : `${viewYear}年${viewMonth + 1}月`
-    : mode === 'month'
-    ? String(viewYear)
-    : new Date(viewYear, viewMonth, 1).toLocaleDateString('en-US', {
-        month: 'long',
-        year: 'numeric',
-      });
+  const headerLabel =
+    mode === 'month'
+      ? isZh
+        ? `${viewYear}年`
+        : String(viewYear)
+      : new Date(viewYear, viewMonth, 1).toLocaleDateString(getIntlLocale(lang), {
+          month: 'long',
+          year: 'numeric',
+        });
 
   const subtle = dark ? 'text-white/45' : 'text-[#8e8e93]';
   const hoverCell = dark ? 'hover:bg-white/[0.1]' : 'hover:bg-black/[0.06]';
@@ -751,7 +754,7 @@ export const MacDatePicker: React.FC<MacDatePickerProps> = ({
             type="button"
             onClick={() => shift(-1)}
             className={navBtn}
-            aria-label={isZh ? (mode === 'month' ? '上一年' : '上个月') : 'Previous'}
+            aria-label={mode === 'month' ? t.calendarPrevYear : t.calendarPrevMonth}
           >
             <ChevronLeft className="h-4 w-4" strokeWidth={2.4} />
           </button>
@@ -759,7 +762,7 @@ export const MacDatePicker: React.FC<MacDatePickerProps> = ({
             type="button"
             onClick={() => shift(1)}
             className={navBtn}
-            aria-label={isZh ? (mode === 'month' ? '下一年' : '下个月') : 'Next'}
+            aria-label={mode === 'month' ? t.calendarNextYear : t.calendarNextMonth}
           >
             <ChevronRight className="h-4 w-4" strokeWidth={2.4} />
           </button>
@@ -809,7 +812,7 @@ export const MacDatePicker: React.FC<MacDatePickerProps> = ({
                   tabIndex={-1}
                   disabled={isDisabled}
                   aria-pressed={isSelected}
-                  aria-label={formatDateLabel(cell.date, isZh)}
+                  aria-label={formatDateLabel(cell.date, lang)}
                   onClick={() => commit(key)}
                   style={style}
                   className={`mx-auto flex h-[32px] w-[32px] items-center justify-center rounded-full text-[13.5px] tabular-nums transition-colors duration-100 ${
@@ -828,9 +831,9 @@ export const MacDatePicker: React.FC<MacDatePickerProps> = ({
             const isSelectedMonth =
               selectedDate?.getFullYear() === viewYear && selectedDate.getMonth() === m;
             const isViewMonth = m === viewMonth;
-            const label = isZh
-              ? `${m + 1}月`
-              : new Date(2000, m, 1).toLocaleDateString('en-US', { month: 'short' });
+            const label = new Date(2000, m, 1).toLocaleDateString(getIntlLocale(lang), {
+              month: 'short',
+            });
             return (
               <button
                 key={m}
@@ -880,7 +883,7 @@ export const MacDatePicker: React.FC<MacDatePickerProps> = ({
               pop.close(true);
             }}
             className={`rounded-md px-1.5 py-0.5 font-medium cursor-pointer ${subtle} ${
-              dark ? 'hover:text-white/80' : 'hover:text-[#1d1d1f]'
+              dark ? 'hover:text-white/80' : 'hover:text-[#1c1c1e]'
             }`}
           >
             {isZh ? '清除' : 'Clear'}
@@ -891,7 +894,7 @@ export const MacDatePicker: React.FC<MacDatePickerProps> = ({
   );
 
   const label = selectedDate
-    ? formatDateLabel(selectedDate, isZh)
+    ? formatDateLabel(selectedDate, lang)
     : placeholder ?? (isZh ? '选择日期' : 'Select date');
 
   return (
@@ -1100,7 +1103,7 @@ export const MacTimePicker: React.FC<MacTimePickerProps> = ({
               pop.close(true);
             }}
             className={`rounded-md px-1.5 py-0.5 font-medium cursor-pointer ${
-              dark ? 'text-white/45 hover:text-white/80' : 'text-[#8e8e93] hover:text-[#1d1d1f]'
+              dark ? 'text-white/45 hover:text-white/80' : 'text-[#8e8e93] hover:text-[#1c1c1e]'
             }`}
           >
             {isZh ? '清除' : 'Clear'}

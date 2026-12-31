@@ -9,7 +9,7 @@ import { GlassSurface } from './GlassSurface';
 export function macFieldClass(dark: boolean): string {
   return dark
     ? 'rounded-[10px] border border-white/12 bg-white/[0.08] text-white/95 placeholder:text-white/38 outline-none transition focus:border-[#0a84ff] focus:ring-[3px] focus:ring-[#0a84ff]/28'
-    : 'rounded-[10px] border border-black/12 bg-white text-[#1d1d1f] placeholder:text-[#8e8e93] outline-none transition focus:border-[#007aff] focus:ring-[3px] focus:ring-[#007aff]/24';
+    : 'rounded-[10px] border border-black/12 bg-white text-[#1c1c1e] placeholder:text-[#8e8e93] outline-none transition focus:border-[#007aff] focus:ring-[3px] focus:ring-[#007aff]/24';
 }
 
 export interface MacSegmentedOption<T extends string> {
@@ -87,10 +87,10 @@ export function MacSegmentedControl<T extends string>({
               active
                 ? dark
                   ? 'text-white'
-                  : 'text-[#1d1d1f]'
+                  : 'text-[#1c1c1e]'
                 : dark
                 ? 'text-white/64 hover:text-white/90'
-                : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                : 'text-[#6c6c70] hover:text-[#1c1c1e]'
             }`}
           >
             {showLeftDivider && (
@@ -145,7 +145,7 @@ export const MacTrafficLights: React.FC<MacTrafficLightsProps> = ({
         onClick={onClose}
         aria-label={t.close}
         title={t.close}
-        className={`relative flex h-3 w-3 items-center justify-center rounded-full bg-[#ff5f57] ${ringBorder} shadow-[inset_0_0.5px_0_rgba(255,255,255,0.35)] transition-transform duration-150 active:brightness-90 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5f57]/50`}
+        className={`relative flex h-3 w-3 items-center justify-center rounded-full bg-[#ff453a] ${ringBorder} shadow-[inset_0_0.5px_0_rgba(255,255,255,0.35)] transition-transform duration-150 active:brightness-90 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff453a]/50`}
       >
         <svg
           viewBox="0 0 12 12"
@@ -169,9 +169,9 @@ export const MacTrafficLights: React.FC<MacTrafficLightsProps> = ({
         title={onMinimize ? t.minimize : undefined}
         className={`relative flex h-3 w-3 items-center justify-center rounded-full ${
           onMinimize
-            ? `bg-[#febc2e] ${ringBorder} shadow-[inset_0_0.5px_0_rgba(255,255,255,0.4)] active:brightness-90 cursor-pointer`
+            ? `bg-[#ffcc00] ${ringBorder} shadow-[inset_0_0.5px_0_rgba(255,255,255,0.4)] active:brightness-90 cursor-pointer`
             : disabledDot
-        } transition-transform duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#febc2e]/50`}
+        } transition-transform duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffcc00]/50`}
       >
         {onMinimize && (
           <svg
@@ -197,9 +197,9 @@ export const MacTrafficLights: React.FC<MacTrafficLightsProps> = ({
         title={onToggleFullscreen ? (fullscreen ? t.exitFullscreen : t.enterFullscreen) : undefined}
         className={`relative flex h-3 w-3 items-center justify-center rounded-full ${
           onToggleFullscreen
-            ? `bg-[#28c840] ${ringBorder} shadow-[inset_0_0.5px_0_rgba(255,255,255,0.35)] active:brightness-90 cursor-pointer`
+            ? `bg-[#28cd41] ${ringBorder} shadow-[inset_0_0.5px_0_rgba(255,255,255,0.35)] active:brightness-90 cursor-pointer`
             : disabledDot
-        } transition-transform duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#28c840]/50`}
+        } transition-transform duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#28cd41]/50`}
       >
         {onToggleFullscreen && (
           <svg
@@ -419,7 +419,7 @@ export const Modal: React.FC<ModalProps> = ({
   const resolvedHeaderClass =
     headerClassName ??
     (isDark
-      ? 'border-b border-white/[0.08] bg-[#28282c]/78'
+      ? 'border-b border-white/[0.08] bg-[#2c2c2e]/78'
       : 'border-b border-black/[0.07] bg-white/75');
 
   const footerNode =
@@ -428,7 +428,7 @@ export const Modal: React.FC<ModalProps> = ({
       <div
         className={`flex items-center justify-end px-5 py-3 shrink-0 border-t ${
           isDark
-            ? 'border-white/[0.08] bg-[#26262a]/72'
+            ? 'border-white/[0.08] bg-[#242426]/72'
             : 'border-black/[0.07] bg-white/70'
         }`}
       >
@@ -437,8 +437,8 @@ export const Modal: React.FC<ModalProps> = ({
           onClick={requestClose}
           className={`rounded-[8px] px-4 py-1.5 text-[12.5px] font-medium text-white transition active:scale-[0.97] cursor-pointer ${
             isDark
-              ? 'bg-[#0a84ff] hover:bg-[#0071e3]'
-              : 'bg-[#007aff] hover:bg-[#0066d6]'
+              ? 'bg-[#0a84ff] hover:bg-[#409cff]'
+              : 'bg-[#007aff] hover:bg-[#0a84ff]'
           }`}
         >
           {t.done}
@@ -477,7 +477,7 @@ export const Modal: React.FC<ModalProps> = ({
               (title ? (
                 <h2
                   className={`truncate text-[13.5px] font-semibold tracking-tight ${
-                    isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                    isDark ? 'text-white/92' : 'text-[#1c1c1e]'
                   }`}
                 >
                   {title}
@@ -498,7 +498,7 @@ export const Modal: React.FC<ModalProps> = ({
       data-theme={isDark ? 'dark' : 'light'}
       aria-hidden={isDormantMinimized || undefined}
       inert={isDormantMinimized ? true : undefined}
-      className={`mac-modal-glass fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
+      className={`mac-modal-glass fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c1e]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing || hiddenForGenie ? 'pointer-events-none' : ''} ${
         isDormantMinimized
@@ -557,7 +557,7 @@ export const Modal: React.FC<ModalProps> = ({
             contentClassName="flex min-h-0 flex-1 flex-col"
             style={{ fontFamily: MAC_SYSTEM_FONT }}
             className={`flex min-h-0 flex-1 flex-col ${
-              isDark ? 'text-white/95' : 'text-[#1d1d1f]'
+              isDark ? 'text-white/95' : 'text-[#1c1c1e]'
             }`}
           >
             {surfaceContent}

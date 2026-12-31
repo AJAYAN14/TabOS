@@ -5,7 +5,7 @@ import {
   parseCalendarDateKey,
   resolveCalendarColorHex,
 } from '../../../engine/calendar';
-import type { LocaleMessages } from '../../../i18n';
+import { getIntlLocale, isZhLang, type LocaleMessages, type SupportedLang } from '../../../i18n';
 import { MacDatePicker, MacSelect, MacTimePicker } from '../../ui/MacPickers';
 import type { EventDraftState } from './calendarModalUtils';
 
@@ -15,7 +15,7 @@ interface CalendarEventFormProps {
   systemDark: boolean;
   weekStartsOn: 0 | 1;
   calendars: CalendarGroup[];
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   forceExpanded?: boolean;
   hideFooterButtons?: boolean;
   t: LocaleMessages;
@@ -27,19 +27,16 @@ interface CalendarEventFormProps {
 
 function formatSummaryDateParts(
   draft: EventDraftState,
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): { dateText: string; timeText: string } {
   const startObj = parseCalendarDateKey(draft.startDate);
-  const zhWeekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
   const startLabel = startObj
-    ? lang === 'zh-CN'
-      ? `${startObj.getFullYear()}年${startObj.getMonth() + 1}月${startObj.getDate()}日 ${zhWeekdays[startObj.getDay()]}`
-      : startObj.toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-          weekday: 'short',
-        })
+    ? startObj.toLocaleDateString(getIntlLocale(lang), {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        weekday: isZhLang(lang) ? 'long' : 'short',
+      })
     : draft.startDate;
   if (draft.allDay) {
     if (draft.endDate && draft.endDate !== draft.startDate) {
@@ -144,7 +141,7 @@ export const CalendarEventForm: React.FC<CalendarEventFormProps> = ({
     ? 'bg-white/[0.06] border-white/[0.08]'
     : 'bg-black/[0.035] border-black/[0.06]';
   const dividerClass = systemDark ? 'border-white/[0.08]' : 'border-black/[0.06]';
-  const mutedText = systemDark ? 'text-white/55' : 'text-[#6e6e73]';
+  const mutedText = systemDark ? 'text-white/55' : 'text-[#6c6c70]';
 
   return (
     <form
@@ -440,7 +437,7 @@ export const CalendarEventForm: React.FC<CalendarEventFormProps> = ({
                 className={`flex w-full items-center gap-1.5 rounded-[6px] py-0.5 text-left text-[12px] transition cursor-pointer ${
                   systemDark
                     ? 'text-white/75 hover:text-white'
-                    : 'text-[#3c3c43] hover:text-[#1d1d1f]'
+                    : 'text-[#3a3a3c] hover:text-[#1c1c1e]'
                 }`}
               >
                 <Paperclip className="h-3.5 w-3.5 shrink-0 opacity-70" />
@@ -526,7 +523,7 @@ export const CalendarEventForm: React.FC<CalendarEventFormProps> = ({
               className={`rounded-[7px] px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
                 systemDark
                   ? 'text-white/60 hover:bg-white/[0.08] hover:text-white'
-                  : 'text-[#6e6e73] hover:bg-black/[0.05] hover:text-[#1d1d1f]'
+                  : 'text-[#6c6c70] hover:bg-black/[0.05] hover:text-[#1c1c1e]'
               }`}
             >
               {t.cancel}
@@ -540,8 +537,8 @@ export const CalendarEventForm: React.FC<CalendarEventFormProps> = ({
             disabled={eventDraft.mode === 'create' && !eventDraft.title.trim()}
             className={`rounded-full px-3.5 py-1 text-[12px] font-medium text-white transition cursor-pointer disabled:opacity-40 disabled:cursor-default ${
               systemDark
-                ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-                : 'bg-[#007aff] hover:bg-[#0066d6]'
+                ? 'bg-[#0a84ff] hover:bg-[#409cff]'
+                : 'bg-[#007aff] hover:bg-[#007aff]'
             }`}
           >
             {t.done}

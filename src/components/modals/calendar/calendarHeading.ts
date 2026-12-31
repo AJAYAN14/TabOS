@@ -6,7 +6,7 @@ import {
   getZodiacForLunarYear,
   type CalendarCell,
 } from '../../../engine/calendar';
-import type { LocaleMessages } from '../../../i18n';
+import { getIntlLocale, isZhLang, type LocaleMessages, type SupportedLang } from '../../../i18n';
 import type { CalendarViewMode } from './calendarModalUtils';
 
 export interface CalendarHeadingDisplay {
@@ -20,14 +20,14 @@ export function getCalendarHeadingDisplay(params: {
   viewMonth: number;
   anchorDate: Date;
   weekCells: readonly CalendarCell[];
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   yearSuffix: string;
 }): CalendarHeadingDisplay {
   const { viewMode, viewYear, viewMonth, anchorDate, weekCells, lang, yearSuffix } = params;
 
   if (viewMode === 'year') {
     return {
-      boldText: `${viewYear}${lang === 'zh-CN' ? yearSuffix : ''}`,
+      boldText: `${viewYear}${isZhLang(lang) ? yearSuffix : ''}`,
       lightText: '',
     };
   }
@@ -39,7 +39,7 @@ export function getCalendarHeadingDisplay(params: {
       anchorDate.getDate()
     );
   }
-  if (lang === 'zh-CN') {
+  if (isZhLang(lang)) {
     return {
       boldText: `${viewYear}年${viewMonth + 1}月`,
       lightText: '',
@@ -50,21 +50,20 @@ export function getCalendarHeadingDisplay(params: {
 
 export function getDayViewWeekdayText(
   anchorDate: Date,
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): string {
-  if (lang === 'zh-CN') {
-    const names = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-    return names[anchorDate.getDay()] ?? getAppleShortWeekday(anchorDate, lang);
-  }
-  return anchorDate.toLocaleDateString('en-US', { weekday: 'long' });
+  return (
+    anchorDate.toLocaleDateString(getIntlLocale(lang), { weekday: 'long' }) ||
+    getAppleShortWeekday(anchorDate, lang)
+  );
 }
 
 export function getDayViewLunarSubtitle(
   anchorDate: Date,
   showHolidays: boolean,
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): string {
-  if (!showHolidays || lang !== 'zh-CN') {
+  if (!showHolidays || !isZhLang(lang)) {
     return '';
   }
   const info = getLunarDateInfo(anchorDate);
@@ -78,11 +77,11 @@ export function getYearLegendText(viewYear: number): string {
 export function getMiniMonthHeading(
   miniYear: number,
   miniMonth: number,
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): string {
-  return lang === 'zh-CN'
+  return isZhLang(lang)
     ? `${miniYear}年${miniMonth + 1}月`
-    : new Date(miniYear, miniMonth, 1).toLocaleDateString('en-US', {
+    : new Date(miniYear, miniMonth, 1).toLocaleDateString(getIntlLocale(lang), {
         month: 'long',
         year: 'numeric',
       });

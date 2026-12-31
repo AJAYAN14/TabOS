@@ -233,7 +233,7 @@ export const BookmarkFolderWidget: React.FC<BookmarkFolderWidgetProps> = ({
       onClick={onOpenModal}
       style={surfaceStyle}
       className={`h-full w-full cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
-        isDark ? 'text-white' : 'text-[#1d1d1f]'
+        isDark ? 'text-white' : 'text-[#1c1c1e]'
       }`}
     >
       <div className="flex h-full w-full flex-col justify-between p-[clamp(10px,7cqmin,18px)]">

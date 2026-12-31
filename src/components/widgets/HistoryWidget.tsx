@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { HistoryWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
-import { useT } from '../../i18n';
+import { useT, type SupportedLang } from '../../i18n';
+import { getIntlLocale, isZhLang } from '../../i18n/types';
 import {
   formatDisplayDomain,
   hasOptionalPermissions,
@@ -71,19 +72,28 @@ function writeHistorySnapshot(range: string, sortBy: string, snapshot: HistorySn
   writeWidgetSnapshot<HistorySnapshot>(getHistorySnapshotKey(range, sortBy), snapshot);
 }
 
-function formatRelativeVisitTime(timestamp: number, lang: 'zh-CN' | 'en'): string {
+function formatRelativeVisitTime(
+  timestamp: number,
+  lang: SupportedLang,
+  justNowLabel: string,
+  yesterdayLabel: string
+): string {
   if (!timestamp) return '';
   const diffMs = Math.max(0, Date.now() - timestamp);
   const mins = Math.floor(diffMs / 60_000);
-  if (mins < 1) return lang === 'zh-CN' ? '刚刚' : 'Just now';
-  if (mins < 60) return lang === 'zh-CN' ? `${mins}分钟前` : `${mins}m ago`;
+  if (mins < 1) return justNowLabel;
+  const rtf = new Intl.RelativeTimeFormat(getIntlLocale(lang), {
+    numeric: 'auto',
+    style: isZhLang(lang) ? 'long' : 'short',
+  });
+  if (mins < 60) return rtf.format(-mins, 'minute');
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return lang === 'zh-CN' ? `${hours}小时前` : `${hours}h ago`;
+  if (hours < 24) return rtf.format(-hours, 'hour');
   const days = Math.floor(hours / 24);
-  if (days === 1) return lang === 'zh-CN' ? '昨天' : 'Yesterday';
-  if (days < 30) return lang === 'zh-CN' ? `${days}天前` : `${days}d ago`;
+  if (days === 1) return yesterdayLabel;
+  if (days < 30) return rtf.format(-days, 'day');
   const date = new Date(timestamp);
-  return `${date.getMonth() + 1}/${date.getDate()}`;
+  return date.toLocaleDateString(getIntlLocale(lang), { month: 'numeric', day: 'numeric' });
 }
 
 export const HistoryWidget: React.FC<HistoryWidgetProps> = ({
@@ -173,18 +183,18 @@ export const HistoryWidget: React.FC<HistoryWidgetProps> = ({
   const headingText = sortBy === 'frequent' ? t.sortFrequent : t.sortRecent;
   const dividerClass = isDark ? 'border-white/[0.09]' : 'border-black/[0.065]';
   const rowHoverClass = isDark ? 'hover:bg-white/[0.08]' : 'hover:bg-black/[0.04]';
-  const mutedTextClass = isDark ? 'text-white/45' : 'text-[#1d1d1f]/45';
-  const activeTabClass = isDark ? 'text-white font-semibold' : 'text-[#1d1d1f] font-semibold';
+  const mutedTextClass = isDark ? 'text-white/45' : 'text-[#1c1c1e]/45';
+  const activeTabClass = isDark ? 'text-white font-semibold' : 'text-[#1c1c1e] font-semibold';
   const inactiveTabClass = isDark
     ? 'text-white/40 hover:text-white/75'
-    : 'text-[#1d1d1f]/40 hover:text-[#1d1d1f]/75';
+    : 'text-[#1c1c1e]/40 hover:text-[#1c1c1e]/75';
   const sepClass = isDark ? 'text-white/20' : 'text-black/15';
 
   return (
     <div
       style={surfaceStyle}
       className={`h-full w-full select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
-        isDark ? 'text-white' : 'text-[#1d1d1f]'
+        isDark ? 'text-white' : 'text-[#1c1c1e]'
       }`}
     >
       <div
@@ -332,7 +342,7 @@ export const HistoryWidget: React.FC<HistoryWidgetProps> = ({
                   {sortBy === 'frequent'
                     ? `${entry.visitCount}`
                     : is2x2
-                      ? formatRelativeVisitTime(entry.lastVisitTime, lang) || formatDisplayDomain(entry.url)
+                      ? formatRelativeVisitTime(entry.lastVisitTime, lang, t.widgetJustNow, t.widgetYesterday) || formatDisplayDomain(entry.url)
                       : formatDisplayDomain(entry.url)}
                 </span>
               </button>

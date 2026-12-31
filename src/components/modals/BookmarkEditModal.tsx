@@ -44,16 +44,16 @@ export const BookmarkEditModal: React.FC<BookmarkEditModalProps> = ({
 
   if (!open || !initial) return null;
 
-  const labelClass = systemDark ? 'text-white/58' : 'text-[#6e6e73]';
+  const labelClass = systemDark ? 'text-white/58' : 'text-[#6c6c70]';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!url.trim()) {
-      setUrlError(lang === 'zh-CN' ? '请填写网址' : 'Please enter a URL');
+      setUrlError(t.urlRequiredError);
       return;
     }
     if (!isValidUrl(url)) {
-      setUrlError(lang === 'zh-CN' ? '请输入有效的网址' : 'Enter a valid URL');
+      setUrlError(t.urlInvalidError);
       return;
     }
     onSave({
@@ -143,7 +143,7 @@ export const BookmarkEditModal: React.FC<BookmarkEditModalProps> = ({
             className={`rounded-[8px] px-4 py-1.5 text-[12.5px] font-medium transition active:scale-[0.97] cursor-pointer ${
               systemDark
                 ? 'bg-white/[0.1] text-white/85 hover:bg-white/[0.16]'
-                : 'bg-black/[0.06] text-[#1d1d1f] hover:bg-black/[0.1]'
+                : 'bg-black/[0.06] text-[#1c1c1e] hover:bg-black/[0.1]'
             }`}
           >
             {t.cancel}
@@ -151,7 +151,7 @@ export const BookmarkEditModal: React.FC<BookmarkEditModalProps> = ({
           <button
             type="submit"
             className={`rounded-[8px] px-5 py-1.5 text-[12.5px] font-medium text-white transition active:scale-[0.97] cursor-pointer ${
-              systemDark ? 'bg-[#0a84ff] hover:bg-[#0071e3]' : 'bg-[#007aff] hover:bg-[#0066d6]'
+              systemDark ? 'bg-[#0a84ff] hover:bg-[#0a84ff]' : 'bg-[#007aff] hover:bg-[#007aff]'
             }`}
           >
             {t.save}

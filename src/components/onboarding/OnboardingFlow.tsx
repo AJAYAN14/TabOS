@@ -573,7 +573,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     className={`inline-flex h-[32px] items-center gap-0.5 rounded-full px-3 text-[13px] font-medium transition-[background-color,transform] duration-100 active:scale-[0.97] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 ${
                       isDark
                         ? 'bg-white/[0.09] text-white/88 ring-1 ring-inset ring-white/[0.10] hover:bg-white/[0.14]'
-                        : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.09] shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:bg-black/[0.03]'
+                        : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.09] shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:bg-black/[0.03]'
                     }`}
                   >
                     <ChevronLeft className="h-3.5 w-3.5 -ml-0.5" strokeWidth={2.2} />
@@ -586,7 +586,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     className={`rounded-full px-2.5 py-1 text-[13px] font-normal transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 ${
                       isDark
                         ? 'text-white/50 hover:text-white/86'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                        : 'text-[#6c6c70] hover:text-[#1c1c1e]'
                     }`}
                   >
                     {t.onboardingSkip}
@@ -602,7 +602,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     className={`rounded-full px-3 py-1 text-[12.5px] font-normal transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 ${
                       isDark
                         ? 'text-white/48 hover:text-white/82'
-                        : 'text-[#86868b] hover:text-[#1d1d1f]'
+                        : 'text-[#8e8e93] hover:text-[#1c1c1e]'
                     }`}
                   >
                     {t.onboardingSkip}

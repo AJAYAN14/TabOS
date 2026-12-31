@@ -47,7 +47,7 @@ export const AiAssistantSidebar: React.FC<AiAssistantSidebarProps> = ({
     <CollapsibleSidebar
       open={showSidebar}
       widthClass="w-[248px]"
-      className={`${borderClass} ${isDark ? 'bg-[#1c1c1f]' : 'bg-[#f7f7f8]'}`}
+      className={`${borderClass} ${isDark ? 'bg-[#1c1c1f]' : 'bg-[#f2f2f7]'}`}
     >
         <div className="p-3 pb-2">
           <div className="relative">
@@ -62,7 +62,7 @@ export const AiAssistantSidebar: React.FC<AiAssistantSidebarProps> = ({
               className={`w-full rounded-lg border py-1.5 pl-8 pr-2.5 text-[12px] outline-none transition ${borderClass} ${
                 isDark
                   ? 'bg-white/[0.04] text-white/90 placeholder:text-white/35 focus:border-white/25'
-                  : 'bg-white text-[#1d1d1f] placeholder:text-[#8e8e93] focus:border-[#1d1d1f]/30'
+                  : 'bg-white text-[#1c1c1e] placeholder:text-[#8e8e93] focus:border-[#1c1c1e]/30'
               }`}
             />
           </div>
@@ -113,7 +113,7 @@ export const AiAssistantSidebar: React.FC<AiAssistantSidebarProps> = ({
                     active
                       ? isDark
                         ? 'bg-white/[0.1] text-white'
-                        : 'bg-white text-[#1d1d1f] shadow-[0_1px_2px_rgba(0,0,0,0.05)] ring-1 ring-black/[0.05]'
+                        : 'bg-white text-[#1c1c1e] shadow-[0_1px_2px_rgba(0,0,0,0.05)] ring-1 ring-black/[0.05]'
                       : isDark
                       ? 'text-white/72 hover:bg-white/[0.05]'
                       : 'text-[#3a3a3c] hover:bg-black/[0.04]'
@@ -121,7 +121,7 @@ export const AiAssistantSidebar: React.FC<AiAssistantSidebarProps> = ({
                 >
                   <MessageSquare
                     className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                      active ? (isDark ? 'text-white' : 'text-[#1d1d1f]') : textSubtle
+                      active ? (isDark ? 'text-white' : 'text-[#1c1c1e]') : textSubtle
                     }`}
                   />
                   <div className="min-w-0 flex-1">

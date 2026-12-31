@@ -1,3 +1,4 @@
+import { getIntlLocale, isZhLang, type SupportedLang } from '../../../i18n/types';
 import React from 'react';
 import { ChevronLeft, ChevronRight, Repeat, Search, Sparkles, X } from 'lucide-react';
 import type {
@@ -39,7 +40,7 @@ interface CalendarInspectorPanelProps {
   todoLists: TodoList[];
   weekStartsOn: 0 | 1;
   systemDark: boolean;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   accentRed: string;
   flatControlPillClass?: string;
   prevAriaLabel?: string;
@@ -92,18 +93,14 @@ function getRepeatLabel(repeat: CalendarRepeat | undefined, t: LocaleMessages): 
   }
 }
 
-function formatFullDateWithWeekday(dateKey: string, lang: 'zh-CN' | 'en'): string {
+function formatFullDateWithWeekday(dateKey: string, lang: SupportedLang): string {
   const d = parseCalendarDateKey(dateKey);
   if (!d) return dateKey;
-  if (lang === 'zh-CN') {
-    const names = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${names[d.getDay()]}`;
-  }
-  return d.toLocaleDateString('en-US', {
+  return d.toLocaleDateString(getIntlLocale(lang), {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
-    weekday: 'short',
+    weekday: isZhLang(lang) ? 'long' : 'short',
   });
 }
 
@@ -307,7 +304,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
     ? 'bg-white/[0.06] border-white/[0.08]'
     : 'bg-black/[0.035] border-black/[0.06]';
   const dividerClass = systemDark ? 'border-white/[0.08]' : 'border-black/[0.06]';
-  const mutedText = systemDark ? 'text-white/55' : 'text-[#6e6e73]';
+  const mutedText = systemDark ? 'text-white/55' : 'text-[#6c6c70]';
 
   const hasActiveDraft = Boolean(eventDraft || reminderDraft);
   const showSegmentedTabs = Boolean(
@@ -318,7 +315,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
     <aside
       className={`hidden md:flex w-[268px] shrink-0 flex-col border-l overflow-y-auto px-3 pt-[14px] pb-3 select-none ${
         systemDark
-          ? 'border-white/[0.08] bg-[#262629]'
+          ? 'border-white/[0.08] bg-[#242426]'
           : 'border-black/[0.07] bg-[#f2f2f7]'
       }`}
     >
@@ -384,7 +381,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
               : 'opacity-0 -translate-y-1.5 scale-[0.97] pointer-events-none'
           } ${
             systemDark
-              ? 'bg-[#28282c]/96 border-white/[0.14] shadow-[0_18px_40px_rgba(0,0,0,0.5)]'
+              ? 'bg-[#2c2c2e]/96 border-white/[0.14] shadow-[0_18px_40px_rgba(0,0,0,0.5)]'
               : 'bg-white/98 border-black/[0.08] shadow-[0_16px_36px_rgba(15,23,42,0.16)]'
           }`}
         >
@@ -444,7 +441,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
               <div
                 key={`${label}-${idx}`}
                 className={`whitespace-nowrap text-center text-[9.5px] font-semibold ${
-                  systemDark ? 'text-white/45' : 'text-[#6e6e73]'
+                  systemDark ? 'text-white/45' : 'text-[#6c6c70]'
                 }`}
               >
                 {label}
@@ -464,15 +461,15 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
                       ? 'text-white font-bold'
                       : isSelected
                       ? systemDark
-                        ? 'bg-white text-[#1d1d1f] font-semibold'
-                        : 'bg-[#1d1d1f] text-white font-semibold'
+                        ? 'bg-white text-[#1c1c1e] font-semibold'
+                        : 'bg-[#1c1c1e] text-white font-semibold'
                       : !cell.isCurrentMonth
                       ? systemDark
                         ? 'text-white/25 hover:bg-white/[0.08]'
-                        : 'text-[#b5b5ba] hover:bg-black/[0.05]'
+                        : 'text-[#bcbcc0] hover:bg-black/[0.05]'
                       : systemDark
                       ? 'text-white/88 hover:bg-white/[0.08]'
-                      : 'text-[#1d1d1f] hover:bg-black/[0.06]'
+                      : 'text-[#1c1c1e] hover:bg-black/[0.06]'
                   }`}
                   style={cell.isToday ? { backgroundColor: accentRed } : undefined}
                 >
@@ -545,7 +542,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
                     ? 'text-white cursor-default'
                     : systemDark
                     ? 'text-white/60 hover:text-white cursor-pointer'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f] cursor-pointer'
+                    : 'text-[#6c6c70] hover:text-[#1c1c1e] cursor-pointer'
                 }`}
               >
                 {t.calendarTabEvent}
@@ -558,7 +555,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
                     ? 'text-white cursor-default'
                     : systemDark
                     ? 'text-white/60 hover:text-white cursor-pointer'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f] cursor-pointer'
+                    : 'text-[#6c6c70] hover:text-[#1c1c1e] cursor-pointer'
                 }`}
               >
                 {t.calendarTabReminder}
@@ -787,7 +784,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                     systemDark
                       ? 'bg-white/[0.08] text-white/85'
-                      : 'bg-black/[0.05] text-[#1d1d1f]'
+                      : 'bg-black/[0.05] text-[#1c1c1e]'
                   }`}
                 >
                   <span
@@ -833,7 +830,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
                 className={`rounded-full px-3 py-1 text-[11.5px] font-medium transition cursor-pointer ${
                   systemDark
                     ? 'bg-white/[0.1] text-white/90 hover:bg-white/[0.16]'
-                    : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.1] shadow-[0_1px_2px_rgba(0,0,0,0.05)] hover:bg-black/[0.03]'
+                    : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.1] shadow-[0_1px_2px_rgba(0,0,0,0.05)] hover:bg-black/[0.03]'
                 }`}
               >
                 {t.calendarHideHolidays}
@@ -853,7 +850,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                     systemDark
                       ? 'bg-white/[0.08] text-white/85'
-                      : 'bg-black/[0.05] text-[#1d1d1f]'
+                      : 'bg-black/[0.05] text-[#1c1c1e]'
                   }`}
                 >
                   <span
@@ -895,7 +892,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
                 className={`rounded-full px-3 py-1 text-[11.5px] font-medium transition cursor-pointer ${
                   systemDark
                     ? 'bg-white/[0.1] text-white/90 hover:bg-white/[0.16]'
-                    : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.1] shadow-[0_1px_2px_rgba(0,0,0,0.05)] hover:bg-black/[0.03]'
+                    : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.1] shadow-[0_1px_2px_rgba(0,0,0,0.05)] hover:bg-black/[0.03]'
                 }`}
               >
                 {t.calendarSubscriptionUnsubscribe}
@@ -923,7 +920,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
               onClick={() => onAskAiForEvent(selectedEvent)}
               className={`mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium transition cursor-pointer ${
                 systemDark
-                  ? 'bg-[#0a84ff]/18 text-[#66b2ff] hover:bg-[#0a84ff]/28'
+                  ? 'bg-[#0a84ff]/18 text-[#1ea5fc] hover:bg-[#0a84ff]/28'
                   : 'bg-[#007aff]/10 text-[#007aff] hover:bg-[#007aff]/18'
               }`}
             >
@@ -936,7 +933,7 @@ export const CalendarInspectorPanel: React.FC<CalendarInspectorPanelProps> = ({
         <div className="flex flex-1 min-h-[160px] items-center justify-center">
           <span
             className={`text-[14px] ${
-              systemDark ? 'text-white/32' : 'text-[#9a9aa0]'
+              systemDark ? 'text-white/32' : 'text-[#98989d]'
             }`}
           >
             {t.calendarNoEventSelected}

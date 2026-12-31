@@ -1,3 +1,4 @@
+import { getIntlLocale, isZhLang, type SupportedLang } from '../i18n/types';
 import type { HabitItem, HabitReminder } from '../types';
 import { getLocalDateKey } from './todo';
 
@@ -60,19 +61,24 @@ export function isHabitScheduledToday(habit: SchedulableHabit, now: Date): boole
 export function getRecentHabitDays(
   count: number,
   now: Date = new Date(),
-  lang = 'zh-CN'
+  lang: SupportedLang = 'zh-CN'
 ): RecentHabitDay[] {
   const safeCount = Math.max(1, Math.floor(count));
-  const labels = lang === 'zh-CN' ? WEEK_LABELS_ZH : WEEK_LABELS_EN;
+  const intl = getIntlLocale(lang);
   const days: RecentHabitDay[] = [];
 
   for (let i = safeCount - 1; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
     const dow = (d.getDay() + 6) % 7;
+    const weekLabel = isZhLang(lang)
+      ? WEEK_LABELS_ZH[dow]
+      : lang === 'en'
+        ? WEEK_LABELS_EN[dow]
+        : new Intl.DateTimeFormat(intl, { weekday: 'narrow' }).format(d);
     days.push({
       key: getLocalDateKey(d),
       dayNum: d.getDate(),
-      weekLabel: labels[dow],
+      weekLabel,
       isToday: i === 0,
     });
   }
@@ -171,9 +177,9 @@ export function formatHabitReminderTime(
 
 export function formatHabitScheduleLabel(
   habit: SchedulableHabit,
-  lang = 'zh-CN'
+  lang: SupportedLang = 'zh-CN'
 ): string {
-  const isZh = lang === 'zh-CN';
+  const isZh = isZhLang(lang);
   if (habit.timeframe === 'day') {
     const period = Math.max(1, habit.dayPeriod || 1);
     if (period === 1) return isZh ? '每天' : 'Daily';

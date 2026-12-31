@@ -1,3 +1,4 @@
+import type { SupportedLang } from '../../../i18n/types';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bold,
@@ -72,7 +73,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
 
 interface NotesEditorPaneProps {
   systemDark: boolean;
-  lang: string;
+  lang: SupportedLang;
   activeNote: NoteItem | null;
   isTrashView: boolean;
   searchQuery: string;
@@ -521,7 +522,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
         action,
         sourceText,
         customPrompt,
-        lang: lang === 'en' ? 'en' : 'zh-CN',
+        lang,
         signal: controller.signal,
         onDelta: (_delta, full) => {
           if (aiAbortRef.current === controller) {
@@ -632,7 +633,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
     commitEditorNow(false);
     const current = loadedNoteRef.current ?? activeNote;
     const { title } = extractNoteTitleAndPreview(current);
-    const prompt = buildNoteExtractPrompt(title, current.text, lang === 'en' ? 'en' : 'zh-CN');
+    const prompt = buildNoteExtractPrompt(title, current.text, lang);
     setAiPanelOpen(false);
     onSendToAiAssistant(prompt);
   }, [activeNote, onSendToAiAssistant, commitEditorNow, lang]);
@@ -1215,13 +1216,13 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
 
   const toolbarBtnClass = systemDark
     ? 'text-white/84 hover:bg-white/[0.12] disabled:opacity-35 disabled:cursor-default'
-    : 'text-[#1d1d1f]/82 hover:bg-black/[0.05] disabled:opacity-35 disabled:cursor-default';
+    : 'text-[#1c1c1e]/82 hover:bg-black/[0.05] disabled:opacity-35 disabled:cursor-default';
 
   const toolbarGroupClass = systemDark
     ? 'bg-[#2c2c2e] ring-1 ring-inset ring-white/[0.10] shadow-[0_2px_8px_rgba(0,0,0,0.3)]'
     : 'bg-white ring-1 ring-inset ring-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.06),0_0.5px_1.5px_rgba(0,0,0,0.04)]';
 
-  const accentColor = systemDark ? '#ffd60a' : '#e5a900';
+  const accentColor = systemDark ? '#ffd60a' : '#ffb340';
 
   useEffect(() => {
     const list = activeNote?.attachments ?? [];
@@ -1461,7 +1462,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
     <main
       style={{ '--notes-check-stroke': systemDark ? '#2c2c2e' : '#ffffff' } as React.CSSProperties}
       className={`relative flex min-w-0 flex-1 flex-col overflow-hidden ${
-        systemDark ? 'bg-[#1e1e1e]' : 'bg-white'
+        systemDark ? 'bg-[#1c1c1e]' : 'bg-white'
       }`}
     >
       <header className="flex h-[56px] shrink-0 items-center justify-between gap-2.5 px-3.5 select-none">
@@ -1493,8 +1494,8 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
                 <div
                   className={`absolute left-0 top-full z-40 mt-1.5 w-[224px] rounded-[12px] border p-2 shadow-xl ${
                     systemDark
-                      ? 'border-white/[0.12] bg-[#2c2d31] text-white/92'
-                      : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                      ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
+                      : 'border-black/[0.08] bg-white text-[#1c1c1e]'
                   }`}
                 >
                   <div className="grid grid-cols-3 gap-1">
@@ -1627,7 +1628,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
                 aiPanelOpen
                   ? systemDark
                     ? 'bg-[#ffd60a]/22 text-[#ffd60a]'
-                    : 'bg-[#ffcc00]/26 text-[#8f6200]'
+                    : 'bg-[#ffcc00]/26 text-[#a97d4f]'
                   : toolbarBtnClass
               }`}
               aria-label={t.notepadAiTitle}
@@ -1682,7 +1683,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
                   className={`absolute right-0 top-full z-40 mt-1.5 min-w-[208px] rounded-[12px] border p-1 shadow-xl ${
                     systemDark
                       ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
-                      : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                      : 'border-black/[0.08] bg-white text-[#1c1c1e]'
                   }`}
                 >
                   <button
@@ -1837,7 +1838,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
                   className={`absolute right-0 top-full z-40 mt-1.5 min-w-[168px] rounded-[12px] border p-1 shadow-xl ${
                     systemDark
                       ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
-                      : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                      : 'border-black/[0.08] bg-white text-[#1c1c1e]'
                   }`}
                 >
                   {isTrashView ? (
@@ -1914,8 +1915,8 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
             <div
               className={`flex h-9 w-[clamp(146px,22vw,224px)] min-w-[126px] items-center rounded-full px-3 transition ${toolbarGroupClass} ${
                 systemDark
-                  ? 'focus-within:ring-[2px] focus-within:ring-[#ffcc0a]/55'
-                  : 'focus-within:ring-[2px] focus-within:ring-[#d99b00]/45'
+                  ? 'focus-within:ring-[2px] focus-within:ring-[#ffcc00]/55'
+                  : 'focus-within:ring-[2px] focus-within:ring-[#ffb340]/45'
               }`}
             >
               <Search
@@ -1928,7 +1929,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
                   type="button"
                   onClick={() => onFilterTagChange(null)}
                   className={`mr-1 inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[10.5px] font-medium cursor-pointer ${
-                    systemDark ? 'bg-[#ffcc0a]/22 text-[#ffcc0a]' : 'bg-[#ffe38f] text-[#5a4200]'
+                    systemDark ? 'bg-[#ffcc00]/22 text-[#ffcc00]' : 'bg-[#f7f6af] text-[#5a4200]'
                   }`}
                 >
                   <span>{t.notepadFilterLabel}</span>
@@ -1945,7 +1946,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
                 className={`w-full min-w-0 bg-transparent text-[12.5px] outline-none ${
                   systemDark
                     ? 'text-white/92 placeholder:text-white/40'
-                    : 'text-[#1d1d1f] placeholder:text-black/38'
+                    : 'text-[#1c1c1e] placeholder:text-black/38'
                 }`}
               />
               {(searchQuery || filterTag) && (
@@ -1957,7 +1958,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
                   }}
                   className={`ml-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full cursor-pointer ${
                     systemDark
-                      ? 'bg-white/24 text-[#1e1e1e] hover:bg-white/36'
+                      ? 'bg-white/24 text-[#1c1c1e] hover:bg-white/36'
                       : 'bg-black/22 text-white hover:bg-black/34'
                   }`}
                   aria-label={t.notepadClearSearch}
@@ -1971,8 +1972,8 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
               <div
                 className={`absolute right-0 top-full z-40 mt-1.5 min-w-[200px] rounded-[10px] border p-1 shadow-xl ${
                   systemDark
-                    ? 'border-white/[0.12] bg-[#2c2d31] text-white/90'
-                    : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                    ? 'border-white/[0.12] bg-[#2c2c2e] text-white/90'
+                    : 'border-black/[0.08] bg-white text-[#1c1c1e]'
                 }`}
               >
                 {(
@@ -2009,7 +2010,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
           className={`flex shrink-0 items-center justify-between gap-2 border-b px-5 py-2 text-[12px] ${
             systemDark
               ? 'border-white/[0.07] bg-white/[0.04] text-white/72'
-              : 'border-black/[0.06] bg-[#f7f7f9] text-black/62'
+              : 'border-black/[0.06] bg-[#f2f2f7] text-black/62'
           }`}
         >
           <span>{t.notepadTrashNotice}</span>
@@ -2029,7 +2030,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
           className={`flex shrink-0 items-center gap-1.5 border-b px-5 py-1.5 text-[11.5px] ${
             systemDark
               ? 'border-white/[0.07] bg-white/[0.035] text-white/78'
-              : 'border-black/[0.05] bg-[#f8f8fa] text-black/72'
+              : 'border-black/[0.05] bg-[#f2f2f7] text-black/72'
           }`}
         >
           <Table2 className="h-3.5 w-3.5 opacity-60 mr-0.5" />
@@ -2069,7 +2070,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
           isDraggingFile
             ? systemDark
               ? 'ring-2 ring-inset ring-[#ffd60a]/60 bg-[#ffd60a]/5'
-              : 'ring-2 ring-inset ring-[#e5a900]/60 bg-[#ffe38f]/15'
+              : 'ring-2 ring-inset ring-[#ffb340]/60 bg-[#f7f6af]/15'
             : ''
         }`}
         onDragStart={() => {
@@ -2100,7 +2101,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
         }}
       >
         {isDraggingFile && (
-          <div className="pointer-events-none sticky top-2 z-20 mx-auto mb-2 rounded-full bg-[#f2b705] px-3.5 py-1 text-[12px] font-medium text-white shadow">
+          <div className="pointer-events-none sticky top-2 z-20 mx-auto mb-2 rounded-full bg-[#ffcc00] px-3.5 py-1 text-[12px] font-medium text-white shadow">
             {t.notepadAttachmentDropHint}
           </div>
         )}
@@ -2202,7 +2203,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
               }}
               data-placeholder={t.notePlaceholder}
               className={`tabos-notes-editor min-h-[42px] shrink-0 px-7 outline-none text-[14px] leading-[1.68] cursor-text ${
-                systemDark ? 'text-white/90 caret-[#ffcc0a]' : 'text-[#1d1d1f] caret-[#c99000]'
+                systemDark ? 'text-white/90 caret-[#ffcc00]' : 'text-[#1c1c1e] caret-[#ffb340]'
               }`}
             />
             <div
@@ -2227,8 +2228,8 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
                 onClick={onNewNote}
                 className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition active:scale-95 cursor-pointer ${
                   systemDark
-                    ? 'bg-[#ffcc0a]/90 text-black hover:bg-[#ffd60a]'
-                    : 'bg-[#f5b700] text-black hover:bg-[#eab000]'
+                    ? 'bg-[#ffcc00]/90 text-black hover:bg-[#ffd60a]'
+                    : 'bg-[#f5b700] text-black hover:bg-[#e8c511]'
                 }`}
               >
                 <SquarePen className="h-3.5 w-3.5" />
@@ -2282,7 +2283,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
           className={`fixed z-[10050] min-w-[178px] rounded-[11px] border p-1 shadow-xl ${
             systemDark
               ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
-              : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+              : 'border-black/[0.08] bg-white text-[#1c1c1e]'
           }`}
         >
           <button
@@ -2348,7 +2349,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
                 className={`absolute left-full top-0 ml-1 min-w-[144px] rounded-[11px] border p-1 shadow-xl ${
                   systemDark
                     ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
-                    : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                    : 'border-black/[0.08] bg-white text-[#1c1c1e]'
                 }`}
               >
                 {(
@@ -2491,7 +2492,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
                 className={`absolute left-full top-0 ml-1 min-w-[126px] rounded-[11px] border p-1 shadow-xl ${
                   systemDark
                     ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
-                    : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                    : 'border-black/[0.08] bg-white text-[#1c1c1e]'
                 }`}
               >
                 {(
@@ -2543,7 +2544,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
                 className={`absolute left-full top-0 ml-1 min-w-[126px] rounded-[11px] border p-1 shadow-xl ${
                   systemDark
                     ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
-                    : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                    : 'border-black/[0.08] bg-white text-[#1c1c1e]'
                 }`}
               >
                 {(
@@ -2600,7 +2601,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => setEditorSubmenu((cur) => (cur === 'ai' ? null : 'ai'))}
               className={`flex w-full items-center justify-between rounded-[7px] px-2.5 py-1.5 text-[12.5px] font-medium cursor-pointer ${
-                systemDark ? 'text-[#ffd60a] hover:bg-[#ffd60a]/14' : 'text-[#8f6200] hover:bg-[#ffcc00]/18'
+                systemDark ? 'text-[#ffd60a] hover:bg-[#ffd60a]/14' : 'text-[#a97d4f] hover:bg-[#ffcc00]/18'
               }`}
             >
               <span className="flex items-center gap-1.5">
@@ -2614,7 +2615,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
                 className={`absolute left-full bottom-0 ml-1 min-w-[144px] rounded-[11px] border p-1 shadow-xl ${
                   systemDark
                     ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
-                    : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                    : 'border-black/[0.08] bg-white text-[#1c1c1e]'
                 }`}
               >
                 {(
@@ -2659,7 +2660,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
                         handleExtractActionsToAssistant();
                       }}
                       className={`flex w-full items-center rounded-[7px] px-2.5 py-1.5 text-[12.5px] cursor-pointer ${
-                        systemDark ? 'text-[#66b2ff] hover:bg-[#0a84ff]/16' : 'text-[#0066cc] hover:bg-[#007aff]/10'
+                        systemDark ? 'text-[#1ea5fc] hover:bg-[#0a84ff]/16' : 'text-[#007aff] hover:bg-[#007aff]/10'
                       }`}
                     >
                       {t.notepadAiExtractActions}
@@ -2684,7 +2685,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
             className={`fixed z-[10050] min-w-[168px] rounded-[11px] border p-1 shadow-xl ${
               systemDark
                 ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
-                : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                : 'border-black/[0.08] bg-white text-[#1c1c1e]'
             }`}
           >
             {attCtx.att.mimeType.startsWith('image/') && attachmentUrls[attCtx.att.id] && (
@@ -2794,7 +2795,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
               <button
                 type="button"
                 onClick={() => setPreviewImage(null)}
-                className="absolute -right-3 -top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#1d1d1f] shadow-lg cursor-pointer"
+                className="absolute -right-3 -top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#1c1c1e] shadow-lg cursor-pointer"
                 aria-label={t.close}
               >
                 <X className="h-4 w-4" />
@@ -2873,7 +2874,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
           transition: background-color 180ms ease, border-color 180ms ease, transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
         }
         .tabos-notes-editor [data-checklist-toggle="true"]:hover {
-          border-color: ${systemDark ? '#ffd60a' : '#e5a900'};
+          border-color: ${systemDark ? '#ffd60a' : '#ffb340'};
         }
         .tabos-notes-editor [data-checklist-toggle="true"]:active {
           transform: scale(0.86);
@@ -2892,8 +2893,8 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
           transition: opacity 150ms ease, transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
         }
         .tabos-notes-editor [data-checklist-item="true"][data-checked="true"] [data-checklist-toggle="true"] {
-          border-color: ${systemDark ? '#ffd60a' : '#e5a900'};
-          background: ${systemDark ? '#ffd60a' : '#f2b705'};
+          border-color: ${systemDark ? '#ffd60a' : '#ffb340'};
+          background: ${systemDark ? '#ffd60a' : '#ffcc00'};
         }
         .tabos-notes-editor [data-checklist-item="true"][data-checked="true"] [data-checklist-toggle="true"]::after {
           opacity: 1;
@@ -2933,7 +2934,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
           border-radius: 10px;
           overflow: hidden;
           border: 1px solid ${systemDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)'};
-          background: ${systemDark ? 'rgba(255,255,255,0.04)' : '#f8f8fa'};
+          background: ${systemDark ? 'rgba(255,255,255,0.04)' : '#f2f2f7'};
           cursor: pointer;
           user-select: none;
           max-width: 100%;

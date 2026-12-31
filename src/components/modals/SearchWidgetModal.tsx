@@ -137,7 +137,7 @@ const LocalResultIcon: React.FC<{
   return (
     <span
       className={`flex h-[3.4vmin] w-[3.4vmin] min-h-[26px] min-w-[26px] shrink-0 items-center justify-center rounded-[8px] ${
-        isDark ? 'bg-white/14 text-white' : 'bg-black/8 text-[#1d1d1f]'
+        isDark ? 'bg-white/14 text-white' : 'bg-black/8 text-[#1c1c1e]'
       }`}
     >
       {item.source === 'history' ? (
@@ -853,7 +853,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
             style={{ borderRadius: `${modalRadiusPx}px` }}
             className={`relative w-full ${
               isSettledOpen && !isClosing ? 'overflow-visible' : 'overflow-hidden'
-            } ${isDark ? 'text-white' : 'text-[#1d1d1f]'}`}
+            } ${isDark ? 'text-white' : 'text-[#1c1c1e]'}`}
           >
             <div
               ref={compactPreviewRef}
@@ -980,7 +980,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                       className={`min-w-0 flex-1 bg-transparent text-[18px] sm:text-[19.5px] font-normal tracking-[-0.015em] outline-none ${
                         isDark
                           ? 'text-white placeholder:text-white/44'
-                          : 'text-[#1d1d1f] placeholder:text-[#8e8e93]'
+                          : 'text-[#1c1c1e] placeholder:text-[#8e8e93]'
                       }`}
                     />
                     {query && (
@@ -991,7 +991,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer ${
                           isDark
                             ? 'text-white/45 hover:bg-white/12 hover:text-white'
-                            : 'text-[#8e8e93] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                            : 'text-[#8e8e93] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
                         }`}
                       >
                         <X className="h-4 w-4" />
@@ -1086,7 +1086,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                       className={`relative flex h-[56px] sm:h-[60px] w-full items-center rounded-[17px] pl-2.5 pr-2 ${
                         isDark
                           ? 'bg-white/[0.08] ring-1 ring-white/[0.08]'
-                          : 'bg-[#f4f5f7] ring-1 ring-black/[0.05]'
+                          : 'bg-[#f2f2f7] ring-1 ring-black/[0.05]'
                       }`}
                     >
                       <div ref={enginePickerRef} className="relative flex shrink-0 items-center">
@@ -1111,7 +1111,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                           <ChevronDown
                             className={`h-[14px] w-[14px] transition-transform duration-200 ${
                               enginesOpen ? 'rotate-180' : ''
-                            } ${isDark ? 'text-white/70' : 'text-[#6e6e73]'}`}
+                            } ${isDark ? 'text-white/70' : 'text-[#6c6c70]'}`}
                           />
                         </button>
                         <span
@@ -1151,7 +1151,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                         className={`ml-1 min-w-0 flex-1 bg-transparent text-[18px] sm:text-[19.5px] font-normal tracking-[-0.015em] outline-none ${
                           isDark
                             ? 'text-white placeholder:text-white/44'
-                            : 'text-[#1d1d1f] placeholder:text-[#8e8e93]'
+                            : 'text-[#1c1c1e] placeholder:text-[#8e8e93]'
                         }`}
                       />
                       {query && (
@@ -1162,7 +1162,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                           className={`mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer ${
                             isDark
                               ? 'text-white/45 hover:bg-white/12 hover:text-white'
-                              : 'text-[#8e8e93] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                              : 'text-[#8e8e93] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
                           }`}
                         >
                           <X className="h-4 w-4" />
@@ -1262,7 +1262,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                       className={`flex h-[54px] sm:h-[58px] w-full items-center gap-3 rounded-[16px] pl-4 pr-2 ${
                         isDark
                           ? 'bg-white/[0.08] ring-1 ring-white/[0.08]'
-                          : 'bg-[#f4f5f7] ring-1 ring-black/[0.05]'
+                          : 'bg-[#f2f2f7] ring-1 ring-black/[0.05]'
                       }`}
                     >
                       <Search
@@ -1287,7 +1287,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                         className={`min-w-0 flex-1 bg-transparent text-[18px] sm:text-[19.5px] font-normal tracking-[-0.015em] outline-none ${
                           isDark
                             ? 'text-white placeholder:text-white/44'
-                            : 'text-[#1d1d1f] placeholder:text-[#8e8e93]'
+                            : 'text-[#1c1c1e] placeholder:text-[#8e8e93]'
                         }`}
                       />
                       {query && (
@@ -1298,7 +1298,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer ${
                             isDark
                               ? 'text-white/45 hover:bg-white/12 hover:text-white'
-                              : 'text-[#8e8e93] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                              : 'text-[#8e8e93] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
                           }`}
                         >
                           <X className="h-4 w-4" />
@@ -1332,7 +1332,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
               ref={dropdownCardRef}
               data-theme={isDark ? 'dark' : 'light'}
               className={`max-h-[min(46vh,420px)] origin-top overflow-y-auto rounded-[24px] p-[10px] sm:p-[12px] ${
-                isDark ? 'text-white' : 'text-[#1d1d1f]'
+                isDark ? 'text-white' : 'text-[#1c1c1e]'
               }`}
               style={dropdownSurfaceStyle}
             >
@@ -1363,7 +1363,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                       className={`rounded-md px-1.5 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
                         isDark
                           ? 'text-white/55 hover:bg-white/10 hover:text-white/90'
-                          : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                          : 'text-[#6c6c70] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
                       }`}
                     >
                       {t.clearSearchHistory}
@@ -1425,7 +1425,7 @@ export const SearchWidgetModal: React.FC<SearchWidgetModalProps> = ({
                               ? 'text-white/85 opacity-100 hover:bg-white/20 hover:text-white'
                               : isDark
                               ? 'text-white/50 opacity-0 max-sm:opacity-70 group-hover:opacity-100 focus:opacity-100 hover:bg-white/14 hover:text-white'
-                              : 'text-[#8e8e93] opacity-0 max-sm:opacity-70 group-hover:opacity-100 focus:opacity-100 hover:bg-black/[0.08] hover:text-[#1d1d1f]'
+                              : 'text-[#8e8e93] opacity-0 max-sm:opacity-70 group-hover:opacity-100 focus:opacity-100 hover:bg-black/[0.08] hover:text-[#1c1c1e]'
                           }`}
                         >
                           <X className="h-3.5 w-3.5" />

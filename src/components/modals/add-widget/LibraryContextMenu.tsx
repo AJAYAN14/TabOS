@@ -133,7 +133,7 @@ export const LibraryContextMenu: React.FC<LibraryContextMenuProps> = ({
   const rowClass = `group/mitem flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-[7px] text-left text-[13px] font-normal transition-colors cursor-pointer ${
     isDark
       ? 'text-white/90 hover:bg-[#0a84ff] hover:text-white'
-      : 'text-[#1d1d1f] hover:bg-[#007aff] hover:text-white'
+      : 'text-[#1c1c1e] hover:bg-[#007aff] hover:text-white'
   }`;
 
   const dangerRowClass = `group/mitem flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-[7px] text-left text-[13px] font-normal transition-colors cursor-pointer ${
@@ -329,7 +329,7 @@ export const LibraryContextMenu: React.FC<LibraryContextMenuProps> = ({
                           className={`flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1 text-left text-[12px] transition cursor-pointer ${
                             isDark
                               ? 'text-white/85 hover:bg-[#0a84ff] hover:text-white'
-                              : 'text-[#1d1d1f] hover:bg-[#007aff] hover:text-white'
+                              : 'text-[#1c1c1e] hover:bg-[#007aff] hover:text-white'
                           }`}
                         >
                           <span className="truncate">{opt.label}</span>

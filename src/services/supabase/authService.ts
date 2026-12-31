@@ -1,4 +1,5 @@
 import type { Session, User } from '@supabase/supabase-js';
+import { getT } from '../../i18n';
 import { isExtensionEnv } from '../../platform/browser';
 import { getSupabaseClient, getSupabaseConfig } from './client';
 import {
@@ -763,7 +764,7 @@ export async function linkGoogleAccount(): Promise<ProfileActionResult> {
       return {
         ok: false,
         code: 'oauth_failed',
-        message: '当前扩展未加载 identity 权限，请前往 chrome://extensions 重新加载 TabOS 扩展后重试',
+        message: getT().authIdentityMissing,
       };
     }
     try {
@@ -883,7 +884,7 @@ export async function signInWithGoogle(): Promise<AuthActionResult> {
       return {
         ok: false,
         code: 'oauth_failed',
-        message: '当前扩展未加载 identity 权限，请前往 chrome://extensions 重新加载 TabOS 扩展后重试',
+        message: getT().authIdentityMissing,
       };
     }
     try {
@@ -903,7 +904,9 @@ export async function signInWithGoogle(): Promise<AuthActionResult> {
         return {
           ok: false,
           code: 'oauth_failed',
-          message: error?.message ? `OAuth 初始化失败：${error.message}` : undefined,
+          message: error?.message
+            ? getT().authOauthInitFailed.replace('{message}', error.message)
+            : undefined,
         };
       }
 
@@ -925,7 +928,7 @@ export async function signInWithGoogle(): Promise<AuthActionResult> {
         return {
           ok: false,
           code: 'oauth_failed',
-          message: `Google 回调失败：${callbackError}`,
+          message: getT().authGoogleCallbackFailed.replace('{message}', callbackError),
         };
       }
 
@@ -935,7 +938,7 @@ export async function signInWithGoogle(): Promise<AuthActionResult> {
         return {
           ok: false,
           code: 'oauth_failed',
-          message: `未收到授权码（回调地址：${redirectTo}）`,
+          message: getT().authMissingCode.replace('{redirectTo}', redirectTo),
         };
       }
 
@@ -946,7 +949,7 @@ export async function signInWithGoogle(): Promise<AuthActionResult> {
         return {
           ok: false,
           code: mapped.code,
-          message: `会话交换失败：${exchangeError.message}`,
+          message: getT().authSessionExchangeFailed.replace('{message}', exchangeError.message),
         };
       }
       return { ok: true };
@@ -960,7 +963,9 @@ export async function signInWithGoogle(): Promise<AuthActionResult> {
       return {
         ok: false,
         code: 'oauth_failed',
-        message: rawMessage ? `Google 授权异常：${rawMessage}` : undefined,
+        message: rawMessage
+          ? getT().authGoogleError.replace('{message}', rawMessage)
+          : undefined,
       };
     }
   }

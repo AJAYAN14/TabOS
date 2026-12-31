@@ -84,7 +84,7 @@ export const SyncConflictCard: React.FC<SyncConflictCardProps> = ({ conflict, is
       className={`min-w-0 rounded-[16px] p-4 space-y-3 ${
         isDark
           ? 'bg-[#ff9f0a]/10 ring-1 ring-inset ring-[#ff9f0a]/26 text-white/92'
-          : 'bg-[#ff9500]/[0.07] ring-1 ring-inset ring-[#ff9500]/24 text-[#1d1d1f]'
+          : 'bg-[#ff9500]/[0.07] ring-1 ring-inset ring-[#ff9500]/24 text-[#1c1c1e]'
       }`}
     >
       <div className="min-w-0 space-y-1">
@@ -94,7 +94,7 @@ export const SyncConflictCard: React.FC<SyncConflictCardProps> = ({ conflict, is
         <p className={`text-[12px] leading-relaxed break-words ${isDark ? 'text-white/68' : 'text-[#555559]'}`}>
           {isInitialLogin ? t.accountConflictInitialDesc : t.accountConflictRevisionDesc}
         </p>
-        <p className={`text-[11px] tabular-nums ${isDark ? 'text-white/46' : 'text-[#6e6e73]'}`}>
+        <p className={`text-[11px] tabular-nums ${isDark ? 'text-white/46' : 'text-[#6c6c70]'}`}>
           {t.accountConflictMeta
             .replace('{rev}', String(conflict.remoteSnapshot.revision))
             .replace('{time}', remoteTimeLabel)}
@@ -103,18 +103,18 @@ export const SyncConflictCard: React.FC<SyncConflictCardProps> = ({ conflict, is
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div className={boxClass}>
-          <div className={`font-semibold ${isDark ? 'text-white/86' : 'text-[#1d1d1f]'}`}>
+          <div className={`font-semibold ${isDark ? 'text-white/86' : 'text-[#1c1c1e]'}`}>
             {t.accountConflictLocalLabel}
           </div>
-          <div className={`break-words tabular-nums ${isDark ? 'text-white/60' : 'text-[#6e6e73]'}`}>
+          <div className={`break-words tabular-nums ${isDark ? 'text-white/60' : 'text-[#6c6c70]'}`}>
             {formatSummary(localStats)}
           </div>
         </div>
         <div className={boxClass}>
-          <div className={`font-semibold ${isDark ? 'text-white/86' : 'text-[#1d1d1f]'}`}>
+          <div className={`font-semibold ${isDark ? 'text-white/86' : 'text-[#1c1c1e]'}`}>
             {t.accountConflictRemoteLabel}
           </div>
-          <div className={`break-words tabular-nums ${isDark ? 'text-white/60' : 'text-[#6e6e73]'}`}>
+          <div className={`break-words tabular-nums ${isDark ? 'text-white/60' : 'text-[#6c6c70]'}`}>
             {formatSummary(remoteStats)}
           </div>
         </div>

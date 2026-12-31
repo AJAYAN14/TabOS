@@ -186,7 +186,7 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
     };
   }, [ctxMenu]);
 
-  const accentColor = systemDark ? '#ffcc0a' : '#c99000';
+  const accentColor = systemDark ? '#ffcc00' : '#ffb340';
   const countText =
     noteCount === 1
       ? t.notepadCountSingular
@@ -218,8 +218,8 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
 
     const selectedBg = isFocusedSelected
       ? systemDark
-        ? 'bg-[#9f832e]'
-        : 'bg-[#ffe38f]'
+        ? 'bg-[#a97d4f]'
+        : 'bg-[#f7f6af]'
       : isActive
       ? systemDark
         ? 'bg-white/[0.13]'
@@ -234,7 +234,7 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
         : 'text-black/[0.88]'
       : systemDark
       ? 'text-white/[0.90]'
-      : 'text-[#1d1d1f]';
+      : 'text-[#1c1c1e]';
 
     const dateColor = isFocusedSelected
       ? systemDark
@@ -320,7 +320,7 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
     <section
       className={`relative flex shrink-0 flex-col border-r ${
         systemDark
-          ? 'border-white/[0.07] bg-[#202124]'
+          ? 'border-white/[0.07] bg-[#242426]'
           : 'border-black/[0.055] bg-white'
       } ${
         fullscreen
@@ -371,7 +371,7 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
             className={`flex h-9 w-9 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
               systemDark
                 ? 'bg-[#2c2c2e] text-white/85 ring-1 ring-inset ring-white/[0.10] shadow-[0_2px_8px_rgba(0,0,0,0.3)] hover:bg-white/[0.14]'
-                : 'bg-white text-[#1d1d1f]/82 ring-1 ring-inset ring-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.06),0_0.5px_1.5px_rgba(0,0,0,0.04)] hover:bg-black/[0.03]'
+                : 'bg-white text-[#1c1c1e]/82 ring-1 ring-inset ring-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.06),0_0.5px_1.5px_rgba(0,0,0,0.04)] hover:bg-black/[0.03]'
             }`}
             aria-label={t.notepadMore}
             title={t.notepadMore}
@@ -383,8 +383,8 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
             <div
               className={`absolute right-0 top-full z-30 mt-1 min-w-[172px] rounded-[10px] border p-1 shadow-xl ${
                 systemDark
-                  ? 'border-white/[0.12] bg-[#2c2d31] text-white/90'
-                  : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                  ? 'border-white/[0.12] bg-[#2c2c2e] text-white/90'
+                  : 'border-black/[0.08] bg-white text-[#1c1c1e]'
               }`}
             >
               <button
@@ -535,15 +535,15 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
                   className={`flex h-[112px] flex-col rounded-[10px] border p-2.5 text-left transition cursor-pointer ${
                     isFocusedSelected
                       ? systemDark
-                        ? 'border-[#ffcc0a]/75 bg-[#9f832e]/35'
-                        : 'border-[#e0a800] bg-[#fff4c4]'
+                        ? 'border-[#ffcc00]/75 bg-[#a97d4f]/35'
+                        : 'border-[#ffb340] bg-[#ffe0ab]'
                       : isActive
                       ? systemDark
                         ? 'border-white/[0.16] bg-white/[0.1]'
                         : 'border-black/[0.12] bg-black/[0.05]'
                       : systemDark
                       ? 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06]'
-                      : 'border-black/[0.07] bg-[#fafafa] hover:bg-[#f2f2f5]'
+                      : 'border-black/[0.07] bg-[#ffffff] hover:bg-[#f2f2f7]'
                   }`}
                 >
                   <div
@@ -589,7 +589,7 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
                     )}
                     <span
                       className={`text-[12.5px] font-bold tracking-[-0.01em] ${
-                        systemDark ? 'text-white/88' : 'text-[#1d1d1f]'
+                        systemDark ? 'text-white/88' : 'text-[#1c1c1e]'
                       }`}
                     >
                       {row.label}
@@ -620,8 +620,8 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
           }}
           className={`fixed z-[10050] min-w-[176px] rounded-[10px] border p-1 shadow-xl ${
             systemDark
-              ? 'border-white/[0.12] bg-[#2c2d31] text-white/92'
-              : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+              ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
+              : 'border-black/[0.08] bg-white text-[#1c1c1e]'
           }`}
         >
           {!ctxMenu.note ? (
@@ -795,8 +795,8 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
                   <div
                     className={`absolute left-full top-0 ml-1 min-w-[140px] rounded-[10px] border p-1 shadow-xl ${
                       systemDark
-                        ? 'border-white/[0.12] bg-[#2c2d31] text-white/92'
-                        : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                        ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
+                        : 'border-black/[0.08] bg-white text-[#1c1c1e]'
                     }`}
                   >
                     {[

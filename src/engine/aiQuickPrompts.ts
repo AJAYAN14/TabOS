@@ -6,6 +6,7 @@ import type {
   TodoItem,
 } from '../types';
 import type { LocaleMessages, SupportedLang } from '../i18n';
+import { isZhLang } from '../i18n/types';
 import type { AiChatSession } from '../platform/aiSessions';
 import { addDaysToDateKey, getOccurrencesForDate, toDateKey } from './calendar';
 import { isHabitScheduledToday } from './habits';
@@ -477,7 +478,7 @@ export function buildDynamicQuickPrompts({
   seed = 0,
 }: BuildDynamicQuickPromptsParams): AiQuickPromptItem[] {
   const todayKey = toDateKey(now);
-  const maxTitleChars = lang === 'en' ? 24 : 14;
+  const maxTitleChars = isZhLang(lang) ? 14 : 24;
   const recentPrompts = collectRecentUserPrompts(sessions);
   const usedPrompts = new Set<string>();
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { GlassSurface } from '../../ui/GlassSurface';
-import { useT } from '../../../i18n';
+import { useT, type SupportedLang } from '../../../i18n';
 import type { BookmarkPreviewType } from '../../../types';
 import {
   ManualBookmarkPane,
@@ -10,7 +10,7 @@ import {
 
 export interface LibraryEntryModalProps {
   mode: 'create' | 'edit';
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   isDark: boolean;
   nameInputRef: React.RefObject<HTMLInputElement | null>;
   bmTitle: string;
@@ -96,7 +96,7 @@ export const LibraryEntryModal: React.FC<LibraryEntryModalProps> = ({
         <div className="mb-4 flex items-center justify-between">
           <h2
             className={`text-[17px] font-semibold tracking-[-0.01em] ${
-              isDark ? 'text-white' : 'text-[#1d1d1f]'
+              isDark ? 'text-white' : 'text-[#1c1c1e]'
             }`}
           >
             {mode === 'edit' ? t.editBookmark : t.customBookmark}

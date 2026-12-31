@@ -200,13 +200,13 @@ const BookmarkFetchTitleButton: React.FC<{
         className={`shrink-0 rounded-[8px] border px-2 py-1.5 text-[11.5px] font-medium transition cursor-pointer disabled:opacity-50 ${
           isDark
             ? 'border-white/[0.1] bg-white/[0.06] text-white/82 hover:bg-white/[0.12]'
-            : 'border-black/[0.08] bg-[#f7f7f8] text-[#1d1d1f] hover:bg-black/[0.07]'
+            : 'border-black/[0.08] bg-[#f2f2f7] text-[#1c1c1e] hover:bg-black/[0.07]'
         }`}
       >
         {loading ? t.aiAssistantBookmarkFetchingMeta : t.aiAssistantBookmarkFetchMeta}
       </button>
       {failed && (
-        <span className={`mt-1 text-[10.5px] ${isDark ? 'text-[#ffd60a]' : 'text-[#b27b00]'}`}>
+        <span className={`mt-1 text-[10.5px] ${isDark ? 'text-[#ffd60a]' : 'text-[#ffb340]'}`}>
           {t.aiAssistantBookmarkFetchMetaFailed}
         </span>
       )}
@@ -291,24 +291,24 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
 
   const cardBg = isDelete
     ? isDark
-      ? 'bg-[#23191a] border-[#ff453a]/28'
-      : 'bg-[#fffafa] border-[#ff3b30]/22 shadow-[0_1px_3px_rgba(255,59,48,0.06)]'
+      ? 'bg-[#1c1c1e] border-[#ff453a]/28'
+      : 'bg-[#ffffff] border-[#ff3b30]/22 shadow-[0_1px_3px_rgba(255,59,48,0.06)]'
     : isDark
-    ? 'bg-[#1e1e21] border-white/[0.09]'
+    ? 'bg-[#1c1c1e] border-white/[0.09]'
     : 'bg-white border-black/[0.08] shadow-[0_1px_3px_rgba(0,0,0,0.03)]';
 
   const inputCls = isDark
     ? 'rounded-[8px] border border-white/[0.09] bg-white/[0.05] px-2.5 py-1.5 text-[12.5px] text-white/95 outline-none focus:border-white/28 disabled:opacity-60'
-    : 'rounded-[8px] border border-black/[0.07] bg-[#f7f7f8] px-2.5 py-1.5 text-[12.5px] text-[#1d1d1f] outline-none focus:border-[#1d1d1f]/35 focus:bg-white disabled:opacity-60';
+    : 'rounded-[8px] border border-black/[0.07] bg-[#f2f2f7] px-2.5 py-1.5 text-[12.5px] text-[#1c1c1e] outline-none focus:border-[#1c1c1e]/35 focus:bg-white disabled:opacity-60';
 
   const confirmBtnCls = isDelete
-    ? 'bg-[#ff3b30] text-white hover:bg-[#e03127]'
+    ? 'bg-[#ff3b30] text-white hover:bg-[#df1125]'
     : isDark
-    ? 'bg-[#f5f5f7] text-[#1d1d1f] hover:opacity-90'
-    : 'bg-[#1d1d1f] text-white hover:bg-[#323234]';
+    ? 'bg-[#f2f2f7] text-[#1c1c1e] hover:opacity-90'
+    : 'bg-[#1c1c1e] text-white hover:bg-[#363638]';
 
   const selectCls = `${inputCls} cursor-pointer`;
-  const mutedText = isDark ? 'text-white/55' : 'text-[#6e6e73]';
+  const mutedText = isDark ? 'text-white/55' : 'text-[#6c6c70]';
 
   const meta = (() => {
     switch (action.kind) {
@@ -322,13 +322,13 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionUpdateCalendarEvent,
           icon: <Calendar className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#b25000]',
         };
       case 'batch_update_calendar_events':
         return {
           label: t.aiAssistantActionBatchUpdateCalendarEvents,
           icon: <Calendar className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#b25000]',
         };
       case 'batch_delete_calendar_events':
         return {
@@ -346,7 +346,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionUpdateCalendar,
           icon: <Calendar className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#b25000]',
         };
       case 'delete_calendar':
         return {
@@ -376,7 +376,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionRescheduleCalendarEvents,
           icon: <Calendar className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#b25000]',
         };
       case 'plan_time_blocks':
         return {
@@ -461,7 +461,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionRescheduleTodos,
           icon: <ListTodo className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#b25000]',
         };
       case 'duplicate_todo':
         return {
@@ -497,7 +497,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionUpdateTodoList,
           icon: <ListTodo className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#b25000]',
         };
       case 'delete_todo_list':
         return {
@@ -533,25 +533,25 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionNote,
           icon: <FileText className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#ffb340]',
         };
       case 'update_note':
         return {
           label: t.aiAssistantActionUpdateNote,
           icon: <FileText className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#ffb340]',
         };
       case 'append_note':
         return {
           label: t.aiAssistantActionAppendNote,
           icon: <FileText className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#ffb340]',
         };
       case 'toggle_checklist_item':
         return {
           label: t.aiAssistantActionToggleChecklist,
           icon: <CheckCircle2 className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#ffb340]',
         };
       case 'move_note':
       case 'batch_move_notes':
@@ -561,7 +561,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               ? t.aiAssistantActionMoveNote
               : t.aiAssistantActionBatchMoveNotes,
           icon: <FolderPlus className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#ffb340]',
         };
       case 'pin_note':
       case 'batch_pin_notes':
@@ -573,13 +573,13 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                 : t.aiAssistantActionUnpinNote
               : t.aiAssistantActionBatchPinNotes,
           icon: <Pin className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#ffb340]',
         };
       case 'duplicate_note':
         return {
           label: t.aiAssistantActionDuplicateNote,
           icon: <FileText className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#ffb340]',
         };
       case 'restore_note':
         return {
@@ -591,19 +591,19 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionAddNoteFolder,
           icon: <FolderPlus className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#ffb340]',
         };
       case 'rename_note_folder':
         return {
           label: t.aiAssistantActionRenameNoteFolder,
           icon: <FolderPlus className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#ffb340]',
         };
       case 'pin_note_to_widget':
         return {
           label: t.aiAssistantActionPinNoteToWidget,
           icon: <Pin className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#ffb340]',
         };
       case 'permanently_delete_note':
         return {
@@ -637,13 +637,13 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               ? t.aiAssistantActionHabit
               : t.aiAssistantActionCheckinHabit,
           icon: <Flame className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#c96a00]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/18 text-[#ff9f0a]' : 'bg-[#ff9500]/12 text-[#b25000]',
         };
       case 'uncheckin_habit':
         return {
           label: t.aiAssistantActionUncheckinHabit,
           icon: <RotateCcw className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/16 text-[#ffb340]' : 'bg-[#ff9500]/10 text-[#b25e00]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/16 text-[#ffb340]' : 'bg-[#ff9500]/10 text-[#b25000]',
         };
       case 'delete_todo':
         return {
@@ -727,7 +727,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionAddWorldClockCity,
           icon: <Globe className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#ffd479]' : 'bg-[#ff9500]/14 text-[#9a5700]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#fecb4d]' : 'bg-[#ff9500]/14 text-[#b25000]',
         };
       case 'remove_world_clock_city':
         return {
@@ -751,7 +751,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionUpdateClockWidget,
           icon: <Clock className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#ffd479]' : 'bg-[#ff9500]/14 text-[#9a5700]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#fecb4d]' : 'bg-[#ff9500]/14 text-[#b25000]',
         };
       case 'focus_world_clock':
         return {
@@ -763,7 +763,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionReplyEmail,
           icon: <Mail className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#ffd479]' : 'bg-[#ff9500]/14 text-[#9a5700]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#fecb4d]' : 'bg-[#ff9500]/14 text-[#b25000]',
         };
       case 'trash_email':
         return {
@@ -787,7 +787,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionSendEmail,
           icon: <Send className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#ffd479]' : 'bg-[#ff9500]/14 text-[#9a5700]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#fecb4d]' : 'bg-[#ff9500]/14 text-[#b25000]',
         };
       case 'archive_emails':
         return {
@@ -799,7 +799,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionStarEmail,
           icon: <Star className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#b27b00]',
+          badgeColor: isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/18 text-[#ffb340]',
         };
       case 'restore_email':
         return {
@@ -817,13 +817,13 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionForwardEmail,
           icon: <Send className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#ffd479]' : 'bg-[#ff9500]/14 text-[#9a5700]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#fecb4d]' : 'bg-[#ff9500]/14 text-[#b25000]',
         };
       case 'mark_spam':
         return {
           label: t.aiAssistantActionMarkSpam,
           icon: <Flag className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff453a]/20 text-[#ff8a80]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+          badgeColor: isDark ? 'bg-[#ff453a]/20 text-[#e99475]' : 'bg-[#ff3b30]/12 text-[#d70015]',
         };
       case 'move_email':
         return {
@@ -841,7 +841,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         return {
           label: t.aiAssistantActionUnsubscribeEmail,
           icon: <MailMinus className="h-3.5 w-3.5" />,
-          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#ffd479]' : 'bg-[#ff9500]/14 text-[#9a5700]',
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#fecb4d]' : 'bg-[#ff9500]/14 text-[#b25000]',
         };
     }
   })();
@@ -890,7 +890,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition cursor-pointer ${
                     isDark
                       ? 'border-[#ffd60a]/45 bg-[#ffd60a]/16 text-[#ffd60a] hover:bg-[#ffd60a]/26'
-                      : 'border-[#e5a900]/45 bg-[#ffcc00]/16 text-[#8f6200] hover:bg-[#ffcc00]/26'
+                      : 'border-[#ffb340]/45 bg-[#ffcc00]/16 text-[#a97d4f] hover:bg-[#ffcc00]/26'
                   }`}
                 >
                   <ExternalLink className="h-3 w-3" />
@@ -910,7 +910,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                   }}
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition cursor-pointer ${
                     isDark
-                      ? 'border-[#0a84ff]/45 bg-[#0a84ff]/16 text-[#66b2ff] hover:bg-[#0a84ff]/26'
+                      ? 'border-[#0a84ff]/45 bg-[#0a84ff]/16 text-[#1ea5fc] hover:bg-[#0a84ff]/26'
                       : 'border-[#007aff]/35 bg-[#007aff]/10 text-[#007aff] hover:bg-[#007aff]/18'
                   }`}
                 >
@@ -926,8 +926,8 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                 onClick={() => onUndo(action.id)}
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold shadow-xs transition cursor-pointer disabled:cursor-wait disabled:opacity-60 ${
                   isDark
-                    ? 'border-[#ff9f0a]/55 bg-[#ff9f0a]/20 text-[#ffc466] hover:bg-[#ff9f0a]/30'
-                    : 'border-[#ff9500]/50 bg-[#ff9500]/14 text-[#b85d00] hover:bg-[#ff9500]/22'
+                    ? 'border-[#ff9f0a]/55 bg-[#ff9f0a]/20 text-[#fecb4d] hover:bg-[#ff9f0a]/30'
+                    : 'border-[#ff9500]/50 bg-[#ff9500]/14 text-[#b25000] hover:bg-[#ff9500]/22'
                 }`}
               >
                 {busy ? (
@@ -974,7 +974,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           {action.payload.parentTitle && (
             <div
               className={`text-[11.5px] ${
-                isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                isDark ? 'text-white/55' : 'text-[#6c6c70]'
               }`}
             >
               子任务 · 所属「{action.payload.parentTitle}」
@@ -1081,7 +1081,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                   ? 'border-[#ff9500]/40 bg-[#ff9500]/15 text-[#ff9500]'
                   : isDark
                   ? 'border-white/12 bg-white/[0.04] text-white/60'
-                  : 'border-black/10 bg-[#f7f7f9] text-[#6e6e73]'
+                  : 'border-black/10 bg-[#f2f2f7] text-[#6c6c70]'
               }`}
             >
               <Flag className="h-3 w-3" />
@@ -1115,7 +1115,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                           ? 'text-white shadow-sm'
                           : isDark
                           ? 'bg-white/[0.06] text-white/60 hover:bg-white/[0.12]'
-                          : 'bg-black/[0.05] text-[#6e6e73] hover:bg-black/[0.09]'
+                          : 'bg-black/[0.05] text-[#6c6c70] hover:bg-black/[0.09]'
                       }`}
                       style={
                         selected
@@ -1180,11 +1180,11 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
       {action.kind === 'update_todo' && (
         <div
           className={`space-y-1.5 rounded-[8px] px-2.5 py-2 text-[12.5px] ${
-            isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+            isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f2f2f7] text-[#1c1c1e]'
           }`}
         >
           <div className="font-medium">{action.payload.originalTitle}</div>
-          <div className={`flex flex-wrap gap-1.5 text-[11.5px] ${isDark ? 'text-white/65' : 'text-[#6e6e73]'}`}>
+          <div className={`flex flex-wrap gap-1.5 text-[11.5px] ${isDark ? 'text-white/65' : 'text-[#6c6c70]'}`}>
             {action.payload.patch.title !== undefined && (
               <span className="rounded bg-black/5 px-1.5 py-0.5 dark:bg-white/10">
                 标题 → {action.payload.patch.title}
@@ -1260,15 +1260,15 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
       {action.kind === 'batch_update_todos' && (
         <div
           className={`space-y-2 rounded-[8px] px-2.5 py-2 text-[12.5px] ${
-            isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+            isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f2f2f7] text-[#1c1c1e]'
           }`}
         >
           {action.payload.reason && (
-            <div className={`text-[11.5px] ${isDark ? 'text-white/60' : 'text-[#6e6e73]'}`}>
+            <div className={`text-[11.5px] ${isDark ? 'text-white/60' : 'text-[#6c6c70]'}`}>
               {action.payload.reason}
             </div>
           )}
-          <div className={`flex flex-wrap gap-1.5 text-[11.5px] ${isDark ? 'text-white/70' : 'text-[#515154]'}`}>
+          <div className={`flex flex-wrap gap-1.5 text-[11.5px] ${isDark ? 'text-white/70' : 'text-[#545456]'}`}>
             <TodoBatchSummaryBadges
               dateShiftDays={action.payload.dateShiftDays}
               patch={action.payload.patch}
@@ -1304,11 +1304,11 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
       {action.kind === 'batch_complete_todos' && (
         <div
           className={`space-y-1.5 rounded-[8px] px-2.5 py-2 text-[12.5px] ${
-            isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+            isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f2f2f7] text-[#1c1c1e]'
           }`}
         >
           {action.payload.reason && (
-            <div className={`text-[11.5px] ${isDark ? 'text-white/60' : 'text-[#6e6e73]'}`}>
+            <div className={`text-[11.5px] ${isDark ? 'text-white/60' : 'text-[#6c6c70]'}`}>
               {action.payload.reason}
             </div>
           )}
@@ -1364,7 +1364,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
       {action.kind === 'update_todo_list' && (
         <div
           className={`flex items-center gap-2 rounded-[8px] px-2.5 py-2 text-[12.5px] ${
-            isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+            isDark ? 'bg-white/[0.05] text-white/88' : 'bg-[#f2f2f7] text-[#1c1c1e]'
           }`}
         >
           <div
@@ -1388,7 +1388,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
       {action.kind === 'delete_todo_list' && (
         <div
           className={`rounded-[8px] px-2.5 py-2 text-[12.5px] ${
-            isDark ? 'bg-[#ff453a]/12 text-[#ff8982]' : 'bg-[#ff3b30]/8 text-[#c91910]'
+            isDark ? 'bg-[#ff453a]/12 text-[#f29c98]' : 'bg-[#ff3b30]/8 text-[#d70015]'
           }`}
         >
           <div className="font-medium">删除清单「{action.payload.name}」</div>
@@ -1401,7 +1401,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
       {action.kind === 'delete_todo_history' && (
         <div
           className={`rounded-[8px] px-2.5 py-2 text-[12.5px] ${
-            isDark ? 'bg-[#ff453a]/12 text-[#ff8982]' : 'bg-[#ff3b30]/8 text-[#c91910]'
+            isDark ? 'bg-[#ff453a]/12 text-[#f29c98]' : 'bg-[#ff3b30]/8 text-[#d70015]'
           }`}
         >
           删除已完成记录「{action.payload.title}」（确认后可撤销）
@@ -1411,7 +1411,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
       {action.kind === 'clear_todo_history' && (
         <div
           className={`rounded-[8px] px-2.5 py-2 text-[12.5px] ${
-            isDark ? 'bg-[#ff453a]/12 text-[#ff8982]' : 'bg-[#ff3b30]/8 text-[#c91910]'
+            isDark ? 'bg-[#ff453a]/12 text-[#f29c98]' : 'bg-[#ff3b30]/8 text-[#d70015]'
           }`}
         >
           清空{action.payload.listName ? `「${action.payload.listName}」` : '全部清单'}的已完成记录，共 {action.payload.count} 条（确认后可撤销）
@@ -1421,7 +1421,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
       {action.kind === 'complete_todo' && (
         <div
           className={`rounded-[8px] px-2.5 py-2 text-[13px] font-medium ${
-            isDark ? 'bg-white/[0.05] text-white/90' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+            isDark ? 'bg-white/[0.05] text-white/90' : 'bg-[#f2f2f7] text-[#1c1c1e]'
           }`}
         >
           {action.payload.title}
@@ -1518,7 +1518,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         <div className="flex items-center justify-between gap-2">
           <span
             className={`truncate text-[13px] font-medium ${
-              isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+              isDark ? 'text-white/92' : 'text-[#1c1c1e]'
             }`}
           >
             {action.payload.habitTitle}
@@ -1543,7 +1543,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
       {action.kind === 'uncomplete_todo' && (
         <div
           className={`rounded-[8px] px-2.5 py-2 text-[13px] font-medium ${
-            isDark ? 'bg-white/[0.05] text-white/90' : 'bg-[#f5f5f7] text-[#1d1d1f]'
+            isDark ? 'bg-white/[0.05] text-white/90' : 'bg-[#f2f2f7] text-[#1c1c1e]'
           }`}
         >
           {action.payload.title}
@@ -1554,7 +1554,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         <div className="space-y-1.5">
           <div
             className={`rounded-[8px] px-2.5 py-2 text-[13px] font-medium ${
-              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1c1c1e]'
             }`}
           >
             <div>{action.payload.title}</div>
@@ -1566,7 +1566,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             )}
           </div>
           {isPending && (
-            <p className={`text-[11.5px] ${isDark ? 'text-[#ff857d]' : 'text-[#b42318]'}`}>
+            <p className={`text-[11.5px] ${isDark ? 'text-[#ff6961]' : 'text-[#bf3138]'}`}>
               {action.payload.childCount && action.payload.childCount > 0
                 ? t.aiAssistantDeleteWithChildrenHint.replace(
                     '{count}',
@@ -1582,13 +1582,13 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         <div className="space-y-1.5">
           <div
             className={`rounded-[8px] px-2.5 py-2 text-[13px] font-medium ${
-              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1c1c1e]'
             }`}
           >
             {action.payload.title}
           </div>
           {isPending && (
-            <p className={`text-[11.5px] ${isDark ? 'text-[#ff857d]' : 'text-[#b42318]'}`}>
+            <p className={`text-[11.5px] ${isDark ? 'text-[#ff6961]' : 'text-[#bf3138]'}`}>
               {t.aiAssistantDeleteHint}
             </p>
           )}
@@ -1648,7 +1648,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                   className={`flex items-center rounded-[8px] border px-2.5 py-1.5 text-[12px] ${
                     isDark
                       ? 'border-white/[0.08] bg-white/[0.04] text-white/70'
-                      : 'border-black/[0.06] bg-[#f7f7f8] text-[#6e6e73]'
+                      : 'border-black/[0.06] bg-[#f2f2f7] text-[#6c6c70]'
                   }`}
                 >
                   {action.payload.mode === 'date'
@@ -1737,7 +1737,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         <div className="space-y-1.5">
           <div
             className={`rounded-[8px] px-2.5 py-2 text-[13px] font-medium ${
-              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1c1c1e]'
             }`}
           >
             <div>{action.payload.title}</div>
@@ -1748,7 +1748,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             </div>
           </div>
           {isPending && (
-            <p className={`text-[11.5px] ${isDark ? 'text-[#ff857d]' : 'text-[#b42318]'}`}>
+            <p className={`text-[11.5px] ${isDark ? 'text-[#ff6961]' : 'text-[#bf3138]'}`}>
               {t.aiAssistantDeleteHint}
             </p>
           )}
@@ -1911,7 +1911,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           {action.payload.previewType === 'text' && (
             <div className="flex items-center gap-1.5">
               <span className={`text-[11.5px] ${mutedText}`}>{t.aiAssistantCountdownColor}</span>
-              {['#007aff', '#34c759', '#ff9500', '#ff3b30', '#af52de', '#1e272e'].map((c) => {
+              {['#007aff', '#34c759', '#ff9500', '#ff3b30', '#af52de', '#242426'].map((c) => {
                 const selected = action.payload.background.toLowerCase() === c;
                 return (
                   <button
@@ -1935,7 +1935,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           )}
 
           {isPending && action.payload.duplicateLocation && (
-            <p className={`text-[11.5px] ${isDark ? 'text-[#ffd60a]' : 'text-[#b27b00]'}`}>
+            <p className={`text-[11.5px] ${isDark ? 'text-[#ffd60a]' : 'text-[#ffb340]'}`}>
               {t.aiAssistantBookmarkDuplicateHint.replace(
                 '{location}',
                 action.payload.duplicateLocation
@@ -1969,7 +1969,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           <div className="space-y-1.5">
             <div
               className={`flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 ${
-                isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+                isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1c1c1e]'
               }`}
             >
               <BookmarkActionPreview
@@ -1990,7 +1990,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               </div>
             </div>
             {isPending && (
-              <p className={`text-[11.5px] ${isDark ? 'text-[#ff857d]' : 'text-[#b42318]'}`}>
+              <p className={`text-[11.5px] ${isDark ? 'text-[#ff6961]' : 'text-[#bf3138]'}`}>
                 {t.aiAssistantDeleteHint}
               </p>
             )}
@@ -2061,7 +2061,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                     })
                   }
                   className={`font-medium transition cursor-pointer ${
-                    isDark ? 'text-[#6cb4ff] hover:text-white' : 'text-[#007aff] hover:text-[#0056b3]'
+                    isDark ? 'text-[#1ea5fc] hover:text-white' : 'text-[#007aff] hover:text-[#4662b2]'
                   }`}
                 >
                   {allSelected
@@ -2073,7 +2073,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
 
             <div
               className={`max-h-[220px] space-y-1 overflow-y-auto rounded-[10px] border p-1.5 ${
-                isDark ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.07] bg-[#f7f7f8]'
+                isDark ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.07] bg-[#f2f2f7]'
               }`}
             >
               {action.payload.items.map((item) => (
@@ -2137,7 +2137,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           <div className="space-y-1.5 text-[12px]">
             <div
               className={`flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 ${
-                isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#007aff]/[0.06] text-[#1d1d1f]'
+                isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#007aff]/[0.06] text-[#1c1c1e]'
               }`}
             >
               <CloudSun className="h-4 w-4 shrink-0 text-[#007aff]" />
@@ -2150,7 +2150,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               {p.alreadySaved && (
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
-                    isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/20 text-[#9a6b00]'
+                    isDark ? 'bg-[#ffd60a]/16 text-[#ffd60a]' : 'bg-[#ffcc00]/20 text-[#a97d4f]'
                   }`}
                 >
                   {t.aiAssistantWeatherCityAlreadySaved}
@@ -2161,8 +2161,8 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               <div
                 className={`rounded-[8px] px-2.5 py-1.5 text-[11.5px] leading-relaxed ${
                   isDark
-                    ? 'bg-[#ff9f0a]/12 text-[#ffd479] ring-1 ring-inset ring-[#ff9f0a]/24'
-                    : 'bg-[#ff9500]/10 text-[#9a5700] ring-1 ring-inset ring-[#ff9500]/20'
+                    ? 'bg-[#ff9f0a]/12 text-[#fecb4d] ring-1 ring-inset ring-[#ff9f0a]/24'
+                    : 'bg-[#ff9500]/10 text-[#b25000] ring-1 ring-inset ring-[#ff9500]/20'
                 }`}
               >
                 {p.lookupStatus === 'missing_config'
@@ -2183,7 +2183,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           <div className="space-y-1.5 text-[12px]">
             <div
               className={`flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 ${
-                isDark ? 'bg-[#ff453a]/10 text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+                isDark ? 'bg-[#ff453a]/10 text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1c1c1e]'
               }`}
             >
               <CloudSun className="h-4 w-4 shrink-0 text-[#ff3b30]" />
@@ -2203,7 +2203,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
         <div className="space-y-1.5">
           <div
             className={`flex items-start gap-2.5 rounded-[10px] px-3 py-2.5 ${
-              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#007aff]/[0.06] text-[#1d1d1f]'
+              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#007aff]/[0.06] text-[#1c1c1e]'
             }`}
           >
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#007aff]" />
@@ -2222,8 +2222,8 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           <div
             className={`rounded-[10px] px-3 py-2 text-[11.5px] leading-relaxed ${
               isDark
-                ? 'bg-[#ff9f0a]/12 text-[#ffd479] ring-1 ring-inset ring-[#ff9f0a]/28'
-                : 'bg-[#ff9500]/10 text-[#9a5700] ring-1 ring-inset ring-[#ff9500]/22'
+                ? 'bg-[#ff9f0a]/12 text-[#fecb4d] ring-1 ring-inset ring-[#ff9f0a]/28'
+                : 'bg-[#ff9500]/10 text-[#b25000] ring-1 ring-inset ring-[#ff9500]/22'
             }`}
           >
             {t.aiAssistantMailIrreversibleHint}
@@ -2255,7 +2255,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               className={`w-full rounded-[9px] border px-2.5 py-2 text-[12px] leading-relaxed outline-none disabled:opacity-70 ${
                 isDark
                   ? 'border-white/[0.12] bg-white/[0.06] text-white/92 focus:border-[#0a84ff]'
-                  : 'border-black/[0.1] bg-black/[0.03] text-[#1d1d1f] focus:border-[#007aff]'
+                  : 'border-black/[0.1] bg-black/[0.03] text-[#1c1c1e] focus:border-[#007aff]'
               }`}
             />
           </div>
@@ -2267,7 +2267,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           <div
             className={`rounded-[10px] px-3 py-2 text-[11.5px] leading-relaxed ${
               isDark
-                ? 'bg-[#ff453a]/14 text-[#ff8a80] ring-1 ring-inset ring-[#ff453a]/25'
+                ? 'bg-[#ff453a]/14 text-[#e99475] ring-1 ring-inset ring-[#ff453a]/25'
                 : 'bg-[#ff3b30]/[0.08] text-[#d70015] ring-1 ring-inset ring-[#ff3b30]/20'
             }`}
           >
@@ -2301,7 +2301,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           {action.payload.items.length > 0 && (
             <div
               className={`max-h-[160px] space-y-1 overflow-y-auto rounded-[10px] border p-2 ${
-                isDark ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.07] bg-[#f7f7f8]'
+                isDark ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.07] bg-[#f2f2f7]'
               }`}
             >
               {action.payload.items.map((item) => (
@@ -2323,7 +2323,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           <div
             className={`rounded-[10px] px-3 py-2 text-[11.5px] leading-relaxed ${
               isDark
-                ? 'bg-[#ff453a]/14 text-[#ff8a80] ring-1 ring-inset ring-[#ff453a]/25'
+                ? 'bg-[#ff453a]/14 text-[#e99475] ring-1 ring-inset ring-[#ff453a]/25'
                 : 'bg-[#ff3b30]/[0.08] text-[#d70015] ring-1 ring-inset ring-[#ff3b30]/20'
             }`}
           >
@@ -2331,7 +2331,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           </div>
           <div
             className={`max-h-[180px] space-y-1.5 overflow-y-auto rounded-[10px] border p-2 ${
-              isDark ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.07] bg-[#fff5f5]'
+              isDark ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.07] bg-[#ffffff]'
             }`}
           >
             {action.payload.items.map((item) => (
@@ -2354,8 +2354,8 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           <div
             className={`rounded-[10px] px-3 py-2 text-[11.5px] leading-relaxed ${
               isDark
-                ? 'bg-[#ff9f0a]/12 text-[#ffd479] ring-1 ring-inset ring-[#ff9f0a]/28'
-                : 'bg-[#ff9500]/10 text-[#9a5700] ring-1 ring-inset ring-[#ff9500]/22'
+                ? 'bg-[#ff9f0a]/12 text-[#fecb4d] ring-1 ring-inset ring-[#ff9f0a]/28'
+                : 'bg-[#ff9500]/10 text-[#b25000] ring-1 ring-inset ring-[#ff9500]/22'
             }`}
           >
             {t.aiAssistantMailIrreversibleHint}
@@ -2407,7 +2407,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             className={`w-full rounded-[9px] border px-2.5 py-2 text-[12px] leading-relaxed outline-none disabled:opacity-70 ${
               isDark
                 ? 'border-white/[0.12] bg-white/[0.06] text-white/92 focus:border-[#0a84ff]'
-                : 'border-black/[0.1] bg-black/[0.03] text-[#1d1d1f] focus:border-[#007aff]'
+                : 'border-black/[0.1] bg-black/[0.03] text-[#1c1c1e] focus:border-[#007aff]'
             }`}
           />
         </div>
@@ -2420,7 +2420,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           </div>
           <div
             className={`max-h-[180px] space-y-1.5 overflow-y-auto rounded-[10px] border p-2 ${
-              isDark ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.07] bg-[#f7f7f8]'
+              isDark ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.07] bg-[#f2f2f7]'
             }`}
           >
             {action.payload.items.map((item) => (
@@ -2524,7 +2524,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             className={`w-full rounded-[9px] border px-2.5 py-2 text-[12px] leading-relaxed outline-none disabled:opacity-70 ${
               isDark
                 ? 'border-white/[0.12] bg-white/[0.06] text-white/92 focus:border-[#0a84ff]'
-                : 'border-black/[0.1] bg-black/[0.03] text-[#1d1d1f] focus:border-[#007aff]'
+                : 'border-black/[0.1] bg-black/[0.03] text-[#1c1c1e] focus:border-[#007aff]'
             }`}
           />
         </div>
@@ -2535,8 +2535,8 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           <div
             className={`rounded-[10px] px-3 py-2 text-[11.5px] leading-relaxed ${
               isDark
-                ? 'bg-[#ff9f0a]/12 text-[#ffd479] ring-1 ring-inset ring-[#ff9f0a]/28'
-                : 'bg-[#ff9500]/10 text-[#9a5700] ring-1 ring-inset ring-[#ff9500]/22'
+                ? 'bg-[#ff9f0a]/12 text-[#fecb4d] ring-1 ring-inset ring-[#ff9f0a]/28'
+                : 'bg-[#ff9500]/10 text-[#b25000] ring-1 ring-inset ring-[#ff9500]/22'
             }`}
           >
             {t.aiAssistantMailIrreversibleHint}
@@ -2578,7 +2578,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             className={`w-full rounded-[9px] border px-2.5 py-2 text-[12px] leading-relaxed outline-none disabled:opacity-70 ${
               isDark
                 ? 'border-white/[0.12] bg-white/[0.06] text-white/92 focus:border-[#0a84ff]'
-                : 'border-black/[0.1] bg-black/[0.03] text-[#1d1d1f] focus:border-[#007aff]'
+                : 'border-black/[0.1] bg-black/[0.03] text-[#1c1c1e] focus:border-[#007aff]'
             }`}
           />
         </div>
@@ -2651,11 +2651,11 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                   className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer disabled:cursor-default disabled:opacity-65 ${
                     active
                       ? isDark
-                        ? 'border-[#ff6961]/55 bg-[#ff453a]/24 text-[#ff9b94]'
+                        ? 'border-[#ff6961]/55 bg-[#ff453a]/24 text-[#f29c98]'
                         : 'border-[#ff3b30]/40 bg-[#ff3b30]/12 text-[#d70015]'
                       : isDark
                       ? 'border-white/[0.12] bg-white/[0.04] text-white/70 hover:bg-white/[0.1]'
-                      : 'border-black/[0.08] bg-black/[0.03] text-[#6e6e73] hover:bg-black/[0.06]'
+                      : 'border-black/[0.08] bg-black/[0.03] text-[#6c6c70] hover:bg-black/[0.06]'
                   }`}
                 >
                   {label}
@@ -2668,7 +2668,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               <div
                 key={sender}
                 className={`rounded-[8px] px-2.5 py-1 font-mono text-[11.5px] ${
-                  isDark ? 'bg-white/[0.05] text-white/88' : 'bg-black/[0.035] text-[#1d1d1f]'
+                  isDark ? 'bg-white/[0.05] text-white/88' : 'bg-black/[0.035] text-[#1c1c1e]'
                 }`}
               >
                 {sender}
@@ -2753,12 +2753,12 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                             {methodLabel}
                           </span>
                           {item.resultStatus === 'ok' && (
-                            <span className="rounded-full bg-[#34c759]/18 px-1.5 py-0.5 text-[10px] font-medium text-[#248a3d] dark:text-[#7be895]">
+                            <span className="rounded-full bg-[#34c759]/18 px-1.5 py-0.5 text-[10px] font-medium text-[#248a3d] dark:text-[#a2ec8e]">
                               {t.aiAssistantMailUnsubOk}
                             </span>
                           )}
                           {item.resultStatus === 'failed' && (
-                            <span className="rounded-full bg-[#ff3b30]/14 px-1.5 py-0.5 text-[10px] font-medium text-[#d70015] dark:text-[#ff8a80]">
+                            <span className="rounded-full bg-[#ff3b30]/14 px-1.5 py-0.5 text-[10px] font-medium text-[#d70015] dark:text-[#e99475]">
                               {t.aiAssistantMailUnsubFailed}
                             </span>
                           )}
@@ -2772,7 +2772,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                           </div>
                         )}
                         {item.errorMessage && (
-                          <div className={`text-[10.5px] ${isDark ? 'text-[#ff8a80]' : 'text-[#d70015]'}`}>
+                          <div className={`text-[10.5px] ${isDark ? 'text-[#e99475]' : 'text-[#d70015]'}`}>
                             {item.errorMessage}
                           </div>
                         )}
@@ -2785,7 +2785,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                         className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
                           isDark
                             ? 'border-white/[0.14] bg-white/[0.06] text-white/85 hover:bg-white/[0.12]'
-                            : 'border-black/[0.1] bg-white text-[#1d1d1f] hover:bg-black/[0.04]'
+                            : 'border-black/[0.1] bg-white text-[#1c1c1e] hover:bg-black/[0.04]'
                         }`}
                       >
                         <ExternalLink className="h-3 w-3" />
@@ -2797,7 +2797,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
               })}
             </div>
             {hasSelectedMailto && (
-              <div className={`text-[11px] ${isDark ? 'text-[#ffd479]' : 'text-[#9a5700]'}`}>
+              <div className={`text-[11px] ${isDark ? 'text-[#fecb4d]' : 'text-[#b25000]'}`}>
                 {t.aiAssistantMailUnsubMailtoHint}
               </div>
             )}
@@ -2828,7 +2828,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                   isDark
                     ? 'border-white/[0.12] bg-white/[0.06] text-white/80 hover:bg-white/[0.12]'
-                    : 'border-black/[0.08] bg-[#f7f7f8] text-[#1d1d1f] hover:bg-black/[0.06]'
+                    : 'border-black/[0.08] bg-[#f2f2f7] text-[#1c1c1e] hover:bg-black/[0.06]'
                 }`}
               >
                 <Paperclip className="h-3 w-3" />
@@ -2838,7 +2838,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             </div>
           )}
           {attachmentError && (
-            <div className={`text-[11px] ${isDark ? 'text-[#ff8a80]' : 'text-[#d70015]'}`}>
+            <div className={`text-[11px] ${isDark ? 'text-[#e99475]' : 'text-[#d70015]'}`}>
               {attachmentError}
             </div>
           )}
@@ -2848,7 +2848,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                 <span
                   key={`${att.filename}:${idx}`}
                   className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] ${
-                    isDark ? 'bg-white/[0.08] text-white/85' : 'bg-black/[0.05] text-[#1d1d1f]'
+                    isDark ? 'bg-white/[0.08] text-white/85' : 'bg-black/[0.05] text-[#1c1c1e]'
                   }`}
                 >
                   <Paperclip className="h-2.5 w-2.5 shrink-0 opacity-70" />
@@ -2882,7 +2882,7 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
             className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
               isDark
                 ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
-                : 'bg-black/[0.05] text-[#6e6e73] hover:bg-black/[0.09]'
+                : 'bg-black/[0.05] text-[#6c6c70] hover:bg-black/[0.09]'
             }`}
           >
             <X className="h-3.5 w-3.5" />

@@ -82,8 +82,8 @@ function renderInlineNodes(
   bookmarkIconMap: BookmarkIconMap
 ): React.ReactNode[] {
   const inlineCodeCls = isDark
-    ? 'rounded-[6px] bg-white/[0.11] px-1.5 py-[2px] font-mono text-[13.5px] text-[#f5f5f7]'
-    : 'rounded-[6px] bg-black/[0.06] px-1.5 py-[2px] font-mono text-[13.5px] text-[#1d1d1f]';
+    ? 'rounded-[6px] bg-white/[0.11] px-1.5 py-[2px] font-mono text-[13.5px] text-[#f2f2f7]'
+    : 'rounded-[6px] bg-black/[0.06] px-1.5 py-[2px] font-mono text-[13.5px] text-[#1c1c1e]';
 
   const strongCls = isDark ? 'font-bold text-white' : 'font-bold text-[#0b0b0d]';
 
@@ -160,18 +160,18 @@ function renderBlockNodes(
   bookmarkIconMap: BookmarkIconMap
 ): React.ReactNode[] {
   const headingColor = isDark ? 'text-white' : 'text-[#0b0b0d]';
-  const mutedText = isDark ? 'text-[#a1a1a6]' : 'text-[#6e6e73]';
+  const mutedText = isDark ? 'text-[#a1a1a6]' : 'text-[#6c6c70]';
   const borderCls = isDark ? 'border-white/[0.1]' : 'border-black/[0.08]';
   const quoteCls = isDark
     ? 'border-l-[2.5px] border-white/[0.22] bg-white/[0.04] text-[#d1d1d6]'
     : 'border-l-[2.5px] border-black/[0.16] bg-black/[0.03] text-[#48484a]';
   const codeBlockCls = isDark
-    ? 'border border-white/[0.08] bg-[#0f0f12] text-[#f5f5f7]'
-    : 'border border-black/[0.07] bg-[#f5f5f7] text-[#1d1d1f]';
+    ? 'border border-white/[0.08] bg-[#0f0f12] text-[#f2f2f7]'
+    : 'border border-black/[0.07] bg-[#f2f2f7] text-[#1c1c1e]';
   const codeHeaderCls = isDark
     ? 'border-b border-white/[0.07] text-[#8e8e93]'
-    : 'border-b border-black/[0.06] text-[#6e6e73]';
-  const tableHeaderBg = isDark ? 'bg-white/[0.05]' : 'bg-[#f5f5f7]';
+    : 'border-b border-black/[0.06] text-[#6c6c70]';
+  const tableHeaderBg = isDark ? 'bg-white/[0.05]' : 'bg-[#f2f2f7]';
 
   return blocks.map((block, idx) => {
     const key = `${keyPrefix}-b${idx}`;

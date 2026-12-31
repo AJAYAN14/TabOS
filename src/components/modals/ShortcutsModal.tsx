@@ -31,7 +31,7 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
   if (!open || !data) return null;
 
   const items = filterSupportedShortcutItems(data.items);
-  const labelClass = systemDark ? 'text-white/58' : 'text-[#6e6e73]';
+  const labelClass = systemDark ? 'text-white/58' : 'text-[#6c6c70]';
 
   const updateItem = (id: string, patch: Partial<ShortcutActionItem>) => {
     onUpdate({
@@ -66,7 +66,7 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
       headerCenter={
         <div
           className={`flex items-center gap-1.5 text-[13.5px] font-semibold ${
-            systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
+            systemDark ? 'text-white/92' : 'text-[#1c1c1e]'
           }`}
         >
           <Zap className="h-3.5 w-3.5 text-[#007aff]" />
@@ -165,7 +165,7 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
           onClick={handleAdd}
           className={`flex w-full items-center justify-center gap-1.5 rounded-[11px] border border-dashed py-2.5 text-[12.5px] font-medium transition active:scale-[0.98] cursor-pointer ${
             systemDark
-              ? 'border-[#0a84ff]/45 bg-[#0a84ff]/8 text-[#64b5ff] hover:bg-[#0a84ff]/15'
+              ? 'border-[#0a84ff]/45 bg-[#0a84ff]/8 text-[#1ea5fc] hover:bg-[#0a84ff]/15'
               : 'border-[#007aff]/40 bg-white text-[#007aff] hover:bg-[#007aff]/6'
           }`}
         >

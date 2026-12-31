@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Rss } from 'lucide-react';
 import type { RssFeedItem, RssWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
-import { useT } from '../../i18n';
+import { useT, type SupportedLang } from '../../i18n';
+import { getIntlLocale, isZhLang } from '../../i18n/types';
 import { openLink } from '../../platform/browser';
 import {
   fetchRssFeed,
@@ -39,7 +40,9 @@ function extractShortDomain(rawUrl: string): string {
 
 function formatCompactRelativeTime(
   value: string | number | undefined,
-  lang: 'zh-CN' | 'en',
+  lang: SupportedLang,
+  justNowLabel: string,
+  yesterdayLabel: string,
   omitAgoSuffix = false
 ): string {
   if (value === undefined || value === '') return '';
@@ -47,30 +50,32 @@ function formatCompactRelativeTime(
   if (!Number.isFinite(ts)) return '';
   const diffMs = Math.max(0, Date.now() - ts);
   const mins = Math.floor(diffMs / 60_000);
-  if (mins < 1) return lang === 'zh-CN' ? '刚刚' : 'Now';
+  if (mins < 1) return justNowLabel;
   if (mins < 60) {
-    if (lang === 'zh-CN') return omitAgoSuffix ? `${mins}分` : `${mins}分钟前`;
+    if (isZhLang(lang)) return omitAgoSuffix ? `${mins}分` : `${mins}分钟前`;
     return `${mins}m`;
   }
   const hours = Math.floor(mins / 60);
   if (hours < 24) {
-    if (lang === 'zh-CN') return omitAgoSuffix ? `${hours}时` : `${hours}小时前`;
+    if (isZhLang(lang)) return omitAgoSuffix ? `${hours}时` : `${hours}小时前`;
     return `${hours}h`;
   }
   const days = Math.floor(hours / 24);
-  if (days === 1) return lang === 'zh-CN' ? '昨天' : '1d';
+  if (days === 1) return yesterdayLabel;
   if (days < 30) {
-    if (lang === 'zh-CN') return omitAgoSuffix ? `${days}天` : `${days}天前`;
+    if (isZhLang(lang)) return omitAgoSuffix ? `${days}天` : `${days}天前`;
     return `${days}d`;
   }
   const date = new Date(ts);
-  return `${date.getMonth() + 1}/${date.getDate()}`;
+  return date.toLocaleDateString(getIntlLocale(lang), { month: 'numeric', day: 'numeric' });
 }
 
 function getRowMeta(
   item: RssFeedItem,
   is2x2: boolean,
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang,
+  justNowLabel: string,
+  yesterdayLabel: string
 ): string {
   if (item.source && /^\d+万?$/.test(item.source)) {
     return item.source;
@@ -79,11 +84,11 @@ function getRowMeta(
     return (
       extractShortDomain(item.link) ||
       item.source ||
-      formatCompactRelativeTime(item.pubDate, lang, true)
+      formatCompactRelativeTime(item.pubDate, lang, justNowLabel, yesterdayLabel, true)
     );
   }
   return (
-    formatCompactRelativeTime(item.pubDate, lang, true) ||
+    formatCompactRelativeTime(item.pubDate, lang, justNowLabel, yesterdayLabel, true) ||
     extractShortDomain(item.link) ||
     item.source ||
     ''
@@ -141,7 +146,7 @@ export const RssWidget: React.FC<RssWidgetProps> = ({
   const isScrollable = items.length > (is2x2 ? 6 : 3);
   const updatedLabel = preview
     ? ''
-    : formatCompactRelativeTime(data.updatedAt, lang);
+    : formatCompactRelativeTime(data.updatedAt, lang, t.widgetJustNow, t.widgetYesterday);
 
   const surfaceStyle: React.CSSProperties = {
     ...getWidgetSurfaceStyle(surface),
@@ -151,15 +156,15 @@ export const RssWidget: React.FC<RssWidgetProps> = ({
 
   const dividerClass = isDark ? 'border-white/[0.085]' : 'border-black/[0.06]';
   const rowHoverClass = isDark ? 'hover:bg-white/[0.08]' : 'hover:bg-black/[0.04]';
-  const mutedTextClass = isDark ? 'text-white/45' : 'text-[#1d1d1f]/45';
-  const rankMutedClass = isDark ? 'text-white/35' : 'text-[#1d1d1f]/35';
+  const mutedTextClass = isDark ? 'text-white/45' : 'text-[#1c1c1e]/45';
+  const rankMutedClass = isDark ? 'text-white/35' : 'text-[#1c1c1e]/35';
 
   return (
     <div
       onClick={onOpenModal}
       style={surfaceStyle}
       className={`h-full w-full cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
-        isDark ? 'text-white' : 'text-[#1d1d1f]'
+        isDark ? 'text-white' : 'text-[#1c1c1e]'
       }`}
     >
       <div
@@ -210,7 +215,7 @@ export const RssWidget: React.FC<RssWidgetProps> = ({
               } ${
                 isDark
                   ? 'text-white/55 hover:bg-white/10 hover:text-white'
-                  : 'text-[#1d1d1f]/45 hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                  : 'text-[#1c1c1e]/45 hover:bg-black/[0.06] hover:text-[#1c1c1e]'
               }`}
               aria-label={t.rssRefresh}
             >
@@ -252,7 +257,7 @@ export const RssWidget: React.FC<RssWidgetProps> = ({
             }`}
           >
             {items.map((item, idx) => {
-              const meta = getRowMeta(item, is2x2, lang);
+              const meta = getRowMeta(item, is2x2, lang, t.widgetJustNow, t.widgetYesterday);
               return (
                 <button
                   key={`${item.link}-${idx}`}

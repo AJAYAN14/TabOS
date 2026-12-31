@@ -1762,7 +1762,7 @@ function createFallbackSnapshotCanvas(
     const r = clamp(borderRadiusPx, 0, Math.min(canvas.width, canvas.height) * 0.5);
     ctx.beginPath();
     ctx.roundRect(0, 0, canvas.width, canvas.height, r);
-    ctx.fillStyle = isDark ? '#1e1e22' : '#f5f5f7';
+    ctx.fillStyle = isDark ? '#1c1c1e' : '#f2f2f7';
     ctx.fill();
     ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
     ctx.lineWidth = 2;

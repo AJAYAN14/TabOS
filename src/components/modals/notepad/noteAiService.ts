@@ -1,3 +1,4 @@
+import { getLangOption, isZhLang, type SupportedLang } from '../../../i18n/types';
 import type { AiSettings } from '../../../types';
 import {
   streamChatCompletion,
@@ -20,9 +21,9 @@ export type NoteAiPresetAction =
 
 function buildNoteAiSystemPrompt(
   action: NoteAiPresetAction,
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): string {
-  const defaultLang = lang === 'en' ? 'English' : 'Simplified Chinese';
+  const defaultLang = getLangOption(lang).promptName;
   const base = [
     `You are a focused writing assistant embedded inside TabOS Notes.`,
     `Default output language: ${defaultLang} (unless the task specifies another language).`,
@@ -63,7 +64,7 @@ export async function runNoteAiStream(params: {
   action: NoteAiPresetAction;
   sourceText: string;
   customPrompt?: string;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   signal?: AbortSignal;
   onDelta?: (delta: string, full: string) => void;
 }): Promise<AiChatCompletionResult> {
@@ -93,10 +94,10 @@ export async function runNoteAiStream(params: {
 export function buildNoteExtractPrompt(
   noteTitle: string,
   noteText: string,
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): string {
   const snippet = noteText.trim().slice(0, 6000);
-  if (lang === 'en') {
+  if (!isZhLang(lang)) {
     return [
       `Analyze the following note ("${noteTitle}") and extract actionable items as confirmation cards:`,
       `- Tasks / checklist items → add_todo`,

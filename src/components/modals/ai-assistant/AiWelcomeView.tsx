@@ -220,7 +220,7 @@ export const AiWelcomeView: React.FC<AiWelcomeViewProps> = ({
                   aiReady
                     ? isDark
                       ? 'group-hover:text-white/75'
-                      : 'group-hover:text-[#1d1d1f]/75'
+                      : 'group-hover:text-[#1c1c1e]/75'
                     : ''
                 }`}
               >

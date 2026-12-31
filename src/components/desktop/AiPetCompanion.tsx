@@ -800,7 +800,7 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
         style={
           {
             display: 'none',
-            '--fill-on': isDark ? '#ffffff' : '#17181a',
+            '--fill-on': isDark ? '#ffffff' : '#1c1c1e',
           } as React.CSSProperties
         }
       >

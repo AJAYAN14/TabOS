@@ -223,12 +223,12 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
       });
       onStatusMsg({
         type: 'ok',
-        text: settings.lang === 'zh-CN' ? '自定义壁纸已应用' : 'Custom wallpaper applied',
+        text: t.wallpaperCustomApplied,
       });
     } catch {
       onStatusMsg({
         type: 'err',
-        text: settings.lang === 'zh-CN' ? '壁纸图片读取失败' : 'Failed to load wallpaper image',
+        text: t.wallpaperLoadFailed,
       });
     } finally {
       e.target.value = '';
@@ -434,7 +434,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                 {activeUnsplashMeta && activeAttribution ? (
                   <div
                     className={`mt-0.5 flex min-w-0 flex-wrap items-center gap-1 text-[11.5px] ${
-                      isDark ? 'text-white/52' : 'text-[#6e6e73]'
+                      isDark ? 'text-white/52' : 'text-[#6c6c70]'
                     }`}
                   >
                     <span>{t.unsplashPhotoBy}</span>
@@ -443,7 +443,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                       target="_blank"
                       rel="noreferrer"
                       className={`inline-flex max-w-full items-center gap-0.5 font-medium hover:underline ${
-                        isDark ? 'text-[#0a84ff]' : 'text-[#0064dc]'
+                        isDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
                       }`}
                     >
                       <span className="truncate">
@@ -464,7 +464,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                 ) : activeBingMeta && activeBingHref ? (
                   <div
                     className={`mt-0.5 flex min-w-0 flex-wrap items-center gap-1 text-[11.5px] ${
-                      isDark ? 'text-white/52' : 'text-[#6e6e73]'
+                      isDark ? 'text-white/52' : 'text-[#6c6c70]'
                     }`}
                   >
                     <a
@@ -472,7 +472,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                       target="_blank"
                       rel="noreferrer"
                       className={`inline-flex max-w-full items-center gap-0.5 font-medium hover:underline ${
-                        isDark ? 'text-[#0a84ff]' : 'text-[#0064dc]'
+                        isDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
                       }`}
                     >
                       <span className="truncate">{activeBingMeta.copyright}</span>
@@ -484,7 +484,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                 ) : (
                   <div
                     className={`mt-0.5 text-[11.5px] ${
-                      isDark ? 'text-white/46' : 'text-[#86868b]'
+                      isDark ? 'text-white/46' : 'text-[#8e8e93]'
                     }`}
                   >
                     {t.settingsSectionCurrentWallpaper}
@@ -507,12 +507,12 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
 
             <div className="space-y-1">
               <div className="flex items-center justify-between text-[12.5px]">
-                <span className={isDark ? 'text-white/86' : 'text-[#1d1d1f]'}>
+                <span className={isDark ? 'text-white/86' : 'text-[#1c1c1e]'}>
                   {t.wallpaperBlur}
                 </span>
                 <span
                   className={`text-[12px] tabular-nums ${
-                    isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                    isDark ? 'text-white/55' : 'text-[#6c6c70]'
                   }`}
                 >
                   {settings.backgroundBlur}
@@ -550,7 +550,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
             className={`inline-flex items-center gap-1 text-[11.5px] font-medium transition-colors disabled:opacity-45 cursor-pointer ${
               isDark
                 ? 'text-[#0a84ff] hover:text-[#409cff]'
-                : 'text-[#0064dc] hover:text-[#0052b5]'
+                : 'text-[#007aff] hover:text-[#0040dd]'
             }`}
           >
             {activeOnlineLoading && <Loader2 className="h-3 w-3 animate-spin" />}
@@ -583,7 +583,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
           <div className="flex items-center gap-2">
             <span
               className={`text-[12px] ${
-                isDark ? 'text-white/58' : 'text-[#6e6e73]'
+                isDark ? 'text-white/58' : 'text-[#6c6c70]'
               }`}
             >
               {t.unsplashChangeFreq}
@@ -636,10 +636,10 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                         active
                           ? isDark
                             ? 'bg-white/[0.18] text-white'
-                            : 'bg-black/[0.09] text-[#1d1d1f]'
+                            : 'bg-black/[0.09] text-[#1c1c1e]'
                           : isDark
                           ? 'bg-white/[0.05] text-white/68 hover:bg-white/[0.10] hover:text-white/90'
-                          : 'bg-black/[0.04] text-[#48484a] hover:bg-black/[0.075] hover:text-[#1d1d1f]'
+                          : 'bg-black/[0.04] text-[#48484a] hover:bg-black/[0.075] hover:text-[#1c1c1e]'
                       }`}
                     >
                       {cat.label}
@@ -652,7 +652,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                 <div className="relative min-w-0 flex-1">
                   <Search
                     className={`pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${
-                      isDark ? 'text-white/40' : 'text-[#86868b]'
+                      isDark ? 'text-white/40' : 'text-[#8e8e93]'
                     }`}
                   />
                   <input
@@ -677,7 +677,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                   className={`rounded-[8px] px-3 py-2 text-[12px] break-words ${
                     isDark
                       ? 'bg-[#ff9f0a]/12 text-[#ffd60a] ring-1 ring-[#ff9f0a]/24'
-                      : 'bg-[#ff9500]/[0.08] text-[#8f5300] ring-1 ring-[#ff9500]/22'
+                      : 'bg-[#ff9500]/[0.08] text-[#b25000] ring-1 ring-[#ff9500]/22'
                   }`}
                 >
                   {unsplashError}
@@ -687,7 +687,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
               {unsplashLoading && unsplashPhotos.length === 0 ? (
                 <div
                   className={`py-6 text-center text-[12px] ${
-                    isDark ? 'text-white/45' : 'text-[#86868b]'
+                    isDark ? 'text-white/45' : 'text-[#8e8e93]'
                   }`}
                 >
                   {t.unsplashLoading}
@@ -722,7 +722,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                         {active && (
                           <span
                             className={`absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
-                              isDark ? 'bg-[#0a84ff]' : 'bg-[#0064dc]'
+                              isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
                             }`}
                           >
                             <Check className="h-2.5 w-2.5 stroke-[3]" />
@@ -745,7 +745,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                   className={`flex items-center gap-1 text-[11.5px] font-medium transition-colors cursor-pointer ${
                     isDark
                       ? 'text-white/52 hover:text-white/85'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      : 'text-[#6c6c70] hover:text-[#1c1c1e]'
                   }`}
                 >
                   {showUnsplashKeyConfig ? (
@@ -778,7 +778,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
             <>
               <div
                 className={`text-[11.5px] ${
-                  isDark ? 'text-white/48' : 'text-[#6e6e73]'
+                  isDark ? 'text-white/48' : 'text-[#6c6c70]'
                 }`}
               >
                 {t.bingAutoRegionHint}
@@ -789,7 +789,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                   className={`rounded-[8px] px-3 py-2 text-[12px] break-words ${
                     isDark
                       ? 'bg-[#ff9f0a]/12 text-[#ffd60a] ring-1 ring-[#ff9f0a]/24'
-                      : 'bg-[#ff9500]/[0.08] text-[#8f5300] ring-1 ring-[#ff9500]/22'
+                      : 'bg-[#ff9500]/[0.08] text-[#b25000] ring-1 ring-[#ff9500]/22'
                   }`}
                 >
                   {bingError}
@@ -799,7 +799,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
               {bingLoading && bingPhotos.length === 0 ? (
                 <div
                   className={`py-6 text-center text-[12px] ${
-                    isDark ? 'text-white/45' : 'text-[#86868b]'
+                    isDark ? 'text-white/45' : 'text-[#8e8e93]'
                   }`}
                 >
                   {t.bingLoading}
@@ -840,7 +840,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                         {active && (
                           <span
                             className={`absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
-                              isDark ? 'bg-[#0a84ff]' : 'bg-[#0064dc]'
+                              isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
                             }`}
                           >
                             <Check className="h-2.5 w-2.5 stroke-[3]" />
@@ -869,7 +869,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
               />
               <span
                 className={`absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
-                  isDark ? 'bg-[#0a84ff]' : 'bg-[#0064dc]'
+                  isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
                 }`}
               >
                 <Check className="h-2.5 w-2.5 stroke-[3]" />
@@ -912,7 +912,7 @@ export const WallpaperPane: React.FC<WallpaperPaneProps> = ({
                 {active && (
                   <span
                     className={`absolute right-1.5 top-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full text-white shadow-sm ${
-                      isDark ? 'bg-[#0a84ff]' : 'bg-[#0064dc]'
+                      isDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]'
                     }`}
                   >
                     <Check className="h-2.5 w-2.5 stroke-[3]" />

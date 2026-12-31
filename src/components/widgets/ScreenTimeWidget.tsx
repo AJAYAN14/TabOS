@@ -353,7 +353,7 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
     return `${start}-${end}${t.screenTimeHourSuffix} · ${stats.hourlyBuckets[idx]}${t.screenTimeCountSuffix}`;
   };
 
-  const subTextClass = isDark ? 'text-white/50' : 'text-[#1d1d1f]/50';
+  const subTextClass = isDark ? 'text-white/50' : 'text-[#1c1c1e]/50';
   const dividerClass = isDark ? 'border-white/[0.09]' : 'border-black/[0.07]';
   const trackClass = isDark ? 'bg-white/10' : 'bg-black/[0.06]';
   const emptyBarClass = isDark ? 'bg-white/10' : 'bg-black/[0.06]';
@@ -448,7 +448,7 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
     <div
       style={surfaceStyle}
       className={`h-full w-full select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
-        isDark ? 'text-white' : 'text-[#1d1d1f]'
+        isDark ? 'text-white' : 'text-[#1c1c1e]'
       }`}
     >
       {!preview && !isExt ? (

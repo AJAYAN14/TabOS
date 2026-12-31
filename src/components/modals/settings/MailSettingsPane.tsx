@@ -206,8 +206,8 @@ export const MailSettingsPane: React.FC<MailSettingsPaneProps> = ({
         <div
           className={`rounded-[16px] px-4 py-3 text-[12px] leading-relaxed ${
             isDark
-              ? 'bg-[#ff9f0a]/12 text-[#ffd479] ring-1 ring-inset ring-[#ff9f0a]/28'
-              : 'bg-[#ff9500]/[0.08] text-[#9a5700] ring-1 ring-inset ring-[#ff9500]/22'
+              ? 'bg-[#ff9f0a]/12 text-[#fecb4d] ring-1 ring-inset ring-[#ff9f0a]/28'
+              : 'bg-[#ff9500]/[0.08] text-[#b25000] ring-1 ring-inset ring-[#ff9500]/22'
           }`}
         >
           {t.mailSettingsWebNotice}
@@ -235,14 +235,14 @@ export const MailSettingsPane: React.FC<MailSettingsPaneProps> = ({
         const statusClass = status.connected
           ? status.expired
             ? isDark
-              ? 'bg-[#ff9f0a]/18 text-[#ffd479]'
-              : 'bg-[#ff9500]/12 text-[#9a5700]'
+              ? 'bg-[#ff9f0a]/18 text-[#fecb4d]'
+              : 'bg-[#ff9500]/12 text-[#b25000]'
             : isDark
-            ? 'bg-[#30d158]/18 text-[#7be895]'
-            : 'bg-[#34c759]/12 text-[#1d7a36]'
+            ? 'bg-[#30d158]/18 text-[#77ea7e]'
+            : 'bg-[#34c759]/12 text-[#248a3d]'
           : isDark
           ? 'bg-white/[0.1] text-white/62'
-          : 'bg-black/[0.06] text-[#6e6e73]';
+          : 'bg-black/[0.06] text-[#6c6c70]';
 
         return (
           <SettingsGroup

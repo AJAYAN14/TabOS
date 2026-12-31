@@ -1,3 +1,4 @@
+import { isZhLang, type SupportedLang } from '../i18n/types';
 import type { WorldClockSlot } from '../types';
 
 export const WORLD_CLOCK_STORAGE_KEY = 'tabos_clock_world_cities_v1';
@@ -148,20 +149,20 @@ export function findWorldClockCity(query?: {
   return undefined;
 }
 
-export function getDefaultWorldClockCities(lang: 'zh-CN' | 'en'): WorldClockSlot[] {
+export function getDefaultWorldClockCities(lang: SupportedLang): WorldClockSlot[] {
   return DEFAULT_WORLD_CLOCK_IDS.map((id) => {
     const city = WORLD_CLOCK_CITIES.find((c) => c.id === id) ?? WORLD_CLOCK_CITIES[0];
     return {
       cityId: city.id,
       timeZone: city.timeZone,
-      cityLabel: lang === 'zh-CN' ? city.zhName : city.enName,
+      cityLabel: isZhLang(lang) ? city.zhName : city.enName,
     };
   });
 }
 
 export function resolveWorldClockSlots(
   data: { cities?: WorldClockSlot[] },
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): WorldClockSlot[] {
   const defaults = getDefaultWorldClockCities(lang);
   if (!data.cities || data.cities.length === 0) return defaults;
@@ -174,7 +175,7 @@ export function resolveWorldClockSlots(
       timeZone: item.timeZone,
       cityLabel:
         item.cityLabel?.trim() ||
-        (matched ? (lang === 'zh-CN' ? matched.zhName : matched.enName) : fallback.cityLabel),
+        (matched ? (isZhLang(lang) ? matched.zhName : matched.enName) : fallback.cityLabel),
     };
   });
 }
@@ -203,7 +204,7 @@ export function getCityCode(label: string, timeZone?: string): string {
 
 export function resolveSingleCitySlot(
   data: { cityLabel?: string; timeZone?: string },
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): WorldClockCity {
   const matched = findWorldClockCity({
     timeZone: data.timeZone,
@@ -214,7 +215,7 @@ export function resolveSingleCitySlot(
     const fallbackName =
       data.cityLabel?.trim() ||
       data.timeZone.split('/').pop()?.replace(/_/g, ' ') ||
-      (lang === 'zh-CN' ? '库比提诺' : 'Cupertino');
+      (isZhLang(lang) ? '库比提诺' : 'Cupertino');
     return {
       id: data.timeZone,
       code: getCityCode(fallbackName, data.timeZone),
@@ -282,7 +283,7 @@ export function resolveWorldClockCityInput(
     timeZone?: string;
     cityLabel?: string;
   },
-  lang: 'zh-CN' | 'en' = 'zh-CN'
+  lang: SupportedLang = 'zh-CN'
 ): ResolvedWorldClockInput | null {
   const rawCityId = input.cityId?.trim() ?? '';
   const rawCity = input.city?.trim() ?? '';
@@ -327,7 +328,7 @@ export function resolveWorldClockCityInput(
       slot: {
         cityId: matched.id,
         timeZone: matched.timeZone,
-        cityLabel: lang === 'zh-CN' ? matched.zhName : matched.enName,
+        cityLabel: isZhLang(lang) ? matched.zhName : matched.enName,
       },
       matched,
       isCustom: false,
@@ -439,13 +440,13 @@ export function formatRelativeDayText(
 
 export function formatHourDiffText(
   offsetMinutes: number,
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): string {
   const sign = offsetMinutes >= 0 ? '+' : '-';
   const abs = Math.abs(offsetMinutes);
   const hours = Math.floor(abs / 60);
   const mins = abs % 60;
-  if (lang === 'zh-CN') {
+  if (isZhLang(lang)) {
     if (mins === 0) return `${sign}${hours}小时`;
     return `${sign}${hours}小时${mins}分`;
   }
@@ -643,7 +644,7 @@ export function convertTimeBetweenZones(params: {
   dateStr: string;
   timeStr: string;
   targets: Array<{ cityId: string; label: string; timeZone: string; matched?: WorldClockCity }>;
-  lang?: 'zh-CN' | 'en';
+  lang?: SupportedLang;
 }): ConvertWorldTimeResult {
   const lang = params.lang ?? 'zh-CN';
   const sourceTz = isValidTimeZone(params.source.timeZone)
@@ -677,19 +678,19 @@ export function convertTimeBetweenZones(params: {
 
     const dayLabel =
       dayDiffFromSource > 0
-        ? lang === 'zh-CN'
+        ? isZhLang(lang)
           ? '明天'
           : 'Tomorrow'
         : dayDiffFromSource < 0
-        ? lang === 'zh-CN'
+        ? isZhLang(lang)
           ? '昨天'
           : 'Yesterday'
-        : lang === 'zh-CN'
+        : isZhLang(lang)
         ? '同一天'
         : 'Same day';
     const offsetLabel =
       offsetMinutesFromSource === 0
-        ? lang === 'zh-CN'
+        ? isZhLang(lang)
           ? '与源时区相同'
           : 'Same time'
         : `${dayLabel} ${formatHourDiffText(offsetMinutesFromSource, lang)}`;

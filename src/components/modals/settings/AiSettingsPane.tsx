@@ -1,3 +1,4 @@
+import { isZhLang, type SupportedLang } from '../../../i18n/types';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -62,10 +63,10 @@ interface AiSettingsPaneProps {
 
 function getPlatformDisplayName(
   id: AiPlatformId,
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): string {
   const meta = getAiPlatformMeta(id);
-  return lang === 'en' ? meta.labelEn : meta.labelZh;
+  return isZhLang(lang) ? meta.labelZh : meta.labelEn;
 }
 
 const AI_PLATFORM_ICON_SRC: Partial<Record<AiPlatformId, string>> = {
@@ -186,6 +187,7 @@ const ModelComboBox: React.FC<ModelComboBoxProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [filtering, setFiltering] = useState(false);
+  const t = useT();
   const containerRef = useRef<HTMLDivElement>(null);
   const fieldClass = getSettingsFieldClass(isDark);
 
@@ -263,7 +265,7 @@ const ModelComboBox: React.FC<ModelComboBoxProps> = ({
           <button
             type="button"
             tabIndex={-1}
-            aria-label={open ? '收起预设模型' : '展开预设模型'}
+            aria-label={open ? t.aiCollapsePresetModels : t.aiExpandPresetModels}
             onClick={() => {
               setOpen((prev) => !prev);
               setFiltering(false);
@@ -271,7 +273,7 @@ const ModelComboBox: React.FC<ModelComboBoxProps> = ({
             className={`absolute right-1.5 flex h-6 w-6 items-center justify-center rounded-[5px] transition-colors cursor-pointer ${
               isDark
                 ? 'text-white/50 hover:bg-white/[0.08] hover:text-white/88'
-                : 'text-[#86868b] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                : 'text-[#8e8e93] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
             }`}
           >
             <ChevronDown
@@ -309,10 +311,10 @@ const ModelComboBox: React.FC<ModelComboBoxProps> = ({
                     selected
                       ? isDark
                         ? 'bg-[#0a84ff]/22 font-medium text-[#64d2ff]'
-                        : 'bg-[#0064dc]/10 font-medium text-[#0064dc]'
+                        : 'bg-[#007aff]/10 font-medium text-[#007aff]'
                       : isDark
                       ? 'text-white/88 hover:bg-white/[0.08]'
-                      : 'text-[#1d1d1f] hover:bg-black/[0.045]'
+                      : 'text-[#1c1c1e] hover:bg-black/[0.045]'
                   }`}
                 >
                   <span className="truncate">{modelName}</span>
@@ -323,10 +325,10 @@ const ModelComboBox: React.FC<ModelComboBoxProps> = ({
           ) : (
             <div
               className={`px-3 py-2.5 text-[12px] ${
-                isDark ? 'text-white/52' : 'text-[#86868b]'
+                isDark ? 'text-white/52' : 'text-[#8e8e93]'
               }`}
             >
-              未匹配到预设，可直接使用当前输入名称
+              {t.aiNoPresetModelHint}
             </div>
           )}
         </div>
@@ -734,10 +736,12 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
       savedUserCallName !== '');
 
   const greetingText = (() => {
-    if (!petEnabled) return '桌宠已隐藏，开启后回到桌面陪伴';
-    const u = userCallNameDraft.trim() || '你';
+    if (!petEnabled) return t.aiPetHiddenPreview;
+    const u = userCallNameDraft.trim() || t.aiPetDefaultUserPronoun;
     const n = petNameDraft.trim();
-    return n ? `嗨，${u}！我是${n}～` : `嗨，${u}！随时喊我哦～`;
+    return n
+      ? t.aiPetPreviewGreetingNamed.replace('{user}', u).replace('{name}', n)
+      : t.aiPetPreviewGreetingAnon.replace('{user}', u);
   })();
 
   const { primaryBtnClass, secondaryBtnClass, destructiveSubtleBtnClass, destructiveSolidBtnClass } =
@@ -749,17 +753,17 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
     : 'rounded-[18px] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] ring-1 ring-inset ring-black/[0.045]';
 
   const pillPrimaryClass = isDark
-    ? 'inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full bg-[#0a84ff] px-4.5 text-[12.5px] font-medium text-white shadow-[0_2px_8px_rgba(10,132,255,0.32),inset_0_0.5px_0_rgba(255,255,255,0.32)] transition-[transform,background-color] duration-100 hover:bg-[#1f8eff] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer'
-    : 'inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full bg-[#0064dc] px-4.5 text-[12.5px] font-medium text-white shadow-[0_2px_8px_rgba(0,100,220,0.24),inset_0_1px_0_rgba(255,255,255,0.3)] transition-[transform,background-color] duration-100 hover:bg-[#0058c4] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer';
+    ? 'inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full bg-[#0a84ff] px-4.5 text-[12.5px] font-medium text-white shadow-[0_2px_8px_rgba(10,132,255,0.32),inset_0_0.5px_0_rgba(255,255,255,0.32)] transition-[transform,background-color] duration-100 hover:bg-[#409cff] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer'
+    : 'inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full bg-[#007aff] px-4.5 text-[12.5px] font-medium text-white shadow-[0_2px_8px_rgba(0,100,220,0.24),inset_0_1px_0_rgba(255,255,255,0.3)] transition-[transform,background-color] duration-100 hover:bg-[#0a84ff] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer';
 
   const pillSecondaryClass = isDark
     ? 'inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full bg-white/[0.11] px-4 text-[12.5px] font-medium text-white/92 shadow-[inset_0_0.5px_0_rgba(255,255,255,0.14)] transition-[transform,background-color] duration-100 hover:bg-white/[0.17] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer'
-    : 'inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full bg-black/[0.05] px-4 text-[12.5px] font-medium text-[#1d1d1f] transition-[transform,background-color] duration-100 hover:bg-black/[0.09] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer';
+    : 'inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full bg-black/[0.05] px-4 text-[12.5px] font-medium text-[#1c1c1e] transition-[transform,background-color] duration-100 hover:bg-black/[0.09] active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer';
 
-  const mutedTextClass = isDark ? 'text-white/50' : 'text-[#86868b]';
+  const mutedTextClass = isDark ? 'text-white/50' : 'text-[#8e8e93]';
   const accentTextClass = isDark
     ? 'text-[#0a84ff] hover:text-[#409cff]'
-    : 'text-[#0064dc] hover:text-[#0052b5]';
+    : 'text-[#007aff] hover:text-[#0040dd]';
 
   const isEditingExisting = Boolean(
     editingConfig && configs.some((c) => c.id === editingConfig.id)
@@ -816,7 +820,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
           className={`mt-4 mb-3 max-w-[90%] truncate rounded-full px-3 py-1 text-[12px] font-medium ${
             isDark
               ? 'bg-[#3a3a3c]/95 text-white/92 ring-1 ring-inset ring-white/[0.1]'
-              : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08] shadow-sm'
+              : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.08] shadow-sm'
           }`}
         >
           {greetingText}
@@ -827,7 +831,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
         </div>
 
         <div className={`mt-2 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11.5px] ${mutedTextClass}`}>
-          <span>{petEnabled ? (petRoaming ? '自主漫游中' : '已驻留') : '已隐藏'}</span>
+          <span>{petEnabled ? (petRoaming ? t.aiPetStatusRoaming : t.aiPetStatusParked) : t.aiPetStatusHidden}</span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">{petSize} px</span>
           {petEnabled && (
@@ -852,7 +856,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
       >
         <section className={`${surfaceCardClass} space-y-3 p-4`}>
           <div className="flex items-center justify-between gap-2">
-            <h3 className={`text-[12px] font-semibold ${mutedTextClass}`}>称呼</h3>
+            <h3 className={`text-[12px] font-semibold ${mutedTextClass}`}>{t.aiPetSectionNaming}</h3>
             <button
               type="button"
               disabled={namingPet || !petEnabled}
@@ -935,7 +939,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
         </section>
 
         <section className={`${surfaceCardClass} flex flex-col justify-between space-y-3.5 p-4`}>
-          <h3 className={`text-[12px] font-semibold ${mutedTextClass}`}>外观</h3>
+          <h3 className={`text-[12px] font-semibold ${mutedTextClass}`}>{t.aiPetSectionAppearance}</h3>
 
           <div className="space-y-2">
             <div className={`text-[11.5px] ${mutedTextClass}`}>{t.aiPetColorLabel}</div>
@@ -956,7 +960,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
               <span className={mutedTextClass}>{t.aiPetSizeLabel}</span>
               <span
                 className={`font-medium tabular-nums ${
-                  isDark ? 'text-white/82' : 'text-[#1d1d1f]'
+                  isDark ? 'text-white/82' : 'text-[#1c1c1e]'
                 }`}
               >
                 {petSize} px
@@ -981,7 +985,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
       <section className={`${surfaceCardClass} divide-y ${isDark ? 'divide-white/[0.08]' : 'divide-black/[0.06]'}`}>
         <div className="flex items-center justify-between gap-4 px-4 py-3.5">
           <div className="min-w-0">
-            <div className={`text-[13px] font-medium ${isDark ? 'text-white/90' : 'text-[#1d1d1f]'}`}>
+            <div className={`text-[13px] font-medium ${isDark ? 'text-white/90' : 'text-[#1c1c1e]'}`}>
               {t.aiCalendarAutoApproveLabel}
             </div>
             <div className={`mt-0.5 text-[11.5px] ${mutedTextClass}`}>
@@ -997,7 +1001,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
         </div>
         <div className="flex items-center justify-between gap-4 px-4 py-3.5">
           <div className="min-w-0">
-            <div className={`text-[13px] font-medium ${isDark ? 'text-white/90' : 'text-[#1d1d1f]'}`}>
+            <div className={`text-[13px] font-medium ${isDark ? 'text-white/90' : 'text-[#1c1c1e]'}`}>
               {t.aiTodoAutoApproveLabel}
             </div>
             <div className={`mt-0.5 text-[11.5px] ${mutedTextClass}`}>
@@ -1017,13 +1021,13 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
         <div className="flex items-center justify-between gap-2 px-1">
           <h3
             className={`text-[12px] font-semibold ${
-              isDark ? 'text-white/82' : 'text-[#1d1d1f]/86'
+              isDark ? 'text-white/82' : 'text-[#1c1c1e]/86'
             }`}
           >
             {t.settingsSectionAiConnection}
           </h3>
           <span className={`text-[11px] ${mutedTextClass}`}>
-            {configs.length > 0 ? `共 ${configs.length} 个配置` : '尚未配置'}
+            {configs.length > 0 ? t.aiConfigCountSummary.replace('{count}', String(configs.length)) : t.aiConfigNoneSummary}
           </span>
         </div>
 
@@ -1048,7 +1052,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                       <div className="flex items-center gap-1.5">
                         <span
                           className={`truncate text-[12.5px] font-semibold ${
-                            isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                            isDark ? 'text-white/92' : 'text-[#1c1c1e]'
                           }`}
                         >
                           {activeConfig.name}
@@ -1061,7 +1065,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                                 : 'bg-black/[0.055] text-[#48484a]'
                             }`}
                           >
-                            视觉
+{t.aiVisionBadge}
                           </span>
                         )}
                       </div>
@@ -1101,7 +1105,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                               isAct
                                 ? isDark
                                   ? 'bg-[#0a84ff]/16'
-                                  : 'bg-[#0064dc]/[0.08]'
+                                  : 'bg-[#007aff]/[0.08]'
                                 : isDark
                                 ? 'hover:bg-white/[0.06]'
                                 : 'hover:bg-black/[0.04]'
@@ -1112,7 +1116,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                               <div className="min-w-0">
                                 <div
                                   className={`truncate text-[12.5px] font-medium ${
-                                    isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                                    isDark ? 'text-white/92' : 'text-[#1c1c1e]'
                                   }`}
                                 >
                                   {cfg.name}
@@ -1125,7 +1129,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                             {isAct && (
                               <Check
                                 className={`h-3.5 w-3.5 shrink-0 ${
-                                  isDark ? 'text-[#0a84ff]' : 'text-[#0064dc]'
+                                  isDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
                                 }`}
                               />
                             )}
@@ -1144,7 +1148,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                       className={`flex w-full items-center gap-2 px-3 py-2 text-[12px] font-medium transition-colors cursor-pointer ${
                         isDark
                           ? 'text-[#0a84ff] hover:bg-[#0a84ff]/12'
-                          : 'text-[#0064dc] hover:bg-[#0064dc]/[0.07]'
+                          : 'text-[#007aff] hover:bg-[#007aff]/[0.07]'
                       }`}
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -1173,7 +1177,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                   onClick={() => openEditEditor(activeConfig)}
                   className={`${pillSecondaryClass} h-[38px]`}
                 >
-                  编辑
+{t.aiConfigEditBtn}
                 </button>
                 <button
                   type="button"
@@ -1181,7 +1185,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                   className={`${pillPrimaryClass} h-[38px] px-4`}
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>新增</span>
+                  <span>{t.aiConfigAddBtn}</span>
                 </button>
               </div>
             </div>
@@ -1224,8 +1228,8 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
               onSubmit={(e) => void handleTestEditor(e)}
               className={`w-full max-w-[580px] rounded-[26px] p-6 sm:p-7 backdrop-blur-2xl backdrop-saturate-180 space-y-5 ${
                 isDark
-                  ? 'bg-[#242529]/92 text-white shadow-[0_32px_80px_rgba(0,0,0,0.58),0_0_0_0.5px_rgba(255,255,255,0.16),inset_0_1px_0_rgba(255,255,255,0.14)]'
-                  : 'bg-white/90 text-[#1d1d1f] shadow-[0_32px_84px_rgba(15,23,42,0.22),0_0_0_0.5px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.95)]'
+                  ? 'bg-[#242426]/92 text-white shadow-[0_32px_80px_rgba(0,0,0,0.58),0_0_0_0.5px_rgba(255,255,255,0.16),inset_0_1px_0_rgba(255,255,255,0.14)]'
+                  : 'bg-white/90 text-[#1c1c1e] shadow-[0_32px_84px_rgba(15,23,42,0.22),0_0_0_0.5px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.95)]'
               }`}
             >
               <div className="flex items-center justify-between gap-3">
@@ -1237,7 +1241,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                     {isEditingExisting ? t.aiConfigEdit : t.aiConfigAdd}
                   </h2>
                   <p className={`mt-1 text-[12px] ${mutedTextClass}`}>
-                    选择平台并填写密钥，支持下拉快选或自定义输入模型名
+                    {t.aiConfigDrawerSubtitle}
                   </p>
                 </div>
                 <button
@@ -1248,7 +1252,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                   className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-[transform,background-color] duration-100 active:scale-[0.94] cursor-pointer disabled:opacity-45 ${
                     isDark
                       ? 'bg-white/[0.1] text-white/78 hover:bg-white/[0.18]'
-                      : 'bg-black/[0.06] text-[#6e6e73] hover:bg-black/[0.1]'
+                      : 'bg-black/[0.06] text-[#6c6c70] hover:bg-black/[0.1]'
                   }`}
                 >
                   <X className="h-4 w-4" />
@@ -1273,7 +1277,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                           selected
                             ? isDark
                               ? 'bg-[#0a84ff]/20 text-[#64d2ff] shadow-[0_0_0_1.5px_rgba(10,132,255,0.65),inset_0_0.5px_0_rgba(255,255,255,0.16)]'
-                              : 'bg-[#0064dc]/[0.1] text-[#0064dc] shadow-[0_0_0_1.5px_rgba(0,100,220,0.45),inset_0_1px_0_rgba(255,255,255,0.75)]'
+                              : 'bg-[#007aff]/[0.1] text-[#007aff] shadow-[0_0_0_1.5px_rgba(0,100,220,0.45),inset_0_1px_0_rgba(255,255,255,0.75)]'
                             : isDark
                             ? 'bg-white/[0.06] text-white/82 hover:bg-white/[0.11]'
                             : 'bg-black/[0.04] text-[#3a3a3c] hover:bg-black/[0.075]'
@@ -1321,7 +1325,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                       className={`absolute right-2 flex h-7 w-7 items-center justify-center rounded-[8px] transition-colors cursor-pointer ${
                         isDark
                           ? 'text-white/50 hover:bg-white/[0.08] hover:text-white/88'
-                          : 'text-[#86868b] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                          : 'text-[#8e8e93] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
                       }`}
                     >
                       {showAiKey ? (
@@ -1369,7 +1373,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                     onClick={() => setAdvancedOpen((prev) => !prev)}
                     className="flex w-full items-center justify-between px-3.5 py-2.5 text-[12px] font-medium transition-colors hover:bg-black/[0.02] cursor-pointer disabled:cursor-default disabled:hover:bg-transparent"
                   >
-                    <span className={mutedTextClass}>高级选项 · 配置名称与接口地址</span>
+                    <span className={mutedTextClass}>{t.aiAdvancedOptionsLabel}</span>
                     <ChevronDown
                       className={`h-3.5 w-3.5 transition-transform ${mutedTextClass} ${
                         showAdvancedFields ? 'rotate-180' : ''
@@ -1434,7 +1438,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                   role="alert"
                   className={`rounded-[12px] px-3.5 py-2.5 text-[12px] leading-snug ${
                     isDark
-                      ? 'bg-[#ff453a]/16 text-[#ff8b84] ring-1 ring-inset ring-[#ff453a]/28'
+                      ? 'bg-[#ff453a]/16 text-[#ff6961] ring-1 ring-inset ring-[#ff453a]/28'
                       : 'bg-[#ff3b30]/[0.08] text-[#d70015] ring-1 ring-inset ring-[#ff3b30]/22'
                   }`}
                 >
@@ -1456,7 +1460,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                           onClick={() => handleDeleteConfig(editingConfig.id)}
                           className={`${destructiveSolidBtnClass} h-[34px] rounded-full px-4`}
                         >
-                          确认删除
+                          {t.aiConfirmDeleteBtn}
                         </button>
                         <button
                           type="button"
@@ -1477,7 +1481,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
                       </button>
                     )
                   ) : (
-                    <span className={`text-[11.5px] ${mutedTextClass}`}>密钥仅保存在本机浏览器</span>
+                    <span className={`text-[11.5px] ${mutedTextClass}`}>{t.aiKeyLocalOnlyHint}</span>
                   )}
                 </div>
 

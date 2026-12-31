@@ -212,31 +212,31 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
         return {
           label: t.accountSyncStatusSynced,
           dotClass: 'bg-[#34c759]',
-          colorClass: isDark ? 'text-white/85' : 'text-[#1d1d1f]',
+          colorClass: isDark ? 'text-white/85' : 'text-[#1c1c1e]',
         };
       case 'syncing':
         return {
           label: t.accountSyncStatusSyncing,
-          dotClass: 'bg-[#0064dc]',
-          colorClass: isDark ? 'text-white/85' : 'text-[#1d1d1f]',
+          dotClass: 'bg-[#007aff]',
+          colorClass: isDark ? 'text-white/85' : 'text-[#1c1c1e]',
         };
       case 'offline':
         return {
           label: t.accountSyncStatusOffline,
           dotClass: 'bg-[#ff9f0a]',
-          colorClass: isDark ? 'text-[#ffd60a]' : 'text-[#9a5b00]',
+          colorClass: isDark ? 'text-[#ffd60a]' : 'text-[#b25000]',
         };
       case 'conflict':
         return {
           label: t.accountSyncStatusConflict,
           dotClass: 'bg-[#ff9f0a]',
-          colorClass: isDark ? 'text-[#ffd60a]' : 'text-[#9a5b00]',
+          colorClass: isDark ? 'text-[#ffd60a]' : 'text-[#b25000]',
         };
       case 'disabled':
         return {
           label: t.accountSyncStatusDisabled,
           dotClass: isDark ? 'bg-white/35' : 'bg-black/30',
-          colorClass: isDark ? 'text-white/55' : 'text-[#6e6e73]',
+          colorClass: isDark ? 'text-white/55' : 'text-[#6c6c70]',
         };
       case 'error':
         return {
@@ -482,7 +482,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
           className={`flex min-w-0 items-start justify-between gap-2 rounded-[9px] px-3.5 py-2.5 text-[12px] leading-snug ${
             isDark
               ? 'bg-[#ff453a]/14 text-[#ff6961] ring-1 ring-inset ring-[#ff453a]/26'
-              : 'bg-[#ff3b30]/[0.08] text-[#c41411] ring-1 ring-inset ring-[#ff3b30]/20'
+              : 'bg-[#ff3b30]/[0.08] text-[#d70015] ring-1 ring-inset ring-[#ff3b30]/20'
           }`}
         >
           <span className="min-w-0 break-words">{mapErrorText(authCallbackError.code)}</span>
@@ -599,7 +599,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
                     className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] transition-colors cursor-pointer ${
                       isDark
                         ? 'text-white/46 hover:bg-white/[0.08] hover:text-white/88'
-                        : 'text-[#86868b] hover:bg-black/[0.05] hover:text-[#1d1d1f]'
+                        : 'text-[#8e8e93] hover:bg-black/[0.05] hover:text-[#1c1c1e]'
                     }`}
                   >
                     <Pencil className="h-3 w-3" />
@@ -610,7 +610,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
               {identitySubtitle && (
                 <div
                   className={`mt-0.5 truncate text-[11.5px] ${
-                    isDark ? 'text-white/48' : 'text-[#6e6e73]'
+                    isDark ? 'text-white/48' : 'text-[#6c6c70]'
                   }`}
                 >
                   {identitySubtitle}
@@ -658,7 +658,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
           <div className="flex min-w-0 items-center gap-2">
             <span
               className={`max-w-[190px] truncate text-[12.5px] ${
-                isDark ? 'text-white/68' : 'text-[#6e6e73]'
+                isDark ? 'text-white/68' : 'text-[#6c6c70]'
               }`}
             >
               {user.email}
@@ -683,7 +683,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
             className={`border-t px-3.5 py-2 text-[11.5px] break-all ${
               isDark
                 ? 'border-white/[0.08] bg-[#ff9f0a]/12 text-[#ffd60a]'
-                : 'border-black/[0.06] bg-[#ff9500]/[0.08] text-[#8f5300]'
+                : 'border-black/[0.06] bg-[#ff9500]/[0.08] text-[#b25000]'
             }`}
           >
             {t.accountPendingEmailHint.replace('{email}', user.pendingEmail)}
@@ -768,7 +768,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
           dark={isDark}
           divided
         >
-          <span className={`text-[12px] tabular-nums ${isDark ? 'text-white/58' : 'text-[#6e6e73]'}`}>
+          <span className={`text-[12px] tabular-nums ${isDark ? 'text-white/58' : 'text-[#6c6c70]'}`}>
             {formattedLastSync}
           </span>
         </SettingsRow>
@@ -804,7 +804,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
             {user.hasGoogleIdentity ? (
               <span
                 className={`text-[12.5px] ${
-                  isDark ? 'text-white/58' : 'text-[#6e6e73]'
+                  isDark ? 'text-white/58' : 'text-[#6c6c70]'
                 }`}
               >
                 {t.accountLinkGoogleLinkedText}
@@ -899,7 +899,7 @@ export const SyncStatusSection: React.FC<SyncStatusSectionProps> = ({
             className={`flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-[12px] ${
               isDark
                 ? 'border-white/[0.08] bg-[#ff453a]/12 text-[#ff6961]'
-                : 'border-black/[0.055] bg-[#ff3b30]/[0.07] text-[#c41411]'
+                : 'border-black/[0.055] bg-[#ff3b30]/[0.07] text-[#d70015]'
             }`}
           >
             <span className="min-w-0 break-words">{t.accountSignOutClearConfirm}</span>

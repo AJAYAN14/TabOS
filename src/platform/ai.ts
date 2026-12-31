@@ -1,4 +1,5 @@
 import type { AiPlatformId, AiSettings } from '../types';
+import { getT } from '../i18n';
 import {
   BUILTIN_AI_PLATFORMS,
   inferAiPlatformFromBaseUrl,
@@ -656,7 +657,7 @@ async function mapHttpErrorResponse(
   }
 
   if (isGemini && res.status === 404) {
-    detail = `模型不存在 (404): 请检查模型名称是否正确，建议尝试在末尾带上 -preview 后缀（如 gemini-3.1-pro-preview）。${detail ? ` ${detail}` : ''}`;
+    detail = `${getT().aiErrorGemini404}${detail ? ` ${detail}` : ''}`;
   }
 
   if (res.status === 401 || res.status === 403) {
@@ -1210,7 +1211,10 @@ export async function testAiConnection(
         ok: false,
         text: '',
         error: 'network_or_cors',
-        detail: `请求超时（>${Math.round(timeoutMs / 1000)}s），请检查网络代理或所选模型响应速度`,
+        detail: getT().aiErrorRequestTimeout.replace(
+          '{seconds}',
+          String(Math.round(timeoutMs / 1000))
+        ),
       };
     }
     if (!res.ok) {

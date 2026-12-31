@@ -162,14 +162,14 @@ export const CategoryExpandedPanel: React.FC<CategoryExpandedPanelProps> = ({
               <div className="flex min-w-0 items-center gap-2">
                 <h2
                   className={`truncate text-[22px] font-semibold tracking-[-0.02em] ${
-                    isDark ? 'text-white' : 'text-[#1d1d1f]'
+                    isDark ? 'text-white' : 'text-[#1c1c1e]'
                   }`}
                 >
                   {activePod.title}
                 </h2>
                 <span
                   className={`text-[12.5px] font-medium ${
-                    isDark ? 'text-white/45' : 'text-[#86868b]'
+                    isDark ? 'text-white/45' : 'text-[#8e8e93]'
                   }`}
                 >
                   {activePod.entries.length}
@@ -184,7 +184,7 @@ export const CategoryExpandedPanel: React.FC<CategoryExpandedPanelProps> = ({
                     className={`ml-0.5 flex h-7 w-7 items-center justify-center rounded-full transition cursor-pointer ${
                       isDark
                         ? 'text-white/55 hover:bg-white/[0.1] hover:text-white'
-                        : 'text-[#6e6e73] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
+                        : 'text-[#6c6c70] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
                     }`}
                   >
                     <Pencil className="h-3.5 w-3.5" />
@@ -199,7 +199,7 @@ export const CategoryExpandedPanel: React.FC<CategoryExpandedPanelProps> = ({
                   className={`inline-flex h-[32px] items-center gap-1 rounded-full px-3 text-[12px] font-medium transition cursor-pointer ${
                     isDark
                       ? 'bg-white/[0.1] hover:bg-white/[0.16] text-white/90'
-                      : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#1d1d1f]'
+                      : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#1c1c1e]'
                   }`}
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -211,8 +211,8 @@ export const CategoryExpandedPanel: React.FC<CategoryExpandedPanelProps> = ({
                   onClick={() => onAddPodFolderToDesktop(activePod.id)}
                   className={`inline-flex h-[32px] items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium text-white transition cursor-pointer ${
                     isDark
-                      ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-                      : 'bg-[#007aff] hover:bg-[#0066d6]'
+                      ? 'bg-[#0a84ff] hover:bg-[#409cff]'
+                      : 'bg-[#007aff] hover:bg-[#007aff]'
                   } ${
                     pushingKey === `cat-folder-${activePod.id}`
                       ? 'push-animation'

@@ -122,6 +122,8 @@ export const PRESET_SITES: PresetSite[] = [
   { title: 'LastPass', url: 'https://www.lastpass.com', background: '#D32D27', iconBg: '#d32d27', icon: './static/images/bookmarks/lastpass.svg', category: 'productivity' },
   { title: 'FlowUs', url: 'https://flowus.cn/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/flowus.png', category: 'productivity' },
   { title: 'ProcessOn', url: 'https://www.processon.com/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/processon.png', category: 'productivity' },
+  { title: 'XMind CN', url: 'https://xmind.cn/', background: '#FF3C00', iconBg: '#ff3c00', icon: './static/images/bookmarks/xmind.svg', category: 'productivity' },
+  { title: 'XMind', url: 'https://xmind.app/', background: '#FF3C00', iconBg: '#ff3c00', icon: './static/images/bookmarks/xmind.svg', category: 'productivity' },
   { title: 'boardmix', url: 'https://boardmix.cn/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/boardmix.png', category: 'productivity' },
   { title: '石墨文档', url: 'https://shimo.im/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/shimo.png', category: 'productivity' },
   { title: 'DeepL 翻译', url: 'https://www.deepl.com/', background: '#0F2B46', iconBg: '#ffffff', icon: './static/images/bookmarks/deepl.svg', category: 'productivity' },

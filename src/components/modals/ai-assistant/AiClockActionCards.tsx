@@ -71,7 +71,7 @@ export const AiClockActionCards: React.FC<AiClockActionCardsProps> = ({
       <div className="space-y-1.5 text-[12px]">
         <div
           className={`flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 ${
-            isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#007aff]/[0.06] text-[#1d1d1f]'
+            isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#007aff]/[0.06] text-[#1c1c1e]'
           }`}
         >
           <Globe className="h-4 w-4 shrink-0 text-[#ff9f0a]" />
@@ -81,7 +81,7 @@ export const AiClockActionCards: React.FC<AiClockActionCardsProps> = ({
               {p.isCustom && (
                 <span
                   className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
-                    isDark ? 'bg-white/[0.1] text-white/70' : 'bg-black/[0.06] text-[#6e6e73]'
+                    isDark ? 'bg-white/[0.1] text-white/70' : 'bg-black/[0.06] text-[#6c6c70]'
                   }`}
                 >
                   {t.aiAssistantWorldClockCustomZoneTag}
@@ -122,7 +122,7 @@ export const AiClockActionCards: React.FC<AiClockActionCardsProps> = ({
       <div className="space-y-1.5 text-[12px]">
         <div
           className={`flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 ${
-            isDark ? 'bg-[#ff453a]/10 text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1d1d1f]'
+            isDark ? 'bg-[#ff453a]/10 text-white/92' : 'bg-[#ff3b30]/[0.06] text-[#1c1c1e]'
           }`}
         >
           <Trash2 className="h-4 w-4 shrink-0 text-[#ff3b30]" />
@@ -164,7 +164,7 @@ export const AiClockActionCards: React.FC<AiClockActionCardsProps> = ({
                 });
               }}
               className={`font-medium cursor-pointer ${
-                isDark ? 'text-[#409cff] hover:text-[#66b2ff]' : 'text-[#007aff] hover:text-[#005ec4]'
+                isDark ? 'text-[#409cff] hover:text-[#1ea5fc]' : 'text-[#007aff] hover:text-[#005ec4]'
               }`}
             >
               {selectedCount === p.items.length
@@ -185,7 +185,7 @@ export const AiClockActionCards: React.FC<AiClockActionCardsProps> = ({
                     ? 'bg-[#ff453a]/12 text-white/92'
                     : 'bg-white/[0.04] text-white/55'
                   : item.selected
-                  ? 'bg-[#ff3b30]/[0.07] text-[#1d1d1f]'
+                  ? 'bg-[#ff3b30]/[0.07] text-[#1c1c1e]'
                   : 'bg-black/[0.03] text-[#8e8e93]'
               }`}
             >
@@ -240,7 +240,7 @@ export const AiClockActionCards: React.FC<AiClockActionCardsProps> = ({
         )}
         <div
           className={`rounded-[10px] px-3 py-2 space-y-1 ${
-            isDark ? 'bg-white/[0.05] text-white/90' : 'bg-black/[0.04] text-[#1d1d1f]'
+            isDark ? 'bg-white/[0.05] text-white/90' : 'bg-black/[0.04] text-[#1c1c1e]'
           }`}
         >
           <div className={`text-[10.5px] font-medium ${mutedText}`}>
@@ -251,7 +251,7 @@ export const AiClockActionCards: React.FC<AiClockActionCardsProps> = ({
               <span
                 key={city.cityId}
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                  isDark ? 'bg-white/[0.08] text-white/92' : 'bg-white text-[#1d1d1f] shadow-2xs'
+                  isDark ? 'bg-white/[0.08] text-white/92' : 'bg-white text-[#1c1c1e] shadow-2xs'
                 }`}
               >
                 <span className="text-[#ff9f0a] tabular-nums">{idx + 1}.</span>
@@ -269,7 +269,7 @@ export const AiClockActionCards: React.FC<AiClockActionCardsProps> = ({
     return (
       <div
         className={`rounded-[10px] px-3 py-2.5 text-[12px] space-y-1.5 ${
-          isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#007aff]/[0.06] text-[#1d1d1f]'
+          isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#007aff]/[0.06] text-[#1c1c1e]'
         }`}
       >
         <div className="flex items-center gap-2">
@@ -298,7 +298,7 @@ export const AiClockActionCards: React.FC<AiClockActionCardsProps> = ({
               <span
                 key={`${c.cityId}-${idx}`}
                 className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
-                  isDark ? 'bg-white/[0.08] text-white/88' : 'bg-white text-[#1d1d1f]'
+                  isDark ? 'bg-white/[0.08] text-white/88' : 'bg-white text-[#1c1c1e]'
                 }`}
               >
                 {c.cityLabel}
@@ -315,7 +315,7 @@ export const AiClockActionCards: React.FC<AiClockActionCardsProps> = ({
     return (
       <div
         className={`flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-[12px] ${
-          isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#007aff]/[0.06] text-[#1d1d1f]'
+          isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#007aff]/[0.06] text-[#1c1c1e]'
         }`}
       >
         <Globe className="h-4 w-4 shrink-0 text-[#ff9f0a]" />

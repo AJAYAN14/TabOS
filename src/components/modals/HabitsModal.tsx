@@ -37,9 +37,6 @@ import {
 
 const getHabitModalRadius = () => getViewportVminPx(3);
 
-const WEEKDAY_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-const WEEKDAY_ZH = ['一', '二', '三', '四', '五', '六', '日'];
-
 interface HabitFormDraft {
   mode: 'create' | 'edit';
   id?: string;
@@ -148,10 +145,10 @@ const ReminderTimeRow: React.FC<{
               !isPM
                 ? dark
                   ? 'bg-[#636366] text-white shadow-xs'
-                  : 'bg-white text-[#1d1d1f] shadow-xs'
+                  : 'bg-white text-[#1c1c1e] shadow-xs'
                 : dark
                 ? 'text-white/50'
-                : 'text-[#6e6e73]'
+                : 'text-[#6c6c70]'
             }`}
           >
             AM
@@ -163,10 +160,10 @@ const ReminderTimeRow: React.FC<{
               isPM
                 ? dark
                   ? 'bg-[#636366] text-white shadow-xs'
-                  : 'bg-white text-[#1d1d1f] shadow-xs'
+                  : 'bg-white text-[#1c1c1e] shadow-xs'
                 : dark
                 ? 'text-white/50'
-                : 'text-[#6e6e73]'
+                : 'text-[#6c6c70]'
             }`}
           >
             PM
@@ -365,7 +362,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
     ? recent14.reduce((acc, d) => acc + (activeDateSet.has(d.key) ? 1 : 0), 0)
     : 0;
 
-  const textSecondary = systemDark ? 'text-white/60' : 'text-[#6e6e73]';
+  const textSecondary = systemDark ? 'text-white/60' : 'text-[#6c6c70]';
   const textTertiary = systemDark ? 'text-white/40' : 'text-[#8e8e93]';
   const fillSoft = systemDark ? 'bg-white/[0.08]' : 'bg-black/[0.045]';
   const fillSoftHover = systemDark ? 'hover:bg-white/[0.13]' : 'hover:bg-black/[0.075]';
@@ -419,13 +416,13 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
     if (!draft) return;
     const nextErr: { title?: string; schedule?: string } = {};
     if (!draft.title.trim()) {
-      nextErr.title = isZh ? '请输入习惯名称' : 'Please enter habit name';
+      nextErr.title = t.habitValidationTitleRequired;
     }
     if (draft.timeframe === 'week' && draft.weekDays.length === 0) {
-      nextErr.schedule = isZh ? '请至少选择一天' : 'Select at least one weekday';
+      nextErr.schedule = t.habitValidationWeekdayRequired;
     }
     if (draft.timeframe === 'month' && draft.monthDays.length === 0) {
-      nextErr.schedule = isZh ? '请至少选择一个日期' : 'Select at least one day of month';
+      nextErr.schedule = t.habitValidationMonthdayRequired;
     }
     if (nextErr.title || nextErr.schedule) {
       setErrors(nextErr);
@@ -469,14 +466,14 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
     }
   };
 
-  const weekdays = isZh ? WEEKDAY_ZH : WEEKDAY_EN;
+  const weekdays = t.habitEmptyWeekdays.split(',');
 
   return (
     <div
       ref={backdropRef}
       aria-hidden={isDormantMinimized || undefined}
       inert={isDormantMinimized ? true : undefined}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c1e]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
       onMouseDown={(e) => {
@@ -497,8 +494,8 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
           style={{ fontFamily: MAC_SYSTEM_FONT }}
           className={`relative flex min-h-0 flex-1 flex-col overflow-hidden ${
             systemDark
-              ? 'bg-[#121214]/96 text-white ring-1 ring-inset ring-white/[0.12]'
-              : 'bg-[#f2f2f7]/96 text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08]'
+              ? 'bg-[#000000]/96 text-white ring-1 ring-inset ring-white/[0.12]'
+              : 'bg-[#f2f2f7]/96 text-[#1c1c1e] ring-1 ring-inset ring-black/[0.08]'
           } ${fullscreen ? 'rounded-none' : 'rounded-[3vmin]'}`}
         >
           <header
@@ -543,15 +540,15 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                   <Plus className="h-6 w-6" />
                 </div>
                 <p className={`text-sm ${textSecondary}`}>
-                  {isZh ? '暂无习惯' : 'No habits yet'}
+                  {t.habitEmptyList}
                 </p>
                 <button
                   type="button"
                   onClick={openCreate}
                   className={`rounded-full px-5 py-2 text-[13px] font-medium text-white transition active:scale-95 cursor-pointer ${
                     systemDark
-                      ? 'bg-[#0a84ff] hover:bg-[#0071e3]'
-                      : 'bg-[#007aff] hover:bg-[#0066d6]'
+                      ? 'bg-[#0a84ff] hover:bg-[#0a84ff]'
+                      : 'bg-[#007aff] hover:bg-[#007aff]'
                   }`}
                 >
                   {t.newHabit}
@@ -572,10 +569,10 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                   >
                     <div className="mb-4 flex items-center justify-between">
                       <h3 className="text-[15px] font-semibold tracking-[-0.015em]">
-                        {isZh ? '今日节律' : 'Daily Rhythm'}
+                        {t.habitDailyRhythm}
                       </h3>
                       <span className={`text-xs font-medium tabular-nums ${textTertiary}`}>
-                        {isZh ? '14 天周期' : '14-day window'}
+                        {t.habitWindow14Days}
                       </span>
                     </div>
 
@@ -589,7 +586,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                       />
                       <div className="flex flex-col items-end space-y-2.5 text-right">
                         <div>
-                          <div className={`text-xs ${textSecondary}`}>{isZh ? '完成' : 'Done'}</div>
+                          <div className={`text-xs ${textSecondary}`}>{t.habitStatDone}</div>
                           <div
                             className="text-xl font-semibold leading-tight tabular-nums"
                             style={{ color: palette.doneText }}
@@ -601,7 +598,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                           </div>
                         </div>
                         <div>
-                          <div className={`text-xs ${textSecondary}`}>{isZh ? '本周' : 'Week'}</div>
+                          <div className={`text-xs ${textSecondary}`}>{t.habitStatWeek}</div>
                           <div
                             className="text-xl font-semibold leading-tight tabular-nums"
                             style={{ color: palette.weekText }}
@@ -611,7 +608,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                         </div>
                         <div>
                           <div className={`text-xs ${textSecondary}`}>
-                            {isZh ? '连胜' : 'Streak'}
+                            {t.habitStatStreak}
                           </div>
                           <div
                             className="text-xl font-semibold leading-tight tabular-nums"
@@ -619,7 +616,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                           >
                             {stats.bestStreak}{' '}
                             <span className="text-xs font-normal opacity-75">
-                              {isZh ? '天' : 'd'}
+                              {t.habitUnitDayShort}
                             </span>
                           </div>
                         </div>
@@ -663,7 +660,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                             onClick={() => openEdit(activeHabit)}
                             className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition active:scale-95 cursor-pointer ${fillSoft} ${fillSoftHover}`}
                           >
-                            {isZh ? '编辑' : 'Edit'}
+                            {t.edit}
                           </button>
                         </div>
 
@@ -676,7 +673,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                         <div className="grid grid-cols-2 gap-3">
                           <div className={`rounded-2xl p-3 ${fillSoft}`}>
                             <div className={`text-xs ${textSecondary}`}>
-                              {isZh ? '14 天达成率' : '14-day rate'}
+                              {t.habitRate14Days}
                             </div>
                             <div
                               className="mt-1 text-xl font-semibold tabular-nums"
@@ -687,12 +684,12 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                           </div>
                           <div className={`rounded-2xl p-3 ${fillSoft}`}>
                             <div className={`text-xs ${textSecondary}`}>
-                              {isZh ? '当前连续' : 'Current streak'}
+                              {t.habitCurrentStreak}
                             </div>
                             <div className="mt-1 text-xl font-semibold tabular-nums">
                               {activeStreak}{' '}
                               <span className={`text-xs font-normal ${textSecondary}`}>
-                                {isZh ? '天' : 'd'}
+                                {t.habitUnitDayShort}
                               </span>
                             </div>
                           </div>
@@ -702,7 +699,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                       <div className="mt-auto space-y-3">
                         <div className="space-y-2">
                           <div className={`flex items-center justify-between text-xs ${textSecondary}`}>
-                            <span>{isZh ? '近 14 天记录' : 'Last 14 days'}</span>
+                            <span>{t.habitLast14Days}</span>
                             <span className={`tabular-nums ${textTertiary}`}>{activeDone14}/14</span>
                           </div>
                           <div className="grid grid-cols-7 gap-2">
@@ -742,7 +739,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                           className={`flex items-center justify-between gap-3 border-t pt-3 ${borderCls}`}
                         >
                           <span className={`shrink-0 text-xs ${textSecondary}`}>
-                            {isZh ? '提醒时间' : 'Reminders'}
+                            {t.reminder}
                           </span>
                           <div className="flex flex-wrap items-center justify-end gap-1.5">
                             {activeHabit.reminders.map((rem) => (
@@ -763,10 +760,10 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                 <div className="flex flex-col gap-4">
                   <div className="flex items-center justify-between px-1">
                     <h3 className="text-[17px] font-semibold tracking-[-0.015em]">
-                      {isZh ? '全部习惯' : 'All Habits'}
+                      {t.habitAllHabits}
                     </h3>
                     <span className={`text-xs tabular-nums ${textTertiary}`}>
-                      {isZh ? `${habits.length} 项` : `${habits.length} items`}
+                      {t.habitCountItems.replace('{count}', String(habits.length))}
                     </span>
                   </div>
 
@@ -862,7 +859,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                               {h.reminders[0]
                                 ? `${formatHabitReminderTime(h.reminders[0], timeFormat)} · `
                                 : ''}
-                              {isZh ? `${streak} 天连续` : `${streak}d streak`}
+                              {t.habitStreakBadge.replace('{count}', String(streak))}
                             </div>
                           </div>
 
@@ -903,8 +900,8 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                 onSubmit={handleSave}
                 className={`${suppressDraftFadeRef.current ? '' : 'animate-fade '}flex max-h-full w-full max-w-[540px] flex-col rounded-[22px] border p-6 shadow-2xl overflow-hidden ${
                   systemDark
-                    ? 'border-white/12 bg-[#242428] text-white'
-                    : 'border-black/[0.08] bg-[#f2f2f7] text-[#1d1d1f]'
+                    ? 'border-white/12 bg-[#242426] text-white'
+                    : 'border-black/[0.08] bg-[#f2f2f7] text-[#1c1c1e]'
                 }`}
               >
                 <div className="flex-1 overflow-y-auto space-y-4 pr-1">
@@ -934,7 +931,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                           setDraft({ ...draft, title: e.target.value });
                           setErrors((er) => ({ ...er, title: undefined }));
                         }}
-                        placeholder={isZh ? '习惯名称（最多 25 字）' : 'Habit name (max 25 chars)'}
+                        placeholder={t.habitNamePlaceholder}
                         className={`w-full px-3.5 py-2 text-[13px] ${macFieldClass(systemDark)}`}
                       />
                       {errors.title && (
@@ -972,9 +969,9 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                       value={draft.timeframe}
                       onChange={(timeframe) => setDraft({ ...draft, timeframe })}
                       options={[
-                        { id: 'day', label: isZh ? '按天' : 'Day' },
-                        { id: 'week', label: isZh ? '按周' : 'Week' },
-                        { id: 'month', label: isZh ? '按月' : 'Month' },
+                        { id: 'day', label: t.freqDaily },
+                        { id: 'week', label: t.freqWeekly },
+                        { id: 'month', label: t.freqMonthly },
                       ]}
                     />
 
@@ -984,8 +981,8 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                           systemDark ? 'bg-white/[0.06]' : 'bg-white border border-black/[0.06]'
                         }`}
                       >
-                        <span className={`text-xs ${systemDark ? 'text-white/75' : 'text-[#6e6e73]'}`}>
-                          {isZh ? '每 N 天重复' : 'Repeat every N days'}
+                        <span className={`text-xs ${systemDark ? 'text-white/75' : 'text-[#6c6c70]'}`}>
+                          {t.habitRepeatEveryNDays}
                         </span>
                         <div className="flex items-center gap-2">
                           <button
@@ -994,7 +991,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                               setDraft({ ...draft, dayPeriod: Math.max(1, draft.dayPeriod - 1) })
                             }
                             className={`flex h-7 w-7 items-center justify-center rounded-lg active:scale-95 cursor-pointer ${
-                              systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1d1d1f]'
+                              systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1c1c1e]'
                             }`}
                           >
                             <Minus className="h-3.5 w-3.5" />
@@ -1008,7 +1005,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                               setDraft({ ...draft, dayPeriod: Math.min(365, draft.dayPeriod + 1) })
                             }
                             className={`flex h-7 w-7 items-center justify-center rounded-lg active:scale-95 cursor-pointer ${
-                              systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1d1d1f]'
+                              systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1c1c1e]'
                             }`}
                           >
                             <Plus className="h-3.5 w-3.5" />
@@ -1094,7 +1091,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
 
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className={`text-xs ${systemDark ? 'text-white/75' : 'text-[#6e6e73]'}`}>
+                      <span className={`text-xs ${systemDark ? 'text-white/75' : 'text-[#6c6c70]'}`}>
                         {isZh
                           ? `每日提醒次数 (${draft.reminders.length})`
                           : `Reminders per day (${draft.reminders.length})`}
@@ -1104,7 +1101,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                           type="button"
                           onClick={() => setReminderCount(-1)}
                           className={`flex h-7 w-7 items-center justify-center rounded-lg active:scale-95 cursor-pointer ${
-                            systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1d1d1f]'
+                            systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1c1c1e]'
                           }`}
                         >
                           <Minus className="h-3.5 w-3.5" />
@@ -1113,7 +1110,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                           type="button"
                           onClick={() => setReminderCount(1)}
                           className={`flex h-7 w-7 items-center justify-center rounded-lg active:scale-95 cursor-pointer ${
-                            systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1d1d1f]'
+                            systemDark ? 'bg-white/10 text-white' : 'bg-black/[0.06] text-[#1c1c1e]'
                           }`}
                         >
                           <Plus className="h-3.5 w-3.5" />
@@ -1169,7 +1166,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                       className={`rounded-[9px] px-4 py-1.5 text-[12.5px] font-medium transition active:scale-[0.97] cursor-pointer ${
                         systemDark
                           ? 'bg-white/[0.1] text-white/85 hover:bg-white/[0.16]'
-                          : 'bg-black/[0.06] text-[#1d1d1f] hover:bg-black/[0.1]'
+                          : 'bg-black/[0.06] text-[#1c1c1e] hover:bg-black/[0.1]'
                       }`}
                     >
                       {t.cancel}
@@ -1179,8 +1176,8 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                       disabled={draft.reminders.length === 0}
                       className={`rounded-[9px] disabled:opacity-40 px-5 py-1.5 text-[12.5px] font-medium text-white transition active:scale-[0.97] cursor-pointer ${
                         systemDark
-                          ? 'bg-[#0a84ff] hover:bg-[#0071e3]'
-                          : 'bg-[#007aff] hover:bg-[#0066d6]'
+                          ? 'bg-[#0a84ff] hover:bg-[#0a84ff]'
+                          : 'bg-[#007aff] hover:bg-[#007aff]'
                       }`}
                     >
                       {draft.mode === 'create'
@@ -1205,8 +1202,8 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
               <div
                 className={`${suppressDraftFadeRef.current ? '' : 'animate-fade '}flex max-h-full w-full max-w-[500px] flex-col rounded-[20px] border p-6 space-y-4 shadow-2xl ${
                   systemDark
-                    ? 'border-white/12 bg-[#242428] text-white'
-                    : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                    ? 'border-white/12 bg-[#242426] text-white'
+                    : 'border-black/[0.08] bg-white text-[#1c1c1e]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -1219,7 +1216,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                       className={`h-7 w-7 rounded-full transition active:scale-95 cursor-pointer ${
                         draft.color === c
                           ? systemDark
-                            ? 'ring-2 ring-white ring-offset-2 ring-offset-[#242428]'
+                            ? 'ring-2 ring-white ring-offset-2 ring-offset-[#242426]'
                             : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-white'
                           : ''
                       }`}
@@ -1272,7 +1269,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                 className={`fixed z-[10050] w-[168px] rounded-[14px] p-1.5 backdrop-blur-2xl shadow-2xl border ${
                   systemDark
                     ? 'border-white/12 bg-[#2c2c2e]/95 text-white'
-                    : 'border-black/[0.08] bg-white/95 text-[#1d1d1f]'
+                    : 'border-black/[0.08] bg-white/95 text-[#1c1c1e]'
                 }`}
               >
                 <button
@@ -1307,7 +1304,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                   }`}
                 >
                   <Pencil className="h-3.5 w-3.5 opacity-75" />
-                  <span>{isZh ? '编辑习惯' : 'Edit Habit'}</span>
+                  <span>{t.editHabit}</span>
                 </button>
                 <div
                   className={`my-1 h-px ${systemDark ? 'bg-white/[0.10]' : 'bg-black/[0.07]'}`}
@@ -1325,7 +1322,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
                   }`}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  <span>{isZh ? '删除习惯' : 'Delete Habit'}</span>
+                  <span>{t.habitDeleteHabit}</span>
                 </button>
               </div>,
               document.body

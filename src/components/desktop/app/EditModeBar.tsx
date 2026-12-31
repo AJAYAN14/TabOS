@@ -32,7 +32,7 @@ export const EditModeBar: React.FC<EditModeBarProps> = ({
         aria-hidden="true"
         className={`pointer-events-none absolute inset-0 rounded-full border ${
           systemDark
-            ? 'border-white/[0.14] bg-[#1e1e22]/88 shadow-[0_12px_28px_rgba(0,0,0,0.42)]'
+            ? 'border-white/[0.14] bg-[#1c1c1e]/88 shadow-[0_12px_28px_rgba(0,0,0,0.42)]'
             : 'border-black/[0.08] bg-[#f4f4f7]/90 shadow-[0_10px_24px_rgba(15,23,42,0.16)]'
         }`}
         style={{
@@ -47,10 +47,10 @@ export const EditModeBar: React.FC<EditModeBarProps> = ({
           widgetGalleryOpen
             ? systemDark
               ? 'bg-white/[0.14] text-white'
-              : 'bg-black/[0.08] text-[#1d1d1f]'
+              : 'bg-black/[0.08] text-[#1c1c1e]'
             : systemDark
             ? 'text-white/88 hover:bg-white/[0.09]'
-            : 'text-[#1d1d1f] hover:bg-black/[0.055]'
+            : 'text-[#1c1c1e] hover:bg-black/[0.055]'
         }`}
       >
         <Plus className="h-3.5 w-3.5 stroke-[2.2]" />
@@ -60,7 +60,7 @@ export const EditModeBar: React.FC<EditModeBarProps> = ({
         type="button"
         onClick={onDone}
         className={`relative z-10 rounded-full px-4 h-[28px] text-[12.5px] font-medium text-white active:scale-[0.96] transition-colors cursor-pointer ${
-          systemDark ? 'bg-[#0a84ff] hover:bg-[#1e90ff]' : 'bg-[#007aff] hover:bg-[#0066d6]'
+          systemDark ? 'bg-[#0a84ff] hover:bg-[#409cff]' : 'bg-[#007aff] hover:bg-[#007aff]'
         }`}
       >
         {doneLabel}

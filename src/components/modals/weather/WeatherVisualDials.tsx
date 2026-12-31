@@ -1,14 +1,16 @@
+import { getIntlLocale, isZhLang, type SupportedLang } from '../../../i18n/types';
+import { useAppStore } from '../../../store/useAppStore';
 import React, { useId, useMemo } from 'react';
 import { ArrowDownRight, ArrowUpRight, Equal } from 'lucide-react';
 
 export const HeroHighLowStack: React.FC<{
   high: string;
   low: string;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   highLabel: string;
   lowLabel: string;
 }> = ({ high, low, lang, highLabel, lowLabel }) => {
-  if (lang !== 'zh-CN') {
+  if (!isZhLang(lang)) {
     return (
       <div className="mt-1 flex items-center gap-2.5 text-[15px] font-medium text-white/92 tabular-nums">
         <span>{`${highLabel}${high}°`}</span>
@@ -313,6 +315,7 @@ export const PressureDial: React.FC<{
   highLabel: string;
   trend?: 'rising' | 'falling' | 'steady' | null;
 }> = ({ pressure, unitLabel, lowLabel, highLabel, trend }) => {
+  const lang = useAppStore((s) => s.settings.lang);
   const val = Number(pressure);
   const clamped = Number.isFinite(val) ? Math.max(970, Math.min(1050, val)) : 1013;
   const ratio = (clamped - 970) / 80;
@@ -321,7 +324,9 @@ export const PressureDial: React.FC<{
   const pointerDeg = startDeg + ratio * sweepDeg;
 
   const ticks = useMemo(() => Array.from({ length: 33 }, (_, i) => startDeg + (i / 32) * sweepDeg), []);
-  const formattedVal = Number.isFinite(val) ? Math.round(val).toLocaleString('en-US') : pressure;
+  const formattedVal = Number.isFinite(val)
+    ? Math.round(val).toLocaleString(getIntlLocale(lang))
+    : pressure;
 
   return (
     <div className="relative mx-auto flex h-[92px] w-[112px] flex-col items-center justify-center select-none">

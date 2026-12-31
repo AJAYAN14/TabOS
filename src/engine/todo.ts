@@ -7,6 +7,7 @@ import type {
   TodoSmartView,
   TodoWidgetData,
 } from '../types';
+import { getIntlLocale, isZhLang, type SupportedLang } from '../i18n/types';
 
 export const DEFAULT_TODO_LIST_ID = 'reminders-default';
 
@@ -100,11 +101,11 @@ export const SMART_VIEW_META: Record<
   flagged: { color: '#ff9500', darkColor: '#ff9f0a' },
 };
 
-export function createDefaultTodoLists(lang: 'zh-CN' | 'en' = 'zh-CN'): TodoList[] {
+export function createDefaultTodoLists(lang: SupportedLang = 'zh-CN'): TodoList[] {
   return [
     {
       id: DEFAULT_TODO_LIST_ID,
-      name: lang === 'en' ? 'Reminders' : '提醒事项',
+      name: isZhLang(lang) ? '提醒事项' : 'Reminders',
       color: '#007aff',
       icon: 'list',
       createdAt: 0,
@@ -114,7 +115,7 @@ export function createDefaultTodoLists(lang: 'zh-CN' | 'en' = 'zh-CN'): TodoList
 
 export function normalizeTodoLists(
   raw: unknown,
-  lang: 'zh-CN' | 'en' = 'zh-CN'
+  lang: SupportedLang = 'zh-CN'
 ): TodoList[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     return createDefaultTodoLists(lang);
@@ -131,7 +132,7 @@ export function normalizeTodoLists(
   }
   return valid.map((it) => ({
     id: it.id,
-    name: it.name.trim() || (lang === 'en' ? 'Reminders' : '提醒事项'),
+    name: it.name.trim() || (isZhLang(lang) ? '提醒事项' : 'Reminders'),
     color: typeof it.color === 'string' && it.color ? it.color : '#007aff',
     icon: TODO_LIST_ICONS.includes(it.icon) ? it.icon : 'list',
     createdAt: typeof it.createdAt === 'number' ? it.createdAt : 0,
@@ -497,7 +498,7 @@ export function computeTodoCounts(
 export function formatDueBadge(
   dueDate: string | undefined,
   dueTime: string | undefined,
-  lang: 'zh-CN' | 'en',
+  lang: SupportedLang,
   now: Date = new Date()
 ): { label: string; overdue: boolean } | null {
   if (!dueDate) return null;
@@ -507,18 +508,23 @@ export function formatDueBadge(
 
   let datePart = dueDate;
   if (dueDate === todayKey) {
-    datePart = lang === 'zh-CN' ? '今天' : 'Today';
+    datePart = isZhLang(lang) ? '今天' : 'Today';
   } else if (dueDate === tomorrowKey) {
-    datePart = lang === 'zh-CN' ? '明天' : 'Tomorrow';
+    datePart = isZhLang(lang) ? '明天' : 'Tomorrow';
   } else if (dueDate === yesterdayKey) {
-    datePart = lang === 'zh-CN' ? '昨天' : 'Yesterday';
+    datePart = isZhLang(lang) ? '昨天' : 'Yesterday';
   } else {
     const [y, m, d] = dueDate.split('-').map(Number);
     if (y && m && d) {
-      if (y === now.getFullYear()) {
-        datePart = lang === 'zh-CN' ? `${m}月${d}日` : `${m}/${d}`;
+      if (isZhLang(lang)) {
+        datePart = y === now.getFullYear() ? `${m}月${d}日` : `${y}/${m}/${d}`;
       } else {
-        datePart = lang === 'zh-CN' ? `${y}/${m}/${d}` : `${m}/${d}/${y}`;
+        const dt = new Date(y, m - 1, d);
+        datePart = new Intl.DateTimeFormat(getIntlLocale(lang), {
+          ...(y === now.getFullYear() ? {} : { year: 'numeric' }),
+          month: 'numeric',
+          day: 'numeric',
+        }).format(dt);
       }
     }
   }

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Folder } from 'lucide-react';
 import type { NoteItem, NotepadWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
-import { useT } from '../../i18n';
+import { getIntlLocale, normalizeLang, useT } from '../../i18n';
 import { loadImageFromDB } from '../../platform/storage';
 import {
   MAC_SYSTEM_FONT,
@@ -42,9 +42,8 @@ function getNoteTimestamp(note: NoteItem): number | null {
   return note.dateModified ?? note.dateAdded ?? null;
 }
 
-function formatAttachmentCount(count: number, lang: string): string {
-  if (lang === 'zh-CN') return `${count}个附件`;
-  return count === 1 ? '1 attachment' : `${count} attachments`;
+function formatAttachmentCount(count: number, template: string): string {
+  return template.replace('{count}', String(count));
 }
 
 function getFirstImageAttachmentId(note: NoteItem): string | null {
@@ -72,7 +71,7 @@ function formatWidgetShortDate(
     return yesterdayLabel;
   }
   if (diffDays < 7) {
-    return new Intl.DateTimeFormat(lang === 'zh-CN' ? 'zh-CN' : 'en-US', {
+    return new Intl.DateTimeFormat(getIntlLocale(normalizeLang(lang)), {
       weekday: 'short',
     }).format(date);
   }
@@ -190,9 +189,9 @@ export const NotepadWidget: React.FC<NotepadWidgetProps> = ({
     backgroundColor: isDark ? '#d4aa00' : '#ffd000',
   };
 
-  const textPrimary = isDark ? 'text-white/94' : 'text-[#1d1d1f]';
+  const textPrimary = isDark ? 'text-white/94' : 'text-[#1c1c1e]';
   const textSecondary = isDark ? 'text-white/54' : 'text-[#8e8e93]';
-  const textEmpty = isDark ? 'text-white/55' : 'text-[#6e6e73]';
+  const textEmpty = isDark ? 'text-white/55' : 'text-[#6c6c70]';
   const textTime = isDark ? 'text-white/44' : 'text-[#98989d]';
   const dividerClass = isDark ? 'border-white/[0.10]' : 'border-black/[0.08]';
   const skeletonBarColor = isDark ? 'rgba(255,255,255,0.12)' : '#efeff2';
@@ -212,7 +211,7 @@ export const NotepadWidget: React.FC<NotepadWidgetProps> = ({
     const cleanBody = parsedBody.replace(/\n+/g, ' ').trim();
     if (cleanBody) return cleanBody;
     const attCount = note.attachments?.length ?? 0;
-    if (attCount > 0) return formatAttachmentCount(attCount, lang);
+    if (attCount > 0) return formatAttachmentCount(attCount, t.widgetAttachmentCount);
     return t.notepadNoAdditionalText;
   };
 

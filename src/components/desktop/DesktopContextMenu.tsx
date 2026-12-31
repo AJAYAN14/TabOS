@@ -178,7 +178,7 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
     },
   ];
 
-  const menuSurfaceClass = systemDark ? 'text-white/92' : 'text-[#1d1d1f]';
+  const menuSurfaceClass = systemDark ? 'text-white/92' : 'text-[#1c1c1e]';
 
   return (
     <GlassSurface

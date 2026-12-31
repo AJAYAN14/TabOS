@@ -7,7 +7,7 @@ import {
 } from '../../../platform/browser';
 import { getAppleIconRadiusPx, useSquircle } from '../../../hooks/useSquircle';
 import { useStoredImage } from '../../../hooks/useStoredImage';
-import { useT } from '../../../i18n';
+import { useT, type SupportedLang } from '../../../i18n';
 import type {
   BookmarkData,
   BookmarkPreviewType,
@@ -61,7 +61,7 @@ function resolveBookmarkIconSrc(icon?: string): string | undefined {
 
 interface ManualBookmarkPaneProps {
   mode?: 'create' | 'edit';
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   isDark?: boolean;
   nameInputRef: React.RefObject<HTMLInputElement | null>;
   bmTitle: string;
@@ -116,7 +116,7 @@ export const ManualBookmarkPane: React.FC<ManualBookmarkPaneProps> = ({
 
   const inputBaseClass = isDark
     ? 'bg-white/[0.08] border-white/[0.12] text-white placeholder:text-white/38 focus:border-[#0a84ff] focus:bg-white/[0.11]'
-    : 'bg-white/85 border-black/[0.09] text-[#1d1d1f] placeholder:text-black/36 focus:border-[#007aff] focus:bg-white';
+    : 'bg-white/85 border-black/[0.09] text-[#1c1c1e] placeholder:text-black/36 focus:border-[#007aff] focus:bg-white';
 
   return (
     <form onSubmit={onSubmit} className="w-full space-y-3.5">
@@ -229,8 +229,8 @@ export const ManualBookmarkPane: React.FC<ManualBookmarkPaneProps> = ({
           type="submit"
           className={`h-[38px] rounded-[11px] px-6 text-[13.5px] font-medium text-white transition-colors cursor-pointer ${
             isDark
-              ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-              : 'bg-[#007aff] hover:bg-[#0066d6]'
+              ? 'bg-[#0a84ff] hover:bg-[#409cff]'
+              : 'bg-[#007aff] hover:bg-[#007aff]'
           }`}
         >
           {t.save}
@@ -320,7 +320,7 @@ const BookmarkIconArtwork: React.FC<BookmarkArtworkProps> = ({
   const resolvedLetterColor = appearance.tileBg
     ? appearance.letterFill
     : isLightHexColor(letterBg)
-    ? '#1d1d1f'
+    ? '#1c1c1e'
     : '#ffffff';
 
   const imgSrc = showFullImage
@@ -485,7 +485,7 @@ export const AppLibrarySiteTile: React.FC<AppLibrarySiteTileProps> = ({
           className={`w-full truncate text-center text-[12px] font-medium leading-tight select-none ${
             isDark
               ? 'text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
-              : 'text-[#1d1d1f] drop-shadow-[0_1px_1px_rgba(255,255,255,0.55)]'
+              : 'text-[#1c1c1e] drop-shadow-[0_1px_1px_rgba(255,255,255,0.55)]'
           }`}
         >
           {entry.data.title}
@@ -718,7 +718,7 @@ export const AppLibraryCategoryPod: React.FC<AppLibraryCategoryPodProps> = ({
         className={`max-w-full truncate px-2 text-center text-[13.5px] font-medium tracking-[-0.01em] cursor-pointer focus:outline-none ${
           isDark
             ? 'text-white/92 drop-shadow-[0_1px_3px_rgba(0,0,0,0.5)] hover:text-white'
-            : 'text-[#1d1d1f] drop-shadow-[0_1px_2px_rgba(255,255,255,0.65)] hover:text-black'
+            : 'text-[#1c1c1e] drop-shadow-[0_1px_2px_rgba(255,255,255,0.65)] hover:text-black'
         }`}
       >
         {title}

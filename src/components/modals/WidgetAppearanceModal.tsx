@@ -555,8 +555,8 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
     applySearchCategories(next);
   };
 
-  const labelClass = systemDark ? 'text-white/62' : 'text-[#6e6e73]';
-  const rowTitleClass = systemDark ? 'text-white/90' : 'text-[#1d1d1f]';
+  const labelClass = systemDark ? 'text-white/62' : 'text-[#6c6c70]';
+  const rowTitleClass = systemDark ? 'text-white/90' : 'text-[#1c1c1e]';
   const dividerClass = systemDark ? 'border-white/[0.08]' : 'border-black/[0.06]';
   const groupCardClass = systemDark
     ? 'rounded-[12px] bg-white/[0.055] ring-1 ring-inset ring-white/[0.07]'
@@ -650,7 +650,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
       }}
       className={`fixed z-[10950] select-none ${
         isClosing ? 'pointer-events-none' : ''
-      } ${systemDark ? 'text-white/92' : 'text-[#1d1d1f]'}`}
+      } ${systemDark ? 'text-white/92' : 'text-[#1c1c1e]'}`}
     >
         <div className="flex items-center justify-between gap-2 px-0.5 pb-0.5">
           <div className="flex items-center gap-2 min-w-0">
@@ -670,7 +670,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
             className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
               systemDark
                 ? 'bg-white/[0.10] text-white/65 hover:bg-white/[0.18] hover:text-white'
-                : 'bg-black/[0.06] text-[#6e6e73] hover:bg-black/[0.11] hover:text-[#1d1d1f]'
+                : 'bg-black/[0.06] text-[#6c6c70] hover:bg-black/[0.11] hover:text-[#1c1c1e]'
             }`}
           >
             <X className="h-3.5 w-3.5 stroke-[2.3]" />
@@ -836,7 +836,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                               active
                                 ? systemDark
                                   ? 'bg-[#636366] text-white shadow-xs'
-                                  : 'bg-white text-[#1d1d1f] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                                  : 'bg-white text-[#1c1c1e] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
                                 : systemDark
                                 ? 'text-white/70 hover:bg-white/[0.07]'
                                 : 'text-[#48484a] hover:bg-black/[0.05]'
@@ -932,7 +932,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                         choice.active
                           ? systemDark
                             ? 'bg-white/[0.11] text-white'
-                            : 'bg-white text-[#1d1d1f] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                            : 'bg-white text-[#1c1c1e] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
                           : systemDark
                           ? 'text-white/78 hover:bg-white/[0.06]'
                           : 'text-[#3a3a3c] hover:bg-black/[0.04]'
@@ -1001,7 +1001,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                           active
                             ? systemDark
                               ? 'bg-white/[0.11] text-white'
-                              : 'bg-white text-[#1d1d1f] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                              : 'bg-white text-[#1c1c1e] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
                             : systemDark
                             ? 'text-white/78 hover:bg-white/[0.06]'
                             : 'text-[#3a3a3c] hover:bg-black/[0.04]'
@@ -1131,6 +1131,24 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                 )}
               </div>
             )}
+            {countdownData.mode === 'timer' && (
+              <CountdownTimerDurationSection
+                durationSec={countdownData.durationSec ?? 1500}
+                accentColor={countdownData.accentColor || COUNTDOWN_COLORS[0]}
+                systemDark={systemDark}
+                labelClass={labelClass}
+                onApplyMinutes={(minutes) => {
+                  const clampedMin = Math.max(1, Math.min(180, Math.round(minutes)));
+                  const sec = clampedMin * 60;
+                  onUpdateData({
+                    durationSec: sec,
+                    remainingSec: sec,
+                    status: 'idle',
+                    endTime: null,
+                  });
+                }}
+              />
+            )}
             <div className="px-3 py-2.5 space-y-2">
               <div className={`text-[11.5px] font-medium ${labelClass}`}>
                 {t.countdownAccentColor}
@@ -1151,7 +1169,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                         active
                           ? 'ring-2 ring-offset-2 ring-[#007aff] scale-105'
                           : 'hover:scale-110'
-                      } ${systemDark ? 'ring-offset-[#26262a]' : 'ring-offset-[#f2f2f6]'}`}
+                      } ${systemDark ? 'ring-offset-[#242426]' : 'ring-offset-[#f2f2f7]'}`}
                     />
                   );
                 })}
@@ -1268,7 +1286,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                                   ? 'cursor-default opacity-20'
                                   : systemDark
                                   ? 'cursor-pointer text-white/60 hover:bg-white/12 hover:text-white'
-                                  : 'cursor-pointer text-[#6e6e73] hover:bg-black/[0.07] hover:text-[#1d1d1f]'
+                                  : 'cursor-pointer text-[#6c6c70] hover:bg-black/[0.07] hover:text-[#1c1c1e]'
                               }`}
                             >
                               <ArrowUp className="h-3 w-3" />
@@ -1283,7 +1301,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                                   ? 'cursor-default opacity-20'
                                   : systemDark
                                   ? 'cursor-pointer text-white/60 hover:bg-white/12 hover:text-white'
-                                  : 'cursor-pointer text-[#6e6e73] hover:bg-black/[0.07] hover:text-[#1d1d1f]'
+                                  : 'cursor-pointer text-[#6c6c70] hover:bg-black/[0.07] hover:text-[#1c1c1e]'
                               }`}
                             >
                               <ArrowDown className="h-3 w-3" />
@@ -1332,6 +1350,111 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
         )}
     </GlassSurface>,
     document.body
+  );
+};
+
+interface CountdownTimerDurationSectionProps {
+  durationSec: number;
+  accentColor: string;
+  systemDark: boolean;
+  labelClass: string;
+  onApplyMinutes: (minutes: number) => void;
+}
+
+const POPOVER_TIMER_PRESETS = [5, 15, 25, 45, 60] as const;
+
+const CountdownTimerDurationSection: React.FC<CountdownTimerDurationSectionProps> = ({
+  durationSec,
+  accentColor,
+  systemDark,
+  labelClass,
+  onApplyMinutes,
+}) => {
+  const t = useT();
+  const [customMinutes, setCustomMinutes] = useState('');
+  const safeTotalSec = Math.max(60, durationSec);
+  const currentMinutes = Math.round(safeTotalSec / 60);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = Number(customMinutes);
+    if (!Number.isNaN(parsed) && parsed > 0) {
+      onApplyMinutes(parsed);
+      setCustomMinutes('');
+    }
+  };
+
+  return (
+    <div className="px-3 py-2.5 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className={`text-[11.5px] font-medium ${labelClass}`}>
+          {t.countdownDuration}
+        </span>
+        <span
+          className={`text-[11px] font-semibold tabular-nums ${
+            systemDark ? 'text-white/72' : 'text-[#3a3a3c]'
+          }`}
+        >
+          {currentMinutes} {t.countdownMinutes}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {POPOVER_TIMER_PRESETS.map((min) => {
+          const active = safeTotalSec === min * 60;
+          return (
+            <button
+              key={min}
+              type="button"
+              onClick={() => onApplyMinutes(min)}
+              style={active ? { backgroundColor: accentColor } : undefined}
+              className={`rounded-full px-2.5 py-1 text-[11.5px] font-medium tabular-nums transition active:scale-[0.96] cursor-pointer ${
+                active
+                  ? 'text-white shadow-xs'
+                  : systemDark
+                  ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
+                  : 'bg-black/[0.05] text-[#3a3a3c] hover:bg-black/[0.09]'
+              }`}
+            >
+              {min}m
+            </button>
+          );
+        })}
+      </div>
+      <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
+        <input
+          type="number"
+          min={1}
+          max={180}
+          value={customMinutes}
+          onChange={(e) => setCustomMinutes(e.target.value)}
+          placeholder={t.countdownCustomMinutes}
+          className={`min-w-0 flex-1 rounded-[8px] border px-2.5 py-1 text-[12px] tabular-nums outline-none transition ${
+            systemDark
+              ? 'border-white/10 bg-white/[0.06] text-white placeholder:text-white/35 focus:border-white/30'
+              : 'border-black/[0.08] bg-white text-[#1c1c1e] placeholder:text-[#8e8e93] focus:border-black/25'
+          }`}
+        />
+        <button
+          type="submit"
+          disabled={!customMinutes.trim() || Number(customMinutes) <= 0}
+          aria-label={t.countdownDuration}
+          style={
+            customMinutes.trim() && Number(customMinutes) > 0
+              ? { backgroundColor: accentColor }
+              : undefined
+          }
+          className={`flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[8px] transition active:scale-[0.95] ${
+            customMinutes.trim() && Number(customMinutes) > 0
+              ? 'text-white cursor-pointer hover:opacity-92'
+              : systemDark
+              ? 'bg-white/[0.06] text-white/30 cursor-not-allowed'
+              : 'bg-black/[0.04] text-black/25 cursor-not-allowed'
+          }`}
+        >
+          <Check className="h-3.5 w-3.5 stroke-[2.6]" />
+        </button>
+      </form>
+    </div>
   );
 };
 
@@ -1417,7 +1540,7 @@ const ClockEditorSection: React.FC<ClockEditorSectionProps> = ({
     setDragIndex(null);
   };
 
-  const orangeText = systemDark ? 'text-[#ff9f0a]' : 'text-[#e67700]';
+  const orangeText = systemDark ? 'text-[#ff9f0a]' : 'text-[#fd820b]';
   const rowDivider = systemDark ? 'divide-white/[0.08]' : 'divide-black/[0.06]';
 
   return (
@@ -1524,7 +1647,7 @@ const ClockEditorSection: React.FC<ClockEditorSectionProps> = ({
               className={`w-full rounded-[8px] border py-1.5 pl-8 pr-2.5 text-[12px] outline-none ${
                 systemDark
                   ? 'border-white/10 bg-white/[0.06] text-white placeholder:text-white/35 focus:border-[#ff9f0a]/60'
-                  : 'border-black/[0.08] bg-white text-[#1d1d1f] placeholder:text-[#8e8e93] focus:border-[#ff9500]/60'
+                  : 'border-black/[0.08] bg-white text-[#1c1c1e] placeholder:text-[#8e8e93] focus:border-[#ff9500]/60'
               }`}
             />
           </div>
@@ -1550,7 +1673,7 @@ const ClockEditorSection: React.FC<ClockEditorSectionProps> = ({
                     }`}
                   >
                     <span className="truncate">
-                      <span className={systemDark ? 'text-white/92' : 'text-[#1d1d1f]'}>
+                      <span className={systemDark ? 'text-white/92' : 'text-[#1c1c1e]'}>
                         {name}
                       </span>
                       <span className={`ml-1.5 text-[11px] ${labelClass}`}>{region}</span>

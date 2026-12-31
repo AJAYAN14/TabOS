@@ -71,6 +71,13 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
   const is1x1 = widthCells === 1 && heightCells === 1;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
 
+  const resolveShortcutLabel = (item: ShortcutActionItem): string => {
+    if (item.id === 'sc-dev' && item.label === '工作台') return t.widgetShortcutWorkspace;
+    if (item.id === 'sc-theme' && item.label === '深浅外观') return t.widgetShortcutAppearance;
+    if (item.id === 'sc-settings' && item.label === '系统设置') return t.widgetShortcutSettings;
+    return item.label;
+  };
+
   const items = filterSupportedShortcutItems(data.items);
   const visibleItems = is1x1 ? items.slice(0, 1) : is2x2 ? items.slice(0, 4) : items.slice(0, 2);
 
@@ -133,7 +140,7 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
             </div>
             <Zap className="h-[8cqmin] w-[8cqmin] opacity-70" />
           </div>
-          <div className="truncate text-[clamp(11px,8.2cqmin,16px)] font-semibold leading-tight">{first.label}</div>
+          <div className="truncate text-[clamp(11px,8.2cqmin,16px)] font-semibold leading-tight">{resolveShortcutLabel(first)}</div>
         </div>
       </div>
     );
@@ -144,7 +151,7 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
       onClick={onOpenModal}
       style={surfaceStyle}
       className={`h-full w-full cursor-pointer select-none overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} ${
-        isDark ? 'text-white' : 'text-[#1d1d1f]'
+        isDark ? 'text-white' : 'text-[#1c1c1e]'
       }`}
     >
       <div className={`flex h-full w-full flex-col justify-between ${is2x2 ? 'p-[4.5cqmin]' : 'p-[6.5cqmin]'}`}>
@@ -189,7 +196,7 @@ export const ShortcutsWidget: React.FC<ShortcutsWidgetProps> = ({
                 )}
               </div>
               <span className={`truncate font-semibold leading-tight ${is2x2 ? 'text-[clamp(11px,3.6cqmin,14.5px)]' : 'text-[clamp(11px,6.8cqmin,14px)]'}`}>
-                {item.label}
+                {resolveShortcutLabel(item)}
               </span>
             </button>
           ))}

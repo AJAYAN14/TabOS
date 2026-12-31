@@ -131,7 +131,7 @@ const AiFileAttachmentCard: React.FC<AiFileAttachmentCardProps> = ({
       className={`flex w-[262px] max-w-full items-center gap-2.5 rounded-2xl rounded-br-md border px-3 py-2 ${
         isDark
           ? 'border-white/[0.11] bg-[#222225]'
-          : 'border-black/[0.08] bg-[#f7f7f8]'
+          : 'border-black/[0.08] bg-[#f2f2f7]'
       }`}
     >
       <AiFilePaperIcon name={attachment.name} isDark={isDark} />
@@ -139,14 +139,14 @@ const AiFileAttachmentCard: React.FC<AiFileAttachmentCardProps> = ({
       <div className="min-w-0 flex-1 text-left">
         <div
           className={`truncate text-[13px] font-medium leading-[18px] ${
-            isDark ? 'text-[#f5f5f7]' : 'text-[#1d1d1f]'
+            isDark ? 'text-[#f2f2f7]' : 'text-[#1c1c1e]'
           }`}
         >
           {displayName}
         </div>
         <div
           className={`mt-0.5 flex items-center gap-1.5 text-[11.5px] leading-[15px] tabular-nums ${
-            isDark ? 'text-white/48' : 'text-[#6e6e73]'
+            isDark ? 'text-white/48' : 'text-[#6c6c70]'
           }`}
         >
           <span>{extLabel}</span>
@@ -239,7 +239,7 @@ export const AiMessageItem: React.FC<AiMessageItemProps> = ({
     isLatestAssistant && !sending && aiReady && idx > 0;
   const msgActionBtnCls = isDark
     ? 'text-[#8e8e93] hover:bg-white/[0.08] hover:text-white'
-    : 'text-[#8e8e93] hover:bg-black/[0.06] hover:text-[#1d1d1f]';
+    : 'text-[#8e8e93] hover:bg-black/[0.06] hover:text-[#1c1c1e]';
 
   const showBubble =
     Boolean(displayUserText) ||
@@ -305,8 +305,8 @@ export const AiMessageItem: React.FC<AiMessageItemProps> = ({
                 isUser
                   ? `whitespace-pre-wrap rounded-2xl rounded-br-md px-4 py-2.5 ${
                       isDark
-                        ? 'bg-[#f5f5f7] text-[#1d1d1f]'
-                        : 'bg-[#1d1d1f] text-white'
+                        ? 'bg-[#f2f2f7] text-[#1c1c1e]'
+                        : 'bg-[#1c1c1e] text-white'
                     }`
                   : isDark
                   ? 'text-[#e5e5ea]'

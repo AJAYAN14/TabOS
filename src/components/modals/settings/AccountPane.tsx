@@ -42,10 +42,10 @@ export const AccountPane: React.FC<AccountPaneProps> = ({ isDark, onStatusMsg })
         />
         <SettingsGroup title={t.settingsNavAccount} dark={isDark}>
           <div className="flex items-start gap-3 px-4 py-4">
-            <CloudOff className={`mt-0.5 h-5 w-5 shrink-0 ${isDark ? 'text-white/50' : 'text-[#86868b]'}`} />
+            <CloudOff className={`mt-0.5 h-5 w-5 shrink-0 ${isDark ? 'text-white/50' : 'text-[#8e8e93]'}`} />
             <div className="space-y-1">
               <div className="text-[13px] font-semibold">{t.accountUnconfiguredTitle}</div>
-              <p className={`text-[12px] leading-relaxed ${isDark ? 'text-white/58' : 'text-[#6e6e73]'}`}>
+              <p className={`text-[12px] leading-relaxed ${isDark ? 'text-white/58' : 'text-[#6c6c70]'}`}>
                 {t.accountUnconfiguredDesc}
               </p>
             </div>

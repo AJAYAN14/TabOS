@@ -1,3 +1,4 @@
+import type { SupportedLang } from '../../../i18n/types';
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -37,7 +38,7 @@ interface CalendarContextMenuProps {
   contextMenuRef: React.RefObject<HTMLDivElement | null>;
   contextMenu: CalendarContextMenuState;
   systemDark: boolean;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   weekStartsOn: 0 | 1;
   calendars: CalendarGroup[];
   calendarPrefs: CalendarPrefs;
@@ -149,8 +150,8 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
       }}
       className={`fixed z-[10140] min-w-[192px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
         systemDark
-          ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
-          : 'bg-[#f5f5f7]/95 border-black/[0.09] text-[#1d1d1f] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
+          ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
+          : 'bg-[#f2f2f7]/95 border-black/[0.09] text-[#1c1c1e] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
       }`}
     >
       {contextMenu.kind === 'date-cell' ? (
@@ -197,7 +198,7 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
               !copiedEvent
                 ? systemDark
                   ? 'text-white/30 cursor-default'
-                  : 'text-[#1d1d1f]/30 cursor-default'
+                  : 'text-[#1c1c1e]/30 cursor-default'
                 : systemDark
                 ? 'hover:bg-[#0a84ff] hover:text-white cursor-pointer'
                 : 'hover:bg-[#007aff] hover:text-white cursor-pointer'
@@ -247,8 +248,8 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
                     openSubmenuLeft ? 'right-full mr-1' : 'left-full ml-1'
                   } ${
                     systemDark
-                      ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white shadow-[0_14px_30px_rgba(0,0,0,0.52)]'
-                      : 'bg-[#f5f5f7]/98 border-black/[0.09] text-[#1d1d1f] shadow-[0_12px_26px_rgba(15,23,42,0.18)]'
+                      ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white shadow-[0_14px_30px_rgba(0,0,0,0.52)]'
+                      : 'bg-[#f2f2f7]/98 border-black/[0.09] text-[#1c1c1e] shadow-[0_12px_26px_rgba(15,23,42,0.18)]'
                   }`}
                 >
                   {calendars
@@ -345,7 +346,7 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
               !copiedEvent
                 ? systemDark
                   ? 'text-white/30 cursor-default'
-                  : 'text-[#1d1d1f]/30 cursor-default'
+                  : 'text-[#1c1c1e]/30 cursor-default'
                 : systemDark
                 ? 'hover:bg-[#0a84ff] hover:text-white cursor-pointer'
                 : 'hover:bg-[#007aff] hover:text-white cursor-pointer'
@@ -460,7 +461,7 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
                   !calendars.some((c) => c.isSubscription)
                     ? systemDark
                       ? 'text-white/30 cursor-default'
-                      : 'text-[#1d1d1f]/30 cursor-default'
+                      : 'text-[#1c1c1e]/30 cursor-default'
                     : systemDark
                     ? 'hover:bg-[#0a84ff] hover:text-white cursor-pointer'
                     : 'hover:bg-[#007aff] hover:text-white cursor-pointer'

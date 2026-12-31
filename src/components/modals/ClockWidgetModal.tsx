@@ -2,7 +2,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, Plus, Search, X } from 'lucide-react';
 import type { ClockData, WorldClockSlot } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
-import { useT } from '../../i18n';
+import { useT, type SupportedLang } from '../../i18n';
 import { APPLE_SQUIRCLE_SMOOTHING, useSquircle } from '../../hooks/useSquircle';
 import { Modal } from '../ui/Modal';
 import { WORLD_LAND_PATH } from '../../data/worldMapLand';
@@ -72,7 +72,7 @@ interface WorldClockCityCardProps {
   matched?: WorldClockCity;
   now: Date;
   timeFormat: 12 | 24;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   labels: {
     today: string;
     tomorrow: string;
@@ -141,7 +141,7 @@ const WorldClockCityCard: React.FC<WorldClockCityCardProps> = ({
         <MacClassicDial
           dark={isNight}
           timeZone={slot.timeZone}
-          bgColor={isNight ? '#000000' : '#f5f5f7'}
+          bgColor={isNight ? '#000000' : '#f2f2f7'}
           compact
         />
       </div>
@@ -260,8 +260,8 @@ export const ClockWidgetModal: React.FC<ClockWidgetModalProps> = ({
       allowFullscreen
       useAppWindowSize
       bodyClassName="p-0 overflow-hidden flex flex-col"
-      surfaceClassName="bg-[#1e1e20] text-white/95 border border-white/[0.11]"
-      headerClassName="bg-[#1e1e20] border-b border-transparent px-4 py-2.5"
+      surfaceClassName="bg-[#1c1c1e] text-white/95 border border-white/[0.11]"
+      headerClassName="bg-[#1c1c1e] border-b border-transparent px-4 py-2.5"
       title={t.clockTabWorld}
       headerRight={
         <button
@@ -277,7 +277,7 @@ export const ClockWidgetModal: React.FC<ClockWidgetModalProps> = ({
         </button>
       }
     >
-      <div className="relative flex min-h-0 flex-1 flex-col bg-[#1e1e20] text-white">
+      <div className="relative flex min-h-0 flex-1 flex-col bg-[#1c1c1e] text-white">
         <div className="relative w-full shrink-0 max-h-[58%] aspect-[2/1] overflow-hidden bg-black">
           <svg
             viewBox="0 0 1000 500"
@@ -332,7 +332,7 @@ export const ClockWidgetModal: React.FC<ClockWidgetModalProps> = ({
                   <text
                     x={alignEnd ? x - 7 : x + 7}
                     y={y + 1}
-                    fill="#f5f5f7"
+                    fill="#f2f2f7"
                     stroke="#000000"
                     strokeWidth="2.8"
                     strokeLinejoin="round"
@@ -362,7 +362,7 @@ export const ClockWidgetModal: React.FC<ClockWidgetModalProps> = ({
           </svg>
         </div>
 
-        <div className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(150px,168px))] content-start justify-start gap-3 overflow-y-auto overscroll-contain bg-[#1e1e20] p-4">
+        <div className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(150px,168px))] content-start justify-start gap-3 overflow-y-auto overscroll-contain bg-[#1c1c1e] p-4">
           {worldCities.map((slot) => (
             <WorldClockCityCard
               key={slot.cityId}

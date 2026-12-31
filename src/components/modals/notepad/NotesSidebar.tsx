@@ -194,7 +194,7 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = ({
                 }
               }}
               className={`min-w-0 flex-1 bg-transparent text-[12.5px] outline-none ${
-                systemDark ? 'text-white/95' : 'text-[#1d1d1f]'
+                systemDark ? 'text-white/95' : 'text-[#1c1c1e]'
               }`}
             />
           </div>
@@ -206,10 +206,10 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = ({
               active
                 ? systemDark
                   ? 'bg-white/[0.13] text-white/95'
-                  : 'bg-black/[0.075] text-[#1d1d1f]'
+                  : 'bg-black/[0.075] text-[#1c1c1e]'
                 : systemDark
                 ? 'text-white/82 hover:bg-white/[0.06]'
-                : 'text-[#1d1d1f]/82 hover:bg-black/[0.04]'
+                : 'text-[#1c1c1e]/82 hover:bg-black/[0.04]'
             }`}
           >
             <div className="flex min-w-0 items-center gap-2">
@@ -341,7 +341,7 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = ({
                 className={`min-w-0 flex-1 bg-transparent text-[12.5px] outline-none ${
                   systemDark
                     ? 'text-white/95 placeholder:text-white/36'
-                    : 'text-[#1d1d1f] placeholder:text-black/34'
+                    : 'text-[#1c1c1e] placeholder:text-black/34'
                 }`}
               />
             </div>
@@ -375,7 +375,7 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = ({
           className={`fixed z-[10050] min-w-[168px] rounded-[11px] border p-1 shadow-xl ${
             systemDark
               ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
-              : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+              : 'border-black/[0.08] bg-white text-[#1c1c1e]'
           }`}
         >
           {contextMenu.kind === 'custom' && contextMenu.folder && (
@@ -453,7 +453,7 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = ({
                     className={`absolute left-full top-0 ml-1 min-w-[144px] rounded-[11px] border p-1 shadow-xl ${
                       systemDark
                         ? 'border-white/[0.12] bg-[#2c2c2e] text-white/92'
-                        : 'border-black/[0.08] bg-white text-[#1d1d1f]'
+                        : 'border-black/[0.08] bg-white text-[#1c1c1e]'
                     }`}
                   >
                     {(

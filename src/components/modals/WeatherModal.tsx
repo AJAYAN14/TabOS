@@ -1,3 +1,4 @@
+import type { SupportedLang } from '../../i18n/types';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -98,7 +99,7 @@ interface WeatherModalProps {
   onClose: () => void;
 }
 
-function formatModalHourlyLabel(fxTime: string, lang: 'zh-CN' | 'en'): string {
+function formatModalHourlyLabel(fxTime: string, lang: SupportedLang): string {
   if (lang === 'zh-CN') {
     const match = fxTime.match(/T(\d{2}):/);
     const hour = match ? Number(match[1]) : new Date(fxTime).getHours();
@@ -1479,7 +1480,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
                         </button>
                         <button
                           type="submit"
-                          className="rounded-[8px] bg-[#0a84ff] px-3.5 py-1 text-[11.5px] font-medium text-white hover:bg-[#0071e3] active:scale-[0.97] cursor-pointer"
+                          className="rounded-[8px] bg-[#0a84ff] px-3.5 py-1 text-[11.5px] font-medium text-white hover:bg-[#0a84ff] active:scale-[0.97] cursor-pointer"
                         >
                           {t.save}
                         </button>

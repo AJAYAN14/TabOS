@@ -1,0 +1,234 @@
+:root {
+  --sys-red: #FF3B30;
+  --sys-orange: #FF9500;
+  --sys-yellow: #FFCC00;
+  --sys-green: #34C759;
+  --sys-mint: #00C7BE;
+  --sys-teal: #30B0C7;
+  --sys-cyan: #32ADE6;
+  --sys-blue: #007AFF;
+  --sys-indigo: #5856D6;
+  --sys-purple: #AF52DE;
+  --sys-pink: #FF2D55;
+  --sys-brown: #A2845E;
+
+  --sys-gray: #8E8E93;
+  --sys-gray-2: #AEAEB2;
+  --sys-gray-3: #C7C7CC;
+  --sys-gray-4: #D1D1D6;
+  --sys-gray-5: #E5E5EA;
+  --sys-gray-6: #F2F2F7;
+
+  --sys-desktop-green: #28CD41;
+  --sys-desktop-teal: #59ADC4;
+  --sys-desktop-cyan: #55BEF0;
+  --sys-desktop-gray: #8E8E93;
+
+  --sys-accessible-red: #D70015;
+  --sys-accessible-orange: #C93400;
+  --sys-accessible-yellow: #B25000;
+  --sys-accessible-green: #248A3D;
+  --sys-accessible-mint: #0C817B;
+  --sys-accessible-teal: #008299;
+  --sys-accessible-cyan: #0071A4;
+  --sys-accessible-blue: #0040DD;
+  --sys-accessible-indigo: #3634A3;
+  --sys-accessible-purple: #8944AB;
+  --sys-accessible-pink: #D30F45;
+  --sys-accessible-brown: #7F6545;
+  --sys-accessible-gray: #6C6C70;
+  --sys-accessible-gray-2: #8E8E93;
+  --sys-accessible-gray-3: #AEAEB2;
+  --sys-accessible-gray-4: #BCBCC0;
+  --sys-accessible-gray-5: #D8D8DC;
+  --sys-accessible-gray-6: #EBEBF0;
+
+  --sys-bg: rgba(255, 255, 255, 1);
+  --sys-bg-secondary: rgba(242, 242, 247, 1);
+  --sys-bg-tertiary: rgba(255, 255, 255, 1);
+  --sys-bg-grouped: rgba(242, 242, 247, 1);
+  --sys-bg-grouped-secondary: rgba(255, 255, 255, 1);
+  --sys-bg-grouped-tertiary: rgba(242, 242, 247, 1);
+
+  --sys-label: rgba(0, 0, 0, 1);
+  --sys-label-secondary: rgba(60, 60, 67, 0.6);
+  --sys-label-tertiary: rgba(60, 60, 67, 0.3);
+  --sys-label-quaternary: rgba(60, 60, 67, 0.18);
+  --sys-placeholder: rgba(199, 199, 204, 1);
+
+  --sys-fill: rgba(120, 120, 128, 0.2);
+  --sys-fill-secondary: rgba(120, 120, 128, 0.16);
+  --sys-fill-tertiary: rgba(120, 120, 128, 0.12);
+  --sys-fill-quaternary: rgba(120, 120, 128, 0.08);
+
+  --sys-separator: rgba(84, 84, 86, 0.34);
+  --sys-separator-opaque: #C6C6C8;
+  --sys-link: #007AFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sys-red: #FF453A;
+    --sys-orange: #FF9F0A;
+    --sys-yellow: #FFD60A;
+    --sys-green: #30D158;
+    --sys-mint: #66D4CF;
+    --sys-teal: #40C8E0;
+    --sys-cyan: #64D2FF;
+    --sys-blue: #0A84FF;
+    --sys-indigo: #5E5CE6;
+    --sys-purple: #BF5AF2;
+    --sys-pink: #FF375F;
+    --sys-brown: #AC8E68;
+
+    --sys-gray: #8E8E93;
+    --sys-gray-2: #636366;
+    --sys-gray-3: #48484A;
+    --sys-gray-4: #3A3A3C;
+    --sys-gray-5: #2C2C2E;
+    --sys-gray-6: #1C1C1E;
+
+    --sys-desktop-green: #32D74B;
+    --sys-desktop-teal: #6AC4DC;
+    --sys-desktop-cyan: #5AC8F5;
+    --sys-desktop-gray: #98989D;
+
+    --sys-accessible-red: #FF6961;
+    --sys-accessible-orange: #FFB340;
+    --sys-accessible-yellow: #FFD426;
+    --sys-accessible-green: #30DB5B;
+    --sys-accessible-mint: #66D4CF;
+    --sys-accessible-teal: #5DE6FF;
+    --sys-accessible-cyan: #70D7FF;
+    --sys-accessible-blue: #409CFF;
+    --sys-accessible-indigo: #7D7AFF;
+    --sys-accessible-purple: #DA8FFF;
+    --sys-accessible-pink: #FF6482;
+    --sys-accessible-brown: #B59469;
+    --sys-accessible-gray: #AEAEB2;
+    --sys-accessible-gray-2: #7C7C80;
+    --sys-accessible-gray-3: #545456;
+    --sys-accessible-gray-4: #444446;
+    --sys-accessible-gray-5: #363638;
+    --sys-accessible-gray-6: #242426;
+
+    --sys-bg: rgba(0, 0, 0, 1);
+    --sys-bg-secondary: rgba(28, 28, 30, 1);
+    --sys-bg-tertiary: rgba(44, 44, 46, 1);
+    --sys-bg-grouped: rgba(0, 0, 0, 1);
+    --sys-bg-grouped-secondary: rgba(28, 28, 30, 1);
+    --sys-bg-grouped-tertiary: rgba(44, 44, 46, 1);
+
+    --sys-label: rgba(255, 255, 255, 1);
+    --sys-label-secondary: rgba(235, 235, 245, 0.6);
+    --sys-label-tertiary: rgba(235, 235, 245, 0.3);
+    --sys-label-quaternary: rgba(235, 235, 245, 0.18);
+    --sys-placeholder: #7A7A7A;
+
+    --sys-fill: rgba(120, 120, 128, 0.36);
+    --sys-fill-secondary: rgba(120, 120, 128, 0.32);
+    --sys-fill-tertiary: rgba(120, 120, 128, 0.24);
+    --sys-fill-quaternary: rgba(120, 120, 128, 0.19);
+
+    --sys-separator: rgba(84, 84, 86, 0.6);
+    --sys-separator-opaque: #38383A;
+    --sys-link: #0A84FF;
+  }
+}
+
+.dark {
+  --sys-red: #FF453A;
+  --sys-orange: #FF9F0A;
+  --sys-yellow: #FFD60A;
+  --sys-green: #30D158;
+  --sys-mint: #66D4CF;
+  --sys-teal: #40C8E0;
+  --sys-cyan: #64D2FF;
+  --sys-blue: #0A84FF;
+  --sys-indigo: #5E5CE6;
+  --sys-purple: #BF5AF2;
+  --sys-pink: #FF375F;
+  --sys-brown: #AC8E68;
+
+  --sys-gray: #8E8E93;
+  --sys-gray-2: #636366;
+  --sys-gray-3: #48484A;
+  --sys-gray-4: #3A3A3C;
+  --sys-gray-5: #2C2C2E;
+  --sys-gray-6: #1C1C1E;
+
+  --sys-desktop-green: #32D74B;
+  --sys-desktop-teal: #6AC4DC;
+  --sys-desktop-cyan: #5AC8F5;
+  --sys-desktop-gray: #98989D;
+
+  --sys-accessible-red: #FF6961;
+  --sys-accessible-orange: #FFB340;
+  --sys-accessible-yellow: #FFD426;
+  --sys-accessible-green: #30DB5B;
+  --sys-accessible-mint: #66D4CF;
+  --sys-accessible-teal: #5DE6FF;
+  --sys-accessible-cyan: #70D7FF;
+  --sys-accessible-blue: #409CFF;
+  --sys-accessible-indigo: #7D7AFF;
+  --sys-accessible-purple: #DA8FFF;
+  --sys-accessible-pink: #FF6482;
+  --sys-accessible-brown: #B59469;
+  --sys-accessible-gray: #AEAEB2;
+  --sys-accessible-gray-2: #7C7C80;
+  --sys-accessible-gray-3: #545456;
+  --sys-accessible-gray-4: #444446;
+  --sys-accessible-gray-5: #363638;
+  --sys-accessible-gray-6: #242426;
+
+  --sys-bg: rgba(0, 0, 0, 1);
+  --sys-bg-secondary: rgba(28, 28, 30, 1);
+  --sys-bg-tertiary: rgba(44, 44, 46, 1);
+  --sys-bg-grouped: rgba(0, 0, 0, 1);
+  --sys-bg-grouped-secondary: rgba(28, 28, 30, 1);
+  --sys-bg-grouped-tertiary: rgba(44, 44, 46, 1);
+
+  --sys-label: rgba(255, 255, 255, 1);
+  --sys-label-secondary: rgba(235, 235, 245, 0.6);
+  --sys-label-tertiary: rgba(235, 235, 245, 0.3);
+  --sys-label-quaternary: rgba(235, 235, 245, 0.18);
+  --sys-placeholder: #7A7A7A;
+
+  --sys-fill: rgba(120, 120, 128, 0.36);
+  --sys-fill-secondary: rgba(120, 120, 128, 0.32);
+  --sys-fill-tertiary: rgba(120, 120, 128, 0.24);
+  --sys-fill-quaternary: rgba(120, 120, 128, 0.19);
+
+  --sys-separator: rgba(84, 84, 86, 0.6);
+  --sys-separator-opaque: #38383A;
+  --sys-link: #0A84FF;
+}
+
+@theme inline {
+  --color-sys-red: var(--sys-red);
+  --color-sys-orange: var(--sys-orange);
+  --color-sys-yellow: var(--sys-yellow);
+  --color-sys-green: var(--sys-green);
+  --color-sys-mint: var(--sys-mint);
+  --color-sys-teal: var(--sys-teal);
+  --color-sys-cyan: var(--sys-cyan);
+  --color-sys-blue: var(--sys-blue);
+  --color-sys-indigo: var(--sys-indigo);
+  --color-sys-purple: var(--sys-purple);
+  --color-sys-pink: var(--sys-pink);
+  --color-sys-brown: var(--sys-brown);
+  --color-sys-gray: var(--sys-gray);
+  --color-sys-gray-2: var(--sys-gray-2);
+  --color-sys-gray-3: var(--sys-gray-3);
+  --color-sys-gray-4: var(--sys-gray-4);
+  --color-sys-gray-5: var(--sys-gray-5);
+  --color-sys-gray-6: var(--sys-gray-6);
+  --color-sys-bg: var(--sys-bg);
+  --color-sys-bg-secondary: var(--sys-bg-secondary);
+  --color-sys-bg-tertiary: var(--sys-bg-tertiary);
+  --color-sys-label: var(--sys-label);
+  --color-sys-label-secondary: var(--sys-label-secondary);
+  --color-sys-separator: var(--sys-separator);
+  --color-sys-separator-opaque: var(--sys-separator-opaque);
+  --color-sys-link: var(--sys-link);
+}

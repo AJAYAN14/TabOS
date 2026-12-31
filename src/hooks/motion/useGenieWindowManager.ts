@@ -16,6 +16,7 @@ export type GenieWindowId =
   | 'todo'
   | 'weather'
   | 'habits'
+  | 'countdown'
   | 'settings';
 
 export type GenieWindowPhase =
@@ -36,6 +37,7 @@ export const GENIE_WINDOW_IDS: readonly GenieWindowId[] = [
   'todo',
   'weather',
   'habits',
+  'countdown',
   'settings',
 ];
 
@@ -120,6 +122,7 @@ export function createInitialGenieWindows(): Record<GenieWindowId, GenieWindowEn
     todo: { ...CLOSED_GENIE_WINDOW_ENTRY },
     weather: { ...CLOSED_GENIE_WINDOW_ENTRY },
     habits: { ...CLOSED_GENIE_WINDOW_ENTRY },
+    countdown: { ...CLOSED_GENIE_WINDOW_ENTRY },
     settings: { ...CLOSED_GENIE_WINDOW_ENTRY },
   };
 }
@@ -268,6 +271,7 @@ function createWindowRefMap(): Record<
     todo: { current: null },
     weather: { current: null },
     habits: { current: null },
+    countdown: { current: null },
     settings: { current: null },
   };
 }
@@ -804,6 +808,7 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
       todo: (el, before) => void minimizeWindowRef.current('todo', el, before),
       weather: (el, before) => void minimizeWindowRef.current('weather', el, before),
       habits: (el, before) => void minimizeWindowRef.current('habits', el, before),
+      countdown: (el, before) => void minimizeWindowRef.current('countdown', el, before),
       settings: (el, before) => void minimizeWindowRef.current('settings', el, before),
     };
   }
@@ -816,6 +821,7 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
       todo: () => closeWindowRef.current('todo'),
       weather: () => closeWindowRef.current('weather'),
       habits: () => closeWindowRef.current('habits'),
+      countdown: () => closeWindowRef.current('countdown'),
       settings: () => closeWindowRef.current('settings'),
     };
   }

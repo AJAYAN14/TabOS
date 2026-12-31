@@ -1,4 +1,5 @@
 import type { MailSettings } from '../../types';
+import { getT } from '../../i18n';
 import {
   archiveGmailMessage,
   batchModifyGmailMessages,
@@ -1001,7 +1002,7 @@ async function ensureGmailSettingsScope(): Promise<void> {
   if (token.scope && !hasGmailSettingsScope(token.scope)) {
     throw new MailServiceError(
       'SCOPE_MISSING',
-      '当前 Gmail 授权缺少过滤器设置权限，请前往「设置 → 邮箱」点击「重新授权」后再试',
+      getT().mailGmailScopeMissing,
       { provider: 'gmail', status: 403 }
     );
   }
@@ -1118,7 +1119,7 @@ export async function unsubscribeMailTargets(
             ok: false,
             method: 'one_click',
             fallbackOpenUrl: target.httpsUrl,
-            error: '未授予目标域名访问权限，可点击打开退订页手动确认',
+            error: getT().mailUnsubscribePermissionDenied,
           });
           continue;
         }

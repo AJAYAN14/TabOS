@@ -31,7 +31,7 @@ import type {
   TodoWidgetData,
 } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
-import { useT } from '../../i18n';
+import { getIntlLocale, useT } from '../../i18n';
 import { CollapsibleSidebar } from '../ui/CollapsibleSidebar';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal';
@@ -135,12 +135,12 @@ const PRIORITY_RANK: Record<TodoPriority, number> = {
   none: 0,
 };
 
-const SORT_OPTIONS: { value: TodoSortMode; zh: string; en: string }[] = [
-  { value: 'manual', zh: '手动', en: 'Manual' },
-  { value: 'dueDate', zh: '截止日期', en: 'Due Date' },
-  { value: 'createdAt', zh: '创建日期', en: 'Creation Date' },
-  { value: 'priority', zh: '优先级', en: 'Priority' },
-  { value: 'title', zh: '标题', en: 'Title' },
+const SORT_OPTIONS: TodoSortMode[] = [
+  'manual',
+  'dueDate',
+  'createdAt',
+  'priority',
+  'title',
 ];
 
 const COMPLETE_DELAY_MS = 1600;
@@ -548,7 +548,7 @@ const TodoInspectorPopover: React.FC<TodoInspectorPopoverProps> = ({
   const subText = isDark ? 'text-white/50' : 'text-[#8e8e93]';
   const sectionClass = isDark
     ? 'rounded-xl bg-white/[0.06] divide-y divide-white/[0.08]'
-    : 'rounded-xl bg-[#f5f5f7] divide-y divide-black/[0.06]';
+    : 'rounded-xl bg-[#f2f2f7] divide-y divide-black/[0.06]';
 
   const commitTitle = () => {
     const trimmed = titleDraft.trim();
@@ -910,7 +910,7 @@ const TodoInspectorPopover: React.FC<TodoInspectorPopoverProps> = ({
                 }}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
                   isDark
-                    ? 'bg-[#0a84ff]/18 text-[#66b2ff] hover:bg-[#0a84ff]/28'
+                    ? 'bg-[#0a84ff]/18 text-[#1ea5fc] hover:bg-[#0a84ff]/28'
                     : 'bg-[#007aff]/10 text-[#007aff] hover:bg-[#007aff]/18'
                 }`}
               >
@@ -1447,7 +1447,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
               (PRIORITY_RANK[a.priority ?? 'none'] ?? 0)
             );
           case 'title':
-            return a.title.localeCompare(b.title, lang === 'zh-CN' ? 'zh-CN' : 'en');
+            return a.title.localeCompare(b.title, getIntlLocale(lang));
           default:
             return 0;
         }
@@ -1501,7 +1501,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
 
   const completedGroups = useMemo(() => {
     if (nav.kind !== 'completed') return [];
-    const locale = lang === 'zh-CN' ? 'zh-CN' : 'en-US';
+    const locale = getIntlLocale(lang);
     const q = searchQuery.trim().toLowerCase();
     const sorted = [...todosHistory]
       .filter((it) => {
@@ -1722,12 +1722,12 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     ? 'bg-[#1c1c1e] text-white'
     : 'bg-white text-[#1c1c1e]';
   const sidebarClass = isDark
-    ? 'bg-[#262629] border-white/[0.08]'
+    ? 'bg-[#242426] border-white/[0.08]'
     : 'bg-[#f2f2f7] border-black/[0.07]';
   const subTextClass = isDark ? 'text-white/50' : 'text-[#8e8e93]';
   const cardIdleClass = isDark
-    ? 'bg-[#323236] text-white hover:bg-[#3a3a3f]'
-    : 'bg-white text-[#1c1c1e] shadow-[0_1px_4px_rgba(0,0,0,0.05)] hover:bg-[#fafafa]';
+    ? 'bg-[#363638] text-white hover:bg-[#3a3a3c]'
+    : 'bg-white text-[#1c1c1e] shadow-[0_1px_4px_rgba(0,0,0,0.05)] hover:bg-[#ffffff]';
 
   const renderInlineSubtaskCreator = (parentId: string) => (
     <div
@@ -1778,7 +1778,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
       ref={backdropRef}
       aria-hidden={isDormantMinimized || undefined}
       inert={isDormantMinimized ? true : undefined}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c1e]/34 backdrop-blur-[10px] ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
       onMouseDown={(e) => {
@@ -1825,7 +1825,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                   className={`flex h-7 w-7 items-center justify-center rounded-lg transition cursor-pointer ${
                     isDark
                       ? 'text-white/75 hover:bg-white/[0.1] hover:text-white'
-                      : 'text-[#555558] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
+                      : 'text-[#545456] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
                   }`}
                 >
                   <ListPlus className="h-4 w-4" />
@@ -1838,7 +1838,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                   className={`flex h-7 w-7 items-center justify-center rounded-lg transition cursor-pointer ${
                     isDark
                       ? 'text-white/75 hover:bg-white/[0.1] hover:text-white'
-                      : 'text-[#555558] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
+                      : 'text-[#545456] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
                   }`}
                 >
                   <PanelLeft className="h-4 w-4" />
@@ -1969,7 +1969,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                       flaggedCardSelected
                         ? isDark
                           ? 'bg-white/[0.14] text-white font-semibold'
-                          : 'bg-[#ff9500]/14 text-[#c97400] font-semibold'
+                          : 'bg-[#ff9500]/14 text-[#b25000] font-semibold'
                         : isDark
                         ? 'text-white/88 hover:bg-white/[0.06]'
                         : 'text-[#1c1c1e] hover:bg-black/[0.04]'
@@ -2102,7 +2102,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition cursor-pointer ${
                   isDark
                     ? 'text-white/75 hover:bg-white/[0.1] hover:text-white'
-                    : 'text-[#555558] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
+                    : 'text-[#545456] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
                 }`}
               >
                 <ListPlus className="h-4 w-4" />
@@ -2115,7 +2115,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition cursor-pointer ${
                   isDark
                     ? 'text-white/75 hover:bg-white/[0.1] hover:text-white'
-                    : 'text-[#555558] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
+                    : 'text-[#545456] hover:bg-black/[0.06] hover:text-[#1c1c1e]'
                 }`}
               >
                 <PanelLeft className="h-4 w-4" />
@@ -2649,7 +2649,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                           className={`rounded-md px-2 py-0.5 text-[11.5px] transition cursor-pointer ${
                             isDark
                               ? 'bg-white/[0.08] text-white/70 hover:bg-white/[0.14]'
-                              : 'bg-black/[0.05] text-[#555558] hover:bg-black/[0.09]'
+                              : 'bg-black/[0.05] text-[#545456] hover:bg-black/[0.09]'
                           }`}
                         >
                           {t.todoTodayQuick}
@@ -2685,10 +2685,10 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                           className={`rounded-md px-2 py-0.5 text-[11.5px] transition cursor-pointer ${
                             isDark
                               ? 'bg-white/[0.08] text-white/70 hover:bg-white/[0.14]'
-                              : 'bg-black/[0.05] text-[#555558] hover:bg-black/[0.09]'
+                              : 'bg-black/[0.05] text-[#545456] hover:bg-black/[0.09]'
                           }`}
                         >
-                          {lang === 'zh-CN' ? '添加时间' : 'Add Time'}
+                          {t.todoAddTime}
                         </button>
                       )}
                       {inlineTitle.trim() && (
@@ -2717,7 +2717,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                           }}
                           className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11.5px] font-medium transition cursor-pointer ${
                             isDark
-                              ? 'bg-[#0a84ff]/20 text-[#66b2ff] hover:bg-[#0a84ff]/30'
+                              ? 'bg-[#0a84ff]/20 text-[#1ea5fc] hover:bg-[#0a84ff]/30'
                               : 'bg-[#007aff]/10 text-[#007aff] hover:bg-[#007aff]/18'
                           }`}
                         >
@@ -2886,11 +2886,11 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                   return (
                     <>
                       {anytime.map((item) => renderRow(item, false, null, 0, false))}
-                      {renderSectionHeader('sec-morning', lang === 'zh-CN' ? '上午' : 'Morning', undefined, morning.length === 0)}
+                      {renderSectionHeader('sec-morning', t.todoSectionMorning, undefined, morning.length === 0)}
                       {morning.map((item) => renderRow(item, false, null, 0, false))}
-                      {renderSectionHeader('sec-afternoon', lang === 'zh-CN' ? '下午' : 'Afternoon', undefined, afternoon.length === 0)}
+                      {renderSectionHeader('sec-afternoon', t.todoSectionAfternoon, undefined, afternoon.length === 0)}
                       {afternoon.map((item) => renderRow(item, false, null, 0, false))}
-                      {renderSectionHeader('sec-tonight', lang === 'zh-CN' ? '今晚' : 'Tonight', undefined, tonight.length === 0)}
+                      {renderSectionHeader('sec-tonight', t.todoSectionTonight, undefined, tonight.length === 0)}
                       {tonight.map((item) => renderRow(item, false, null, 0, false))}
                     </>
                   );
@@ -2913,18 +2913,20 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                   for (const item of displayedTodos) {
                     const due = item.dueDate ?? todayKey;
                     if (due < todayKey) {
-                      ensureBucket('0-overdue', lang === 'zh-CN' ? '逾期' : 'Overdue', '#ff3b30').items.push(item);
+                      ensureBucket('0-overdue', t.todoSectionOverdue, '#ff3b30').items.push(item);
                     } else if (due === todayKey) {
                       ensureBucket('1-today', t.todoTodayQuick).items.push(item);
                     } else if (due === tomorrowKey) {
                       ensureBucket('2-tomorrow', t.todoTomorrowQuick).items.push(item);
                     } else if (due === afterTomorrowKey) {
-                      ensureBucket('3-after', lang === 'zh-CN' ? '后天' : 'In 2 Days').items.push(item);
+                      ensureBucket('3-after', t.todoSectionIn2Days).items.push(item);
                     } else {
                       const monthKey = due.slice(0, 7);
                       const [y, m] = monthKey.split('-');
-                      const label =
-                        lang === 'zh-CN' ? `${y}年${Number(m)}月` : `${y}-${m}`;
+                      const label = new Intl.DateTimeFormat(getIntlLocale(lang), {
+                        year: 'numeric',
+                        month: 'short',
+                      }).format(new Date(Number(y), Number(m) - 1, 1));
                       ensureBucket(`4-${monthKey}`, label).items.push(item);
                     }
                   }
@@ -2945,7 +2947,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                       {!buckets.has('2-tomorrow') &&
                         renderSectionHeader('hdr-empty-tomorrow', t.todoTomorrowQuick, undefined, true)}
                       {!buckets.has('3-after') &&
-                        renderSectionHeader('hdr-empty-after', lang === 'zh-CN' ? '后天' : 'In 2 Days', undefined, true)}
+                        renderSectionHeader('hdr-empty-after', t.todoSectionIn2Days, undefined, true)}
                     </>
                   );
                 }
@@ -3204,7 +3206,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                             ? 'text-white'
                             : isDark
                             ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
-                            : 'bg-[#f2f2f7] text-[#555558] hover:bg-[#e5e5ea]'
+                            : 'bg-[#f2f2f7] text-[#545456] hover:bg-[#e5e5ea]'
                         }`}
                         style={active ? { backgroundColor: listDialog.color } : undefined}
                       >
@@ -3229,7 +3231,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#007aff] px-5 py-1.5 text-[12.5px] font-semibold text-white hover:bg-[#0066d6] cursor-pointer"
+                  className="rounded-xl bg-[#007aff] px-5 py-1.5 text-[12.5px] font-semibold text-white hover:bg-[#007aff] cursor-pointer"
                 >
                   {t.save}
                 </button>
@@ -3309,7 +3311,13 @@ export const TodoModal: React.FC<TodoModalProps> = ({
 
         {contextMenu &&
           (() => {
-            const isZh = lang === 'zh-CN';
+            const sortLabels: Record<TodoSortMode, string> = {
+              manual: t.todoSortManual,
+              dueDate: t.todoSortDueDate,
+              createdAt: t.todoSortCreatedAt,
+              priority: t.todoSortPriority,
+              title: t.todoSortTitle,
+            };
             const pasteIntoActiveView = () => {
               if (!clipboardTodo) return;
               const targetListId =
@@ -3339,11 +3347,11 @@ export const TodoModal: React.FC<TodoModalProps> = ({
             const buildSortSubmenu = (sortKey: string): ContextMenuEntry[] => {
               const current = sortByView[sortKey] ?? 'manual';
               return SORT_OPTIONS.map((opt) => ({
-                key: `sort-${opt.value}`,
-                label: isZh ? opt.zh : opt.en,
-                checked: current === opt.value,
+                key: `sort-${opt}`,
+                label: sortLabels[opt],
+                checked: current === opt,
                 onClick: () =>
-                  setSortByView((prev) => ({ ...prev, [sortKey]: opt.value })),
+                  setSortByView((prev) => ({ ...prev, [sortKey]: opt })),
               }));
             };
 
@@ -3373,12 +3381,12 @@ export const TodoModal: React.FC<TodoModalProps> = ({
               entries = [
                 {
                   key: 'complete',
-                  label: isZh ? '标记为完成' : 'Mark as Completed',
+                  label: t.calendarMarkComplete,
                   onClick: () => handleToggleCompleteItem(target.id),
                 },
                 {
                   key: 'dueDate',
-                  label: isZh ? '截止日期' : 'Due Date',
+                  label: t.todoSortDueDate,
                   submenu: [
                     {
                       key: 'due-today',
@@ -3407,7 +3415,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                     { key: 'due-sep', separator: true },
                     {
                       key: 'due-none',
-                      label: isZh ? '无日期' : 'None',
+                      label: t.todoCtxNoDate,
                       checked: !target.dueDate,
                       onClick: () =>
                         updateTodo(target.id, {
@@ -3421,7 +3429,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 { key: 'sep-1', separator: true },
                 {
                   key: 'indent',
-                  label: isZh ? '缩进提醒事项' : 'Indent Reminder',
+                  label: t.todoCtxIndent,
                   disabled: !contextMenu.canIndent || !contextMenu.prevTopId,
                   onClick: () => {
                     if (!contextMenu.prevTopId) return;
@@ -3433,7 +3441,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 },
                 {
                   key: 'outdent',
-                  label: isZh ? '减少缩进提醒事项' : 'Outdent Reminder',
+                  label: t.todoCtxOutdent,
                   disabled: !target.parentId,
                   onClick: () => updateTodo(target.id, { parentId: undefined }),
                 },
@@ -3507,7 +3515,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 { key: 'sep-3', separator: true },
                 {
                   key: 'cut',
-                  label: isZh ? '剪切' : 'Cut',
+                  label: t.todoCtxCut,
                   onClick: () => {
                     setClipboardTodo(copyPayload);
                     removeTodo(target.id);
@@ -3519,12 +3527,12 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 },
                 {
                   key: 'copy',
-                  label: isZh ? '拷贝' : 'Copy',
+                  label: t.todoCtxCopy,
                   onClick: () => setClipboardTodo(copyPayload),
                 },
                 {
                   key: 'paste',
-                  label: isZh ? '粘贴' : 'Paste',
+                  label: t.todoCtxPaste,
                   disabled: !clipboardTodo,
                   onClick: pasteIntoActiveView,
                 },
@@ -3547,7 +3555,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
               entries = [
                 {
                   key: 'info',
-                  label: isZh ? '显示列表简介' : 'Show List Info',
+                  label: t.todoCtxShowListInfo,
                   onClick: () =>
                     setListDialog({
                       mode: 'edit',
@@ -3559,7 +3567,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 },
                 {
                   key: 'rename',
-                  label: isZh ? '重新命名' : 'Rename',
+                  label: t.todoCtxRename,
                   onClick: () =>
                     setListDialog({
                       mode: 'edit',
@@ -3572,7 +3580,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 { key: 'sep-l1', separator: true },
                 {
                   key: 'sort',
-                  label: isZh ? '排序方式' : 'Sort By',
+                  label: t.todoCtxSortBy,
                   submenu: buildSortSubmenu(`list:${targetList.id}`),
                 },
                 { key: 'sep-l2', separator: true },
@@ -3616,7 +3624,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                   ? [
                       {
                         key: 'group-time',
-                        label: isZh ? '根据时间分组' : 'Group by Time',
+                        label: t.todoCtxGroupByTime,
                         checked: groupTodayByTime,
                         onClick: () => setGroupTodayByTime((v) => !v),
                       },
@@ -3625,7 +3633,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                   : []),
                 {
                   key: 'sort',
-                  label: isZh ? '排序方式' : 'Sort By',
+                  label: t.todoCtxSortBy,
                   submenu: buildSortSubmenu(sortKey),
                 },
                 { key: 'sep-s-ai', separator: true },
@@ -3658,7 +3666,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 },
                 {
                   key: 'paste',
-                  label: isZh ? '粘贴' : 'Paste',
+                  label: t.todoCtxPaste,
                   disabled: !clipboardTodo,
                   onClick: pasteIntoActiveView,
                 },
@@ -3686,8 +3694,8 @@ export const TodoModal: React.FC<TodoModalProps> = ({
               }}
               className={`fixed z-[10140] w-[216px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
                 isDark
-                  ? 'bg-[#2a2a2e]/96 border-white/[0.15] text-white shadow-[0_18px_40px_rgba(0,0,0,0.55)]'
-                  : 'bg-white/98 border-black/[0.1] text-[#1d1d1f] shadow-[0_16px_36px_rgba(15,23,42,0.18)]'
+                  ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white shadow-[0_18px_40px_rgba(0,0,0,0.55)]'
+                  : 'bg-white/98 border-black/[0.1] text-[#1c1c1e] shadow-[0_16px_36px_rgba(15,23,42,0.18)]'
               }`}
             >
               {(() => {

@@ -1,3 +1,4 @@
+import type { SupportedLang } from '../../i18n/types';
 import type {
   AppLibraryGroup,
   AppLibraryItem,
@@ -2049,7 +2050,7 @@ export interface AiWorkspaceSnapshot {
   screenTime?: ScreenTimeSummary | null;
   mailSettings?: MailSettings;
   mailStatus?: MailAccountsSummary;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   petName?: string;
   userCallName?: string;
 }

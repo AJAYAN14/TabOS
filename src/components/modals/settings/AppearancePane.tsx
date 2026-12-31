@@ -22,36 +22,36 @@ const MiniWindowScene: React.FC<{ variant: 'light' | 'dark' }> = ({ variant }) =
   return (
     <div
       className={`relative h-full w-full p-1.5 ${
-        light ? 'bg-[#dfe3ea]' : 'bg-[#16181d]'
+        light ? 'bg-[#d8d8dc]' : 'bg-[#1c1c1e]'
       }`}
     >
       <div
         className={`flex h-full w-full flex-col overflow-hidden rounded-[4px] ${
           light
             ? 'bg-white ring-1 ring-black/[0.08] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
-            : 'bg-[#25272e] ring-1 ring-white/[0.12] shadow-[0_1px_2px_rgba(0,0,0,0.36)]'
+            : 'bg-[#242426] ring-1 ring-white/[0.12] shadow-[0_1px_2px_rgba(0,0,0,0.36)]'
         }`}
       >
         <div
           className={`flex h-[10px] items-center gap-1 border-b px-1.5 ${
             light
-              ? 'border-black/[0.06] bg-[#f4f5f7]'
-              : 'border-white/[0.07] bg-[#2d2f37]'
+              ? 'border-black/[0.06] bg-[#f2f2f7]'
+              : 'border-white/[0.07] bg-[#2c2c2e]'
           }`}
         >
-          <span className="h-[3.5px] w-[3.5px] rounded-full bg-[#ff5f57]" />
-          <span className="h-[3.5px] w-[3.5px] rounded-full bg-[#febc2e]" />
-          <span className="h-[3.5px] w-[3.5px] rounded-full bg-[#28c840]" />
+          <span className="h-[3.5px] w-[3.5px] rounded-full bg-[#ff453a]" />
+          <span className="h-[3.5px] w-[3.5px] rounded-full bg-[#ffcc00]" />
+          <span className="h-[3.5px] w-[3.5px] rounded-full bg-[#28cd41]" />
         </div>
         <div className="flex flex-1">
           <div
             className={`w-[28%] border-r p-1 space-y-1 ${
               light
-                ? 'border-black/[0.05] bg-[#f2f3f5]'
-                : 'border-white/[0.06] bg-[#1f2127]'
+                ? 'border-black/[0.05] bg-[#f2f2f7]'
+                : 'border-white/[0.06] bg-[#1c1c1e]'
             }`}
           >
-            <div className="h-[3px] w-full rounded-full bg-[#0064dc]/85" />
+            <div className="h-[3px] w-full rounded-full bg-[#007aff]/85" />
             <div
               className={`h-[3px] w-[75%] rounded-full ${
                 light ? 'bg-black/15' : 'bg-white/20'
@@ -106,7 +106,7 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-4 px-4 py-3.5">
           <div
             className={`pt-1 text-[13px] ${
-              isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+              isDark ? 'text-white/92' : 'text-[#1c1c1e]'
             }`}
           >
             {t.themeModeLabel}
@@ -126,8 +126,8 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
                     className={`relative h-[56px] w-full overflow-hidden rounded-[11px] transition ${
                       active
                         ? isDark
-                          ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#222328]'
-                          : 'ring-2 ring-[#0064dc] ring-offset-2 ring-offset-white'
+                          ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#242426]'
+                          : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-white'
                         : isDark
                         ? 'ring-1 ring-inset ring-white/14 group-hover:ring-white/26'
                         : 'ring-1 ring-inset ring-black/10 group-hover:ring-black/20'
@@ -157,10 +157,10 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
                       active
                         ? isDark
                           ? 'text-[#0a84ff]'
-                          : 'text-[#0064dc]'
+                          : 'text-[#007aff]'
                         : isDark
                         ? 'text-white/70 group-hover:text-white/92'
-                        : 'text-[#48484a] group-hover:text-[#1d1d1f]'
+                        : 'text-[#48484a] group-hover:text-[#1c1c1e]'
                     }`}
                   >
                     {opt.label}
@@ -178,7 +178,7 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
         >
           <div
             className={`pt-1 text-[13px] ${
-              isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+              isDark ? 'text-white/92' : 'text-[#1c1c1e]'
             }`}
           >
             {t.iconStyleLabel}

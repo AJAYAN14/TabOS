@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Pause, Play, Repeat } from 'lucide-react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { CalendarDays, ChevronLeft, ChevronRight, Pause, Play, Repeat, RotateCcw } from 'lucide-react';
 import type { CountdownDateItem, CountdownWidgetData } from '../../types';
-import { useT } from '../../i18n';
+import { useT, type SupportedLang } from '../../i18n';
+import { getIntlLocale, isZhLang } from '../../i18n/types';
 import { useAppStore } from '../../store/useAppStore';
 import { notifyWeb } from '../../platform/browser';
 import { resolveEffectiveCountdownDate } from '../../engine/smartRotate';
@@ -124,7 +125,7 @@ const ZH_WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'] as const;
 
 function formatHumanTargetDate(
   targetDateStr: string,
-  lang: 'zh-CN' | 'en',
+  lang: SupportedLang,
   compact = false
 ): string {
   const parts = targetDateStr.split('-').map(Number);
@@ -133,19 +134,20 @@ function formatHumanTargetDate(
   const date = new Date(y, m - 1, d);
   if (Number.isNaN(date.getTime())) return targetDateStr;
 
-  if (lang === 'zh-CN') {
+  if (isZhLang(lang)) {
     if (compact) return `${m}月${d}日`;
     return `${y}年${m}月${d}日 周${ZH_WEEKDAYS[date.getDay()]}`;
   }
+  const intl = getIntlLocale(lang);
   if (compact) {
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return date.toLocaleDateString(intl, { month: 'short', day: 'numeric' });
   }
-  const datePart = date.toLocaleDateString('en-US', {
+  const datePart = date.toLocaleDateString(intl, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   });
-  const weekdayPart = date.toLocaleDateString('en-US', { weekday: 'short' });
+  const weekdayPart = date.toLocaleDateString(intl, { weekday: 'short' });
   return `${datePart} · ${weekdayPart}`;
 }
 
@@ -183,6 +185,227 @@ export function formatMMSS(totalSec: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+const UNLOCK_TIMER_FONT = "'Unlock', Georgia, 'Times New Roman', serif";
+
+function buildHourglassPath(pinch: number): string {
+  const indent = pinch * 56;
+  const leftWaistX = indent;
+  const rightWaistX = 245 - indent;
+  const topXLeft = 70 - pinch * 30;
+  const topXRight = 175 + pinch * 30;
+  return [
+    `M ${topXLeft} 0`,
+    `L ${topXRight} 0`,
+    `C 225 0, 245 20, ${rightWaistX} 70`,
+    `C 245 120, 225 140, ${topXRight} 140`,
+    `L ${topXLeft} 140`,
+    `C 20 140, 0 120, ${leftWaistX} 70`,
+    `C 0 20, 20 0, ${topXLeft} 0`,
+    'Z',
+  ].join(' ');
+}
+
+interface HourglassGraphicProps {
+  elapsedProgress: number;
+  accentColor: string;
+  trackColor: string;
+  cutoutColor: string;
+  morphToReset?: boolean;
+  resetLabel?: string;
+  className?: string;
+}
+
+export const HourglassGraphic: React.FC<HourglassGraphicProps> = ({
+  elapsedProgress,
+  accentColor,
+  trackColor,
+  cutoutColor,
+  morphToReset = false,
+  resetLabel = '重置',
+  className = 'w-full h-auto block overflow-visible',
+}) => {
+  const rawId = useId();
+  const clipId = `hourglass-clip-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
+  const bgPathRef = useRef<SVGPathElement | null>(null);
+  const clipPathRef = useRef<SVGPathElement | null>(null);
+  const fillRectRef = useRef<SVGRectElement | null>(null);
+  const holeRectRef = useRef<SVGRectElement | null>(null);
+  const textGroupRef = useRef<SVGGElement | null>(null);
+
+  const morphRef = useRef(morphToReset ? 1 : 0);
+  const targetRef = useRef(morphToReset ? 1 : 0);
+  const progressRef = useRef(Math.max(0, Math.min(1, elapsedProgress)));
+  const rafRef = useRef<number | null>(null);
+  const lastTimeRef = useRef<number | null>(null);
+
+  const paint = (p: number, m: number) => {
+    const clampedP = Math.max(0, Math.min(1, p));
+    const clampedM = Math.max(0, Math.min(1, m));
+    const pinchRatio = Math.min(1, clampedP / 0.45);
+    const basePinch = 1 - Math.pow(1 - pinchRatio, 2.2);
+
+    const effectivePinch = basePinch * (1 - clampedM);
+    const pathData = buildHourglassPath(effectivePinch);
+    const fillY = 140 * clampedP * (1 - clampedM);
+    const fillH = Math.max(0, 140 - fillY);
+
+    bgPathRef.current?.setAttribute('d', pathData);
+    clipPathRef.current?.setAttribute('d', pathData);
+    fillRectRef.current?.setAttribute('y', fillY.toFixed(2));
+    fillRectRef.current?.setAttribute('height', fillH.toFixed(2));
+
+    const holeEl = holeRectRef.current;
+    if (holeEl) {
+      const holeSize = (46 - effectivePinch * 20) * (1 - clampedM * 0.28);
+      const holeRx = Math.max(2, 8 - effectivePinch * 3);
+      const holeOpacity = Math.max(0, 1 - clampedM * 2.6);
+      holeEl.setAttribute('x', ((245 - holeSize) / 2).toFixed(2));
+      holeEl.setAttribute('y', ((140 - holeSize) / 2).toFixed(2));
+      holeEl.setAttribute('width', Math.max(0, holeSize).toFixed(2));
+      holeEl.setAttribute('height', Math.max(0, holeSize).toFixed(2));
+      holeEl.setAttribute('rx', holeRx.toFixed(2));
+      holeEl.setAttribute('ry', holeRx.toFixed(2));
+      holeEl.setAttribute('opacity', holeOpacity.toFixed(3));
+    }
+
+    const textEl = textGroupRef.current;
+    if (textEl) {
+      const textOpacity = Math.max(0, Math.min(1, (clampedM - 0.12) / 0.6));
+      const textScale = 0.9 + 0.1 * clampedM;
+      textEl.setAttribute('opacity', textOpacity.toFixed(3));
+      textEl.setAttribute(
+        'transform',
+        `translate(122.5 70) scale(${textScale.toFixed(3)}) translate(-122.5 -70)`
+      );
+    }
+  };
+
+  progressRef.current = Math.max(0, Math.min(1, elapsedProgress));
+  targetRef.current = morphToReset ? 1 : 0;
+
+  useEffect(() => {
+    paint(progressRef.current, morphRef.current);
+  }, [elapsedProgress]);
+
+  useEffect(() => {
+    const target = morphToReset ? 1 : 0;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      morphRef.current = target;
+      paint(progressRef.current, target);
+      return;
+    }
+
+    if (rafRef.current !== null) return;
+    lastTimeRef.current = null;
+
+    const step = (now: number) => {
+      if (lastTimeRef.current === null) {
+        lastTimeRef.current = now;
+      }
+      const dt = Math.min(0.05, Math.max(0, (now - lastTimeRef.current) / 1000));
+      lastTimeRef.current = now;
+
+      const cur = morphRef.current;
+      const goal = targetRef.current;
+      const speed = 24;
+      const next = cur + (goal - cur) * (1 - Math.exp(-speed * dt));
+
+      if (Math.abs(goal - next) < 0.004) {
+        morphRef.current = goal;
+        paint(progressRef.current, goal);
+        rafRef.current = null;
+        lastTimeRef.current = null;
+        return;
+      }
+
+      morphRef.current = next;
+      paint(progressRef.current, next);
+      rafRef.current = window.requestAnimationFrame(step);
+    };
+
+    rafRef.current = window.requestAnimationFrame(step);
+  }, [morphToReset]);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, []);
+
+  const initialP = Math.max(0, Math.min(1, elapsedProgress));
+  const initialM = morphToReset ? 1 : 0;
+  const initialPinchRatio = Math.min(1, initialP / 0.45);
+  const initialBasePinch = 1 - Math.pow(1 - initialPinchRatio, 2.2);
+  const initialEffectivePinch = initialBasePinch * (1 - initialM);
+  const initialPath = buildHourglassPath(initialEffectivePinch);
+  const initialFillY = 140 * initialP * (1 - initialM);
+  const initialFillH = Math.max(0, 140 - initialFillY);
+  const initialHoleSize = (46 - initialEffectivePinch * 20) * (1 - initialM * 0.28);
+  const initialHoleRx = Math.max(2, 8 - initialEffectivePinch * 3);
+
+  return (
+    <svg viewBox="0 0 245 140" className={className} aria-hidden="true">
+      <defs>
+        <clipPath id={clipId}>
+          <path ref={clipPathRef} d={initialPath} />
+        </clipPath>
+      </defs>
+      <path ref={bgPathRef} d={initialPath} fill={trackColor} />
+      <g clipPath={`url(#${clipId})`}>
+        <rect
+          ref={fillRectRef}
+          x="0"
+          y={initialFillY}
+          width="245"
+          height={initialFillH}
+          fill={accentColor}
+        />
+      </g>
+      <rect
+        ref={holeRectRef}
+        x={(245 - initialHoleSize) / 2}
+        y={(140 - initialHoleSize) / 2}
+        width={initialHoleSize}
+        height={initialHoleSize}
+        rx={initialHoleRx}
+        ry={initialHoleRx}
+        fill={cutoutColor}
+        opacity={Math.max(0, 1 - initialM * 2.1)}
+      />
+      <g
+        ref={textGroupRef}
+        transform={`translate(122.5 70) scale(${(0.88 + 0.12 * initialM).toFixed(3)}) translate(-122.5 -70)`}
+        opacity={Math.max(0, (initialM - 0.3) / 0.7)}
+      >
+        <text
+          x="122.5"
+          y="71"
+          textAnchor="middle"
+          dominantBaseline="central"
+          fill="#ffffff"
+          fontSize="38"
+          fontWeight="700"
+          letterSpacing="2"
+          style={{ fontFamily: MAC_SYSTEM_FONT }}
+        >
+          {resetLabel}
+        </text>
+      </g>
+    </svg>
+  );
+};
+
 interface CountdownWidgetProps {
   data: CountdownWidgetData;
   widthCells?: number;
@@ -207,6 +430,14 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
   const [activeDateIndex, setActiveDateIndex] = useState(0);
   const [stepCount, setStepCount] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
+  const [isHourglassHovered, setIsHourglassHovered] = useState(false);
+  const hoverTimerRef = useRef<number | null>(null);
+  const clearHoverTimer = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  };
   const [isPageVisible, setIsPageVisible] = useState(() =>
     typeof document === 'undefined' ? true : document.visibilityState !== 'hidden'
   );
@@ -223,6 +454,20 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
   const isRunning = effectiveMode === 'timer' && data.status === 'running' && typeof data.endTime === 'number';
   const totalSec = Math.max(60, data.durationSec ?? 1500);
   const remainingSec = getEffectiveRemainingSec(data, nowMs);
+  const canResetHover = effectiveMode === 'timer' && remainingSec < totalSec && !isRunning;
+
+  useEffect(() => {
+    if (!canResetHover) {
+      clearHoverTimer();
+      setIsHourglassHovered(false);
+    }
+  }, [canResetHover]);
+
+  useEffect(() => {
+    return () => {
+      clearHoverTimer();
+    };
+  }, []);
   const accent = data.accentColor || MAC_BLUE;
   const isWide = widthCells >= 2 && heightCells === 1;
   const isDarkSurface = surface.isDark;
@@ -257,7 +502,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
     if (preview) return;
     if (isRunning) {
       setNowMs(Date.now());
-      const id = window.setInterval(() => setNowMs(Date.now()), 500);
+      const id = window.setInterval(() => setNowMs(Date.now()), 250);
       return () => window.clearInterval(id);
     }
     if (effectiveMode === 'date') {
@@ -310,7 +555,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
     containerType: 'size',
   };
 
-  const primaryTextClass = isDarkSurface ? 'text-white' : 'text-[#1d1d1f]';
+  const primaryTextClass = isDarkSurface ? 'text-white' : 'text-[#1c1c1e]';
   const mutedTextClass = isDarkSurface ? 'text-white/55' : 'text-[#8e8e93]';
   const accentForeground =
     isDarkSurface && accent.toLowerCase() === MAC_BLUE ? MAC_BLUE_DARK : accent;
@@ -336,7 +581,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
     const dividerColor = isDarkSurface ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.08)';
     const fullHumanDate = formatHumanTargetDate(targetStr, lang, false);
     const compactHumanDate = formatHumanTargetDate(targetStr, lang, true);
-    const shortUnit = lang === 'zh-CN' ? '天' : 'd';
+    const shortUnit = t.widgetCountdownUnitDay;
 
     const handleStepDate = (e: React.MouseEvent, delta: number) => {
       e.stopPropagation();
@@ -682,171 +927,192 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
     );
   }
 
-  const progress = totalSec > 0 ? Math.max(0, Math.min(1, remainingSec / totalSec)) : 0;
+  const elapsedProgress =
+    totalSec > 0
+      ? isRunning && typeof data.endTime === 'number'
+        ? Math.max(0, Math.min(1, 1 - (data.endTime - nowMs) / (totalSec * 1000)))
+        : Math.max(0, Math.min(1, 1 - remainingSec / totalSec))
+      : 1;
   const isDirty = remainingSec < totalSec;
   const formattedTimer = formatMMSS(remainingSec);
   const timerHasHours = formattedTimer.split(':').length >= 3;
-  const ringRadius = 42;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const strokeDashoffset = ringCircumference * (1 - progress);
-  const trackStroke = isDarkSurface ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
-  const dividerColor = isDarkSurface ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.08)';
+  const trackFill = isDarkSurface ? '#2c2c2e' : '#f0f1f4';
+  const cutoutFill = isDarkSurface ? '#1c1c1e' : '#ffffff';
   const secondaryPillClass = isDarkSurface
     ? 'bg-white/12 text-white hover:bg-white/20'
-    : 'bg-black/6 text-[#1d1d1f] hover:bg-black/10';
+    : 'bg-black/6 text-[#1c1c1e] hover:bg-black/10';
   const ringStroke = accentForeground;
 
   if (isWide) {
-    const wideTimerSize = timerHasHours ? 'text-[20cqh]' : 'text-[27cqh]';
+    const wideTimerSize = timerHasHours ? 'text-[22cqh]' : 'text-[31cqh]';
+    const progressPercent = Math.round(elapsedProgress * 100);
+    const wideStatusLabel = isRunning
+      ? t.widgetCountdownRunning
+      : isDirty
+      ? t.countdownPause
+      : t.countdownStart;
     return (
       <div
         onClick={onOpenModal}
         className={`relative h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
         style={cardStyle}
       >
-        <div className="flex h-full w-full items-center gap-[13cqh] px-[15cqh] py-[10cqh]">
-        <div className="min-w-[38%] shrink-0 flex flex-col items-center justify-center gap-[4.5cqh]">
+        <div className="flex h-full w-full items-center gap-[13cqh] px-[14cqh] py-[11cqh]">
           <div
-            className={`${wideTimerSize} font-bold leading-none tabular-nums tracking-[-0.04em]`}
-            style={{ fontFamily: MAC_ROUNDED_FONT, color: ringStroke }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={handleToggleTimer}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleToggleTimer(e as unknown as React.MouseEvent);
+              }
+            }}
+            aria-label={isRunning ? t.countdownPause : t.countdownStart}
+            className="w-[38%] shrink-0 flex items-center justify-center transition-transform duration-150 active:scale-[0.97] cursor-pointer"
           >
-            {formattedTimer}
-          </div>
-          <div
-            className="h-[2.6cqh] w-[82%] overflow-hidden rounded-full"
-            style={{ backgroundColor: trackStroke }}
-          >
-            <div
-              className="h-full rounded-full transition-[width] duration-300"
-              style={{ width: `${Math.round(progress * 100)}%`, backgroundColor: ringStroke }}
+            <HourglassGraphic
+              elapsedProgress={elapsedProgress}
+              accentColor={ringStroke}
+              trackColor={trackFill}
+              cutoutColor={cutoutFill}
             />
           </div>
-        </div>
 
-        <div
-          aria-hidden="true"
-          className="h-[58%] w-px shrink-0 rounded-full"
-          style={{ backgroundColor: dividerColor }}
-        />
+          <div className="min-w-0 flex-1 h-full flex flex-col justify-between py-[1.5cqh]">
+            <div className="flex items-center justify-between gap-[4cqh] min-w-0">
+              <div className="flex min-w-0 items-center gap-[3.5cqh]">
+                <span
+                  className={`h-[4.4cqh] w-[4.4cqh] shrink-0 rounded-full ${
+                    isRunning ? 'animate-pulse opacity-75' : ''
+                  }`}
+                  style={{ backgroundColor: ringStroke }}
+                />
+                <span className={`truncate text-[7.6cqh] font-medium leading-none ${mutedTextClass}`}>
+                  {`${data.title || t.countdownDefaultTimerTitle} · ${wideStatusLabel}`}
+                </span>
+              </div>
+              <span
+                className={`shrink-0 text-[7.6cqh] font-semibold leading-none tabular-nums ${
+                  isDarkSurface ? 'text-white/68' : 'text-[#55555c]'
+                }`}
+              >
+                {progressPercent}%
+              </span>
+            </div>
 
-        <div className="min-w-0 flex-1 flex flex-col justify-center gap-[5cqh]">
-          <div className="min-w-0">
             <div
-              className="text-[7.5cqh] font-semibold leading-tight"
-              style={{ color: ringStroke }}
+              className={`${wideTimerSize} font-normal leading-none tabular-nums tracking-[0.01em]`}
+              style={{ fontFamily: UNLOCK_TIMER_FONT }}
             >
-              {isRunning ? (lang === 'zh-CN' ? '专注中' : 'Running') : t.countdownTimerMode}
+              {formattedTimer}
             </div>
-            <div className="mt-[1cqh] truncate text-[11.5cqh] font-semibold leading-tight tracking-tight">
-              {data.title || t.countdownDefaultTimerTitle}
-            </div>
-          </div>
 
-          <div className="flex items-center gap-[4cqh]">
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={handleToggleTimer}
-              style={{ backgroundColor: accent, color: '#ffffff' }}
-              className="inline-flex items-center gap-[2.6cqh] rounded-full px-[10cqh] py-[3.8cqh] text-[7.5cqh] font-semibold shadow-sm transition active:scale-95 hover:opacity-92 cursor-pointer"
-            >
-              {isRunning ? (
-                <>
-                  <Pause className="h-[7.5cqh] w-[7.5cqh]" />
-                  <span>{t.countdownPause}</span>
-                </>
-              ) : (
-                <>
-                  <Play className="h-[7.5cqh] w-[7.5cqh]" />
-                  <span>{isDirty ? t.countdownResume : t.countdownStart}</span>
-                </>
-              )}
-            </button>
-            {isDirty && !isRunning && (
+            <div className="flex items-center gap-[4.5cqh]">
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={handleToggleTimer}
+                style={{ backgroundColor: accent, color: '#ffffff' }}
+                className="inline-flex h-[19cqh] items-center justify-center gap-[2.8cqh] rounded-full px-[12cqh] text-[7.8cqh] font-semibold shadow-sm transition active:scale-95 hover:opacity-92 cursor-pointer"
+              >
+                {isRunning ? (
+                  <>
+                    <Pause className="h-[7.6cqh] w-[7.6cqh] fill-current" />
+                    <span>{t.countdownPause}</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-[7.6cqh] w-[7.6cqh] fill-current" />
+                    <span>{isDirty ? t.countdownResume : t.countdownStart}</span>
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={handleResetTimer}
-                className={`rounded-full px-[8cqh] py-[3.8cqh] text-[7.2cqh] font-medium transition active:scale-95 cursor-pointer ${secondaryPillClass}`}
+                className={`inline-flex h-[19cqh] items-center justify-center gap-[2.8cqh] rounded-full px-[9.5cqh] text-[7.8cqh] font-medium transition active:scale-95 cursor-pointer ${secondaryPillClass}`}
               >
-                {t.countdownReset}
+                <RotateCcw className="h-[7.6cqh] w-[7.6cqh] stroke-[2.2]" />
+                <span>{t.countdownReset}</span>
               </button>
-            )}
+            </div>
           </div>
-        </div>
         </div>
       </div>
     );
   }
 
-  const smallTimerSize = timerHasHours ? 'text-[10.5cqh]' : 'text-[13cqh]';
+  const smallTimerSize = timerHasHours ? 'text-[15.5cqh]' : 'text-[23cqh]';
+  const canMorphReset = isDirty && !isRunning;
+  const showResetMorph = canMorphReset && isHourglassHovered;
   return (
     <div
       onClick={onOpenModal}
       className={`relative h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
       style={cardStyle}
     >
-      <div className="flex h-full w-full flex-col items-center justify-between px-[8cqh] py-[7.5cqh]">
-      <div className="flex w-full items-center justify-between gap-1 px-[1cqh]">
-        <span className="truncate text-[7.8cqh] font-semibold tracking-tight">
-          {data.title || t.countdownDefaultTimerTitle}
-        </span>
-        {isDirty && !isRunning ? (
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={handleResetTimer}
-            className="shrink-0 text-[6.4cqh] font-semibold transition hover:opacity-75 cursor-pointer"
-            style={{ color: ringStroke }}
-          >
-            {t.countdownReset}
-          </button>
-        ) : (
-          <span
-            className="h-[4cqh] w-[4cqh] shrink-0 rounded-full"
-            style={{ backgroundColor: ringStroke }}
+      <div className="relative flex h-full w-full flex-col items-center justify-between px-[11cqh] py-[11cqh]">
+        <div
+          onPointerEnter={() => {
+            if (!canMorphReset) return;
+            clearHoverTimer();
+            hoverTimerRef.current = window.setTimeout(() => {
+              hoverTimerRef.current = null;
+              setIsHourglassHovered(true);
+            }, 600);
+          }}
+          onPointerLeave={() => {
+            clearHoverTimer();
+            setIsHourglassHovered(false);
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={canMorphReset ? handleResetTimer : handleToggleTimer}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              if (canMorphReset) {
+                handleResetTimer(e as unknown as React.MouseEvent);
+              } else {
+                handleToggleTimer(e as unknown as React.MouseEvent);
+              }
+            }
+          }}
+          aria-label={canMorphReset ? t.countdownReset : isRunning ? t.countdownPause : t.countdownStart}
+          title={canMorphReset ? t.countdownReset : undefined}
+          className="w-[96%] pt-[1cqh] transition-transform duration-150 active:scale-[0.96] cursor-pointer"
+        >
+          <HourglassGraphic
+            elapsedProgress={elapsedProgress}
+            accentColor={ringStroke}
+            trackColor={trackFill}
+            cutoutColor={cutoutFill}
+            morphToReset={showResetMorph}
+            resetLabel={t.countdownReset}
           />
-        )}
-      </div>
-
-      <div
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={handleToggleTimer}
-        role="button"
-        tabIndex={0}
-        aria-label={isRunning ? t.countdownPause : t.countdownStart}
-        className="relative my-auto flex h-[74%] aspect-square items-center justify-center rounded-full transition active:scale-95 cursor-pointer"
-      >
-        <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-          <circle cx="50" cy="50" r={ringRadius} fill="none" stroke={trackStroke} strokeWidth="5.5" />
-          <circle
-            cx="50"
-            cy="50"
-            r={ringRadius}
-            fill="none"
-            stroke={ringStroke}
-            strokeWidth="5.5"
-            strokeLinecap="round"
-            strokeDasharray={ringCircumference}
-            strokeDashoffset={strokeDashoffset}
-            className="transition-[stroke-dashoffset] duration-300"
-          />
-        </svg>
-
-        <div className="absolute flex flex-col items-center text-center">
-          <span
-            className={`${smallTimerSize} font-bold leading-none tabular-nums tracking-[-0.04em]`}
-            style={{ fontFamily: MAC_ROUNDED_FONT }}
-          >
-            {formattedTimer}
-          </span>
-          <span className={`mt-[2cqh] text-[5.8cqh] font-medium ${mutedTextClass}`}>
-            {isRunning ? (lang === 'zh-CN' ? '点击暂停' : 'Pause') : (lang === 'zh-CN' ? '轻触开始' : 'Tap')}
-          </span>
         </div>
-      </div>
 
-      <div className="h-[1cqh]" />
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={handleToggleTimer}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleToggleTimer(e as unknown as React.MouseEvent);
+            }
+          }}
+          aria-label={isRunning ? t.countdownPause : t.countdownStart}
+          className={`${smallTimerSize} font-normal leading-none tabular-nums tracking-[0.01em] text-center transition-transform duration-150 active:scale-[0.96] cursor-pointer`}
+          style={{ fontFamily: UNLOCK_TIMER_FONT }}
+        >
+          {formattedTimer}
+        </div>
       </div>
     </div>
   );

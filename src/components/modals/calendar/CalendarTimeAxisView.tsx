@@ -10,7 +10,7 @@ import {
   type CalendarCell,
   type CalendarEventOccurrence,
 } from '../../../engine/calendar';
-import type { LocaleMessages } from '../../../i18n';
+import type { LocaleMessages, SupportedLang } from '../../../i18n';
 import {
   HOURS_24,
   HOUR_ROW_PX,
@@ -38,7 +38,7 @@ interface CalendarTimeAxisViewProps {
   remindersByDate: Map<string, ProjectedReminder[]>;
   gridLineClass: string;
   systemDark: boolean;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   accentRed: string;
   nowMinutesOfDay: number;
   t: LocaleMessages;
@@ -157,7 +157,7 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                       ? 'text-white font-semibold'
                       : systemDark
                       ? 'text-white/90 font-medium'
-                      : 'text-[#1d1d1f] font-medium'
+                      : 'text-[#1c1c1e] font-medium'
                   }`}
                   style={cell.isToday ? { backgroundColor: accentRed } : undefined}
                 >
@@ -165,7 +165,7 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                 </span>
                 <span
                   className={`text-[11.5px] font-medium ${
-                    systemDark ? 'text-white/70' : 'text-[#1d1d1f]'
+                    systemDark ? 'text-white/70' : 'text-[#1c1c1e]'
                   }`}
                 >
                   {getAppleShortWeekday(cell.date, lang)}
@@ -259,7 +259,7 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                       onClick={(e) => e.stopPropagation()}
                       className={`flex items-center gap-1 truncate rounded-[4px] px-1 py-[1px] text-[10.5px] ${
                         rem.completed ? 'opacity-50 line-through' : ''
-                      } ${systemDark ? 'text-white/75' : 'text-[#3c3c43]'}`}
+                      } ${systemDark ? 'text-white/75' : 'text-[#3a3a3c]'}`}
                     >
                       <button
                         type="button"
@@ -490,7 +490,7 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                             ? 'text-white shadow-sm'
                             : systemDark
                             ? 'text-white/95'
-                            : 'text-[#1d1d1f]'
+                            : 'text-[#1c1c1e]'
                         }`}
                       >
                         <div className="truncate text-[11.5px] font-semibold leading-tight">
@@ -527,7 +527,7 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
                       } ${
                         systemDark
                           ? 'bg-white/[0.1] text-white/88'
-                          : 'bg-black/[0.06] text-[#1d1d1f]'
+                          : 'bg-black/[0.06] text-[#1c1c1e]'
                       }`}
                     >
                       <button

@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Check, ChevronRight, Plus } from 'lucide-react';
 import type { HabitItem, HabitsWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
-import { useT } from '../../i18n';
+import { useT, type LocaleMessages } from '../../i18n';
 import { getLocalDateKey } from '../../engine/todo';
 import {
   getHabitCompletionRate,
@@ -179,14 +179,14 @@ export const HabitTripleRings: React.FC<{
   );
 };
 
-function buildPreviewHabits(): HabitItem[] {
+function buildPreviewHabits(t: LocaleMessages): HabitItem[] {
   const days = getRecentHabitDays(7);
   const d = (offsets: number[]) => offsets.map((idx) => days[idx]?.key).filter(Boolean);
   return [
     {
       id: 'preview-h1',
-      title: '晨间饮水',
-      description: '起床后 500ml 温水',
+      title: t.widgetPreviewHabit1Title,
+      description: t.widgetPreviewHabit1Desc,
       icon: './static/images/habit-icons/1.png',
       color: '#007aff',
       timeframe: 'day',
@@ -199,8 +199,8 @@ function buildPreviewHabits(): HabitItem[] {
     },
     {
       id: 'preview-h2',
-      title: '阅读 30 分钟',
-      description: '睡前远离屏幕',
+      title: t.widgetPreviewHabit2Title,
+      description: t.widgetPreviewHabit2Desc,
       icon: './static/images/habit-icons/2.png',
       color: '#34c759',
       timeframe: 'day',
@@ -213,8 +213,8 @@ function buildPreviewHabits(): HabitItem[] {
     },
     {
       id: 'preview-h3',
-      title: '户外快走',
-      description: '完成日照步行活动',
+      title: t.widgetPreviewHabit3Title,
+      description: t.widgetPreviewHabit3Desc,
       icon: './static/images/habit-icons/3.png',
       color: '#ff9500',
       timeframe: 'day',
@@ -227,8 +227,8 @@ function buildPreviewHabits(): HabitItem[] {
     },
     {
       id: 'preview-h4',
-      title: '早睡休息',
-      description: '开启睡眠专注模式',
+      title: t.widgetPreviewHabit4Title,
+      description: t.widgetPreviewHabit4Desc,
       icon: './static/images/habit-icons/4.png',
       color: '#5856d6',
       timeframe: 'day',
@@ -256,13 +256,12 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
   const surface = useWidgetSurface();
 
   const isDark = surface.isDark;
-  const isZh = lang === 'zh-CN';
   const palette = isDark ? HABIT_RING_COLORS.dark : HABIT_RING_COLORS.light;
   const todayKey = getLocalDateKey();
 
   const displayHabits = useMemo(
-    () => (preview && habits.length === 0 ? buildPreviewHabits() : habits),
-    [preview, habits]
+    () => (preview && habits.length === 0 ? buildPreviewHabits(t) : habits),
+    [preview, habits, t]
   );
   const recent7 = useMemo(() => getRecentHabitDays(7, new Date(), lang), [lang]);
   const stats = useMemo(() => getHabitsSummaryStats(displayHabits), [displayHabits]);
@@ -277,8 +276,8 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
     containerType: 'size',
   };
 
-  const textPrimary = isDark ? 'text-white/95' : 'text-[#1d1d1f]';
-  const textSecondary = isDark ? 'text-white/60' : 'text-[#6e6e73]';
+  const textPrimary = isDark ? 'text-white/95' : 'text-[#1c1c1e]';
+  const textSecondary = isDark ? 'text-white/60' : 'text-[#6c6c70]';
   const textTertiary = isDark ? 'text-white/40' : 'text-[#8e8e93]';
   const subCardBg = isDark ? 'bg-white/[0.07] hover:bg-white/[0.11]' : 'bg-black/[0.04] hover:bg-black/[0.065]';
   const dividerClass = isDark ? 'border-white/[0.09]' : 'border-black/[0.07]';
@@ -661,7 +660,7 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
                   className="font-semibold tracking-[-0.015em] leading-tight"
                   style={{ fontSize: 'clamp(13px, 4.4cqmin, 17px)' }}
                 >
-                  {isZh ? '今日节律' : 'Daily Rhythm'}
+                  {t.widgetHabitDailyRhythm}
                 </div>
                 <div
                   className="flex items-center font-medium tabular-nums"
@@ -673,7 +672,7 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
                   <span style={{ color: palette.weekText }}>{stats.weekPct}%</span>
                   <span style={{ color: palette.streakText }}>
                     {stats.bestStreak}
-                    {isZh ? '天' : 'd'}
+                    {t.widgetHabitDayUnit}
                   </span>
                 </div>
               </div>
@@ -758,7 +757,7 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
                         style={{ fontSize: 'clamp(10px, 2.9cqmin, 12px)' }}
                       >
                         {streak}
-                        {isZh ? '天' : 'd'}
+                        {t.widgetHabitDayUnit}
                       </span>
                     </div>
                   </div>
@@ -786,7 +785,7 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
             className={`font-semibold ${textSecondary}`}
             style={{ fontSize: 'clamp(10px, 7.6cqmin, 13px)' }}
           >
-            {isZh ? '节律' : 'Rhythm'}
+            {t.widgetHabitRhythm}
           </span>
           <span
             className="font-semibold tabular-nums"
@@ -809,7 +808,7 @@ export const HabitsWidget: React.FC<HabitsWidgetProps> = ({
           style={{ fontSize: 'clamp(10px, 7.2cqmin, 12px)' }}
         >
           {stats.doneToday}/{stats.scheduledTotal} · {stats.bestStreak}
-          {isZh ? '天' : 'd'}
+          {t.widgetHabitDayUnit}
         </div>
       </div>
     </div>

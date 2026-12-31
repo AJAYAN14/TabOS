@@ -1,4 +1,5 @@
 import type { NoteItem } from '../../../types';
+import { getIntlLocale, isZhLang, normalizeLang } from '../../../i18n/types';
 import { DEFAULT_NOTE_FOLDER_ID } from '../../../store/slices/persistence';
 import { loadImageFromDB } from '../../../platform/storage';
 
@@ -333,17 +334,18 @@ export function formatLongDateTime(ts: number, lang: string): string {
   if (!ts) return '';
   const date = new Date(ts);
   if (Number.isNaN(date.getTime())) return '';
+  const normalized = normalizeLang(lang);
   const hh = String(date.getHours()).padStart(2, '0');
   const mm = String(date.getMinutes()).padStart(2, '0');
-  if (lang === 'zh-CN') {
+  if (isZhLang(normalized)) {
     return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${hh}:${mm}`;
   }
-  const datePart = new Intl.DateTimeFormat('en-US', {
+  const datePart = new Intl.DateTimeFormat(getIntlLocale(normalized), {
     month: 'long',
     day: 'numeric',
     year: 'numeric',
   }).format(date);
-  return `${datePart} at ${hh}:${mm}`;
+  return `${datePart} ${hh}:${mm}`;
 }
 
 export function resolveDateGroupLabel(
@@ -573,7 +575,7 @@ export async function noteToStandaloneHtml(
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>${escapeHtml(title)}</title>
 <style>
-  body { margin: 0; padding: 36px 24px; background: #f5f5f7; color: #1d1d1f; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.7; }
+  body { margin: 0; padding: 36px 24px; background: #f2f2f7; color: #1c1c1e; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.7; }
   .paper { max-width: 720px; margin: 0 auto; background: #fff; border-radius: 16px; padding: 40px 44px; box-shadow: 0 8px 30px rgba(0,0,0,0.06); }
   .meta { text-align: center; font-size: 12px; color: #8e8e93; margin-bottom: 22px; }
   h1 { font-size: 24px; line-height: 1.35; margin: 0 0 10px; }
@@ -741,7 +743,7 @@ export async function exportNoteAsImage(
 
   const html = getNoteEditableHtml(note);
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  const primaryColor = isDark ? '#f5f5f7' : '#1d1d1f';
+  const primaryColor = isDark ? '#f2f2f7' : '#1c1c1e';
   const secondaryColor = isDark ? 'rgba(255,255,255,0.48)' : 'rgba(0,0,0,0.45)';
 
   const pushWrapped = (text: string, font: string, color: string, lineHeight: number, indent = 0, strike = false) => {
@@ -905,7 +907,7 @@ export async function exportNoteAsImage(
       const cardH = 46;
       ctx.save();
       drawRoundedRectPath(ctx, padX, y + 4, cardW, cardH, 10);
-      ctx.fillStyle = isDark ? 'rgba(255,255,255,0.06)' : '#f5f5f7';
+      ctx.fillStyle = isDark ? 'rgba(255,255,255,0.06)' : '#f2f2f7';
       ctx.fill();
       ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
       ctx.lineWidth = 1;

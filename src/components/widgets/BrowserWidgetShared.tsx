@@ -90,7 +90,7 @@ export const ExtensionPermissionCard: React.FC<{
           e.stopPropagation();
           onAction();
         }}
-        className={`shrink-0 rounded-full bg-[#007aff] font-medium text-white shadow-xs hover:bg-[#0066d6] transition cursor-pointer ${
+        className={`shrink-0 rounded-full bg-[#007aff] font-medium text-white shadow-xs hover:bg-[#007aff] transition cursor-pointer ${
           compact
             ? 'mt-[2px] px-[10px] py-[3px] text-[10px]'
             : 'mt-[3px] px-[12px] py-[4px] text-[11px]'

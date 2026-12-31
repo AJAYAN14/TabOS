@@ -5,6 +5,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useT } from '../../../i18n';
+import { getIntlLocale, isZhLang, type SupportedLang } from '../../../i18n/types';
 import type { LocaleMessages } from '../../../i18n/types';
 import { useAppStore } from '../../../store/useAppStore';
 import { buildSmartRecommendedStack } from '../../../engine/smartStackRecommender';
@@ -43,7 +44,7 @@ import {
 } from './constants';
 
 interface WidgetCatalogPaneProps {
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   openWidget: WidgetKey | null;
   slideIdx: number;
   cellSize: number;
@@ -325,16 +326,15 @@ export function resolveWidgetVariantStyleLabel(
 
 export const WidgetAppIcon: React.FC<{
   widgetKey: WidgetKey;
-  lang?: 'zh-CN' | 'en';
+  lang?: SupportedLang;
   compact?: boolean;
 }> = ({ widgetKey, lang = 'zh-CN', compact = false }) => {
   const now = new Date();
   const catalogDay = now.getDate();
   const catalogWeekday = getAppleShortWeekday(now, lang);
-  const catalogMonth =
-    lang === 'zh-CN'
-      ? getAppleMonthLabel(now, lang)
-      : now.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
+  const catalogMonth = isZhLang(lang)
+    ? getAppleMonthLabel(now, lang)
+    : now.toLocaleDateString(getIntlLocale(lang), { month: 'short' }).toUpperCase();
   const catalogLunarChars = Array.from(
     `${getLunarDateInfo(now).monthLabel}${getLunarDateInfo(now).dayLabel}`
   );
@@ -716,8 +716,8 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
           <ArrowLeft className="h-4 w-4" />
         </button>
         <div className="flex flex-col items-center">
-          <h3 className="text-lg font-semibold text-[#1d1d1f]">{currentTitle}</h3>
-          <span className="mt-0.5 rounded-full bg-black/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-[#6e6e73]">
+          <h3 className="text-lg font-semibold text-[#1c1c1e]">{currentTitle}</h3>
+          <span className="mt-0.5 rounded-full bg-black/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-[#6c6c70]">
             {sizeBadge}
           </span>
         </div>
@@ -779,7 +779,7 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
         <button
           type="button"
           onClick={() => onAddWidget(currentVariant, currentTitle)}
-          className="rounded-xl bg-[#007aff] hover:bg-[#0066d6] px-8 py-2.5 text-sm font-medium text-white transition cursor-pointer"
+          className="rounded-xl bg-[#007aff] hover:bg-[#007aff] px-8 py-2.5 text-sm font-medium text-white transition cursor-pointer"
         >
           {t.addWidget}
         </button>

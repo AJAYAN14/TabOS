@@ -22,12 +22,13 @@ import {
   normalizeAiPetColor,
 } from '../../store/slices/persistence';
 import { WALLPAPER_PRESETS } from '../../data/presets';
-import { useT } from '../../i18n';
+import { LANGUAGE_OPTIONS, useT, type SupportedLang } from '../../i18n';
 import { createGrokBot, type GrokBotInstance } from '../../engine/grokBotEngine';
 import { prefersReducedMotion } from '../../utils/spring';
 import { APPLE_SQUIRCLE_SMOOTHING, useSquircle } from '../../hooks/useSquircle';
 import { MAC_ROUNDED_FONT, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import { MacSegmentedControl } from '../ui/Modal';
+import { MacSelect } from '../ui/MacPickers';
 import { LiquidSlider, LiquidSwitch } from '../ui/LiquidControls';
 import {
   BOT_VIEWBOX_SIZE,
@@ -131,14 +132,14 @@ const StepHeroHeader: React.FC<StepHeroHeaderProps> = ({
       <h2
         style={{ fontFamily: MAC_SYSTEM_FONT }}
         className={`mt-4 text-[25px] font-semibold tracking-[-0.025em] leading-[1.2] sm:text-[26px] ${
-          isDark ? 'text-white/95' : 'text-[#1d1d1f]'
+          isDark ? 'text-white/95' : 'text-[#1c1c1e]'
         }`}
       >
         {title}
       </h2>
       <p
         className={`mx-auto mt-1.5 max-w-[440px] text-balance text-[13px] leading-[1.5] ${
-          isDark ? 'text-white/58' : 'text-[#6e6e73]'
+          isDark ? 'text-white/58' : 'text-[#6c6c70]'
         }`}
       >
         {subtitle}
@@ -234,7 +235,7 @@ const GroupedRow: React.FC<GroupedRowProps> = ({
   >
     <div
       className={`text-[13px] font-medium ${
-        isDark ? 'text-white/88' : 'text-[#1d1d1f]'
+        isDark ? 'text-white/88' : 'text-[#1c1c1e]'
       }`}
     >
       {label}
@@ -384,7 +385,7 @@ export const HelloStep: React.FC<HelloStepProps> = ({
             ...(animateReveal ? { animationDelay: '65ms' } : undefined),
           }}
           className={`mt-5 text-[24px] font-semibold tracking-[-0.02em] ${revealClass} ${
-            isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+            isDark ? 'text-white/92' : 'text-[#1c1c1e]'
           }`}
         >
           TabOS
@@ -393,7 +394,7 @@ export const HelloStep: React.FC<HelloStepProps> = ({
         <p
           style={animateReveal ? { animationDelay: '105ms' } : undefined}
           className={`mt-1.5 max-w-[360px] text-[13.5px] leading-[1.55] ${revealClass} ${
-            isDark ? 'text-white/60' : 'text-[#6e6e73]'
+            isDark ? 'text-white/60' : 'text-[#6c6c70]'
           }`}
         >
           {t.onboardingHelloSubtitle}
@@ -445,7 +446,7 @@ const MiniDesktopPreview: React.FC<{ variant: 'light' | 'dark' }> = ({
         <div
           className={`flex h-[12px] items-center gap-1 border-b px-2 ${
             light
-              ? 'border-black/[0.06] bg-[#f4f5f7]'
+              ? 'border-black/[0.06] bg-[#f2f2f7]'
               : 'border-white/[0.08] bg-[#2c2e38]'
           }`}
         >
@@ -539,10 +540,10 @@ const ThemeThumb: React.FC<{
           active
             ? isDark
               ? 'text-[#0a84ff]'
-              : 'text-[#0064dc]'
+              : 'text-[#007aff]'
             : isDark
             ? 'text-white/70 group-hover:text-white/92'
-            : 'text-[#48484a] group-hover:text-[#1d1d1f]'
+            : 'text-[#48484a] group-hover:text-[#1c1c1e]'
         }`}
       >
         {label}
@@ -588,16 +589,18 @@ export const AppearanceStep: React.FC<CommonStepProps> = ({ isDark }) => {
 
         <GroupedCard isDark={isDark}>
           <GroupedRow label={t.onboardingLanguageLabel} isDark={isDark}>
-            <div className="w-[216px]">
-              <MacSegmentedControl<'zh-CN' | 'en'>
+            <div className="w-[216px] flex justify-end">
+              <MacSelect<SupportedLang>
                 value={settings.lang}
                 onChange={(lang) => updateSettings({ lang })}
+                options={LANGUAGE_OPTIONS.map((opt) => ({
+                  value: opt.code,
+                  label: opt.nativeLabel,
+                }))}
+                ariaLabel={t.onboardingLanguageLabel}
                 dark={isDark}
-                shape="capsule"
-                options={[
-                  { id: 'zh-CN', label: '简体中文' },
-                  { id: 'en', label: 'English' },
-                ]}
+                size="sm"
+                variant="bordered"
               />
             </div>
           </GroupedRow>
@@ -678,10 +681,10 @@ const WallpaperThumb: React.FC<WallpaperThumbProps> = ({
           active
             ? isDark
               ? 'text-[#0a84ff]'
-              : 'text-[#0064dc]'
+              : 'text-[#007aff]'
             : isDark
             ? 'text-white/60 group-hover:text-white/88'
-            : 'text-[#6e6e73] group-hover:text-[#1d1d1f]'
+            : 'text-[#6c6c70] group-hover:text-[#1c1c1e]'
         }`}
       >
         {label}
@@ -739,12 +742,12 @@ export const WallpaperStep: React.FC<CommonStepProps> = ({ isDark }) => {
           <div className="flex min-h-[48px] items-center gap-4 px-4 py-2">
             <div className="flex shrink-0 items-center gap-2">
               <Sun
-                className={`h-4 w-4 ${isDark ? 'text-white/60' : 'text-[#86868b]'}`}
+                className={`h-4 w-4 ${isDark ? 'text-white/60' : 'text-[#8e8e93]'}`}
                 strokeWidth={1.9}
               />
               <span
                 className={`text-[13px] font-medium ${
-                  isDark ? 'text-white/88' : 'text-[#1d1d1f]'
+                  isDark ? 'text-white/88' : 'text-[#1c1c1e]'
                 }`}
               >
                 {t.onboardingBlurLabel}
@@ -764,7 +767,7 @@ export const WallpaperStep: React.FC<CommonStepProps> = ({ isDark }) => {
             </div>
             <span
               className={`w-[38px] shrink-0 text-right text-[12px] font-medium tabular-nums ${
-                isDark ? 'text-white/68' : 'text-[#6e6e73]'
+                isDark ? 'text-white/68' : 'text-[#6c6c70]'
               }`}
             >
               {settings.backgroundBlur}px
@@ -944,14 +947,14 @@ export const CompanionStep: React.FC<CommonStepProps> = ({ isDark }) => {
         <h2
           style={{ fontFamily: MAC_SYSTEM_FONT }}
           className={`mt-3.5 text-[25px] font-semibold tracking-[-0.025em] leading-[1.2] sm:text-[26px] ${
-            isDark ? 'text-white/95' : 'text-[#1d1d1f]'
+            isDark ? 'text-white/95' : 'text-[#1c1c1e]'
           }`}
         >
           {t.onboardingCompanionTitle}
         </h2>
         <p
           className={`mx-auto mt-1.5 max-w-[440px] text-balance text-[13px] leading-[1.5] ${
-            isDark ? 'text-white/58' : 'text-[#6e6e73]'
+            isDark ? 'text-white/58' : 'text-[#6c6c70]'
           }`}
         >
           {t.onboardingCompanionSubtitle}
@@ -985,7 +988,7 @@ export const CompanionStep: React.FC<CommonStepProps> = ({ isDark }) => {
                       active
                         ? isDark
                           ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#26272c]'
-                          : 'scale-110 ring-2 ring-[#1d1d1f]/70 ring-offset-2 ring-offset-white'
+                          : 'scale-110 ring-2 ring-[#1c1c1e]/70 ring-offset-2 ring-offset-white'
                         : 'ring-1 ring-inset ring-black/10 hover:scale-105'
                     }`}
                   />
@@ -1015,7 +1018,7 @@ export const CompanionStep: React.FC<CommonStepProps> = ({ isDark }) => {
               className={`w-[190px] rounded-full px-3.5 py-1.5 text-[12.5px] outline-none transition ${
                 isDark
                   ? 'bg-white/[0.08] text-white placeholder:text-white/36 ring-1 ring-inset ring-white/[0.11] focus:bg-white/[0.12] focus:ring-2 focus:ring-[#0a84ff]/75'
-                  : 'bg-black/[0.04] text-[#1d1d1f] placeholder:text-[#86868b] ring-1 ring-inset ring-black/[0.06] focus:bg-white focus:ring-2 focus:ring-[#007aff]/60'
+                  : 'bg-black/[0.04] text-[#1c1c1e] placeholder:text-[#8e8e93] ring-1 ring-inset ring-black/[0.06] focus:bg-white focus:ring-2 focus:ring-[#007aff]/60'
               }`}
             />
           </GroupedRow>
@@ -1108,7 +1111,7 @@ export const ReadyStep: React.FC<ReadyStepProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className={`text-[13.5px] font-semibold leading-snug ${
-                      isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                      isDark ? 'text-white/92' : 'text-[#1c1c1e]'
                     }`}
                   >
                     {tip.title}
@@ -1127,7 +1130,7 @@ export const ReadyStep: React.FC<ReadyStepProps> = ({
                 </div>
                 <p
                   className={`mt-0.5 text-[12.5px] leading-[1.45] ${
-                    isDark ? 'text-white/56' : 'text-[#6e6e73]'
+                    isDark ? 'text-white/56' : 'text-[#6c6c70]'
                   }`}
                 >
                   {tip.desc}
@@ -1141,7 +1144,7 @@ export const ReadyStep: React.FC<ReadyStepProps> = ({
       <div className="mx-auto mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 pt-1">
         <span
           className={`text-[11.5px] ${
-            isDark ? 'text-white/40' : 'text-[#86868b]'
+            isDark ? 'text-white/40' : 'text-[#8e8e93]'
           }`}
         >
           {t.onboardingQuickLinksLabel}

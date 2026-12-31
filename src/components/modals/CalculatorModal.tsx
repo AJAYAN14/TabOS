@@ -372,14 +372,14 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
     : '0';
 
   const appleBlue = systemDark ? '#0a84ff' : '#007aff';
-  const textPrimary = systemDark ? 'text-[#f5f5f7]' : 'text-[#1d1d1f]';
-  const labelClass = systemDark ? 'text-[#98989d]' : 'text-[#6e6e73]';
+  const textPrimary = systemDark ? 'text-[#f2f2f7]' : 'text-[#1c1c1e]';
+  const labelClass = systemDark ? 'text-[#98989d]' : 'text-[#6c6c70]';
   const cardBgClass = systemDark
     ? 'bg-white/[0.06] border border-white/[0.08]'
-    : 'bg-[#f5f5f7] border border-black/[0.05]';
+    : 'bg-[#f2f2f7] border border-black/[0.05]';
   const pillBtnClass = systemDark
-    ? 'bg-[#2c2c2e] text-[#f5f5f7] hover:bg-[#3a3a3c]'
-    : 'bg-[#f2f2f7] text-[#1d1d1f] hover:bg-[#e5e5ea]';
+    ? 'bg-[#2c2c2e] text-[#f2f2f7] hover:bg-[#3a3a3c]'
+    : 'bg-[#f2f2f7] text-[#1c1c1e] hover:bg-[#e5e5ea]';
 
   const displayFontSizeClass =
     expr.length > 16
@@ -408,10 +408,10 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
               sidebarOpen
                 ? systemDark
                   ? 'bg-white/15 text-white'
-                  : 'bg-black/[0.08] text-[#1d1d1f]'
+                  : 'bg-black/[0.08] text-[#1c1c1e]'
                 : systemDark
                 ? 'text-white/60 hover:bg-white/10 hover:text-white'
-                : 'text-[#6e6e73] hover:bg-black/[0.05] hover:text-[#1d1d1f]'
+                : 'text-[#6c6c70] hover:bg-black/[0.05] hover:text-[#1c1c1e]'
             }`}
           >
             <PanelLeft className="h-4 w-4" />
@@ -537,7 +537,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                       className={`absolute top-2 left-2 hidden h-6 w-6 items-center justify-center rounded-md group-hover:flex cursor-pointer ${
                         systemDark
                           ? 'text-white/50 hover:bg-white/10 hover:text-white'
-                          : 'text-[#8e8e93] hover:bg-black/8 hover:text-[#1d1d1f]'
+                          : 'text-[#8e8e93] hover:bg-black/8 hover:text-[#1c1c1e]'
                       }`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -562,7 +562,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition cursor-pointer ${
                       systemDark
                         ? 'bg-white/10 text-white/75 hover:bg-white/16 hover:text-white'
-                        : 'bg-black/[0.05] text-[#6e6e73] hover:bg-black/[0.09] hover:text-[#1d1d1f]'
+                        : 'bg-black/[0.05] text-[#6c6c70] hover:bg-black/[0.09] hover:text-[#1c1c1e]'
                     }`}
                   >
                     {copied ? (
@@ -604,7 +604,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                         className={`flex items-center justify-center rounded-2xl text-[14px] font-medium transition active:scale-95 cursor-pointer ${
                           systemDark
                             ? 'bg-white/[0.09] text-white/90 hover:bg-white/[0.15]'
-                            : 'bg-black/[0.055] text-[#1d1d1f] hover:bg-black/[0.09]'
+                            : 'bg-black/[0.055] text-[#1c1c1e] hover:bg-black/[0.09]'
                         }`}
                       >
                         {key}
@@ -628,10 +628,10 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                             : isUtility
                             ? systemDark
                               ? 'bg-white/22 text-white hover:bg-white/28'
-                              : 'bg-black/[0.12] text-[#1d1d1f] hover:bg-black/[0.16]'
+                              : 'bg-black/[0.12] text-[#1c1c1e] hover:bg-black/[0.16]'
                             : systemDark
                             ? 'bg-white/11 text-white hover:bg-white/17'
-                            : 'bg-black/[0.05] text-[#1d1d1f] hover:bg-black/[0.09]'
+                            : 'bg-black/[0.05] text-[#1c1c1e] hover:bg-black/[0.09]'
                         }`}
                       >
                         {key === '⌫' ? <Delete className="h-5 w-5" /> : key}
@@ -665,7 +665,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                         ? 'text-white shadow-xs'
                         : systemDark
                         ? 'bg-white/10 text-white/75 hover:bg-white/16'
-                        : 'bg-black/[0.05] text-[#6e6e73] hover:bg-black/[0.09]'
+                        : 'bg-black/[0.05] text-[#6c6c70] hover:bg-black/[0.09]'
                     }`}
                     style={unitCat === c.id ? { backgroundColor: appleBlue } : undefined}
                   >

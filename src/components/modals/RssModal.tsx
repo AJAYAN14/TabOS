@@ -32,7 +32,7 @@ export const RssModal: React.FC<RssModalProps> = ({ open, data, onUpdate, onClos
   if (!open || !data) return null;
 
   const currentUrl = data.feedUrl || PRESET_RSS_FEEDS[0].url;
-  const labelClass = systemDark ? 'text-white/58' : 'text-[#6e6e73]';
+  const labelClass = systemDark ? 'text-white/58' : 'text-[#6c6c70]';
 
   const applyAndFetch = async (url: string, title?: string) => {
     setCustomUrl(url);
@@ -59,7 +59,7 @@ export const RssModal: React.FC<RssModalProps> = ({ open, data, onUpdate, onClos
       headerCenter={
         <div
           className={`flex items-center gap-1.5 text-[13.5px] font-semibold ${
-            systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
+            systemDark ? 'text-white/92' : 'text-[#1c1c1e]'
           }`}
         >
           <Rss className="h-3.5 w-3.5 text-[#ff9500]" />
@@ -97,11 +97,11 @@ export const RssModal: React.FC<RssModalProps> = ({ open, data, onUpdate, onClos
                   className={`rounded-[10px] border px-3 py-2 text-left text-[12.5px] font-medium transition active:scale-[0.98] cursor-pointer ${
                     active
                       ? systemDark
-                        ? 'border-[#0a84ff] bg-[#0a84ff]/16 text-[#64b5ff]'
+                        ? 'border-[#0a84ff] bg-[#0a84ff]/16 text-[#1ea5fc]'
                         : 'border-[#007aff] bg-[#007aff]/10 text-[#007aff]'
                       : systemDark
                       ? 'border-white/[0.08] bg-white/[0.06] text-white/85 hover:bg-white/[0.11]'
-                      : 'border-black/[0.07] bg-white text-[#1d1d1f] hover:bg-black/[0.03]'
+                      : 'border-black/[0.07] bg-white text-[#1c1c1e] hover:bg-black/[0.03]'
                   }`}
                 >
                   {title}
@@ -133,7 +133,7 @@ export const RssModal: React.FC<RssModalProps> = ({ open, data, onUpdate, onClos
               type="submit"
               disabled={loading}
               className={`inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-[12px] font-medium text-white transition active:scale-[0.97] cursor-pointer disabled:opacity-55 ${
-                systemDark ? 'bg-[#0a84ff] hover:bg-[#0071e3]' : 'bg-[#007aff] hover:bg-[#0066d6]'
+                systemDark ? 'bg-[#0a84ff] hover:bg-[#0a84ff]' : 'bg-[#007aff] hover:bg-[#007aff]'
               }`}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />

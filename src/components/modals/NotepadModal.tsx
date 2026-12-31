@@ -570,7 +570,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
           className={`relative flex min-h-0 flex-1 overflow-hidden ${
             systemDark
               ? 'bg-[#1e1e1e] text-white/92 ring-1 ring-inset ring-white/[0.14]'
-              : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.08]'
+              : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.08]'
           } ${fullscreen ? 'rounded-none' : 'rounded-[3vmin]'}`}
         >
           <MacWindowCornerControls
@@ -688,7 +688,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
                 className={`w-[296px] rounded-[16px] border px-5 pb-4 pt-5 text-center shadow-[0_20px_50px_rgba(0,0,0,0.34)] ${
                   systemDark
                     ? 'border-white/[0.12] bg-[#2e2e30] text-white/95'
-                    : 'border-black/[0.08] bg-[#f7f7f8] text-[#1d1d1f]'
+                    : 'border-black/[0.08] bg-[#f2f2f7] text-[#1c1c1e]'
                 }`}
               >
                 <div className="text-[14px] font-semibold">{confirmDialogCopy.title}</div>
@@ -706,7 +706,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
                     className={`h-8 rounded-[8px] text-[13px] font-medium transition cursor-pointer ${
                       systemDark
                         ? 'bg-white/[0.14] text-white/90 hover:bg-white/[0.20]'
-                        : 'bg-black/[0.07] text-[#1d1d1f] hover:bg-black/[0.12]'
+                        : 'bg-black/[0.07] text-[#1c1c1e] hover:bg-black/[0.12]'
                     }`}
                   >
                     {t.cancel}

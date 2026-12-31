@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import { Calendar, Clock, CloudSun, Flame, Settings } from 'lucide-react';
+import { Calendar, Clock, CloudSun, Flame, Settings, Timer } from 'lucide-react';
 import { useAppStore } from './store/useAppStore';
 import { initSyncBridge } from './services/sync/storeBridge';
 import { useNextWallpaper } from './hooks/useNextWallpaper';
@@ -174,6 +174,11 @@ export const App: React.FC = () => {
   const editMode = useAppStore((s) => s.editMode);
   const setEditMode = useAppStore((s) => s.setEditMode);
   const systemDark = useSystemDark();
+
+  useEffect(() => {
+    document.title = t.appDocumentTitle;
+    document.documentElement.lang = settings.lang;
+  }, [settings.lang, t.appDocumentTitle]);
   const openModalCount = useAppStore((s) => s.openModalCount);
   const commitGridLayout = useAppStore((s) => s.commitGridLayout);
   const mergeBookmarkIntoTarget = useAppStore((s) => s.mergeBookmarkIntoTarget);
@@ -437,6 +442,19 @@ export const App: React.FC = () => {
     openGenieWindow('habits');
   }, [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]);
 
+  const openCountdown = useCallback(
+    (targetRef: WidgetTargetRef) => {
+      if (isGenieBusy()) return;
+      setActiveCountdownModal(targetRef);
+      if (getGeniePhase('countdown') === 'minimized') {
+        restoreGenieWindow('countdown');
+        return;
+      }
+      openGenieWindow('countdown');
+    },
+    [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]
+  );
+
   useEffect(() => {
     const handleOpenNotesApp = () => openNotepad(null);
     const handleOpenRemindersApp = () => openTodo(null);
@@ -476,18 +494,18 @@ export const App: React.FC = () => {
       calendar: {
         label: t.calendarTitle,
         badgeIcon: (
-          <span className="flex h-full w-full flex-col overflow-hidden bg-white text-[#1d1d1f]">
+          <span className="flex h-full w-full flex-col overflow-hidden bg-white text-[#1c1c1e]">
             <span className="h-[28%] w-full shrink-0 bg-[#ff3b30]" />
             <span className="flex flex-1 items-center justify-center">
-              <Calendar className="h-[68%] w-[68%] text-[#1d1d1f]" strokeWidth={2.2} />
+              <Calendar className="h-[68%] w-[68%] text-[#1c1c1e]" strokeWidth={2.2} />
             </span>
           </span>
         ),
         fallbackIcon: (
-          <span className="flex h-full w-full flex-col overflow-hidden rounded-[25.6%] bg-white text-[#1d1d1f]">
+          <span className="flex h-full w-full flex-col overflow-hidden rounded-[25.6%] bg-white text-[#1c1c1e]">
             <span className="h-[26%] w-full shrink-0 bg-[#ff3b30]" />
             <span className="flex flex-1 items-center justify-center">
-              <Calendar className="h-[54%] w-[54%] text-[#1d1d1f]" strokeWidth={2} />
+              <Calendar className="h-[54%] w-[54%] text-[#1c1c1e]" strokeWidth={2} />
             </span>
           </span>
         ),
@@ -566,6 +584,19 @@ export const App: React.FC = () => {
         fallbackIcon: (
           <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] bg-gradient-to-br from-[#ff9500] to-[#ff5e3a] text-white">
             <Flame className="h-[48%] w-[48%]" strokeWidth={2} />
+          </span>
+        ),
+      },
+      countdown: {
+        label: t.countdownWidget,
+        badgeIcon: (
+          <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#ff5e57] to-[#ff3b30] text-white">
+            <Timer className="h-[64%] w-[64%]" strokeWidth={2.2} />
+          </span>
+        ),
+        fallbackIcon: (
+          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] bg-gradient-to-br from-[#ff5e57] to-[#ff3b30] text-white">
+            <Timer className="h-[52%] w-[52%]" strokeWidth={2.1} />
           </span>
         ),
       },
@@ -1044,7 +1075,7 @@ export const App: React.FC = () => {
               heightCells={heightCells}
               onUpdate={patchSelf}
               onOpenModal={() => {
-                if (!editMode) setActiveCountdownModal(targetRef);
+                if (!editMode) openCountdown(targetRef);
               }}
             />
           );
@@ -1328,6 +1359,7 @@ export const App: React.FC = () => {
   const todoGenie = getGenieWindowProps('todo');
   const weatherGenie = getGenieWindowProps('weather');
   const habitsGenie = getGenieWindowProps('habits');
+  const countdownGenie = getGenieWindowProps('countdown');
   const settingsGenie = getGenieWindowProps('settings');
   const aiGenie = getGenieWindowProps('ai-assistant');
 
@@ -1350,17 +1382,24 @@ export const App: React.FC = () => {
     if (notepadGenie.mounted && activeNotepadWidgetId && !liveNotepadData) {
       setActiveNotepadWidgetId(null);
     }
+    if (countdownGenie.mounted && activeCountdownModal && !liveCountdownData) {
+      closeGenieWindow('countdown');
+      setActiveCountdownModal(null);
+    }
   }, [
     activeCalendarModal,
     activeClockModal,
+    activeCountdownModal,
     activeNotepadWidgetId,
     activeTodoModal,
     activeWeatherModal,
     calendarGenie.mounted,
     clockGenie.mounted,
     closeGenieWindow,
+    countdownGenie.mounted,
     liveCalendarData,
     liveClockData,
+    liveCountdownData,
     liveNotepadData,
     liveTodoData,
     liveWeatherData,
@@ -1853,16 +1892,25 @@ export const App: React.FC = () => {
           onClose={habitsGenie.onClose}
         />
       )}
-      {liveCountdownData && (
+      {countdownGenie.mounted && liveCountdownData && (
         <CountdownModal
-          open
+          open={countdownGenie.open}
+          minimized={countdownGenie.minimized}
+          onMinimizeWindow={countdownGenie.onMinimizeWindow}
+          dialogElementRef={countdownGenie.dialogElementRef}
+          backdropElementRef={countdownGenie.backdropElementRef}
+          hiddenForGenie={countdownGenie.hiddenForGenie}
+          skipEnterAnimation={countdownGenie.skipEnterAnimation}
           data={liveCountdownData}
           onUpdate={(patch) => {
             if (activeCountdownModal) {
               updateWidgetTarget(activeCountdownModal, patch);
             }
           }}
-          onClose={() => setActiveCountdownModal(null)}
+          onClose={() => {
+            setActiveCountdownModal(null);
+            countdownGenie.onClose();
+          }}
         />
       )}
       {weatherGenie.mounted && (

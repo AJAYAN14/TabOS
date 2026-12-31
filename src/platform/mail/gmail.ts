@@ -1,3 +1,4 @@
+import { getT } from '../../i18n';
 import {
   MailServiceError,
   type GmailFilterActionMode,
@@ -291,7 +292,7 @@ async function gmailFetch<T>(
     if (isScopeMissing) {
       throw new MailServiceError(
         'SCOPE_MISSING',
-        'Gmail 授权缺少过滤器设置权限，请前往「设置 → 邮箱」重新授权后再试',
+        getT().mailGmailScopeMissing,
         { provider: 'gmail', status: 403 }
       );
     }

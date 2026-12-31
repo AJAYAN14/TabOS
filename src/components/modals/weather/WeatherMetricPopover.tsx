@@ -1,3 +1,4 @@
+import { getIntlLocale, isZhLang, type SupportedLang } from '../../../i18n/types';
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -50,7 +51,7 @@ interface WeatherMetricPopoverProps {
   kind: WeatherMetricPopoverKind | null;
   anchorRect: DOMRect | null;
   snapshot: WeatherSnapshot;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   loading?: boolean;
   onClose: () => void;
 }
@@ -83,7 +84,7 @@ function buildSmoothPath(points: Array<{ x: number; y: number }>): string {
   return parts.join(' ');
 }
 
-function formatHourShort(fxTime: string, idx: number, lang: 'zh-CN' | 'en', nowLabel: string): string {
+function formatHourShort(fxTime: string, idx: number, lang: SupportedLang, nowLabel: string): string {
   if (idx === 0) return nowLabel;
   return formatHourlyLabel(fxTime, lang);
 }
@@ -127,7 +128,7 @@ function computeNiceTicks(minVal: number, maxVal: number, count = 4): number[] {
 
 const ConditionsChartPanel: React.FC<{
   snapshot: WeatherSnapshot;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   highlightFeels?: boolean;
 }> = ({ snapshot, lang, highlightFeels = false }) => {
   const t = useT();
@@ -365,7 +366,7 @@ const ConditionsChartPanel: React.FC<{
                   key={i}
                   title={`${formatHourShort(series[i].item.fxTime, i, lang, t.weatherNow)}: ${Math.round(val)}%`}
                   className={`flex-1 rounded-t-[3px] transition-colors ${
-                    val > 0 ? 'bg-[#64c8ff]/80' : 'bg-white/[0.12]'
+                    val > 0 ? 'bg-[#55bef0]/80' : 'bg-white/[0.12]'
                   }`}
                   style={{ height: `${hPct}%` }}
                 />
@@ -385,7 +386,7 @@ const ConditionsChartPanel: React.FC<{
 
 const WindChartPanel: React.FC<{
   snapshot: WeatherSnapshot;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
 }> = ({ snapshot, lang }) => {
   const t = useT();
   const uid = useId().replace(/:/g, '');
@@ -595,7 +596,7 @@ const WindChartPanel: React.FC<{
 
 const HumidityChartPanel: React.FC<{
   snapshot: WeatherSnapshot;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
 }> = ({ snapshot, lang }) => {
   const t = useT();
   const uid = useId().replace(/:/g, '');
@@ -764,7 +765,7 @@ const HumidityChartPanel: React.FC<{
 
 const PressureChartPanel: React.FC<{
   snapshot: WeatherSnapshot;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
 }> = ({ snapshot, lang }) => {
   const t = useT();
   const uid = useId().replace(/:/g, '');
@@ -825,7 +826,7 @@ const PressureChartPanel: React.FC<{
     <div className="space-y-3.5">
       <div>
         <div className="text-[28px] font-light leading-none tracking-[-0.02em] text-white tabular-nums">
-          {Math.round(active.pressure).toLocaleString('en-US')}{' '}
+          {Math.round(active.pressure).toLocaleString(getIntlLocale(lang))}{' '}
           <span className="text-[16px] font-normal text-white/82">
             {t.weatherPressureHpaUnit}
           </span>
@@ -946,12 +947,12 @@ const PressureChartPanel: React.FC<{
           <div className="text-[12.5px] font-semibold text-white/92">{t.weatherDailySummary}</div>
           <p className="text-[12px] leading-relaxed text-white/74 tabular-nums">
             {t.weatherPressureSummaryPrefix}
-            {Math.round(Number(snapshot.pressure || active.pressure)).toLocaleString('en-US')}{' '}
+            {Math.round(Number(snapshot.pressure || active.pressure)).toLocaleString(getIntlLocale(lang))}{' '}
             {t.weatherPressureHpaUnit}
             {t.weatherPressureRangeMid}
-            {Math.round(minVal).toLocaleString('en-US')}–
-            {Math.round(maxVal).toLocaleString('en-US')} {t.weatherPressureHpaUnit}
-            {lang === 'zh-CN' ? '。' : '.'}
+            {Math.round(minVal).toLocaleString(getIntlLocale(lang))}–
+            {Math.round(maxVal).toLocaleString(getIntlLocale(lang))} {t.weatherPressureHpaUnit}
+            {isZhLang(lang) ? '。' : '.'}
           </p>
         </div>
         <div className="space-y-1 border-t border-white/[0.10] pt-2">
@@ -967,7 +968,7 @@ const PressureChartPanel: React.FC<{
 
 const AqiDetailPanel: React.FC<{
   snapshot: WeatherSnapshot;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
 }> = ({ snapshot, lang }) => {
   const t = useT();
   const aqiNum = Number(snapshot.aqi);
@@ -1060,7 +1061,7 @@ const AqiDetailPanel: React.FC<{
 
 const PrecipDetailPanel: React.FC<{
   snapshot: WeatherSnapshot;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
 }> = ({ snapshot, lang }) => {
   const t = useT();
   const hourly = snapshot.hourly ?? [];
@@ -1105,7 +1106,7 @@ const PrecipDetailPanel: React.FC<{
                     <span
                       key={it.fxTime}
                       title={`${formatHourShort(it.fxTime, it.idx, lang, t.weatherNow)}: ${val} ${t.weatherPrecipUnit}`}
-                      className={`flex-1 rounded-t-[3px] ${val > 0 ? 'bg-[#64c8ff]' : 'bg-white/[0.12]'}`}
+                      className={`flex-1 rounded-t-[3px] ${val > 0 ? 'bg-[#55bef0]' : 'bg-white/[0.12]'}`}
                       style={{ height: `${hPct}%` }}
                     />
                   );
@@ -1136,7 +1137,7 @@ const PrecipDetailPanel: React.FC<{
                     <span
                       key={it.fxTime}
                       title={`${formatHourShort(it.fxTime, it.idx, lang, t.weatherNow)}: ${Math.round(val)}%`}
-                      className={`flex-1 rounded-t-[3px] ${val > 0 ? 'bg-[#64c8ff]/80' : 'bg-white/[0.12]'}`}
+                      className={`flex-1 rounded-t-[3px] ${val > 0 ? 'bg-[#55bef0]/80' : 'bg-white/[0.12]'}`}
                       style={{ height: `${hPct}%` }}
                     />
                   );
@@ -1293,7 +1294,7 @@ const SunDetailPanel: React.FC<{ snapshot: WeatherSnapshot }> = ({ snapshot }) =
 
 const UvDetailPanel: React.FC<{
   snapshot: WeatherSnapshot;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
 }> = ({ snapshot, lang }) => {
   const t = useT();
   const uvNum = snapshot.uvIndex ? Number(snapshot.uvIndex) : NaN;
@@ -1437,7 +1438,7 @@ const VisibilityDetailPanel: React.FC<{ snapshot: WeatherSnapshot }> = ({ snapsh
 
 const AveragesDetailPanel: React.FC<{
   snapshot: WeatherSnapshot;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
 }> = ({ snapshot, lang }) => {
   const t = useT();
   const [tab, setTab] = useState<'temp' | 'precip'>('temp');
@@ -1577,7 +1578,7 @@ const AveragesDetailPanel: React.FC<{
                         title={`${m.month}${t.weatherAvgMonthUnit}: ${m.avgPrecip} ${t.weatherPrecipUnit}`}
                         style={{ height: `${hPct}%` }}
                         className={`w-[8px] rounded-t-[3px] ${
-                          isCurrent ? 'bg-[#64c8ff]' : 'bg-[#64c8ff]/45'
+                          isCurrent ? 'bg-[#55bef0]' : 'bg-[#55bef0]/45'
                         }`}
                       />
                     </div>

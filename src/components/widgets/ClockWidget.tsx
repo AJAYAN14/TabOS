@@ -260,7 +260,7 @@ const SquircleTickRing: React.FC<{
         } else {
           stroke = dark
             ? isMajor
-              ? '#f5f5f7'
+              ? '#f2f2f7'
               : 'rgba(255,255,255,0.48)'
             : isMajor
             ? '#1c1c1e'
@@ -401,7 +401,7 @@ export const MacClassicDial: React.FC<{
 }) => {
   const { hourRef, minRef, secRef, initialAngles } = useSmoothZonedHands(timeZone, 100);
   const faceFill = bgColor ?? (dark ? '#2c2c2e' : '#ffffff');
-  const numColor = dark ? '#f5f5f7' : '#1c1c1e';
+  const numColor = dark ? '#f2f2f7' : '#1c1c1e';
   const numRadius = compact ? 72 : 76;
   const fontSize = compact ? 18 : 20;
 

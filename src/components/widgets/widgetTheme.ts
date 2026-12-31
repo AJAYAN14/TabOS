@@ -1,6 +1,7 @@
 import type React from 'react';
 import type { IconStyle, WidgetStyle, WidgetType } from '../../types';
 import { useSystemDark } from '../../hooks/useSystemDark';
+import { SYSTEM_COLOR_MAP } from '../../data/colorPalette';
 
 export function normalizeHexColor(
   value: unknown,
@@ -42,9 +43,9 @@ export function getIconTileAppearance(
       'inset 0 1px 0 rgba(255,255,255,0.16), inset 0 0 0 1px rgba(255,255,255,0.09)';
     return {
       style: 'dark',
-      tileBg: '#1c1d22',
+      tileBg: '#1c1c1e',
       tileStyle: {
-        backgroundImage: 'linear-gradient(155deg, #2a2c34 0%, #17181d 100%)',
+        backgroundImage: 'linear-gradient(155deg, #2c2c2e 0%, #1c1c1e 100%)',
       },
       getMediaStyle: (fullBleed) => ({
         filter: fullBleed
@@ -59,8 +60,8 @@ export function getIconTileAppearance(
       },
       getSystemButtonAppearance: () => ({
         style: {
-          backgroundColor: '#1c1d22',
-          backgroundImage: 'linear-gradient(155deg, #2a2c34 0%, #17181d 100%)',
+          backgroundColor: '#1c1c1e',
+          backgroundImage: 'linear-gradient(155deg, #2c2c2e 0%, #1c1c1e 100%)',
         },
         iconColor: 'rgba(255, 255, 255, 0.90)',
         overlayRingShadow,
@@ -77,7 +78,7 @@ export function getIconTileAppearance(
       style: {
         backgroundColor: isDark ? '#2c2c2e' : '#ffffff',
       },
-      iconColor: isDark ? 'rgba(255, 255, 255, 0.90)' : '#1d1d1f',
+      iconColor: isDark ? 'rgba(255, 255, 255, 0.90)' : '#1c1c1e',
     }),
   };
 }
@@ -91,10 +92,10 @@ export const MAC_ROUNDED_FONT =
 export const MAC_WIDGET_RADIUS_CLASS = 'rounded-[var(--widget-radius,22px)]';
 export const MAC_ICON_RADIUS_CLASS = 'rounded-[25.6%]';
 
-export const MAC_BLUE = '#007aff';
-export const MAC_BLUE_DARK = '#0a84ff';
-export const MAC_RED = '#ff3b30';
-export const MAC_RED_DARK = '#ff453a';
+export const MAC_BLUE = SYSTEM_COLOR_MAP.blue.light;
+export const MAC_BLUE_DARK = SYSTEM_COLOR_MAP.blue.dark;
+export const MAC_RED = SYSTEM_COLOR_MAP.red.light;
+export const MAC_RED_DARK = SYSTEM_COLOR_MAP.red.dark;
 
 export type ResolvedColorScheme = 'light' | 'dark';
 

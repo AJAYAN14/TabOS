@@ -3,6 +3,7 @@ import type {
   CnHolidayYearCache,
   HolidayRegion,
 } from '../types';
+import { isZhLang, type SupportedLang } from '../i18n/types';
 import {
   addDaysToDateKey,
   collectHolidaySpansForCells,
@@ -105,12 +106,12 @@ export const VALID_HOLIDAY_REGIONS = new Set<HolidayRegion>([
 
 export function resolveHolidayRegion(
   pref: HolidayRegion | undefined,
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): ResolvedHolidayRegion {
   if (pref === 'cn' || pref === 'us' || pref === 'uk' || pref === 'global') {
     return pref;
   }
-  return lang === 'zh-CN' ? 'cn' : 'us';
+  return isZhLang(lang) ? 'cn' : 'us';
 }
 
 export function normalizeCnHolidayDays(raw: unknown): CnHolidayDayEntry[] {
@@ -246,9 +247,9 @@ function getLastWeekdayOfMonth(
 
 function buildUsHolidayEntriesForYear(
   year: number,
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): AllDaySpanInput[] {
-  const isZh = lang === 'zh-CN';
+  const isZh = isZhLang(lang);
   const items: Array<{ id: string; title: string; date: Date }> = [
     { id: 'new-year', title: isZh ? '元旦' : "New Year's Day", date: new Date(year, 0, 1) },
     {
@@ -301,9 +302,9 @@ function buildUsHolidayEntriesForYear(
 
 function buildUkHolidayEntriesForYear(
   year: number,
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): AllDaySpanInput[] {
-  const isZh = lang === 'zh-CN';
+  const isZh = isZhLang(lang);
   const items: Array<{ id: string; title: string; date: Date }> = [
     { id: 'new-year', title: isZh ? '元旦' : "New Year's Day", date: new Date(year, 0, 1) },
     {
@@ -339,9 +340,9 @@ function buildUkHolidayEntriesForYear(
 
 function buildGlobalHolidayEntriesForYear(
   year: number,
-  lang: 'zh-CN' | 'en'
+  lang: SupportedLang
 ): AllDaySpanInput[] {
-  const isZh = lang === 'zh-CN';
+  const isZh = isZhLang(lang);
   const items: Array<{ id: string; title: string; date: Date }> = [
     { id: 'new-year', title: isZh ? '元旦' : "New Year's Day", date: new Date(year, 0, 1) },
     { id: 'valentines', title: isZh ? '情人节' : "Valentine's Day", date: new Date(year, 1, 14) },
@@ -403,7 +404,7 @@ export function getCnOfficialHolidaySpansForYear(
 export function collectRegionalHolidaySpans(
   cells: readonly CalendarCell[],
   region: ResolvedHolidayRegion,
-  lang: 'zh-CN' | 'en',
+  lang: SupportedLang,
   cachedCnHolidays?: Record<string, CnHolidayYearCache>
 ): AllDaySpanInput[] {
   if (cells.length === 0) return [];

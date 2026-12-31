@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '../../../store/useAppStore';
 import { useToastStore } from '../../../store/useToastStore';
 import type { useT } from '../../../i18n';
+import type { SupportedLang } from '../../../i18n/types';
 import type { AiSettings } from '../../../types';
 import {
   generateAiSessionTitle,
@@ -61,7 +62,7 @@ interface UseAiSessionControllerParams {
   onConsumeInitialSessionId?: () => void;
   aiSettings: AiSettings | undefined;
   aiReady: boolean;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   t: ReturnType<typeof useT>;
   messages: AiUiMessage[];
   setMessages: React.Dispatch<React.SetStateAction<AiUiMessage[]>>;

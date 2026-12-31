@@ -285,7 +285,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
     setCollapsedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const labelClass = systemDark ? 'text-white/55' : 'text-[#6e6e73]';
+  const labelClass = systemDark ? 'text-white/55' : 'text-[#6c6c70]';
   const cardClass = systemDark
     ? 'border-white/[0.08] bg-white/[0.05]'
     : 'border-black/[0.07] bg-white';
@@ -304,7 +304,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
       headerCenter={
         <div
           className={`flex items-center gap-1.5 text-[13.5px] font-semibold ${
-            systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
+            systemDark ? 'text-white/92' : 'text-[#1c1c1e]'
           }`}
         >
           <Bookmark className="h-3.5 w-3.5 text-[#ff3b30]" />
@@ -328,7 +328,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
               type="button"
               onClick={() => void handleGrant()}
               className={`rounded-[9px] px-4 py-2 text-[12.5px] font-medium text-white transition active:scale-[0.97] cursor-pointer ${
-                systemDark ? 'bg-[#0a84ff] hover:bg-[#0071e3]' : 'bg-[#007aff] hover:bg-[#0066d6]'
+                systemDark ? 'bg-[#0a84ff] hover:bg-[#0a84ff]' : 'bg-[#007aff] hover:bg-[#007aff]'
               }`}
             >
               {t.grantBookmarksPermission}
@@ -357,7 +357,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                   onChange={(e) => setFolderQuery(e.target.value)}
                   placeholder={t.bookmarksFolderSearchPlaceholder}
                   className={`min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-[#8e8e93] ${
-                    systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                    systemDark ? 'text-white/92' : 'text-[#1c1c1e]'
                   }`}
                 />
                 {folderQuery && (
@@ -384,11 +384,11 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                   className={`flex w-full items-center justify-between gap-2 rounded-[8px] px-2 py-1.5 text-left text-[12.5px] transition cursor-pointer ${
                     isAllSelected
                       ? systemDark
-                        ? 'bg-[#0a84ff]/22 text-[#64b5ff] font-semibold'
+                        ? 'bg-[#0a84ff]/22 text-[#1ea5fc] font-semibold'
                         : 'bg-[#007aff]/12 text-[#007aff] font-semibold'
                       : systemDark
                       ? 'text-white/88 hover:bg-white/[0.06]'
-                      : 'text-[#1d1d1f] hover:bg-black/[0.045]'
+                      : 'text-[#1c1c1e] hover:bg-black/[0.045]'
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
@@ -401,7 +401,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                       className={`tabular-nums text-[11px] font-normal ${
                         isAllSelected
                           ? systemDark
-                            ? 'text-[#64b5ff]/85'
+                            ? 'text-[#1ea5fc]/85'
                             : 'text-[#007aff]/80'
                           : labelClass
                       }`}
@@ -430,11 +430,11 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                     className={`flex w-full items-center justify-between gap-1.5 rounded-[8px] pr-2 py-1.5 text-left text-[12.5px] transition cursor-pointer ${
                       active
                         ? systemDark
-                          ? 'bg-[#0a84ff]/22 text-[#64b5ff] font-semibold'
+                          ? 'bg-[#0a84ff]/22 text-[#1ea5fc] font-semibold'
                           : 'bg-[#007aff]/12 text-[#007aff] font-semibold'
                         : systemDark
                         ? 'text-white/86 hover:bg-white/[0.06]'
-                        : 'text-[#1d1d1f] hover:bg-black/[0.045]'
+                        : 'text-[#1c1c1e] hover:bg-black/[0.045]'
                     } ${count === 0 && !active ? 'opacity-55' : ''}`}
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
@@ -467,7 +467,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                         className={`tabular-nums text-[11px] font-normal ${
                           active
                             ? systemDark
-                              ? 'text-[#64b5ff]/85'
+                              ? 'text-[#1ea5fc]/85'
                               : 'text-[#007aff]/80'
                             : labelClass
                         }`}
@@ -494,7 +494,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                 <div className="flex items-center justify-between gap-2 px-2.5 py-2">
                   <span
                     className={`shrink-0 text-[11.5px] ${
-                      systemDark ? 'text-white/75' : 'text-[#515154]'
+                      systemDark ? 'text-white/75' : 'text-[#545456]'
                     }`}
                   >
                     {t.bookmarksFolderCustomTitle}
@@ -505,7 +505,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                     onChange={(e) => onUpdate({ folderTitle: e.target.value })}
                     placeholder={currentFolderTitle || t.bookmarksFolderCustomTitlePlaceholder}
                     className={`min-w-0 flex-1 bg-transparent text-right text-[11.5px] outline-none placeholder:text-[#8e8e93] ${
-                      systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                      systemDark ? 'text-white/92' : 'text-[#1c1c1e]'
                     }`}
                   />
                 </div>
@@ -517,7 +517,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                         ? labelClass
                         : systemDark
                         ? 'text-white/75'
-                        : 'text-[#515154]'
+                        : 'text-[#545456]'
                     }`}
                   >
                     {t.bookmarksFolderIncludeSubfolders}
@@ -553,7 +553,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                 <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
                   <span
                     className={`shrink-0 text-[11.5px] ${
-                      systemDark ? 'text-white/75' : 'text-[#515154]'
+                      systemDark ? 'text-white/75' : 'text-[#545456]'
                     }`}
                   >
                     {t.bookmarksFolderSortLabel}
@@ -579,7 +579,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                             selected
                               ? systemDark
                                 ? 'bg-white/18 text-white font-medium shadow-xs'
-                                : 'bg-white text-[#1d1d1f] font-medium shadow-xs'
+                                : 'bg-white text-[#1c1c1e] font-medium shadow-xs'
                               : labelClass
                           }`}
                         >
@@ -600,7 +600,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
               <div className="flex min-w-0 items-center gap-2">
                 <h3
                   className={`truncate text-[13px] font-semibold ${
-                    systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                    systemDark ? 'text-white/92' : 'text-[#1c1c1e]'
                   }`}
                 >
                   {(data.folderTitle || '').trim() || currentFolderTitle}
@@ -609,7 +609,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                   className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] tabular-nums ${
                     systemDark
                       ? 'bg-white/[0.08] text-white/65'
-                      : 'bg-black/[0.055] text-[#6e6e73]'
+                      : 'bg-black/[0.055] text-[#6c6c70]'
                   }`}
                 >
                   {filteredBookmarks.length} {t.bookmarksFolderItemsCount}
@@ -630,7 +630,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                   onChange={(e) => setLinkQuery(e.target.value)}
                   placeholder={t.bookmarksFolderSearchLinksPlaceholder}
                   className={`min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-[#8e8e93] ${
-                    systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                    systemDark ? 'text-white/92' : 'text-[#1c1c1e]'
                   }`}
                 />
                 {linkQuery && (
@@ -688,7 +688,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                       <div className="min-w-0 flex-1">
                         <div
                           className={`truncate text-[12.5px] font-medium leading-tight ${
-                            systemDark ? 'text-white/92' : 'text-[#1d1d1f]'
+                            systemDark ? 'text-white/92' : 'text-[#1c1c1e]'
                           }`}
                         >
                           {bm.title}
@@ -702,7 +702,7 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
                               className={`max-w-[110px] shrink-0 truncate rounded px-1 py-px text-[10px] ${
                                 systemDark
                                   ? 'bg-white/[0.08] text-white/55'
-                                  : 'bg-black/[0.05] text-[#6e6e73]'
+                                  : 'bg-black/[0.05] text-[#6c6c70]'
                               }`}
                             >
                               {bm.subFolderLabel}

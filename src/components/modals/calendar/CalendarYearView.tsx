@@ -1,3 +1,4 @@
+import type { SupportedLang } from '../../../i18n/types';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CalendarEvent, CalendarGroup, CnHolidayYearCache } from '../../../types';
@@ -46,7 +47,7 @@ interface CalendarYearViewProps {
   weekHeadersCompact: readonly string[];
   calendars: readonly CalendarGroup[];
   remindersByDate: Map<string, ProjectedReminder[]>;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   showHolidays: boolean;
   holidayRegion?: ResolvedHolidayRegion;
   cachedCnHolidays?: Record<string, CnHolidayYearCache>;
@@ -381,10 +382,10 @@ export const CalendarYearView: React.FC<CalendarYearViewProps> = ({
                               : cell.isWeekend
                               ? systemDark
                                 ? 'text-white/52 hover:bg-white/[0.08]'
-                                : 'text-[#6e6e73] hover:bg-black/[0.05]'
+                                : 'text-[#6c6c70] hover:bg-black/[0.05]'
                               : systemDark
                               ? 'text-white/90 font-medium hover:bg-white/[0.08]'
-                              : 'text-[#1d1d1f] font-medium hover:bg-black/[0.05]'
+                              : 'text-[#1c1c1e] font-medium hover:bg-black/[0.05]'
                           }`}
                         >
                           {cell.day}
@@ -462,7 +463,7 @@ export const CalendarYearView: React.FC<CalendarYearViewProps> = ({
               {isEmpty ? (
                 <span
                   className={`text-[12px] font-medium leading-[17px] ${
-                    systemDark ? 'text-white/82' : 'text-[#3c3c43]'
+                    systemDark ? 'text-white/82' : 'text-[#3a3a3c]'
                   }`}
                 >
                   {lang === 'zh-CN' ? '无日程' : 'No Events'}
@@ -497,7 +498,7 @@ export const CalendarYearView: React.FC<CalendarYearViewProps> = ({
                                 ? 'line-through opacity-50'
                                 : systemDark
                                 ? 'text-white/92'
-                                : 'text-[#1d1d1f]'
+                                : 'text-[#1c1c1e]'
                             }`}
                           >
                             {item.title}

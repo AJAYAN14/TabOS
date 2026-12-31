@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { getT, type SupportedLang } from '../../i18n';
 import type { BookmarkPreviewType } from '../../types';
 import {
   getFaviconUrl,
@@ -25,7 +26,7 @@ interface BookmarkPreviewSelectProps {
     previewImageId?: string;
     icon?: string;
   }) => void;
-  lang: 'zh-CN' | 'en';
+  lang: SupportedLang;
   dark?: boolean;
 }
 
@@ -45,6 +46,7 @@ export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
   const cleanupCaptureRef = useRef<(() => void) | null>(null);
   const [notice, setNotice] = useState('');
 
+  const t = getT(lang);
   const storedPreview = useStoredImage(previewImageId);
 
   useEffect(() => {
@@ -66,7 +68,7 @@ export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
       await saveImageToDB(id, dataUrl);
       onChange({ previewType: 'uploaded', previewImageId: id });
     } catch {
-      setNotice(lang === 'zh-CN' ? '图片读取失败，请更换有效图片文件' : 'Failed to load image file');
+      setNotice(t.bookmarkPreviewImageLoadFailed);
     } finally {
       e.target.value = '';
     }
@@ -76,20 +78,12 @@ export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
     if (!validUrl) return;
     setNotice('');
     if (!isExtensionEnv()) {
-      setNotice(
-        lang === 'zh-CN'
-          ? '网页截图裁剪仅在 Chrome 扩展模式下可用'
-          : 'Screenshot cropper is only available in Chrome Extension mode'
-      );
+      setNotice(t.extensionOnlyTip);
       return;
     }
     const granted = await requestHostOriginPermission(url);
     if (!granted) {
-      setNotice(
-        lang === 'zh-CN'
-          ? '未获得该站点访问权限，无法执行网页截图'
-          : 'Site permission was denied; screenshot capture cancelled'
-      );
+      setNotice(t.bookmarkPreviewPermissionDenied);
       return;
     }
     cleanupCaptureRef.current?.();
@@ -100,20 +94,22 @@ export const BookmarkPreviewSelect: React.FC<BookmarkPreviewSelectProps> = ({
     });
   };
 
-  const labels =
-    lang === 'zh-CN'
-      ? { logo: '图标', text: '文字', upload: '上传', create: '截图' }
-      : { logo: 'Logo', text: 'Text', upload: 'Upload', create: 'Create' };
+  const labels = {
+    logo: t.bookmarkPreviewLogo,
+    text: t.bookmarkPreviewText,
+    upload: t.bookmarkPreviewUpload,
+    create: t.bookmarkPreviewCreate,
+  };
 
   const tileBase =
     'relative flex h-[58px] w-[58px] items-center justify-center rounded-[14px] overflow-hidden cursor-pointer transition-transform active:scale-95';
 
   const activeRing = dark
-    ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#1e1e22]'
-    : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-[#f5f5f7]';
+    ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#1c1c1e]'
+    : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-[#f2f2f7]';
 
-  const activeLabel = dark ? 'text-[#64b5ff] font-medium' : 'text-[#007aff] font-medium';
-  const idleLabel = dark ? 'text-white/55' : 'text-[#6e6e73]';
+  const activeLabel = dark ? 'text-[#1ea5fc] font-medium' : 'text-[#007aff] font-medium';
+  const idleLabel = dark ? 'text-white/55' : 'text-[#6c6c70]';
 
   return (
     <div className="space-y-2 pt-1">

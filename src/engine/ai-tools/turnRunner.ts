@@ -1,3 +1,4 @@
+import { getT } from '../../i18n';
 import type { AiSettings } from '../../types';
 import {
   isLikelyToolUnsupportedError,
@@ -95,10 +96,7 @@ async function enrichWeatherCityProposedActions(
           payload: {
             ...act.payload,
             lookupStatus: 'missing_config',
-            errorMessage:
-              snapshot.lang === 'en'
-                ? 'Configure QWeather API Host & Key in Weather widget settings first.'
-                : '请先在天气小组件设置中配置和风天气接口地址与密钥',
+            errorMessage: getT(snapshot.lang).aiTurnMissingWeatherConfig,
           },
         };
       }
@@ -111,10 +109,10 @@ async function enrichWeatherCityProposedActions(
             payload: {
               ...act.payload,
               lookupStatus: 'not_found',
-              errorMessage:
-                snapshot.lang === 'en'
-                  ? `City "${act.payload.query}" not found.`
-                  : `未检索到城市「${act.payload.query}」`,
+              errorMessage: getT(snapshot.lang).aiTurnCityNotFound.replace(
+                '{city}',
+                act.payload.query
+              ),
             },
           };
         }
@@ -281,7 +279,10 @@ export async function runAiAssistantTurn(params: {
     return [
       {
         role: 'system',
-        content: buildAssistantStaticSystemPrompt({ jsonFallbackMode: fallbackMode }),
+        content: buildAssistantStaticSystemPrompt({
+          jsonFallbackMode: fallbackMode,
+          lang: params.snapshot.lang,
+        }),
       },
       ...historyMessages,
     ];
@@ -345,12 +346,8 @@ export async function runAiAssistantTurn(params: {
       const hasWeatherOnly = readOnlyCalls.every((tc) => tc.function.name === 'query_weather');
       params.onStatusHint?.(
         hasWeatherOnly
-          ? params.snapshot.lang === 'en'
-            ? 'Checking weather…'
-            : '正在查询天气…'
-          : params.snapshot.lang === 'en'
-          ? 'Checking your records…'
-          : '正在查询你的记录…'
+          ? getT(params.snapshot.lang).aiTurnCheckingWeather
+          : getT(params.snapshot.lang).aiTurnCheckingRecords
       );
       messages.push({
         role: 'assistant',
@@ -404,14 +401,8 @@ export async function runAiAssistantTurn(params: {
                 status: 'pending',
                 payload: {
                   permission: 'bookmarks',
-                  label:
-                    params.snapshot.lang === 'en'
-                      ? 'Allow Browser Bookmarks Access'
-                      : '读取浏览器收藏夹',
-                  description:
-                    params.snapshot.lang === 'en'
-                      ? 'Grant read-only access to Chrome bookmarks so the assistant can immediately continue.'
-                      : '授权后可只读读取 Chrome 收藏夹，AI 将立即自动继续刚才的请求。',
+                  label: getT(params.snapshot.lang).aiPermBookmarksTitle,
+                  description: getT(params.snapshot.lang).aiPermBookmarksDesc,
                 },
               });
             }
@@ -436,14 +427,8 @@ export async function runAiAssistantTurn(params: {
                 status: 'pending',
                 payload: {
                   permission: 'history',
-                  label:
-                    params.snapshot.lang === 'en'
-                      ? 'Allow Browser History Access'
-                      : '读取浏览器访问历史',
-                  description:
-                    params.snapshot.lang === 'en'
-                      ? 'Grant read-only access to Chrome browsing history so the assistant can immediately continue.'
-                      : '授权后可只读检索 Chrome 访问历史，AI 将立即自动继续刚才的请求。',
+                  label: getT(params.snapshot.lang).aiPermHistoryTitle,
+                  description: getT(params.snapshot.lang).aiPermHistoryDesc,
                 },
               });
             }
@@ -470,14 +455,8 @@ export async function runAiAssistantTurn(params: {
                 payload: {
                   permission: 'system.cpu',
                   permissions: ['system.cpu', 'system.memory'],
-                  label:
-                    params.snapshot.lang === 'en'
-                      ? 'Allow CPU & Memory Access'
-                      : '读取处理器与内存信息',
-                  description:
-                    params.snapshot.lang === 'en'
-                      ? 'Grant read-only access to CPU and memory usage so the assistant can immediately continue.'
-                      : '授权后可只读读取 CPU 使用率与内存占用，AI 将立即自动继续刚才的查询。',
+                  label: getT(params.snapshot.lang).aiPermSystemTitle,
+                  description: getT(params.snapshot.lang).aiPermSystemDesc,
                 },
               });
             }
@@ -516,10 +495,7 @@ export async function runAiAssistantTurn(params: {
   }
 
   if (!finalText && collectedActions.length > 0) {
-    finalText =
-      params.snapshot.lang === 'en'
-        ? '📋 I have prepared the following action(s). Please review and confirm:'
-        : '📋 已为你整理好以下操作，确认后即可写入：';
+    finalText = getT(params.snapshot.lang).aiTurnActionsPrepared;
     params.onStreamText?.(finalText);
   }
 

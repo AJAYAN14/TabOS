@@ -1,3 +1,4 @@
+import { getIntlLocale, isZhLang, type SupportedLang } from '../i18n/types';
 import type {
   CalendarColorId,
   CalendarEvent,
@@ -138,26 +139,26 @@ export function normalizeSubscriptionUrl(rawUrl: string): string | null {
   }
 }
 
-export function createDefaultCalendars(lang: 'zh-CN' | 'en' = 'zh-CN'): CalendarGroup[] {
-  const isEn = lang === 'en';
+export function createDefaultCalendars(lang: SupportedLang = 'zh-CN'): CalendarGroup[] {
+  const isZh = isZhLang(lang);
   return [
     {
       id: DEFAULT_CALENDAR_ID,
-      name: isEn ? 'Personal' : '个人',
+      name: isZh ? '个人' : 'Personal',
       color: 'blue',
       visible: true,
       createdAt: 0,
     },
     {
       id: 'cal-work',
-      name: isEn ? 'Work' : '工作',
+      name: isZh ? '工作' : 'Work',
       color: 'orange',
       visible: true,
       createdAt: 1,
     },
     {
       id: 'cal-family',
-      name: isEn ? 'Family' : '家庭',
+      name: isZh ? '家庭' : 'Family',
       color: 'green',
       visible: true,
       createdAt: 2,
@@ -167,7 +168,7 @@ export function createDefaultCalendars(lang: 'zh-CN' | 'en' = 'zh-CN'): Calendar
 
 export function normalizeCalendars(
   raw: unknown,
-  lang: 'zh-CN' | 'en' = 'zh-CN'
+  lang: SupportedLang = 'zh-CN'
 ): CalendarGroup[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     return createDefaultCalendars(lang);
@@ -193,7 +194,7 @@ export function normalizeCalendars(
 
     valid.push({
       id: obj.id,
-      name: obj.name.trim() || (lang === 'en' ? 'Calendar' : '日历'),
+      name: obj.name.trim() || (isZhLang(lang) ? '日历' : 'Calendar'),
       color,
       visible: typeof obj.visible === 'boolean' ? obj.visible : true,
       ...(typeof obj.groupName === 'string' && obj.groupName.trim()
@@ -724,7 +725,7 @@ export function buildWeekCells(
 }
 
 export function getWeekdayHeaders(
-  lang: 'zh-CN' | 'en',
+  lang: SupportedLang,
   weekStartsOn: 0 | 1 = 1,
   compact = false
 ): string[] {
@@ -733,40 +734,57 @@ export function getWeekdayHeaders(
   const enCompact = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   const enShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-  const base = lang === 'zh-CN' ? (compact ? zhCompact : zhFull) : compact ? enCompact : enShort;
+  let base: string[];
+  if (isZhLang(lang)) {
+    base = compact ? zhCompact : zhFull;
+  } else if (lang === 'en') {
+    base = compact ? enCompact : enShort;
+  } else {
+    const fmt = new Intl.DateTimeFormat(getIntlLocale(lang), {
+      weekday: compact ? 'narrow' : 'short',
+    });
+    base = Array.from({ length: 7 }, (_, i) => fmt.format(new Date(2024, 0, 7 + i)));
+  }
   return weekStartsOn === 1 ? [...base.slice(1), base[0]] : base;
 }
 
-export function getAppleShortWeekday(date: Date, lang: 'zh-CN' | 'en'): string {
+export function getAppleShortWeekday(date: Date, lang: SupportedLang): string {
   const idx = date.getDay();
-  if (lang === 'zh-CN') {
+  if (isZhLang(lang)) {
     return ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][idx];
   }
-  return ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][idx];
+  if (lang === 'en') {
+    return ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][idx];
+  }
+  return new Intl.DateTimeFormat(getIntlLocale(lang), { weekday: 'short' })
+    .format(date)
+    .toUpperCase();
 }
 
-export function getAppleMonthLabel(date: Date, lang: 'zh-CN' | 'en'): string {
+export function getAppleMonthLabel(date: Date, lang: SupportedLang): string {
   const month = date.getMonth() + 1;
-  if (lang === 'zh-CN') {
+  if (isZhLang(lang)) {
     return `${month}月`;
   }
-  return date.toLocaleDateString('en-US', { month: 'long' }).toUpperCase();
+  return new Intl.DateTimeFormat(getIntlLocale(lang), { month: 'long' })
+    .format(date)
+    .toUpperCase();
 }
 
 export function formatCalendarTitleParts(
   year: number,
   monthIndex: number,
-  lang: 'zh-CN' | 'en',
+  lang: SupportedLang,
   day?: number
 ): { boldText: string; lightText: string } {
   if (typeof day === 'number') {
-    if (lang === 'zh-CN') {
+    if (isZhLang(lang)) {
       return {
         boldText: `${year}年${monthIndex + 1}月${day}日`,
         lightText: '',
       };
     }
-    const monthName = new Date(year, monthIndex, day).toLocaleDateString('en-US', {
+    const monthName = new Date(year, monthIndex, day).toLocaleDateString(getIntlLocale(lang), {
       month: 'long',
     });
     return {
@@ -775,13 +793,13 @@ export function formatCalendarTitleParts(
     };
   }
 
-  if (lang === 'zh-CN') {
+  if (isZhLang(lang)) {
     return {
       boldText: `${year}年`,
       lightText: `${monthIndex + 1}月`,
     };
   }
-  const monthName = new Date(year, monthIndex, 1).toLocaleDateString('en-US', {
+  const monthName = new Date(year, monthIndex, 1).toLocaleDateString(getIntlLocale(lang), {
     month: 'long',
   });
   return {

@@ -155,7 +155,7 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
   const inlineFieldClass = `w-full min-w-0 bg-transparent py-1 text-[13px] outline-none disabled:cursor-not-allowed ${
     isDark
       ? 'text-white/92 placeholder:text-white/32 disabled:text-white/38'
-      : 'text-[#1d1d1f] placeholder:text-[#86868b] disabled:text-[#86868b]'
+      : 'text-[#1c1c1e] placeholder:text-[#8e8e93] disabled:text-[#8e8e93]'
   }`;
 
   const dividerClass = `relative before:pointer-events-none before:absolute before:top-0 before:left-4 before:right-4 before:h-px ${
@@ -312,7 +312,7 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
             <label
               htmlFor="tabos-auth-email"
               className={`w-[84px] shrink-0 text-[13px] ${
-                isDark ? 'text-white/88' : 'text-[#1d1d1f]'
+                isDark ? 'text-white/88' : 'text-[#1c1c1e]'
               }`}
             >
               {t.accountEmailLabel}
@@ -337,7 +337,7 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
                 <label
                   htmlFor="tabos-auth-password"
                   className={`w-[84px] shrink-0 text-[13px] ${
-                    isDark ? 'text-white/88' : 'text-[#1d1d1f]'
+                    isDark ? 'text-white/88' : 'text-[#1c1c1e]'
                   }`}
                 >
                   {t.accountPasswordLabel}
@@ -365,7 +365,7 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
                     className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
                       isDark
                         ? 'text-white/46 hover:bg-white/[0.08] hover:text-white/82'
-                        : 'text-[#86868b] hover:bg-black/[0.05] hover:text-[#1d1d1f]'
+                        : 'text-[#8e8e93] hover:bg-black/[0.05] hover:text-[#1c1c1e]'
                     }`}
                   >
                     {showPassword ? (
@@ -389,7 +389,7 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
                       />
                     ))}
                   </div>
-                  <p className={`text-[11px] ${isDark ? 'text-white/48' : 'text-[#6e6e73]'}`}>
+                  <p className={`text-[11px] ${isDark ? 'text-white/48' : 'text-[#6c6c70]'}`}>
                     {t.accountPasswordStrengthPrefix}
                     {strengthLabel} · {t.accountPasswordRuleHint}
                   </p>
@@ -405,7 +405,7 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
               <label
                 htmlFor="tabos-auth-confirm-password"
                 className={`w-[84px] shrink-0 text-[13px] ${
-                  isDark ? 'text-white/88' : 'text-[#1d1d1f]'
+                  isDark ? 'text-white/88' : 'text-[#1c1c1e]'
                 }`}
               >
                 {t.accountConfirmPasswordLabel}
@@ -439,7 +439,7 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
               className={`flex min-w-0 items-start justify-between gap-2 rounded-[8px] px-3 py-2 text-[12px] leading-snug ${
                 isDark
                   ? 'bg-[#ff453a]/14 text-[#ff6961] ring-1 ring-inset ring-[#ff453a]/26'
-                  : 'bg-[#ff3b30]/[0.08] text-[#c41411] ring-1 ring-inset ring-[#ff3b30]/20'
+                  : 'bg-[#ff3b30]/[0.08] text-[#d70015] ring-1 ring-inset ring-[#ff3b30]/20'
               }`}
             >
               <span className="min-w-0 break-words">{mapErrorText(authCallbackError.code)}</span>
@@ -459,11 +459,11 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
               className={`min-w-0 rounded-[8px] px-3 py-2 text-[12px] leading-snug break-words ${
                 inlineNotice.type === 'ok'
                   ? isDark
-                    ? 'bg-[#30d158]/14 text-[#63e685] ring-1 ring-inset ring-[#30d158]/26'
-                    : 'bg-[#34c759]/10 text-[#1e8e3e] ring-1 ring-inset ring-[#34c759]/22'
+                    ? 'bg-[#30d158]/14 text-[#30db5b] ring-1 ring-inset ring-[#30d158]/26'
+                    : 'bg-[#34c759]/10 text-[#248a3d] ring-1 ring-inset ring-[#34c759]/22'
                   : isDark
                   ? 'bg-[#ff453a]/14 text-[#ff6961] ring-1 ring-inset ring-[#ff453a]/26'
-                  : 'bg-[#ff3b30]/[0.08] text-[#c41411] ring-1 ring-inset ring-[#ff3b30]/20'
+                  : 'bg-[#ff3b30]/[0.08] text-[#d70015] ring-1 ring-inset ring-[#ff3b30]/20'
               }`}
             >
               {inlineNotice.text}
@@ -474,7 +474,7 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
             {pendingVerifyEmail && !extCaptchaRestricted ? (
               <div
                 className={`flex min-w-0 flex-wrap items-center gap-1.5 text-[11.5px] ${
-                  isDark ? 'text-white/62' : 'text-[#6e6e73]'
+                  isDark ? 'text-white/62' : 'text-[#6c6c70]'
                 }`}
               >
                 <span>{t.accountVerifyPendingHint}</span>
@@ -483,7 +483,7 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
                   disabled={resending || cooldownSec > 0}
                   onClick={() => void handleResendVerification()}
                   className={`font-medium hover:underline disabled:opacity-45 cursor-pointer ${
-                    isDark ? 'text-[#0a84ff]' : 'text-[#0064dc]'
+                    isDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
                   }`}
                 >
                   {cooldownSec > 0

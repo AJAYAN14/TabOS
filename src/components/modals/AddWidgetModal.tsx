@@ -362,15 +362,11 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
   const handleSaveManualBookmark = (e: React.FormEvent) => {
     e.preventDefault();
     if (!bmUrl.trim()) {
-      setBmUrlError(
-        lang === 'zh-CN' ? '* 请填写网址' : '* Please, add the URL'
-      );
+      setBmUrlError(`* ${t.urlRequiredError}`);
       return;
     }
     if (!isValidUrl(bmUrl)) {
-      setBmUrlError(
-        lang === 'zh-CN' ? '* 请输入有效的网址' : '* Enter valid url'
-      );
+      setBmUrlError(`* ${t.urlInvalidError}`);
       return;
     }
     const normalized = normalizeUrl(bmUrl);
@@ -428,7 +424,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
 
   const pillActionClass = isDark
     ? 'bg-white/[0.11] hover:bg-white/[0.17] active:scale-[0.96] text-white/92 border border-white/[0.12] shadow-[0_6px_18px_rgba(0,0,0,0.2)]'
-    : 'bg-white/62 hover:bg-white/82 active:scale-[0.96] text-[#1d1d1f] border border-white/75 shadow-[0_6px_18px_rgba(15,23,42,0.08)]';
+    : 'bg-white/62 hover:bg-white/82 active:scale-[0.96] text-[#1c1c1e] border border-white/75 shadow-[0_6px_18px_rgba(15,23,42,0.08)]';
 
   const floatingModalBg = isDark
     ? 'rgba(28, 29, 36, 0.84)'
@@ -588,7 +584,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
               className={`h-[40px] w-full rounded-full pl-10 pr-9 text-[13.5px] font-normal outline-none transition-all ${
                 isDark
                   ? 'bg-white/[0.14] hover:bg-white/[0.18] focus:bg-white/[0.22] text-white placeholder:text-white/48 border border-white/[0.14] shadow-[0_6px_20px_rgba(0,0,0,0.22)]'
-                  : 'bg-white/62 hover:bg-white/78 focus:bg-white/90 text-[#1d1d1f] placeholder:text-[#3a3a3c]/55 border border-white/80 shadow-[0_6px_20px_rgba(15,23,42,0.08)]'
+                  : 'bg-white/62 hover:bg-white/78 focus:bg-white/90 text-[#1c1c1e] placeholder:text-[#3a3a3c]/55 border border-white/80 shadow-[0_6px_20px_rgba(15,23,42,0.08)]'
               }`}
             />
             {librarySearch && (
@@ -702,7 +698,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
                     <div
                       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
                         isDark
-                          ? 'bg-[#0a84ff]/22 text-[#64b5ff]'
+                          ? 'bg-[#0a84ff]/22 text-[#1ea5fc]'
                           : 'bg-[#007aff]/12 text-[#007aff]'
                       }`}
                     >
@@ -711,14 +707,14 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
                     <div className="min-w-0">
                       <div
                         className={`text-[13.5px] font-semibold ${
-                          isDark ? 'text-white' : 'text-[#1d1d1f]'
+                          isDark ? 'text-white' : 'text-[#1c1c1e]'
                         }`}
                       >
                         {t.appLibraryQuickCreateTitle}
                       </div>
                       <div
                         className={`truncate text-[12px] ${
-                          isDark ? 'text-white/55' : 'text-[#6e6e73]'
+                          isDark ? 'text-white/55' : 'text-[#6c6c70]'
                         }`}
                       >
                         {data.quickUrlCandidate.url}
@@ -735,7 +731,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
                       className={`inline-flex h-[34px] items-center gap-1.5 rounded-xl px-3.5 text-[12.5px] font-medium transition cursor-pointer ${
                         isDark
                           ? 'bg-white/[0.1] hover:bg-white/[0.16] text-white/90'
-                          : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#1d1d1f]'
+                          : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#1c1c1e]'
                       }`}
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
@@ -753,7 +749,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
                       className={`inline-flex h-[34px] items-center gap-1.5 rounded-xl px-3.5 text-[12.5px] font-medium transition cursor-pointer ${
                         isDark
                           ? 'bg-white/[0.1] hover:bg-white/[0.16] text-white/90'
-                          : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#1d1d1f]'
+                          : 'bg-black/[0.06] hover:bg-black/[0.1] text-[#1c1c1e]'
                       }`}
                     >
                       <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -765,8 +761,8 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
                       onClick={data.handleQuickSaveUrlToLibrary}
                       className={`inline-flex h-[34px] items-center gap-1.5 rounded-xl px-4 text-[12.5px] font-medium text-white transition cursor-pointer ${
                         isDark
-                          ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-                          : 'bg-[#007aff] hover:bg-[#0066d6]'
+                          ? 'bg-[#0a84ff] hover:bg-[#409cff]'
+                          : 'bg-[#007aff] hover:bg-[#007aff]'
                       }`}
                     >
                       <Plus className="h-3.5 w-3.5 stroke-[2.3]" />
@@ -849,7 +845,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
                   <div className="flex flex-col items-center justify-center gap-3 py-20 text-center">
                     <p
                       className={`text-[14px] ${
-                        isDark ? 'text-white/50' : 'text-[#6e6e73]'
+                        isDark ? 'text-white/50' : 'text-[#6c6c70]'
                       }`}
                     >
                       {t.appLibraryNoResults}

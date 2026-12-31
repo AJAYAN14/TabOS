@@ -52,7 +52,7 @@ export const CalendarReminderPopover: React.FC<CalendarReminderPopoverProps> = (
     ? 'bg-white/[0.06] border-white/[0.08]'
     : 'bg-black/[0.035] border-black/[0.06]';
   const dividerClass = systemDark ? 'border-white/[0.08]' : 'border-black/[0.06]';
-  const mutedText = systemDark ? 'text-white/55' : 'text-[#6e6e73]';
+  const mutedText = systemDark ? 'text-white/55' : 'text-[#6c6c70]';
 
   return createPortal(
     <div
@@ -69,7 +69,7 @@ export const CalendarReminderPopover: React.FC<CalendarReminderPopoverProps> = (
       className={`fixed z-[10120] rounded-[16px] border p-3 backdrop-blur-2xl select-none ${
         systemDark
           ? 'bg-[#26262a]/96 border-white/[0.14] text-white shadow-[0_22px_50px_rgba(0,0,0,0.58)]'
-          : 'bg-white/98 border-black/[0.1] text-[#1d1d1f] shadow-[0_18px_44px_rgba(15,23,42,0.22)]'
+          : 'bg-white/98 border-black/[0.1] text-[#1c1c1e] shadow-[0_18px_44px_rgba(15,23,42,0.22)]'
       }`}
     >
       {onSwitchToEvent && (
@@ -93,7 +93,7 @@ export const CalendarReminderPopover: React.FC<CalendarReminderPopoverProps> = (
             className={`relative z-10 rounded-full py-[3px] text-[11.5px] font-semibold transition-colors cursor-pointer ${
               systemDark
                 ? 'text-white/60 hover:text-white'
-                : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                : 'text-[#6c6c70] hover:text-[#1c1c1e]'
             }`}
           >
             {t.calendarTabEvent}
@@ -287,7 +287,7 @@ export const CalendarReminderPopover: React.FC<CalendarReminderPopoverProps> = (
             className={`rounded-[7px] px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
               systemDark
                 ? 'text-white/60 hover:bg-white/[0.08] hover:text-white'
-                : 'text-[#6e6e73] hover:bg-black/[0.05] hover:text-[#1d1d1f]'
+                : 'text-[#6c6c70] hover:bg-black/[0.05] hover:text-[#1c1c1e]'
             }`}
           >
             {t.cancel}
@@ -298,8 +298,8 @@ export const CalendarReminderPopover: React.FC<CalendarReminderPopoverProps> = (
             disabled={!reminderDraft.title.trim()}
             className={`rounded-full px-3.5 py-1 text-[12px] font-medium text-white transition cursor-pointer disabled:opacity-40 disabled:cursor-default ${
               systemDark
-                ? 'bg-[#0a84ff] hover:bg-[#1e90ff]'
-                : 'bg-[#007aff] hover:bg-[#0066d6]'
+                ? 'bg-[#0a84ff] hover:bg-[#409cff]'
+                : 'bg-[#007aff] hover:bg-[#007aff]'
             }`}
           >
             {t.done}

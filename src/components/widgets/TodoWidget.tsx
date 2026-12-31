@@ -94,33 +94,21 @@ export const TodoSmartGlyph: React.FC<{
   }
 };
 
-const PREVIEW_SAMPLE_ITEMS_ZH: TodoItem[] = [
-  {
-    id: 'preview-1',
-    title: '确认项目季度排期',
-    dueDate: getLocalDateKey(),
-    dueTime: '14:30',
-    priority: 'high',
-    dateAdded: 1,
-  },
-  { id: 'preview-2', title: '整理会议纪要并同步', flagged: true, dateAdded: 2 },
-  { id: 'preview-3', title: '购买咖啡豆与燕麦奶', dateAdded: 3 },
-  { id: 'preview-4', title: '晚间阅读 30 分钟', repeat: 'daily', dueDate: getLocalDateKey(), dateAdded: 4 },
-];
-
-const PREVIEW_SAMPLE_ITEMS_EN: TodoItem[] = [
-  {
-    id: 'preview-1',
-    title: 'Review Q4 roadmap',
-    dueDate: getLocalDateKey(),
-    dueTime: '14:30',
-    priority: 'high',
-    dateAdded: 1,
-  },
-  { id: 'preview-2', title: 'Send meeting summary', flagged: true, dateAdded: 2 },
-  { id: 'preview-3', title: 'Pick up coffee beans', dateAdded: 3 },
-  { id: 'preview-4', title: 'Read 30 minutes', repeat: 'daily', dueDate: getLocalDateKey(), dateAdded: 4 },
-];
+function buildPreviewSampleItems(t: ReturnType<typeof useT>): TodoItem[] {
+  return [
+    {
+      id: 'preview-1',
+      title: t.widgetPreviewTodo1,
+      dueDate: getLocalDateKey(),
+      dueTime: '14:30',
+      priority: 'high',
+      dateAdded: 1,
+    },
+    { id: 'preview-2', title: t.widgetPreviewTodo2, flagged: true, dateAdded: 2 },
+    { id: 'preview-3', title: t.widgetPreviewTodo3, dateAdded: 3 },
+    { id: 'preview-4', title: t.widgetPreviewTodo4, repeat: 'daily', dueDate: getLocalDateKey(), dateAdded: 4 },
+  ];
+}
 
 export const TodoWidget: React.FC<TodoWidgetProps> = ({
   data,
@@ -182,7 +170,7 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
 
   const displayItems = useMemo(() => {
     if (preview && matchedTodos.length === 0) {
-      return lang === 'zh-CN' ? PREVIEW_SAMPLE_ITEMS_ZH : PREVIEW_SAMPLE_ITEMS_EN;
+      return buildPreviewSampleItems(t);
     }
     return matchedTodos;
   }, [preview, matchedTodos, lang]);
@@ -307,7 +295,7 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
 
   const dividerClass = isDark ? 'border-white/[0.1]' : 'border-black/[0.08]';
 
-  const mutedTextClass = isDark ? 'text-white/50' : 'text-[#6e6e73]';
+  const mutedTextClass = isDark ? 'text-white/50' : 'text-[#6c6c70]';
 
   const itemTextClass = isDark ? 'text-white/92' : 'text-[#1c1c1e]';
 
@@ -663,7 +651,7 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
                 aria-label={t.todoAiParseInline}
                 className={`flex h-[6.2cqh] w-[6.2cqh] shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
                   isDark
-                    ? 'bg-[#0a84ff]/20 text-[#66b2ff] hover:bg-[#0a84ff]/30'
+                    ? 'bg-[#0a84ff]/20 text-[#1ea5fc] hover:bg-[#0a84ff]/30'
                     : 'bg-[#007aff]/12 text-[#007aff] hover:bg-[#007aff]/20'
                 }`}
               >

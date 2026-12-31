@@ -493,7 +493,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       ref={backdropRef}
       aria-hidden={isDormantMinimized || undefined}
       inert={isDormantMinimized ? true : undefined}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#121216]/26 backdrop-blur-[8px] ${
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#000000]/26 backdrop-blur-[8px] ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
       onMouseDown={(e) => {
@@ -541,7 +541,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           contentClassName="flex h-full min-h-0 min-w-0 w-full flex-1 overflow-hidden"
           style={{ fontFamily: MAC_SYSTEM_FONT }}
           className={`flex min-h-0 min-w-0 flex-1 ${
-            isDark ? 'text-white/92' : 'text-[#1d1d1f]'
+            isDark ? 'text-white/92' : 'text-[#1c1c1e]'
           }`}
         >
           <div className="relative z-10 flex min-h-0 min-w-0 w-full flex-1 overflow-hidden">
@@ -593,7 +593,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="relative">
                       <Search
                         className={`pointer-events-none absolute left-3 top-1/2 h-[13px] w-[13px] -translate-y-1/2 ${
-                          isDark ? 'text-white/44' : 'text-[#86868b]'
+                          isDark ? 'text-white/44' : 'text-[#8e8e93]'
                         }`}
                       />
                       <input
@@ -605,7 +605,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         className={`h-[30px] w-full rounded-full pl-8 pr-7 text-[12.5px] outline-none transition ${
                           isDark
                             ? 'bg-white/[0.09] text-white/92 placeholder:text-white/42 ring-1 ring-inset ring-white/[0.07] focus:bg-white/[0.13] focus:ring-[2px] focus:ring-[#0a84ff]/75'
-                            : 'bg-black/[0.05] text-[#1d1d1f] placeholder:text-[#86868b] ring-1 ring-inset ring-black/[0.03] focus:bg-white focus:ring-[2px] focus:ring-[#0064dc]/55'
+                            : 'bg-black/[0.05] text-[#1c1c1e] placeholder:text-[#8e8e93] ring-1 ring-inset ring-black/[0.03] focus:bg-white focus:ring-[2px] focus:ring-[#007aff]/55'
                         }`}
                       />
                       {searchQuery && (
@@ -633,8 +633,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         className={`flex w-full items-center gap-2.5 rounded-[12px] px-2 py-2 text-left transition-colors duration-100 cursor-pointer ${
                           accountSelected
                             ? isDark
-                              ? 'bg-[#0a66e6] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'
-                              : 'bg-[#0064dc] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                              ? 'bg-[#0a84ff] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'
+                              : 'bg-[#007aff] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
                             : isDark
                             ? 'hover:bg-white/[0.07]'
                             : 'hover:bg-black/[0.045]'
@@ -709,7 +709,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                   : 'text-[#b25000]'
                                 : isDark
                                 ? 'text-white/48'
-                                : 'text-[#6e6e73]'
+                                : 'text-[#6c6c70]'
                             }`}
                           >
                             {syncUser
@@ -735,7 +735,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       searchResults.length === 0 ? (
                         <div
                           className={`px-3 py-8 text-center text-[12px] ${
-                            isDark ? 'text-white/42' : 'text-[#86868b]'
+                            isDark ? 'text-white/42' : 'text-[#8e8e93]'
                           }`}
                         >
                           {t.settingsSearchEmpty}
@@ -770,7 +770,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                   </div>
                                   <div
                                     className={`truncate text-[11px] ${
-                                      isDark ? 'text-white/46' : 'text-[#6e6e73]'
+                                      isDark ? 'text-white/46' : 'text-[#6c6c70]'
                                     }`}
                                   >
                                     {targetNav.label}
@@ -796,11 +796,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             } flex h-[32px] w-full items-center gap-2.5 rounded-[10px] px-2 text-left text-[13px] transition-colors duration-100 cursor-pointer ${
                               active
                                 ? isDark
-                                  ? 'bg-[#0a66e6] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'
-                                  : 'bg-[#0064dc] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                                  ? 'bg-[#0a84ff] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]'
+                                  : 'bg-[#007aff] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
                                 : isDark
                                 ? 'text-white/88 hover:bg-white/[0.07]'
-                                : 'text-[#1d1d1f] hover:bg-black/[0.045]'
+                                : 'text-[#1c1c1e] hover:bg-black/[0.045]'
                             }`}
                           >
                             <SettingsIconBadge
@@ -827,7 +827,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         className={`flex h-[32px] w-full items-center gap-2.5 rounded-[10px] px-2 text-left text-[13px] transition-colors duration-100 cursor-pointer ${
                           isDark
                             ? 'text-white/84 hover:bg-white/[0.08] hover:text-white'
-                            : 'text-[#1d1d1f] hover:bg-black/[0.05]'
+                            : 'text-[#1c1c1e] hover:bg-black/[0.05]'
                         }`}
                       >
                         <SettingsIconBadge
@@ -840,7 +840,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           className={`shrink-0 rounded-[5px] px-1.5 py-[1px] text-[9.5px] font-semibold tracking-[0.02em] ${
                             isDark
                               ? 'bg-[#0a84ff]/20 text-[#64d2ff]'
-                              : 'bg-[#007aff]/12 text-[#0064dc]'
+                              : 'bg-[#007aff]/12 text-[#007aff]'
                           }`}
                         >
                           DEV
@@ -857,8 +857,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className={`relative z-20 flex h-[54px] shrink-0 items-center gap-3 px-6 transition-all duration-150 ${
                   contentScrolled
                     ? isDark
-                      ? 'bg-[#1c1c20]/84 shadow-[0_1px_0_rgba(255,255,255,0.08)]'
-                      : 'bg-[#f6f6f8]/88 shadow-[0_1px_0_rgba(0,0,0,0.06)]'
+                      ? 'bg-[#1c1c1e]/84 shadow-[0_1px_0_rgba(255,255,255,0.08)]'
+                      : 'bg-[#f2f2f7]/88 shadow-[0_1px_0_rgba(0,0,0,0.06)]'
                     : ''
                 }`}
               >
@@ -879,7 +879,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       canGoBack
                         ? isDark
                           ? 'text-white/88 hover:bg-white/[0.1] cursor-pointer'
-                          : 'text-[#1d1d1f]/86 hover:bg-black/[0.05] cursor-pointer'
+                          : 'text-[#1c1c1e]/86 hover:bg-black/[0.05] cursor-pointer'
                         : isDark
                         ? 'text-white/24 cursor-default'
                         : 'text-black/22 cursor-default'
@@ -901,7 +901,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       canGoForward
                         ? isDark
                           ? 'text-white/88 hover:bg-white/[0.1] cursor-pointer'
-                          : 'text-[#1d1d1f]/86 hover:bg-black/[0.05] cursor-pointer'
+                          : 'text-[#1c1c1e]/86 hover:bg-black/[0.05] cursor-pointer'
                         : isDark
                         ? 'text-white/24 cursor-default'
                         : 'text-black/22 cursor-default'

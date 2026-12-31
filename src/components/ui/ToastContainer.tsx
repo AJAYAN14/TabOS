@@ -49,7 +49,7 @@ export const ToastContainer: React.FC = () => {
             className={`pointer-events-auto flex max-w-[min(92vw,440px)] items-center gap-2.5 rounded-full border px-3.5 py-2 text-[13px] font-medium transition-all ${
               systemDark
                 ? 'border-white/15 text-white/92'
-                : 'border-black/[0.08] text-[#1d1d1f]'
+                : 'border-black/[0.08] text-[#1c1c1e]'
             }`}
           >
             {toast.variant === 'success' && (
@@ -74,8 +74,8 @@ export const ToastContainer: React.FC = () => {
                 onClick={handleUndo}
                 className={`ml-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold transition active:scale-95 cursor-pointer ${
                   systemDark
-                    ? 'bg-[#0a84ff] text-white hover:bg-[#1e90ff]'
-                    : 'bg-[#007aff] text-white hover:bg-[#0066d6]'
+                    ? 'bg-[#0a84ff] text-white hover:bg-[#409cff]'
+                    : 'bg-[#007aff] text-white hover:bg-[#007aff]'
                 }`}
               >
                 <RotateCcw className="h-3 w-3" />

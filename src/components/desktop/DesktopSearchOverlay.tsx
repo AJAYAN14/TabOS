@@ -266,7 +266,7 @@ const ResultIcon: React.FC<{
           isActive
             ? 'bg-white/22 text-white'
             : systemDark
-              ? 'bg-[#0a84ff]/20 text-[#5ac8fa]'
+              ? 'bg-[#0a84ff]/20 text-[#5ac8f5]'
               : 'bg-[#007aff]/12 text-[#007aff]'
         }`}
       >
@@ -293,7 +293,7 @@ const ResultIcon: React.FC<{
     return (
       <div
         className={`flex ${boxCls} shrink-0 items-center justify-center ${
-          systemDark ? 'bg-[#ffd60a]/22 text-[#ffd60a]' : 'bg-[#ffcc00]/22 text-[#c99700]'
+          systemDark ? 'bg-[#ffd60a]/22 text-[#ffd60a]' : 'bg-[#ffcc00]/22 text-[#b25000]'
         }`}
       >
         <StickyNote className={iconCls} />
@@ -360,7 +360,7 @@ const ResultIcon: React.FC<{
             ? 'bg-white/22 text-white'
             : systemDark
               ? 'bg-[#64d2ff]/22 text-[#64d2ff]'
-              : 'bg-[#5ac8fa]/18 text-[#007aff]'
+              : 'bg-[#5ac8f5]/18 text-[#007aff]'
         }`}
       >
         <CloudSun className={iconCls} />
@@ -386,7 +386,7 @@ const ResultIcon: React.FC<{
     return (
       <div
         className={`flex ${boxCls} shrink-0 items-center justify-center ${
-          systemDark ? 'bg-white/12 text-white/80' : 'bg-black/[0.06] text-[#1d1d1f]/75'
+          systemDark ? 'bg-white/12 text-white/80' : 'bg-black/[0.06] text-[#1c1c1e]/75'
         }`}
       >
         <History className={iconCls} />
@@ -412,7 +412,7 @@ const ResultIcon: React.FC<{
     return (
       <div
         className={`flex ${boxCls} shrink-0 items-center justify-center ${
-          systemDark ? 'bg-white/12 text-white/85' : 'bg-black/[0.06] text-[#1d1d1f]/80'
+          systemDark ? 'bg-white/12 text-white/85' : 'bg-black/[0.06] text-[#1c1c1e]/80'
         }`}
       >
         <Bookmark className={iconCls} />
@@ -423,7 +423,7 @@ const ResultIcon: React.FC<{
     return (
       <div
         className={`flex ${boxCls} shrink-0 items-center justify-center ${
-          systemDark ? 'bg-white/14 text-white/90' : 'bg-black/[0.07] text-[#1d1d1f]/82'
+          systemDark ? 'bg-white/14 text-white/90' : 'bg-black/[0.07] text-[#1c1c1e]/82'
         }`}
       >
         <Folder className={iconCls} />
@@ -434,7 +434,7 @@ const ResultIcon: React.FC<{
     return (
       <div
         className={`flex ${boxCls} shrink-0 items-center justify-center ${
-          systemDark ? 'bg-white/12 text-white/85' : 'bg-black/[0.06] text-[#1d1d1f]/80'
+          systemDark ? 'bg-white/12 text-white/85' : 'bg-black/[0.06] text-[#1c1c1e]/80'
         }`}
       >
         <LayoutGrid className={iconCls} />
@@ -1920,7 +1920,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
         <div
           data-search-stagger-item="true"
           className={`px-3 pb-1.5 pt-1 text-[11px] font-semibold tracking-wide ${
-            systemDark ? 'text-white/45' : 'text-[#86868b]'
+            systemDark ? 'text-white/45' : 'text-[#8e8e93]'
           }`}
         >
           {t.desktopSearchGroupSuggestions}
@@ -1960,7 +1960,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
                       : 'bg-[#007aff] text-white'
                     : systemDark
                       ? 'text-white/90 hover:bg-white/8'
-                      : 'text-[#1d1d1f] hover:bg-black/[0.045]'
+                      : 'text-[#1c1c1e] hover:bg-black/[0.045]'
                 }`}
               >
                 <ResultIcon item={item} systemDark={systemDark} size="lg" isActive={isActive} />
@@ -1989,7 +1989,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
         <div
           data-search-stagger-item="true"
           className={`flex items-center justify-between px-3 pb-1 pt-2 text-[11px] font-semibold tracking-wide ${
-            systemDark ? 'text-white/45' : 'text-[#86868b]'
+            systemDark ? 'text-white/45' : 'text-[#8e8e93]'
           }`}
         >
           <span>{title}</span>
@@ -2029,7 +2029,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
                     : 'bg-[#007aff] text-white'
                   : systemDark
                     ? 'text-white/92 hover:bg-white/8'
-                    : 'text-[#1d1d1f] hover:bg-black/[0.045]'
+                    : 'text-[#1c1c1e] hover:bg-black/[0.045]'
               }`}
             >
               <ResultIcon item={item} systemDark={systemDark} isActive={isActive} />
@@ -2047,7 +2047,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
                       ? 'text-white/80'
                       : systemDark
                         ? 'text-white/48'
-                        : 'text-[#86868b]'
+                        : 'text-[#8e8e93]'
                   }`}
                 >
                   {item.subtitle}
@@ -2067,7 +2067,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
                       ? 'bg-white/20 text-white hover:bg-white/30 opacity-100'
                       : systemDark
                         ? 'bg-white/10 text-white/75 hover:bg-white/18'
-                        : 'bg-black/[0.06] text-[#1d1d1f]/70 hover:bg-black/[0.12]'
+                        : 'bg-black/[0.06] text-[#1c1c1e]/70 hover:bg-black/[0.12]'
                   }`}
                 >
                   <X className="h-3.5 w-3.5" />
@@ -2083,7 +2083,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
                       ? 'bg-white/22 text-white hover:bg-white/32'
                       : systemDark
                         ? 'bg-white/10 text-white/75 hover:bg-white/18 hover:text-white'
-                        : 'bg-black/[0.06] text-[#1d1d1f]/70 hover:bg-black/[0.12]'
+                        : 'bg-black/[0.06] text-[#1c1c1e]/70 hover:bg-black/[0.12]'
                   }`}
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -2170,7 +2170,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
           >
             <Search
               className={`h-5 w-5 shrink-0 ${
-                systemDark ? 'text-white/55' : 'text-[#6e6e73]'
+                systemDark ? 'text-white/55' : 'text-[#6c6c70]'
               }`}
             />
             <input
@@ -2184,7 +2184,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
               className={`min-w-0 flex-1 bg-transparent text-[16px] font-medium outline-none ${
                 systemDark
                   ? 'text-white placeholder:text-white/38'
-                  : 'text-[#1d1d1f] placeholder:text-[#86868b]'
+                  : 'text-[#1c1c1e] placeholder:text-[#8e8e93]'
               }`}
             />
             {hasQuery && (
@@ -2198,7 +2198,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
                 className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
                   systemDark
                     ? 'bg-white/12 text-white/75 hover:bg-white/20 hover:text-white'
-                    : 'bg-black/[0.07] text-[#6e6e73] hover:bg-black/[0.12]'
+                    : 'bg-black/[0.07] text-[#6c6c70] hover:bg-black/[0.12]'
                 }`}
               >
                 <X className="h-3.5 w-3.5" />
@@ -2249,7 +2249,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
                   {!hasLocalMatches && (
                     <div
                       className={`px-3 py-2 text-[12px] ${
-                        systemDark ? 'text-white/50' : 'text-[#86868b]'
+                        systemDark ? 'text-white/50' : 'text-[#8e8e93]'
                       }`}
                     >
                       {t.desktopSearchEmptyHint}
@@ -2276,7 +2276,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
               className={`flex items-center justify-between border-t px-4 py-2 text-[11px] ${
                 systemDark
                   ? 'border-white/10 text-white/42'
-                  : 'border-black/[0.06] text-[#86868b]'
+                  : 'border-black/[0.06] text-[#8e8e93]'
               }`}
             >
               <span>{t.desktopSearchShortcutHint}</span>

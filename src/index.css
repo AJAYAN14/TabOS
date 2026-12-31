@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/palette.css";
 
 @font-face {
   font-family: "Poppins";
@@ -167,6 +168,14 @@
   font-display: swap;
   src: url("/fonts/UqyVK80NJXN4zfRgbdfbo55cVw.69d2946.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Unlock";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/unlock.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @font-face {
@@ -1256,11 +1265,11 @@ body.tabos-dragging * {
   }
   .mac-modal-glass[data-theme="light"],
   .ai-pet-arc-glass[data-theme="light"] {
-    background-color: #f5f5f7 !important;
+    background-color: #f2f2f7 !important;
   }
   .mac-modal-glass[data-theme="dark"],
   .ai-pet-arc-glass[data-theme="dark"] {
-    background-color: #1e1e22 !important;
+    background-color: #1c1c1e !important;
   }
 }
 
@@ -1268,12 +1277,12 @@ body.tabos-dragging * {
    lab/Slingshot.tsx. No frame: the band and the ball in the middle of
    the card. The ball, the band and the aim are written by the component */
 .sls {
-  --fill-on: #17181a;
+  --fill-on: #1c1c1e;
   --fill-slab: #ffffff;
-  --ink: #17181a;
+  --ink: #1c1c1e;
   --font-ui: "Poppins", system-ui, -apple-system, sans-serif;
   position: relative;
-  color: var(--fill-on, var(--ink, #17181a));
+  color: var(--fill-on, var(--ink, #1c1c1e));
   font-family: var(--font-ui);
   user-select: none;
   -webkit-user-select: none;
@@ -1283,17 +1292,17 @@ body.tabos-dragging * {
 .sls-svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 
 /* the socket, and the band it becomes: one wash, hugging the ball */
-.sls-band { fill: color-mix(in srgb, var(--fill-on, #17181a) 10%, transparent); }
+.sls-band { fill: color-mix(in srgb, var(--fill-on, #1c1c1e) 10%, transparent); }
 
 /* the sparks: the block's own ink; each carries its own fade */
-.sls-dust line { stroke: var(--fill-on, #17181a); stroke-linecap: round; }
+.sls-dust line { stroke: var(--fill-on, #1c1c1e); stroke-linecap: round; }
 
 .sls-ball {
   position: absolute;
   left: 0;
   top: 0;
   border-radius: 50%;
-  background: var(--fill-on, #17181a);
+  background: var(--fill-on, #1c1c1e);
   color: var(--fill-slab, #fff);
   display: grid;
   place-items: center;
