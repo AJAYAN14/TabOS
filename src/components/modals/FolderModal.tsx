@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import type { BookmarkData, FolderData } from '../../types';
+import type { BookmarkData, FolderData, ScreenItem } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
@@ -13,6 +13,7 @@ import {
 import { BookmarkWidget } from '../widgets/BookmarkWidget';
 import { FolderMiniGridPreview } from '../widgets/FolderWidget';
 import { BookmarkEditModal } from './BookmarkEditModal';
+import { IconContextMenu } from '../desktop/IconContextMenu';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import { removeBookmarkFromFolderWithUndo } from '../../utils/undoableDesktop';
 
@@ -30,6 +31,7 @@ interface FolderModalProps {
   folder: FolderData | null;
   originKey?: string | null;
   originRect?: OriginRect | null;
+  onReplaceChild?: (childId: string, data: BookmarkData) => void;
   onExitStart?: () => void;
   onClose: () => void;
 }
@@ -41,6 +43,7 @@ export const FolderModal: React.FC<FolderModalProps> = ({
   folder,
   originKey = null,
   originRect = null,
+  onReplaceChild,
   onExitStart,
   onClose,
 }) => {
@@ -62,6 +65,12 @@ export const FolderModal: React.FC<FolderModalProps> = ({
   const [pageIndex, setPageIndex] = useState(0);
   const [editingChild, setEditingChild] = useState<{
     id: string;
+    data: BookmarkData;
+  } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    childId: string;
     data: BookmarkData;
   } | null>(null);
 
@@ -326,7 +335,12 @@ export const FolderModal: React.FC<FolderModalProps> = ({
                                 }
                                 e.preventDefault();
                                 e.stopPropagation();
-                                setEditMode(true);
+                                setContextMenu({
+                                  x: e.clientX,
+                                  y: e.clientY,
+                                  childId: child.id,
+                                  data: child.data,
+                                });
                               }}
                               className={`relative ${
                                 draggingId === child.id ? 'opacity-40' : ''
@@ -408,6 +422,60 @@ export const FolderModal: React.FC<FolderModalProps> = ({
         onSave={(updated) => {
           if (editingChild) {
             updateBookmarkInFolder(location, folderId, editingChild.id, updated);
+          }
+        }}
+      />
+
+      <IconContextMenu
+        open={Boolean(contextMenu)}
+        position={contextMenu ? { x: contextMenu.x, y: contextMenu.y } : null}
+        item={
+          contextMenu
+            ? ({
+                id: contextMenu.childId,
+                position: { x: 0, y: 0, w: 1, h: 1 },
+                data: contextMenu.data,
+              } satisfies ScreenItem)
+            : null
+        }
+        editMode={editMode}
+        onClose={() => setContextMenu(null)}
+        onEditBookmark={(targetItem) => {
+          if (targetItem.data.type === 'bookmark') {
+            setEditingChild({ id: targetItem.id, data: targetItem.data });
+          }
+        }}
+        onReplaceBookmark={
+          onReplaceChild
+            ? (targetItem) => {
+                if (targetItem.data.type === 'bookmark') {
+                  onReplaceChild(targetItem.id, targetItem.data);
+                }
+              }
+            : undefined
+        }
+        onMoveOutToDesktop={(targetItem) => {
+          if (targetItem.data.type !== 'bookmark') return;
+          const willDissolve = folder.items.length <= 2;
+          moveBookmarkOutOfFolder(location, folderId, targetItem.id, 'screen');
+          if (willDissolve) {
+            onClose();
+          } else {
+            requestClose();
+          }
+        }}
+        onToggleEditMode={() => setEditMode(!editMode)}
+        onRemoveItem={(targetItem) => {
+          if (targetItem.data.type !== 'bookmark') return;
+          const willDissolve = folder.items.length <= 2;
+          removeBookmarkFromFolderWithUndo(
+            location,
+            folderId,
+            targetItem.id,
+            targetItem.data.title
+          );
+          if (willDissolve) {
+            onClose();
           }
         }}
       />

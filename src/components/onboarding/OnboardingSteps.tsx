@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   Check,
@@ -48,18 +48,10 @@ import {
 import { HELLO_STATIC_SVGS } from './helloStaticSvgs';
 import { AppleHelloEnglishEffect } from './apple-hello-effect';
 
+import { formatShortcutLabel, resolveShortcutMap } from '../../utils/shortcuts';
+
 const HELLO_INTRO_SPEED = 0.5;
 const HELLO_INTRO_FALLBACK_MS = 2800;
-
-function getAiAssistantShortcutLabel(): string {
-  if (typeof navigator === 'undefined') return 'Ctrl+K';
-  const nav = navigator as Navigator & {
-    userAgentData?: { platform?: string };
-  };
-  const platform =
-    nav.userAgentData?.platform || navigator.platform || navigator.userAgent || '';
-  return /mac|iphone|ipad|ipod/i.test(platform) ? '⌘K' : 'Ctrl+K';
-}
 
 function getSelectionRingClass(isDark: boolean, active: boolean): string {
   if (active) {
@@ -1053,7 +1045,19 @@ export const ReadyStep: React.FC<ReadyStepProps> = ({
   onQuickAction,
 }) => {
   const t = useT();
-  const aiShortcut = getAiAssistantShortcutLabel();
+  const shortcutsOverrides = useAppStore((s) => s.settings.shortcuts);
+  const resolvedShortcuts = useMemo(
+    () => resolveShortcutMap(shortcutsOverrides),
+    [shortcutsOverrides]
+  );
+  const aiShortcut = useMemo(
+    () => formatShortcutLabel(resolvedShortcuts.toggleAi),
+    [resolvedShortcuts.toggleAi]
+  );
+  const searchShortcut = useMemo(
+    () => formatShortcutLabel(resolvedShortcuts.openDesktopSearch),
+    [resolvedShortcuts.openDesktopSearch]
+  );
 
   const tips: Array<{
     Icon: React.FC<{ className?: string; strokeWidth?: number }>;
@@ -1067,7 +1071,7 @@ export const ReadyStep: React.FC<ReadyStepProps> = ({
       tint: isDark ? '#4da3ff' : '#007aff',
       title: t.onboardingTipSearchTitle,
       desc: t.onboardingTipSearchDesc,
-      badge: '/',
+      badge: searchShortcut,
     },
     {
       Icon: Sparkles,

@@ -76,6 +76,7 @@ import { CalendarWidget } from './components/widgets/CalendarWidget';
 import { useGridMetrics } from './hooks/useGridMetrics';
 import { useGlobalDesktopEffects } from './hooks/useGlobalDesktopEffects';
 import { useViewportMode } from './hooks/useViewportMode';
+import { matchesShortcut, resolveShortcutMap } from './utils/shortcuts';
 import { canStackWidgets } from './engine/grid';
 import type {
   BookmarkData,
@@ -123,6 +124,8 @@ import { RssModal } from './components/modals/RssModal';
 import { TranslateModal } from './components/modals/TranslateModal';
 import { AiAssistantModal } from './components/modals/AiAssistantModal';
 import { CalculatorModal } from './components/modals/CalculatorModal';
+import type { CalculatorFocusRequest } from './engine/ai-tools/types';
+import { registerStandaloneCalculatorBridge } from './engine/calculatorCommands';
 import { BookmarkFolderModal } from './components/modals/BookmarkFolderModal';
 import { WidgetStackModal } from './components/modals/WidgetStackModal';
 import { WidgetAppearanceModal } from './components/modals/WidgetAppearanceModal';
@@ -190,6 +193,8 @@ export const App: React.FC = () => {
   const openModalCount = useAppStore((s) => s.openModalCount);
   const commitGridLayout = useAppStore((s) => s.commitGridLayout);
   const mergeBookmarkIntoTarget = useAppStore((s) => s.mergeBookmarkIntoTarget);
+  const moveScreenBookmarkToDockFolder = useAppStore((s) => s.moveScreenBookmarkToDockFolder);
+  const updateBookmarkInFolder = useAppStore((s) => s.updateBookmarkInFolder);
   const mergeWidgetsIntoStack = useAppStore((s) => s.mergeWidgetsIntoStack);
   const mergeWidgetsIntoStackAcrossScreens = useAppStore(
     (s) => s.mergeWidgetsIntoStackAcrossScreens
@@ -239,6 +244,9 @@ export const App: React.FC = () => {
     screenId: string;
     itemId: string;
     label: string;
+    folderLocation?: 'grid' | 'dock';
+    folderId?: string;
+    childId?: string;
   } | null>(null);
   const prevEditModeRef = useRef(editMode);
   useEffect(() => {
@@ -524,7 +532,26 @@ export const App: React.FC = () => {
     const handleOpenCalendarApp = () => openCalendar(null);
     const handleOpenWeatherApp = () => openWeather(null);
     const handleOpenClockApp = () => openClock(null);
-    const handleOpenCalculatorApp = () => openCalculator(null);
+    const handleOpenCalculatorApp = (ev: Event) => {
+      const detail = (ev as CustomEvent<CalculatorFocusRequest | undefined>).detail;
+      if (detail) {
+        setCalculatorFocusRequest(detail);
+      }
+      const refId = detail?.refId;
+      if (refId) {
+        const parts = refId.split(':');
+        if (parts.length >= 2) {
+          const stackIndex = parts.length >= 3 ? Number(parts[2]) : undefined;
+          openCalculator({
+            screenId: parts[0],
+            itemId: parts[1],
+            ...(typeof stackIndex === 'number' && Number.isFinite(stackIndex) ? { stackIndex } : {}),
+          });
+          return;
+        }
+      }
+      openCalculator(null);
+    };
     const handleOpenTranslateApp = () => openTranslate(null);
     window.addEventListener('tabos:open-notes', handleOpenNotesApp);
     window.addEventListener('tabos:open-reminders', handleOpenRemindersApp);
@@ -770,9 +797,23 @@ export const App: React.FC = () => {
     return rect;
   }, []);
 
+  const handleNextWallpaper = useNextWallpaper();
+
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+      if (e.isComposing) return;
+      const shortcuts = resolveShortcutMap(useAppStore.getState().settings.shortcuts);
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const inEditable =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        Boolean(target?.isContentEditable);
+
+      if (matchesShortcut(e, shortcuts.toggleAi)) {
+        if (e.repeat) return;
+        if (inEditable && !e.metaKey && !e.ctrlKey && !e.altKey) return;
         if (isGenieBusy()) return;
         e.preventDefault();
         setDesktopSearchOpen(false);
@@ -787,27 +828,62 @@ export const App: React.FC = () => {
         return;
       }
 
-      if (
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        !e.isComposing &&
-        e.key === '/' &&
-        openModalCount === 0 &&
-        !editMode &&
-        !widgetGalleryOpen &&
-        !desktopSearchOpen
-      ) {
-        const target = e.target as HTMLElement | null;
-        const tag = target?.tagName;
-        if (
-          tag === 'INPUT' ||
-          tag === 'TEXTAREA' ||
-          tag === 'SELECT' ||
-          target?.isContentEditable
-        ) {
-          return;
-        }
+      if (matchesShortcut(e, shortcuts.openSettings)) {
+        if (e.repeat) return;
+        if (inEditable && !e.metaKey && !e.ctrlKey && !e.altKey) return;
+        e.preventDefault();
+        setContextMenuPos(null);
+        setWidgetContextMenu(null);
+        setIconContextMenu(null);
+        setDesktopSearchOpen(false);
+        openSettings();
+        return;
+      }
+
+      if (inEditable) return;
+
+      const isDesktopIdle =
+        openModalCount === 0 && !editMode && !widgetGalleryOpen && !desktopSearchOpen;
+
+      if (matchesShortcut(e, shortcuts.openShortcutHelp) && openModalCount === 0 && !desktopSearchOpen) {
+        if (e.repeat) return;
+        e.preventDefault();
+        setContextMenuPos(null);
+        setWidgetContextMenu(null);
+        setIconContextMenu(null);
+        openSettings('shortcuts');
+        return;
+      }
+
+      if (matchesShortcut(e, shortcuts.toggleEditMode) && openModalCount === 0 && !desktopSearchOpen) {
+        if (e.repeat) return;
+        e.preventDefault();
+        setContextMenuPos(null);
+        setWidgetContextMenu(null);
+        setIconContextMenu(null);
+        setEditMode(!editMode);
+        return;
+      }
+
+      if (matchesShortcut(e, shortcuts.openAddLibrary) && openModalCount === 0 && !desktopSearchOpen) {
+        if (e.repeat) return;
+        e.preventDefault();
+        setContextMenuPos(null);
+        setWidgetContextMenu(null);
+        setIconContextMenu(null);
+        openAddLibraryModal(null, 'external');
+        return;
+      }
+
+      if (matchesShortcut(e, shortcuts.nextWallpaper) && openModalCount === 0 && !desktopSearchOpen) {
+        if (e.repeat) return;
+        e.preventDefault();
+        void handleNextWallpaper();
+        return;
+      }
+
+      if (matchesShortcut(e, shortcuts.openDesktopSearch) && isDesktopIdle) {
+        if (e.repeat) return;
         e.preventDefault();
         setContextMenuPos(null);
         setWidgetContextMenu(null);
@@ -824,11 +900,15 @@ export const App: React.FC = () => {
     desktopSearchOpen,
     editMode,
     getGeniePhase,
+    handleNextWallpaper,
     isGenieBusy,
+    openAddLibraryModal,
     openGenieWindow,
     openModalCount,
+    openSettings,
     resolveDesktopSearchTriggerRect,
     restoreGenieWindow,
+    setEditMode,
     widgetGalleryOpen,
   ]);
 
@@ -838,13 +918,22 @@ export const App: React.FC = () => {
     type: 'calculator',
     mode: 'calc',
   });
+  const [calculatorFocusRequest, setCalculatorFocusRequest] =
+    useState<CalculatorFocusRequest | null>(null);
+  const standaloneCalculatorDataRef = useRef(standaloneCalculatorData);
+  standaloneCalculatorDataRef.current = standaloneCalculatorData;
+
+  useEffect(() => {
+    return registerStandaloneCalculatorBridge(
+      () => standaloneCalculatorDataRef.current,
+      (patch) => setStandaloneCalculatorData((prev) => ({ ...prev, ...patch }))
+    );
+  }, []);
   const [activeBookmarkFolderModal, setActiveBookmarkFolderModal] =
     useState<WidgetTargetRef | null>(null);
   const [activeStackModal, setActiveStackModal] = useState<StackModalTarget | null>(null);
   const [activeAppearanceModal, setActiveAppearanceModal] =
     useState<AppearanceModalTarget | null>(null);
-
-  const handleNextWallpaper = useNextWallpaper();
 
   useEffect(() => {
     hydrate();
@@ -1562,15 +1651,28 @@ export const App: React.FC = () => {
     : null;
   const iconFolderTargets =
     activeIconContextScreen && activeIconContextItem
-      ? activeIconContextScreen.layout
-          .filter((other) => other.id !== activeIconContextItem.id && other.data.type === 'folder')
-          .map((other) => ({
-            id: other.id,
-            label:
-              other.data.type === 'folder' && other.data.title.trim()
-                ? other.data.title
-                : t.folderTitle,
-          }))
+      ? [
+          ...activeIconContextScreen.layout
+            .filter((other) => other.id !== activeIconContextItem.id && other.data.type === 'folder')
+            .map((other) => ({
+              id: other.id,
+              location: 'grid' as const,
+              label:
+                other.data.type === 'folder' && other.data.title.trim()
+                  ? other.data.title
+                  : t.folderTitle,
+            })),
+          ...dock
+            .filter((d) => d.data.type === 'folder')
+            .map((d) => ({
+              id: d.id,
+              location: 'dock' as const,
+              label:
+                d.data.type === 'folder' && d.data.title.trim()
+                  ? d.data.title
+                  : t.folderTitle,
+            })),
+        ]
       : [];
 
   const openWidgetEditor = useCallback((screenId: string, item: ScreenItem) => {
@@ -1910,6 +2012,26 @@ export const App: React.FC = () => {
           replaceBookmarkTarget={replaceBookmarkTarget}
           onSelectReplaceBookmark={(nextBookmarkData) => {
             if (!replaceBookmarkTarget) return;
+            if (
+              replaceBookmarkTarget.folderLocation &&
+              replaceBookmarkTarget.folderId &&
+              replaceBookmarkTarget.childId
+            ) {
+              updateBookmarkInFolder(
+                replaceBookmarkTarget.folderLocation,
+                replaceBookmarkTarget.folderId,
+                replaceBookmarkTarget.childId,
+                nextBookmarkData
+              );
+              useToastStore.getState().showToast({
+                message: t.toastReplacedItem
+                  .replace('{from}', replaceBookmarkTarget.label)
+                  .replace('{to}', nextBookmarkData.title),
+                variant: 'success',
+              });
+              setReplaceBookmarkTarget(null);
+              return;
+            }
             const targetScreen = screens.find((sc) => sc.id === replaceBookmarkTarget.screenId);
             if (targetScreen) {
               commitGridLayout(
@@ -1980,6 +2102,18 @@ export const App: React.FC = () => {
           folder={openFolderData}
           originKey={openFolderState?.originKey ?? null}
           originRect={openFolderState?.originRect ?? null}
+          onReplaceChild={(childId, data) => {
+            if (!openFolderState) return;
+            setReplaceBookmarkTarget({
+              screenId: activeScreenId,
+              itemId: childId,
+              label: data.title || data.url,
+              folderLocation: openFolderState.location,
+              folderId: openFolderState.id,
+              childId,
+            });
+            openAddLibraryModal(null, 'external');
+          }}
           onExitStart={() => setFolderClosing(true)}
           onClose={() => {
             setFolderClosing(false);
@@ -2247,6 +2381,8 @@ export const App: React.FC = () => {
             hiddenForGenie={calculatorGenie.hiddenForGenie}
             skipEnterAnimation={calculatorGenie.skipEnterAnimation}
             data={activeCalculatorModal ? liveCalculatorData : standaloneCalculatorData}
+            focusRequest={calculatorFocusRequest}
+            onFocusRequestHandled={() => setCalculatorFocusRequest(null)}
             onUpdate={(patch) => {
               if (activeCalculatorModal) {
                 updateWidgetTarget(activeCalculatorModal, patch);
@@ -2454,11 +2590,15 @@ export const App: React.FC = () => {
             openAddLibraryModal(originRect, 'external');
           }
         }}
-        onMoveToFolder={(targetItem, folderId) => {
+        onMoveToFolder={(targetItem, folderId, location) => {
           if (iconContextMenu && targetItem.data.type === 'bookmark') {
             const targetScreenId = iconContextMenu.screenId;
             setIconContextMenu(null);
-            mergeBookmarkIntoTarget(targetScreenId, targetItem.id, folderId);
+            if (location === 'dock') {
+              moveScreenBookmarkToDockFolder(targetScreenId, targetItem.id, folderId);
+            } else {
+              mergeBookmarkIntoTarget(targetScreenId, targetItem.id, folderId);
+            }
           }
         }}
         onCreateFolderWithBookmark={(targetItem) => {

@@ -4,6 +4,11 @@ import type {
   AppLibraryItem,
   BookmarkData,
   BookmarkPreviewType,
+  CalculatorAngleUnit,
+  CalculatorHistoryItem,
+  CalculatorMode,
+  CalculatorToolId,
+  CalculatorWidgetData,
   CalendarAttachment,
   CalendarColorId,
   CalendarEvent,
@@ -36,6 +41,7 @@ import type {
   TodoPriority,
   TodoRepeat,
   TodoSmartView,
+  UnitCategory,
   WeatherSnapshot,
   WeatherWidgetData,
   WidgetData,
@@ -261,6 +267,30 @@ export type AiActionUndoData =
         timeZone?: string;
         cities?: WorldClockSlot[];
       };
+    }
+  | {
+      type: 'remove_created_calculator_history';
+      targetKind: 'widget' | 'standalone';
+      screenId?: string;
+      itemId?: string;
+      stackIndex?: number;
+      historyId: string;
+    }
+  | {
+      type: 'revert_update_calculator_state';
+      targetKind: 'widget' | 'standalone';
+      screenId?: string;
+      itemId?: string;
+      stackIndex?: number;
+      previous: Partial<Omit<CalculatorWidgetData, 'type' | 'history'>>;
+    }
+  | {
+      type: 'restore_calculator_history';
+      targetKind: 'widget' | 'standalone';
+      screenId?: string;
+      itemId?: string;
+      stackIndex?: number;
+      previousHistory: CalculatorHistoryItem[];
     }
   | {
       type: 'restore_deleted_bookmark';
@@ -1065,6 +1095,110 @@ export interface ClockWidgetRef {
   cityLabel?: string;
   timeZone?: string;
   cities?: WorldClockSlot[];
+}
+
+export interface CalculatorWidgetRef {
+  refId: string;
+  screenId: string;
+  itemId: string;
+  stackIndex?: number;
+  data: CalculatorWidgetData;
+}
+
+export interface CalculatorFocusRequest {
+  refId?: string;
+  mode?: CalculatorMode;
+  scientific?: boolean;
+  angleUnit?: CalculatorAngleUnit;
+  activeTool?: CalculatorToolId | null;
+  historyOpen?: boolean;
+  leftSidebarOpen?: boolean;
+  expression?: string;
+  evaluateExpressionNow?: boolean;
+  baseCurrency?: string;
+  targetCurrency?: string;
+  convInput?: string;
+  refreshRates?: boolean;
+  radixBase?: 2 | 8 | 10 | 16;
+  radixInput?: string;
+  rmbInput?: string;
+  amountWordLang?: 'zh' | 'en';
+  taxRegion?: 'CN' | 'HK' | 'US' | 'UK';
+  taxSalary?: string;
+  taxInsurance?: string;
+  taxDeduction?: string;
+  loanMode?: 'equal_payment' | 'equal_principal';
+  loanScale?: 10000 | 1;
+  loanCurrencySymbol?: string;
+  loanAmount?: string;
+  loanYears?: string;
+  loanRate?: string;
+  bmiStandard?: 'cn' | 'who';
+  bmiAge?: string;
+  bmiGender?: 'male' | 'female';
+  bmiHeight?: string;
+  bmiWeight?: string;
+  calculateBmiNow?: boolean;
+}
+
+export interface AddCalculatorHistoryPayload {
+  refId?: string;
+  targetKind: 'widget' | 'standalone';
+  expression: string;
+  result: string;
+  mode: CalculatorMode;
+  historyId: string;
+}
+
+export interface UpdateCalculatorStatePayload {
+  refId?: string;
+  targetKind: 'widget' | 'standalone';
+  patch: {
+    mode?: CalculatorMode;
+    scientific?: boolean;
+    angleUnit?: CalculatorAngleUnit;
+    baseCurrency?: string;
+    targetCurrency?: string;
+    unitCategory?: UnitCategory;
+    activeTool?: CalculatorToolId;
+  };
+  swapCurrencies?: boolean;
+  previous?: Partial<Omit<CalculatorWidgetData, 'type' | 'history'>>;
+}
+
+export interface DeleteCalculatorHistoryPayload {
+  refId?: string;
+  targetKind: 'widget' | 'standalone';
+  historyId: string;
+  expression: string;
+  result: string;
+  mode: CalculatorMode;
+}
+
+export interface BatchDeleteCalculatorHistoryItem {
+  id: string;
+  expression: string;
+  result: string;
+  mode: CalculatorMode;
+  createdAt: number;
+  selected: boolean;
+}
+
+export interface BatchDeleteCalculatorHistoryPayload {
+  refId?: string;
+  targetKind: 'widget' | 'standalone';
+  items: BatchDeleteCalculatorHistoryItem[];
+  reason?: string;
+}
+
+export interface ClearCalculatorHistoryPayload {
+  refId?: string;
+  targetKind: 'widget' | 'standalone';
+  count: number;
+}
+
+export interface FocusCalculatorPayload extends CalculatorFocusRequest {
+  summaryLabel?: string;
 }
 
 export interface AddWorldClockCityPayload {
@@ -1906,6 +2040,54 @@ export type AiProposedAction =
     }
   | {
       id: string;
+      kind: 'add_calculator_history';
+      status: AiActionStatus;
+      payload: AddCalculatorHistoryPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'update_calculator_state';
+      status: AiActionStatus;
+      payload: UpdateCalculatorStatePayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'delete_calculator_history';
+      status: AiActionStatus;
+      payload: DeleteCalculatorHistoryPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'batch_delete_calculator_history';
+      status: AiActionStatus;
+      payload: BatchDeleteCalculatorHistoryPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'clear_calculator_history';
+      status: AiActionStatus;
+      payload: ClearCalculatorHistoryPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      kind: 'focus_calculator';
+      status: AiActionStatus;
+      payload: FocusCalculatorPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
       kind: 'reply_email';
       status: AiActionStatus;
       payload: ReplyEmailPayload;
@@ -2032,6 +2214,8 @@ export interface AiWorkspaceSnapshot {
   weatherCities?: SavedWeatherCity[];
   worldClockCities?: WorldClockSlot[];
   clockWidgets?: ClockWidgetRef[];
+  calculatorWidgets?: CalculatorWidgetRef[];
+  standaloneCalculatorData?: CalculatorWidgetData;
   timeFormat?: 12 | 24;
   countdownWidgets?: CountdownWidgetRef[];
   calendarWidgets?: Array<{

@@ -4,6 +4,7 @@ import type { AiWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { hasUsableAiConfig } from '../../platform/ai';
+import { formatShortcutLabel, resolveShortcutMap } from '../../utils/shortcuts';
 import {
   buildDynamicQuickPrompts,
   type AiQuickPromptCategory,
@@ -114,6 +115,12 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
     containerType: 'size',
   };
 
+  const shortcutsOverrides = useAppStore((s) => s.settings.shortcuts);
+  const toggleAiShortcut = useMemo(
+    () => formatShortcutLabel(resolveShortcutMap(shortcutsOverrides).toggleAi),
+    [shortcutsOverrides]
+  );
+
   const handleOpen = (prompt?: string) => {
     if (preview) return;
     onOpenAssistant?.(prompt);
@@ -175,7 +182,7 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
               {t.aiWidget}
             </div>
             <div className={`truncate text-[clamp(11px,8.5cqh,13px)] font-medium ${textSecondary}`}>
-              {t.aiAssistantShortcutHint}
+              {toggleAiShortcut}
             </div>
           </div>
         </div>
@@ -203,7 +210,7 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
               </span>
             </div>
             <span className={`shrink-0 text-[clamp(11px,8.5cqh,12.5px)] font-medium ${textSecondary}`}>
-              {t.aiAssistantShortcutHint}
+              {toggleAiShortcut}
             </span>
           </div>
 

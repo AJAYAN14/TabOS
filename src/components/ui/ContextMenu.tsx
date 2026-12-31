@@ -112,7 +112,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
               <div
                 key={entry.key}
                 className={`my-1 h-px ${
-                  isDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'
+                  isDark ? 'bg-white/[0.08]' : 'bg-black/[0.07]'
                 }`}
               />
             );
@@ -144,16 +144,22 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                   entry.onClick?.();
                   onClose();
                 }}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition ${
+                className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left transition ${
                   entry.disabled
                     ? isDark
                       ? 'text-white/30 cursor-default'
                       : 'text-black/30 cursor-default'
                     : entry.danger
-                    ? 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white cursor-pointer'
+                    ? isDark
+                      ? 'text-[#ff453a] hover:bg-[#ff453a]/16 cursor-pointer'
+                      : 'text-[#ff3b30] hover:bg-[#ff3b30]/10 cursor-pointer'
+                    : subOpen
+                    ? isDark
+                      ? 'bg-white/[0.1] cursor-pointer'
+                      : 'bg-black/[0.05] cursor-pointer'
                     : isDark
-                    ? 'hover:bg-[#0a84ff] hover:text-white cursor-pointer'
-                    : 'hover:bg-[#007aff] hover:text-white cursor-pointer'
+                    ? 'hover:bg-white/[0.1] cursor-pointer'
+                    : 'hover:bg-black/[0.05] cursor-pointer'
                 }`}
               >
                 <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -162,13 +168,13 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                   </span>
                   <span className="truncate">{entry.label}</span>
                 </span>
-                {hasSub && <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-70" />}
+                {hasSub && <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-55" />}
               </button>
 
               {subOpen && entry.submenu && (
                 <div
                   className={`absolute top-0 z-10 ${
-                    subOnLeft ? 'right-full mr-1' : 'left-full ml-1'
+                    subOnLeft ? 'right-full pr-1' : 'left-full pl-1'
                   }`}
                   style={{ width: submenuWidth }}
                 >
@@ -188,7 +194,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                       <div
                         key={sub.key}
                         className={`my-1 h-px ${
-                          isDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'
+                          isDark ? 'bg-white/[0.08]' : 'bg-black/[0.07]'
                         }`}
                       />
                     ) : (
@@ -201,14 +207,14 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                           sub.onClick?.();
                           onClose();
                         }}
-                        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition ${
+                        className={`flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left transition ${
                           sub.disabled
                             ? isDark
                               ? 'text-white/30 cursor-default'
                               : 'text-black/30 cursor-default'
                             : isDark
-                            ? 'hover:bg-[#0a84ff] hover:text-white cursor-pointer'
-                            : 'hover:bg-[#007aff] hover:text-white cursor-pointer'
+                            ? 'hover:bg-white/[0.1] cursor-pointer'
+                            : 'hover:bg-black/[0.05] cursor-pointer'
                         }`}
                       >
                         <span className="flex w-3.5 shrink-0 items-center justify-center">

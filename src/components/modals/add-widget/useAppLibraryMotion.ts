@@ -1076,10 +1076,15 @@ export function useAppLibraryMotion({
 
   useEffect(() => {
     if (!open || !activeCategoryId) return;
+    let rafId: number | null = null;
     const handleResize = () => {
-      if (categoryIsSettledRef.current && !categoryIsClosingRef.current) {
-        syncSettledCategoryGlass();
-      }
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        if (categoryIsSettledRef.current && !categoryIsClosingRef.current) {
+          syncSettledCategoryGlass();
+        }
+      });
     };
     let ro: ResizeObserver | null = null;
     const anchorEl = categoryPanelRef.current;
@@ -1089,6 +1094,7 @@ export function useAppLibraryMotion({
     }
     window.addEventListener('resize', handleResize);
     return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
       ro?.disconnect();
       window.removeEventListener('resize', handleResize);
     };

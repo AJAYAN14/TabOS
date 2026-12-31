@@ -4,6 +4,7 @@ import { useToastStore } from '../store/useToastStore';
 import { isExtensionEnv, notifyWeb } from '../platform/browser';
 import { LEGACY_STORAGE_KEY, STORAGE_KEY } from '../platform/storage';
 import { isHabitScheduledToday } from '../engine/habits';
+import { matchesShortcut, resolveShortcutMap } from '../utils/shortcuts';
 
 export interface GlobalDesktopEffectsOptions {
   onEdgeBounce?: (dir: 'prev' | 'next') => void;
@@ -19,6 +20,7 @@ export function useGlobalDesktopEffects(options: GlobalDesktopEffectsOptions = {
   const screens = useAppStore((s) => s.screens);
   const activeScreenId = useAppStore((s) => s.activeScreenId);
   const setActiveScreen = useAppStore((s) => s.setActiveScreen);
+  const addScreen = useAppStore((s) => s.addScreen);
   const habits = useAppStore((s) => s.habits);
   const settings = useAppStore((s) => s.settings);
   const editMode = useAppStore((s) => s.editMode);
@@ -151,27 +153,48 @@ export function useGlobalDesktopEffects(options: GlobalDesktopEffectsOptions = {
         return;
       }
 
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+      const shortcuts = resolveShortcutMap(useAppStore.getState().settings.shortcuts);
+
+      if (matchesShortcut(e, shortcuts.undo)) {
         if (useToastStore.getState().triggerLatestUndo()) {
           e.preventDefault();
         }
         return;
       }
 
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        if (document.querySelector('[data-desktop-search-overlay="true"]')) return;
+      if (document.querySelector('[data-desktop-search-overlay="true"]')) return;
+
+      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && /^[1-9]$/.test(e.key)) {
+        const targetIndex = Number(e.key) - 1;
+        if (targetIndex < screens.length) {
+          e.preventDefault();
+          setActiveScreen(screens[targetIndex].id);
+        }
+        return;
+      }
+
+      if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'n') {
+        if (e.repeat) return;
+        e.preventDefault();
+        addScreen();
+        return;
+      }
+
+      const isNext = matchesShortcut(e, shortcuts.nextScreen);
+      const isPrev = matchesShortcut(e, shortcuts.prevScreen);
+      if (isNext || isPrev) {
         const idx = screens.findIndex((s) => s.id === activeScreenId);
         if (idx === -1) return;
-        if (e.key === 'ArrowRight' && idx < screens.length - 1) {
+        if (isNext && idx < screens.length - 1) {
           setActiveScreen(screens[idx + 1].id);
-        } else if (e.key === 'ArrowLeft' && idx > 0) {
+        } else if (isPrev && idx > 0) {
           setActiveScreen(screens[idx - 1].id);
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editMode, setEditMode, openModalCount, screens, activeScreenId, setActiveScreen]);
+  }, [editMode, setEditMode, openModalCount, screens, activeScreenId, setActiveScreen, addScreen]);
 
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {

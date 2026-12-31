@@ -1067,6 +1067,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
 
   const [nav, setNav] = useState<ActiveNav>({ kind: 'smart', smartView: 'all' });
   const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [dateFilter, setDateFilter] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -1335,6 +1336,20 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
+        if (!contextMenu && !listDialog && !widgetConfigOpen) {
+          e.preventDefault();
+          setCreatingInline(true);
+          return;
+        }
+      }
       if (e.key !== 'Escape' || hiddenForGenieRef.current) return;
       if (aiMenuRect) {
         setAiMenuRect(null);
@@ -2159,10 +2174,10 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 }}
                 aria-label={t.todoAiMenuTitle}
                 title={t.todoAiMenuTitle}
-                className={`flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11.5px] font-medium transition active:scale-95 cursor-pointer ${
+                className={`flex h-9 items-center gap-1 rounded-full px-3 text-[12px] font-medium transition active:scale-95 cursor-pointer ${
                   isDark
-                    ? 'border-white/12 bg-white/[0.06] text-white/90 hover:bg-white/[0.12]'
-                    : 'border-black/[0.08] bg-black/[0.03] text-[#1c1c1e] hover:bg-black/[0.07]'
+                    ? 'bg-[#2c2c2e] text-white/90 ring-1 ring-inset ring-white/[0.10] shadow-[0_2px_8px_rgba(0,0,0,0.3)] hover:bg-[#3a3a3c]'
+                    : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.06),0_0.5px_1.5px_rgba(0,0,0,0.04)] hover:bg-[#f5f5f5]'
                 }`}
               >
                 <Sparkles className="h-3.5 w-3.5 text-[#007aff]" />
@@ -2184,10 +2199,10 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                   }}
                   title={t.todoNewReminder}
                   aria-label={t.todoNewReminder}
-                  className={`flex h-8 w-8 items-center justify-center rounded-full border transition cursor-pointer ${
+                  className={`flex h-9 w-9 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
                     isDark
-                      ? 'border-white/12 bg-white/[0.06] text-white/90 hover:bg-white/[0.12]'
-                      : 'border-black/[0.08] bg-black/[0.03] text-[#1c1c1e] hover:bg-black/[0.07]'
+                      ? 'bg-[#2c2c2e] text-white/90 ring-1 ring-inset ring-white/[0.10] shadow-[0_2px_8px_rgba(0,0,0,0.3)] hover:bg-[#3a3a3c]'
+                      : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.06),0_0.5px_1.5px_rgba(0,0,0,0.04)] hover:bg-[#f5f5f5]'
                   }`}
                 >
                   <Plus className="h-4 w-4 stroke-[2.2]" />
@@ -2195,14 +2210,15 @@ export const TodoModal: React.FC<TodoModalProps> = ({
               )}
 
               <div
-                className={`flex w-[180px] items-center gap-2 rounded-full border px-3 py-1 text-[12.5px] transition ${
+                className={`flex h-9 w-[180px] items-center gap-2 rounded-full px-3 text-[12.5px] transition ${
                   isDark
-                    ? 'border-white/10 bg-white/[0.06] text-white focus-within:border-white/25'
-                    : 'border-black/[0.08] bg-black/[0.03] text-[#1c1c1e] focus-within:border-black/20'
+                    ? 'bg-[#2c2c2e] text-white ring-1 ring-inset ring-white/[0.10] shadow-[0_2px_8px_rgba(0,0,0,0.3)] focus-within:ring-[2px] focus-within:ring-[#0a84ff]/45'
+                    : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.06),0_0.5px_1.5px_rgba(0,0,0,0.04)] focus-within:ring-[2px] focus-within:ring-[#007aff]/35'
                 }`}
               >
                 <Search className={`h-3.5 w-3.5 shrink-0 ${subTextClass}`} />
                 <input
+                  ref={searchInputRef}
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -2230,12 +2246,12 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                   onClick={() => setWidgetConfigOpen((v) => !v)}
                   title={t.todoWidgetAppearance}
                   aria-label={t.todoWidgetAppearance}
-                  className={`flex h-8 w-8 items-center justify-center rounded-full border transition cursor-pointer ${
+                  className={`flex h-9 w-9 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
                     widgetConfigOpen
-                      ? 'border-[#007aff] bg-[#007aff]/10 text-[#007aff]'
+                      ? 'bg-[#007aff]/10 text-[#007aff] ring-1 ring-inset ring-[#007aff]/60 shadow-[0_2px_10px_rgba(0,122,255,0.12)]'
                       : isDark
-                      ? 'border-white/12 bg-white/[0.06] text-white/85 hover:bg-white/[0.12]'
-                      : 'border-black/[0.08] bg-black/[0.03] text-[#1c1c1e] hover:bg-black/[0.07]'
+                      ? 'bg-[#2c2c2e] text-white/85 ring-1 ring-inset ring-white/[0.10] shadow-[0_2px_8px_rgba(0,0,0,0.3)] hover:bg-[#3a3a3c]'
+                      : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.06),0_0.5px_1.5px_rgba(0,0,0,0.04)] hover:bg-[#f5f5f5]'
                   }`}
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -2244,7 +2260,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
 
               {widgetConfigOpen && widgetData && onUpdateWidget && (
                 <div
-                  className={`absolute right-0 top-10 z-30 w-64 rounded-2xl border p-3.5 shadow-2xl space-y-3 ${
+                  className={`absolute right-0 top-11 z-30 w-64 rounded-2xl border p-3.5 shadow-2xl space-y-3 ${
                     isDark
                       ? 'border-white/12 bg-[#2c2c2e] text-white'
                       : 'border-black/[0.08] bg-white text-[#1c1c1e]'

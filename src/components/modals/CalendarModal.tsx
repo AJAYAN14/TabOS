@@ -382,12 +382,12 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     : 'bg-[#f2f2f7] border-black/[0.07]';
 
   const flatControlPillClass = systemDark
-    ? 'bg-white/[0.08] hover:bg-white/[0.14] text-white/92 ring-1 ring-inset ring-white/[0.12] shadow-[0_1px_3px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-md'
-    : 'bg-white/90 hover:bg-black/[0.04] text-[#1c1c1e] ring-1 ring-inset ring-black/[0.07] shadow-[0_1px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md';
+    ? 'bg-[#2c2c2e] hover:bg-[#3a3a3c] text-white/92 ring-1 ring-inset ring-white/[0.10] shadow-[0_2px_8px_rgba(0,0,0,0.3)]'
+    : 'bg-white hover:bg-[#f5f5f5] text-[#1c1c1e] ring-1 ring-inset ring-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.06),0_0.5px_1.5px_rgba(0,0,0,0.04)]';
 
   const flatGroupTrackClass = systemDark
-    ? 'bg-white/[0.07] text-white/92 ring-1 ring-inset ring-white/[0.12] shadow-[0_1px_4px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md'
-    : 'bg-white/90 text-[#1c1c1e] ring-1 ring-inset ring-black/[0.07] shadow-[0_1px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md';
+    ? 'bg-[#2c2c2e] text-white/92 ring-1 ring-inset ring-white/[0.10] shadow-[0_2px_8px_rgba(0,0,0,0.3)]'
+    : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.06),0_0.5px_1.5px_rgba(0,0,0,0.04)]';
 
   const gridLineClass = systemDark ? 'border-white/[0.08]' : 'border-[#e6e6ea]';
 

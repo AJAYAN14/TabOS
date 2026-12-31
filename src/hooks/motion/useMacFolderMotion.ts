@@ -355,15 +355,24 @@ export function useMacFolderMotion({
     if (!anchorEl) return;
 
     syncSettledGlassBounds();
+    let rafId: number | null = null;
+    const scheduleSync = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        syncSettledGlassBounds();
+      });
+    };
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => syncSettledGlassBounds());
+      ro = new ResizeObserver(scheduleSync);
       ro.observe(anchorEl);
     }
-    window.addEventListener('resize', syncSettledGlassBounds);
+    window.addEventListener('resize', scheduleSync);
     return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
       ro?.disconnect();
-      window.removeEventListener('resize', syncSettledGlassBounds);
+      window.removeEventListener('resize', scheduleSync);
     };
   }, [open, isSettledOpen, syncSettledGlassBounds]);
 

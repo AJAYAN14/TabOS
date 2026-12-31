@@ -123,7 +123,7 @@ export const DownloadsWidget: React.FC<DownloadsWidgetProps> = ({
   }, [isExt, loadDownloads, preview]);
 
   const handleGrant = async () => {
-    await requestOptionalPermissions(['downloads']);
+    await requestOptionalPermissions(['downloads', 'downloads.open']);
     await loadDownloads();
   };
 

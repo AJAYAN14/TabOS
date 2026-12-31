@@ -137,7 +137,7 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
         }}
         aria-label={t.calendarNewEvent}
         title={t.calendarNewEvent}
-        className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
+        className={`flex h-9 w-9 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
       >
         <Plus className="h-4 w-4 stroke-[1.9]" />
       </button>
@@ -158,7 +158,7 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
           }}
           aria-label={t.calendarAiMenuTitle}
           title={t.calendarAiMenuTitle}
-          className={`ml-1.5 flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
+          className={`ml-2 flex h-9 items-center gap-1 rounded-full px-3 text-[12px] font-medium transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
         >
           <Sparkles className="h-3.5 w-3.5 text-[#007aff]" />
           <span className="hidden sm:inline">AI</span>
@@ -263,7 +263,7 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
             role="tab"
             aria-selected={active}
             onClick={() => onChangeViewMode(tab.id)}
-            className={`relative z-10 min-w-[46px] sm:min-w-[52px] rounded-full px-3 py-[3px] text-[12px] transition-colors cursor-pointer ${
+            className={`relative z-10 h-[30px] min-w-[46px] sm:min-w-[52px] rounded-full px-3 text-[12.5px] transition-colors cursor-pointer ${
               active
                 ? systemDark
                   ? 'text-white font-semibold'
@@ -283,8 +283,8 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
       {!hideSearchButton && (
         <>
           <div
-            className={`relative flex h-7 items-center overflow-hidden rounded-full transition-[width,padding] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${flatControlPillClass} ${
-              searchOpen ? 'w-[180px] sm:w-[214px] pl-2.5 pr-1.5' : 'w-7 px-0'
+            className={`relative flex h-9 items-center overflow-hidden rounded-full transition-[width,padding] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${flatControlPillClass} ${
+              searchOpen ? 'w-[180px] sm:w-[214px] pl-3 pr-2' : 'w-9 px-0'
             }`}
           >
             <button
@@ -298,8 +298,8 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
               }}
               aria-label={t.calendarSearchPlaceholder}
               title={t.calendarSearchPlaceholder}
-              className={`flex h-7 shrink-0 items-center justify-center transition-[width,opacity] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none cursor-pointer ${
-                searchOpen ? 'w-4 opacity-60' : 'w-7 opacity-100'
+              className={`flex h-9 shrink-0 items-center justify-center transition-[width,opacity] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none cursor-pointer ${
+                searchOpen ? 'w-4 opacity-60' : 'w-9 opacity-100'
               }`}
             >
               <Search className="h-3.5 w-3.5 stroke-[2]" />
@@ -337,7 +337,7 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
 
           <div
             aria-hidden={!(searchOpen && searchQuery.trim())}
-            className={`absolute right-0 top-9 z-40 w-[264px] max-h-[280px] overflow-y-auto rounded-[14px] p-1.5 border backdrop-blur-2xl transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none origin-top-right ${
+            className={`absolute right-0 top-11 z-40 w-[264px] max-h-[280px] overflow-y-auto rounded-[14px] p-1.5 border backdrop-blur-2xl transition-[opacity,transform] duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none origin-top-right ${
               searchOpen && searchQuery.trim()
                 ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
                 : 'opacity-0 -translate-y-1.5 scale-[0.97] pointer-events-none'

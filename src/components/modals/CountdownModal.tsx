@@ -320,12 +320,12 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
       : 1;
 
   const flatControlPillClass = systemDark
-    ? 'bg-white/[0.08] hover:bg-white/[0.14] text-white/92 ring-1 ring-inset ring-white/[0.12] shadow-[0_1px_3px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-md'
-    : 'bg-white/90 hover:bg-black/[0.04] text-[#1c1c1e] ring-1 ring-inset ring-black/[0.07] shadow-[0_1px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md';
+    ? 'bg-[#2c2c2e] hover:bg-[#3a3a3c] text-white/92 ring-1 ring-inset ring-white/[0.10] shadow-[0_2px_8px_rgba(0,0,0,0.3)]'
+    : 'bg-white hover:bg-[#f5f5f5] text-[#1c1c1e] ring-1 ring-inset ring-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.06),0_0.5px_1.5px_rgba(0,0,0,0.04)]';
 
   const flatGroupTrackClass = systemDark
-    ? 'bg-white/[0.07] text-white/92 ring-1 ring-inset ring-white/[0.12] shadow-[0_1px_4px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md'
-    : 'bg-white/90 text-[#1c1c1e] ring-1 ring-inset ring-black/[0.07] shadow-[0_1px_4px_rgba(0,0,0,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md';
+    ? 'bg-[#2c2c2e] text-white/92 ring-1 ring-inset ring-white/[0.10] shadow-[0_2px_8px_rgba(0,0,0,0.3)]'
+    : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.06),0_0.5px_1.5px_rgba(0,0,0,0.04)]';
 
   const borderClass = systemDark ? 'border-white/[0.09]' : 'border-black/[0.075]';
   const sidebarBgClass = systemDark ? 'bg-[#242426]' : 'bg-[#f2f2f7]';
@@ -733,7 +733,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                   className={`flex shrink-0 items-center justify-end overflow-hidden transition-[width,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                     sidebarOpen
                       ? 'w-0 pl-0 opacity-0 pointer-events-none -mr-2'
-                      : 'w-[92px] pl-[64px] opacity-100 pointer-events-auto mr-0'
+                      : 'w-[100px] pl-[64px] opacity-100 pointer-events-auto mr-0'
                   }`}
                 >
                   <button
@@ -741,9 +741,9 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                     onClick={() => setSidebarOpen(true)}
                     aria-label={t.countdownShowSidebar}
                     title={t.countdownShowSidebar}
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
                   >
-                    <PanelLeft className="h-[14px] w-[14px]" />
+                    <PanelLeft className="h-[15px] w-[15px]" />
                   </button>
                 </div>
                 <button
@@ -751,7 +751,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                   onClick={handleOpenCreateModal}
                   aria-label={t.countdownAddDate}
                   title={t.countdownAddDate}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full transition-[opacity,background-color,transform] duration-200 active:scale-95 cursor-pointer ${flatControlPillClass} ${
+                  className={`flex h-9 w-9 items-center justify-center rounded-full transition-[opacity,background-color,transform] duration-200 active:scale-95 cursor-pointer ${flatControlPillClass} ${
                     effectiveMode === 'date' ? 'opacity-100' : 'opacity-0 pointer-events-none'
                   }`}
                 >
@@ -789,7 +789,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                       role="tab"
                       aria-selected={active}
                       onClick={() => switchMode(tab.id)}
-                      className={`relative z-10 min-w-[78px] rounded-full px-4 py-[4px] text-[12px] transition-colors cursor-pointer ${
+                      className={`relative z-10 h-[30px] min-w-[78px] rounded-full px-4 text-[12.5px] transition-colors cursor-pointer ${
                         active
                           ? systemDark
                             ? 'text-white font-semibold'
@@ -807,9 +807,9 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
 
               <div className="flex justify-end">
                 <div
-                  className={`relative flex h-7 items-center overflow-hidden rounded-full transition-[width,padding,opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${flatControlPillClass} ${
+                  className={`relative flex h-9 items-center overflow-hidden rounded-full transition-[width,padding,opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${flatControlPillClass} ${
                     effectiveMode === 'date' ? 'opacity-100' : 'opacity-0 pointer-events-none'
-                  } ${searchOpen && effectiveMode === 'date' ? 'w-[180px] pl-2.5 pr-1.5' : 'w-7 px-0'}`}
+                  } ${searchOpen && effectiveMode === 'date' ? 'w-[180px] pl-3 pr-2' : 'w-9 px-0'}`}
                 >
                   <button
                     type="button"
@@ -823,8 +823,8 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                     }}
                     aria-label={t.countdownSearchPlaceholder}
                     title={t.countdownSearchPlaceholder}
-                    className={`flex h-7 shrink-0 items-center justify-center transition-[width,opacity] duration-200 cursor-pointer ${
-                      searchOpen ? 'w-4 opacity-60' : 'w-7 opacity-100'
+                    className={`flex h-9 shrink-0 items-center justify-center transition-[width,opacity] duration-200 cursor-pointer ${
+                      searchOpen ? 'w-4 opacity-60' : 'w-9 opacity-100'
                     }`}
                   >
                     <Search className="h-3.5 w-3.5 stroke-[2]" />

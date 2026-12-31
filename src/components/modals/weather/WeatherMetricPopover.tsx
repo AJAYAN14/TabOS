@@ -1684,15 +1684,28 @@ export const WeatherMetricPopover: React.FC<WeatherMetricPopoverProps> = ({
 
   useLayoutEffect(() => {
     if (!kind || !panelRef.current) return;
+    let rafId: number | null = null;
     const update = () => {
       if (!panelRef.current) return;
       const h = panelRef.current.getBoundingClientRect().height;
-      if (h > 0) setMeasuredHeight(h);
+      if (h > 0) {
+        setMeasuredHeight((prev) => (Math.abs(prev - h) < 0.5 ? prev : h));
+      }
+    };
+    const scheduleUpdate = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        update();
+      });
     };
     update();
-    const ro = new ResizeObserver(update);
+    const ro = new ResizeObserver(scheduleUpdate);
     ro.observe(panelRef.current);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, [kind, snapshot, loading]);
 
   useEffect(() => {

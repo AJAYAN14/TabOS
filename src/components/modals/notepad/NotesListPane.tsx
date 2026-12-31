@@ -109,6 +109,16 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
   const [ctxMenu, setCtxMenu] = useState<{ note: NoteItem | null; x: number; y: number } | null>(null);
   const [moveSubmenuOpen, setMoveSubmenuOpen] = useState(false);
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
+  const toggleSidebarWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const el = toggleSidebarWrapRef.current;
+    const active = document.activeElement;
+    if (el && active instanceof HTMLElement && el.contains(active)) {
+      active.blur();
+    }
+  }, [sidebarOpen]);
 
   const thumbEntries = useMemo(
     () =>
@@ -336,11 +346,12 @@ export const NotesListPane: React.FC<NotesListPaneProps> = ({
       <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 px-3 select-none">
         <div className="flex min-w-0 items-center gap-2.5">
           <div
+            ref={toggleSidebarWrapRef}
             style={{ width: !sidebarOpen ? '92px' : '0px' }}
             className={`flex shrink-0 items-center justify-end gap-2 overflow-hidden transition-[width,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
               !sidebarOpen ? 'pl-[64px] opacity-100 pointer-events-auto' : 'pl-0 opacity-0 pointer-events-none -mr-2.5'
             }`}
-            aria-hidden={sidebarOpen}
+            inert={sidebarOpen || undefined}
           >
             <button
               type="button"

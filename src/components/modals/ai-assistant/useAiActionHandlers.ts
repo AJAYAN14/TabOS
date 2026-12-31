@@ -11,6 +11,18 @@ import {
   type AiActionUndoData,
   type AiProposedAction,
 } from '../../../engine/aiTools';
+import {
+  getStandaloneCalculatorData,
+  updateStandaloneCalculatorData,
+} from '../../../engine/calculatorCommands';
+
+function getActionStoreDeps() {
+  return {
+    ...useAppStore.getState(),
+    standaloneCalculatorData: getStandaloneCalculatorData(),
+    updateStandaloneCalculator: updateStandaloneCalculatorData,
+  };
+}
 import { pickWeatherCredentials } from '../../../engine/ai-tools/weatherHelpers';
 import { fetchWeatherSnapshot } from '../../../platform/weather';
 import { fetchAndParseCalendarFeed } from '../../../platform/calendarFeed';
@@ -464,8 +476,8 @@ export function useAiActionHandlers({
 
     const result = revertProposedAction(
       targetAction.undoData,
-      useAppStore.getState(),
-      useAppStore.getState
+      getActionStoreDeps(),
+      getActionStoreDeps
     );
     if (!result.ok) {
       showToast({ message: result.error || t.aiAssistantFailed, variant: 'error' });
@@ -1484,8 +1496,8 @@ export function useAiActionHandlers({
 
     const result = executeProposedAction(
       targetAction,
-      useAppStore.getState(),
-      useAppStore.getState
+      getActionStoreDeps(),
+      getActionStoreDeps
     );
     const nextStatus: AiProposedAction = result.ok
       ? {
@@ -1579,7 +1591,7 @@ export function useAiActionHandlers({
         skippedMailCount += 1;
         return act;
       }
-      const res = executeProposedAction(act, useAppStore.getState(), useAppStore.getState);
+      const res = executeProposedAction(act, getActionStoreDeps(), getActionStoreDeps);
       if (res.ok) {
         successCount += 1;
         if (isDeleteProposedAction(act)) deleteCount += 1;
@@ -1623,8 +1635,8 @@ export function useAiActionHandlers({
                   const entry = undoEntries[i];
                   const res = revertProposedAction(
                     entry.undoData,
-                    useAppStore.getState(),
-                    useAppStore.getState
+                    getActionStoreDeps(),
+                    getActionStoreDeps
                   );
                   if (res.ok) revertedIds.add(entry.actionId);
                 }

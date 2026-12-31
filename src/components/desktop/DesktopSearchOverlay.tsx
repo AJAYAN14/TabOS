@@ -844,10 +844,15 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
     const panelEl = panelRef.current;
     if (!panelEl) return;
 
+    let rafId: number | null = null;
     const handleSync = () => {
-      if (isSettledOpenRef.current && !isClosingRef.current) {
-        syncShellToPanelBounds();
-      }
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        if (isSettledOpenRef.current && !isClosingRef.current) {
+          syncShellToPanelBounds();
+        }
+      });
     };
 
     let ro: ResizeObserver | null = null;
@@ -857,6 +862,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
     }
     window.addEventListener('resize', handleSync);
     return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
       ro?.disconnect();
       window.removeEventListener('resize', handleSync);
     };
@@ -1889,7 +1895,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
         const picked = flatResults[activeIndex];
         if (!picked) return;
         e.preventDefault();
-        executeResult(picked);
+        executeResult(picked, e.metaKey || e.ctrlKey ? 'newTab' : undefined);
       }
     };
     window.addEventListener('keydown', onKeyDown, true);

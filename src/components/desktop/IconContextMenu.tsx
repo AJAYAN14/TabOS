@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom';
 import {
   ArrowLeftRight,
   Check,
-  ChevronDown,
   ChevronRight,
   Folder,
   FolderInput,
+  FolderOutput,
   FolderPlus,
   LayoutGrid,
   Pencil,
@@ -22,6 +22,7 @@ import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 export interface IconContextMenuFolderTarget {
   id: string;
   label: string;
+  location?: 'grid' | 'dock';
 }
 
 interface IconContextMenuProps {
@@ -32,9 +33,10 @@ interface IconContextMenuProps {
   folderTargets?: IconContextMenuFolderTarget[];
   onClose: () => void;
   onEditBookmark: (item: ScreenItem) => void;
-  onReplaceBookmark: (item: ScreenItem) => void;
-  onMoveToFolder: (item: ScreenItem, folderId: string) => void;
-  onCreateFolderWithBookmark: (item: ScreenItem) => void;
+  onReplaceBookmark?: (item: ScreenItem) => void;
+  onMoveToFolder?: (item: ScreenItem, folderId: string, location?: 'grid' | 'dock') => void;
+  onCreateFolderWithBookmark?: (item: ScreenItem) => void;
+  onMoveOutToDesktop?: (item: ScreenItem) => void;
   onToggleEditMode: () => void;
   onRemoveItem: (item: ScreenItem) => void;
 }
@@ -52,6 +54,7 @@ export const IconContextMenu: React.FC<IconContextMenuProps> = ({
   onReplaceBookmark,
   onMoveToFolder,
   onCreateFolderWithBookmark,
+  onMoveOutToDesktop,
   onToggleEditMode,
   onRemoveItem,
 }) => {
@@ -140,9 +143,23 @@ export const IconContextMenu: React.FC<IconContextMenuProps> = ({
 
   const menuSurfaceClass = systemDark ? 'text-white/92' : 'text-[#1c1c1e]';
   const itemHoverClass = systemDark
-    ? 'hover:bg-[#0a84ff] hover:text-white focus-visible:bg-[#0a84ff] focus-visible:text-white'
-    : 'hover:bg-[#007aff] hover:text-white focus-visible:bg-[#007aff] focus-visible:text-white';
-  const dividerClass = systemDark ? 'bg-white/12' : 'bg-black/8';
+    ? 'hover:bg-white/[0.1] focus-visible:bg-white/[0.1]'
+    : 'hover:bg-black/[0.05] focus-visible:bg-black/[0.05]';
+  const itemActiveBgClass = systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.05]';
+  const dividerClass = systemDark ? 'bg-white/[0.08]' : 'bg-black/[0.07]';
+  const submenuWidth = 176;
+  const subOnLeft =
+    typeof window !== 'undefined' &&
+    coords.left + 204 + submenuWidth + 6 > window.innerWidth - VIEWPORT_PADDING;
+
+  const surfaceBg = systemDark ? 'rgba(32, 32, 36, 0.68)' : 'rgba(255, 255, 255, 0.72)';
+  const surfaceShadow = systemDark
+    ? '0 18px 36px rgba(0, 0, 0, 0.48)'
+    : '0 16px 32px rgba(15, 23, 42, 0.18)';
+  const surfaceBorder = systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)';
+  const surfaceInnerHighlight = systemDark
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
+    : 'inset 0 1px 0 rgba(255, 255, 255, 0.75)';
 
   const menuNode = (
     <GlassSurface
@@ -154,22 +171,10 @@ export const IconContextMenu: React.FC<IconContextMenuProps> = ({
       squircle
       blurPx={24}
       saturate={190}
-      surfaceBackground={
-        systemDark ? 'rgba(32, 32, 36, 0.68)' : 'rgba(255, 255, 255, 0.72)'
-      }
-      shadow={
-        systemDark
-          ? '0 18px 36px rgba(0, 0, 0, 0.48)'
-          : '0 16px 32px rgba(15, 23, 42, 0.18)'
-      }
-      borderColor={
-        systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)'
-      }
-      innerHighlight={
-        systemDark
-          ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
-          : 'inset 0 1px 0 rgba(255, 255, 255, 0.75)'
-      }
+      surfaceBackground={surfaceBg}
+      shadow={surfaceShadow}
+      borderColor={surfaceBorder}
+      innerHighlight={surfaceInnerHighlight}
       contentClassName={`p-1.5 ${menuSurfaceClass}`}
       onMouseDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => {
@@ -193,71 +198,121 @@ export const IconContextMenu: React.FC<IconContextMenuProps> = ({
             type="button"
             role="menuitem"
             onClick={() => runAction(() => onEditBookmark(item))}
-            className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors focus:outline-none cursor-pointer ${itemHoverClass}`}
+            className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors focus:outline-none cursor-pointer ${itemHoverClass}`}
           >
             <Pencil className="h-3.5 w-3.5 shrink-0 opacity-80" />
             <span className="truncate">{t.iconEditBookmark}</span>
           </button>
 
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => runAction(() => onReplaceBookmark(item))}
-            className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors focus:outline-none cursor-pointer ${itemHoverClass}`}
-          >
-            <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 opacity-80" />
-            <span className="truncate">{t.iconReplaceBookmark}</span>
-          </button>
-
-          <div className="space-y-0.5">
+          {onReplaceBookmark && (
             <button
               type="button"
               role="menuitem"
-              aria-expanded={folderListOpen}
-              onClick={() => setFolderListOpen((prev) => !prev)}
-              className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors focus:outline-none cursor-pointer ${itemHoverClass}`}
+              onClick={() => runAction(() => onReplaceBookmark(item))}
+              className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors focus:outline-none cursor-pointer ${itemHoverClass}`}
             >
-              <span className="flex items-center gap-2.5 truncate">
-                <FolderInput className="h-3.5 w-3.5 shrink-0 opacity-80" />
-                <span className="truncate">{t.iconMoveToFolder}</span>
-              </span>
-              {folderListOpen ? (
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-75" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-75" />
-              )}
+              <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 opacity-80" />
+              <span className="truncate">{t.iconReplaceBookmark}</span>
             </button>
+          )}
 
-            {folderListOpen && (
-              <div
-                className={`ml-2 space-y-0.5 rounded-[10px] p-1 max-h-[180px] overflow-y-auto ${
-                  systemDark ? 'bg-white/6' : 'bg-black/[0.04]'
+          {(onMoveToFolder || onCreateFolderWithBookmark) && (
+            <div
+              className="relative"
+              onMouseEnter={() => setFolderListOpen(true)}
+              onMouseLeave={() => setFolderListOpen(false)}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                aria-expanded={folderListOpen}
+                onClick={() => setFolderListOpen((prev) => !prev)}
+                className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors focus:outline-none cursor-pointer ${
+                  folderListOpen ? itemActiveBgClass : itemHoverClass
                 }`}
               >
-                {folderTargets.map((folder) => (
-                  <button
-                    key={folder.id}
-                    type="button"
-                    role="menuitem"
-                    onClick={() => runAction(() => onMoveToFolder(item, folder.id))}
-                    className={`flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors focus:outline-none cursor-pointer ${itemHoverClass}`}
-                  >
-                    <Folder className="h-3 w-3 shrink-0 opacity-75" />
-                    <span className="truncate">{folder.label}</span>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => runAction(() => onCreateFolderWithBookmark(item))}
-                  className={`flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors focus:outline-none cursor-pointer ${itemHoverClass}`}
+                <span className="flex items-center gap-2.5 truncate">
+                  <FolderInput className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                  <span className="truncate">{t.iconMoveToFolder}</span>
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-55" />
+              </button>
+
+              {folderListOpen && (
+                <div
+                  className={`absolute top-0 z-20 ${subOnLeft ? 'right-full pr-1' : 'left-full pl-1'}`}
+                  style={{ width: submenuWidth }}
                 >
-                  <FolderPlus className="h-3 w-3 shrink-0 opacity-80" />
-                  <span className="truncate">{t.iconCreateNewFolder}</span>
-                </button>
-              </div>
-            )}
-          </div>
+                  <GlassSurface
+                    role="menu"
+                    theme={systemDark ? 'dark' : 'light'}
+                    radius={14}
+                    squircle
+                    blurPx={24}
+                    saturate={190}
+                    surfaceBackground={surfaceBg}
+                    shadow={surfaceShadow}
+                    borderColor={surfaceBorder}
+                    innerHighlight={surfaceInnerHighlight}
+                    contentClassName={`p-1.5 max-h-[240px] overflow-y-auto ${menuSurfaceClass}`}
+                  >
+                    {onMoveToFolder &&
+                      folderTargets.map((folder) => (
+                        <button
+                          key={`${folder.location ?? 'grid'}:${folder.id}`}
+                          type="button"
+                          role="menuitem"
+                          onClick={() =>
+                            runAction(() => onMoveToFolder(item, folder.id, folder.location))
+                          }
+                          className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors focus:outline-none cursor-pointer ${itemHoverClass}`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <Folder className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                            <span className="truncate">{folder.label}</span>
+                          </span>
+                          {folder.location === 'dock' && (
+                            <span
+                              className={`shrink-0 text-[10.5px] font-normal ${
+                                systemDark ? 'text-white/40' : 'text-black/38'
+                              }`}
+                            >
+                              Dock
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    {onMoveToFolder && onCreateFolderWithBookmark && folderTargets.length > 0 && (
+                      <hr aria-hidden="true" className={`my-1 h-px border-0 ${dividerClass}`} />
+                    )}
+                    {onCreateFolderWithBookmark && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => runAction(() => onCreateFolderWithBookmark(item))}
+                        className={`flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors focus:outline-none cursor-pointer ${itemHoverClass}`}
+                      >
+                        <FolderPlus className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                        <span className="truncate">{t.iconCreateNewFolder}</span>
+                      </button>
+                    )}
+                  </GlassSurface>
+                </div>
+              )}
+            </div>
+          )}
+
+          {onMoveOutToDesktop && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => runAction(() => onMoveOutToDesktop(item))}
+              className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors focus:outline-none cursor-pointer ${itemHoverClass}`}
+            >
+              <FolderOutput className="h-3.5 w-3.5 shrink-0 opacity-80" />
+              <span className="truncate">{t.stackReleaseCard}</span>
+            </button>
+          )}
 
           <hr aria-hidden="true" className={`my-1 h-px border-0 ${dividerClass}`} />
         </>
@@ -267,7 +322,7 @@ export const IconContextMenu: React.FC<IconContextMenuProps> = ({
         type="button"
         role="menuitem"
         onClick={() => runAction(onToggleEditMode)}
-        className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors focus:outline-none cursor-pointer ${itemHoverClass}`}
+        className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors focus:outline-none cursor-pointer ${itemHoverClass}`}
       >
         {editMode ? (
           <Check className="h-3.5 w-3.5 shrink-0 opacity-80" />
@@ -281,10 +336,10 @@ export const IconContextMenu: React.FC<IconContextMenuProps> = ({
         type="button"
         role="menuitem"
         onClick={() => runAction(() => onRemoveItem(item))}
-        className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors focus:outline-none cursor-pointer ${
+        className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors focus:outline-none cursor-pointer ${
           systemDark
-            ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white focus-visible:bg-[#ff453a] focus-visible:text-white'
-            : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white focus-visible:bg-[#ff3b30] focus-visible:text-white'
+            ? 'text-[#ff453a] hover:bg-[#ff453a]/16 focus-visible:bg-[#ff453a]/16'
+            : 'text-[#ff3b30] hover:bg-[#ff3b30]/10 focus-visible:bg-[#ff3b30]/10'
         }`}
       >
         <Trash2 className="h-3.5 w-3.5 shrink-0" />

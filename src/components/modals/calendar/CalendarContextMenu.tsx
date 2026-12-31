@@ -127,12 +127,13 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
 }) => {
   const [moveSubmenuOpen, setMoveSubmenuOpen] = useState(false);
 
-  const itemClass = `flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
+  const itemClass = `flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium cursor-pointer transition-colors ${
     systemDark
-      ? 'hover:bg-[#0a84ff] hover:text-white'
-      : 'hover:bg-[#007aff] hover:text-white'
+      ? 'hover:bg-white/[0.1]'
+      : 'hover:bg-black/[0.05]'
   }`;
-  const dividerClass = `my-1 h-px ${systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.08]'}`;
+  const itemActiveBgClass = systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.05]';
+  const dividerClass = `my-1 h-px ${systemDark ? 'bg-white/[0.08]' : 'bg-black/[0.07]'}`;
 
   const menuLeft = Math.max(12, Math.min(contextMenu.x, window.innerWidth - 216));
   const menuTop = Math.max(12, Math.min(contextMenu.y, window.innerHeight - 280));
@@ -210,14 +211,14 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
               onCloseMenu();
               onPasteEvent(date, !allDay, startMinutes);
             }}
-            className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
+            className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors ${
               !copiedEvent
                 ? systemDark
                   ? 'text-white/30 cursor-default'
                   : 'text-[#1c1c1e]/30 cursor-default'
                 : systemDark
-                ? 'hover:bg-[#0a84ff] hover:text-white cursor-pointer'
-                : 'hover:bg-[#007aff] hover:text-white cursor-pointer'
+                ? 'hover:bg-white/[0.1] cursor-pointer'
+                : 'hover:bg-black/[0.05] cursor-pointer'
             }`}
           >
             <ClipboardPaste className="h-[15px] w-[15px] shrink-0 opacity-85" />
@@ -250,24 +251,27 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
                 type="button"
                 role="menuitem"
                 onClick={() => setMoveSubmenuOpen((v) => !v)}
-                className={`${itemClass} justify-between`}
+                className={`${itemClass} justify-between ${moveSubmenuOpen ? itemActiveBgClass : ''}`}
               >
                 <span className="flex items-center gap-2.5">
                   <CalendarPlus className="h-[14px] w-[14px] shrink-0 opacity-85" />
                   <span>{t.calendarMoveToCalendar}</span>
                 </span>
-                <ChevronRight className="h-3.5 w-3.5 opacity-70" />
+                <ChevronRight className="h-3.5 w-3.5 opacity-55" />
               </button>
               {moveSubmenuOpen && (
                 <div
-                  className={`absolute top-0 z-[10150] min-w-[152px] rounded-[12px] border p-1 backdrop-blur-2xl ${
-                    openSubmenuLeft ? 'right-full mr-1' : 'left-full ml-1'
-                  } ${
-                    systemDark
-                      ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white shadow-[0_14px_30px_rgba(0,0,0,0.52)]'
-                      : 'bg-[#f2f2f7]/98 border-black/[0.09] text-[#1c1c1e] shadow-[0_12px_26px_rgba(15,23,42,0.18)]'
+                  className={`absolute top-0 z-[10150] min-w-[152px] ${
+                    openSubmenuLeft ? 'right-full pr-1' : 'left-full pl-1'
                   }`}
                 >
+                  <div
+                    className={`rounded-[12px] border p-1 backdrop-blur-2xl ${
+                      systemDark
+                        ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white shadow-[0_14px_30px_rgba(0,0,0,0.52)]'
+                        : 'bg-[#f2f2f7]/98 border-black/[0.09] text-[#1c1c1e] shadow-[0_12px_26px_rgba(15,23,42,0.18)]'
+                    }`}
+                  >
                   {calendars
                     .filter((c) => !c.isSubscription)
                     .map((cal) => {
@@ -282,8 +286,8 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
                           }}
                           className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2 py-1 text-left text-[12px] font-medium cursor-pointer ${
                             systemDark
-                              ? 'hover:bg-[#0a84ff] hover:text-white'
-                              : 'hover:bg-[#007aff] hover:text-white'
+                              ? 'hover:bg-white/[0.1]'
+                              : 'hover:bg-black/[0.05]'
                           }`}
                         >
                           <span className="flex items-center gap-2 truncate">
@@ -297,6 +301,7 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
                         </button>
                       );
                     })}
+                  </div>
                 </div>
               )}
             </div>
@@ -311,10 +316,10 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
               onDeleteEvent(contextMenu.event.id);
               onCloseMenu();
             }}
-            className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
+            className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium cursor-pointer transition-colors ${
               systemDark
-                ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white'
-                : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white'
+                ? 'text-[#ff453a] hover:bg-[#ff453a]/16'
+                : 'text-[#ff3b30] hover:bg-[#ff3b30]/10'
             }`}
           >
             <Trash2 className="h-[14px] w-[14px] shrink-0" />
@@ -358,14 +363,14 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
               onCloseMenu();
               onPasteEvent(targetDate, !contextMenu.event.allDay, 9 * 60);
             }}
-            className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
+            className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors ${
               !copiedEvent
                 ? systemDark
                   ? 'text-white/30 cursor-default'
                   : 'text-[#1c1c1e]/30 cursor-default'
                 : systemDark
-                ? 'hover:bg-[#0a84ff] hover:text-white cursor-pointer'
-                : 'hover:bg-[#007aff] hover:text-white cursor-pointer'
+                ? 'hover:bg-white/[0.1] cursor-pointer'
+                : 'hover:bg-black/[0.05] cursor-pointer'
             }`}
           >
             <ClipboardPaste className="h-[14px] w-[14px] shrink-0 opacity-85" />
@@ -420,10 +425,10 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
                   onDeleteReminder(contextMenu.reminder.item.id);
                   onCloseMenu();
                 }}
-                className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium cursor-pointer transition-colors ${
+                className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium cursor-pointer transition-colors ${
                   systemDark
-                    ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white'
-                    : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white'
+                    ? 'text-[#ff453a] hover:bg-[#ff453a]/16'
+                    : 'text-[#ff3b30] hover:bg-[#ff3b30]/10'
                 }`}
               >
                 <Trash2 className="h-[14px] w-[14px] shrink-0" />
@@ -473,14 +478,14 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
                   onRefreshSubscriptions();
                   onCloseMenu();
                 }}
-                className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
+                className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors ${
                   !calendars.some((c) => c.isSubscription)
                     ? systemDark
                       ? 'text-white/30 cursor-default'
                       : 'text-[#1c1c1e]/30 cursor-default'
                     : systemDark
-                    ? 'hover:bg-[#0a84ff] hover:text-white cursor-pointer'
-                    : 'hover:bg-[#007aff] hover:text-white cursor-pointer'
+                    ? 'hover:bg-white/[0.1] cursor-pointer'
+                    : 'hover:bg-black/[0.05] cursor-pointer'
                 }`}
               >
                 <RefreshCw className="h-[14px] w-[14px] shrink-0 opacity-85" />
@@ -527,12 +532,12 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
                   onRemoveCalendar(targetCal.id);
                   onCloseMenu();
                 }}
-                className={`flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12.5px] font-medium ${
+                className={`flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium ${
                   calendars.length <= 1
                     ? 'opacity-35 cursor-default'
                     : systemDark
-                    ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white cursor-pointer'
-                    : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white cursor-pointer'
+                    ? 'text-[#ff453a] hover:bg-[#ff453a]/16 cursor-pointer'
+                    : 'text-[#ff3b30] hover:bg-[#ff3b30]/10 cursor-pointer'
                 }`}
               >
                 <Trash2 className="h-3.5 w-3.5" />

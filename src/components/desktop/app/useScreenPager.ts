@@ -120,13 +120,19 @@ export function useScreenPager({
         if (shouldAwake) {
           if (isCurrentlyDormant) {
             pageEl.removeAttribute('data-screen-dormant');
+            pageEl.removeAttribute('inert');
             pageEl.removeAttribute('aria-hidden');
           }
           updateScreenDormantFlag(screenId, false);
         } else {
           if (!isCurrentlyDormant) {
+            const active = document.activeElement;
+            if (active instanceof HTMLElement && pageEl.contains(active)) {
+              active.blur();
+            }
             pageEl.setAttribute('data-screen-dormant', 'true');
-            pageEl.setAttribute('aria-hidden', 'true');
+            pageEl.setAttribute('inert', '');
+            pageEl.removeAttribute('aria-hidden');
           }
           updateScreenDormantFlag(screenId, true);
         }

@@ -512,14 +512,25 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
   useEffect(() => {
     const el = stageRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
+    let rafId: number | null = null;
     const syncPerspective = () => {
       const h = el.offsetHeight || 160;
       el.style.perspective = `${Math.round(Math.max(520, h * 3.15))}px`;
     };
+    const scheduleSync = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        syncPerspective();
+      });
+    };
     syncPerspective();
-    const ro = new ResizeObserver(syncPerspective);
+    const ro = new ResizeObserver(scheduleSync);
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, []);
 
   useEffect(() => {

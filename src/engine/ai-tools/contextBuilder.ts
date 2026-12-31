@@ -23,7 +23,7 @@ import { buildWeatherSummaryLine } from './weatherHelpers';
 import { buildProactiveContextSignals } from './proactiveSignals';
 
 const WORKSPACE_RELEVANT_QUERY_RE =
-  /(?:日程|日历|会议|例会|约会|活动|安排|计划|排期|时间块|冲突|撞车|改期|今天|今日|明天|明日|后天|大后天|昨天|昨日|周[一二三四五六日天末]|星期|本周|这周|下周|本月|下月|早安|早上好|中午好|下午好|晚上好|晚安|待办|任务|事项|提醒|清单|逾期|过期|截止|到期|旗标|高优|习惯|打卡|坚持|倒数|倒计时|纪念日|生日|节日|节假日|放假|假期|调休|补班|法定|还有几天|计时器|番茄钟|工作时间|默认时长|天气|气温|温度|降温|升温|下雨|有雨|降雪|下雪|大风|台风|雾霾|沙尘|湿度|干燥|紫外线|防晒|穿衣|穿什么|带伞|出门|外出|出行|户外|世界时钟|时钟|时区|时差|日出|日落|当地时间|几点|时间换算|便签|笔记|备忘|备忘录|随手记|记一下|帮我记|记个|加个|建个|设个|定个|新增|创建|添加|删掉|删除|移除|取消|修改|更新|改到|推迟|顺延|隐藏|刷新|同步|完成|搞定|打勾|勾选|恢复|撤回|补打|文件夹|归档|置顶|回收站|最近删除|废纸篓|清空|表格|附件|摘要|润色|提取|书签|收藏|资源库|网址|网站|链接|搜索|搜过|搜索记录|搜索历史|浏览器历史|访问历史|网页历史|历史记录|浏览过|看过|订阅|新闻|资讯|头条|屏幕|使用时间|访问量|统计|复盘|周报|概览|忙不忙|有空|空闲|邮件|邮箱|收件箱|未读邮件|回复邮件|发邮件|gmail|outlook|处理器|内存|电池|电量|充电|标签页|系统状态|系统监控)|\b(?:todo|todos|task|tasks|remind|reminder|reminders|list|calendar|schedule|event|events|meeting|conflict|reschedule|free\s*slot|time\s*block|habit|habits|checkin|check-in|countdown|timer|anniversary|birthday|holiday|holidays|workday|makeup|weather|temperature|forecast|rain|snow|umbrella|uv|aqi|world\s*clock|clock|time\s*zone|timezone|time\s*diff|convert\s*(?:[\w\s:]+)?time|what\s*time|current\s*time|time\s*in\b|sunrise|sunset|note|notes|memo|notepad|folder|trash|pin|checklist|table|attachment|bookmark|bookmarks|library|search\s*history|browsing\s*history|history|rss|feed|feeds|news|screen\s*time|mail|email|emails|inbox|unread|reply|gmail|outlook|today|tomorrow|yesterday|weekend|week|morning|afternoon|evening|tonight|plan|busy|free|summary|add|create|delete|remove|complete|undo|cpu|memory|ram|battery|charging|tabs|open\s*tabs|system\s*status)\b/iu;
+  /(?:日程|日历|会议|例会|约会|活动|安排|计划|排期|时间块|冲突|撞车|改期|今天|今日|明天|明日|后天|大后天|昨天|昨日|周[一二三四五六日天末]|星期|本周|这周|下周|本月|下月|早安|早上好|中午好|下午好|晚上好|晚安|待办|任务|事项|提醒|清单|逾期|过期|截止|到期|旗标|高优|习惯|打卡|坚持|倒数|倒计时|纪念日|生日|节日|节假日|放假|假期|调休|补班|法定|还有几天|计时器|番茄钟|工作时间|默认时长|天气|气温|温度|降温|升温|下雨|有雨|降雪|下雪|大风|台风|雾霾|沙尘|湿度|干燥|紫外线|防晒|穿衣|穿什么|带伞|出门|外出|出行|户外|世界时钟|时钟|时区|时差|日出|日落|当地时间|几点|时间换算|计算器|算一下|科学计算|汇率|换算|单位换算|进制|大写金额|大写数字|人民币大写|个税|房贷|月供|等额本息|等额本金|bmi|体脂|体重指数|计算历史|便签|笔记|备忘|备忘录|随手记|记一下|帮我记|记个|加个|建个|设个|定个|新增|创建|添加|删掉|删除|移除|取消|修改|更新|改到|推迟|顺延|隐藏|刷新|同步|完成|搞定|打勾|勾选|恢复|撤回|补打|文件夹|归档|置顶|回收站|最近删除|废纸篓|清空|表格|附件|摘要|润色|提取|书签|收藏|资源库|网址|网站|链接|搜索|搜过|搜索记录|搜索历史|浏览器历史|访问历史|网页历史|历史记录|浏览过|看过|订阅|新闻|资讯|头条|屏幕|使用时间|访问量|统计|复盘|周报|概览|忙不忙|有空|空闲|邮件|邮箱|收件箱|未读邮件|回复邮件|发邮件|gmail|outlook|处理器|内存|电池|电量|充电|标签页|系统状态|系统监控)|\b(?:todo|todos|task|tasks|remind|reminder|reminders|list|calendar|schedule|event|events|meeting|conflict|reschedule|free\s*slot|time\s*block|habit|habits|checkin|check-in|countdown|timer|anniversary|birthday|holiday|holidays|workday|makeup|weather|temperature|forecast|rain|snow|umbrella|uv|aqi|world\s*clock|clock|time\s*zone|timezone|time\s*diff|convert\s*(?:[\w\s:]+)?time|what\s*time|current\s*time|time\s*in\b|sunrise|sunset|calculator|calc|currency|exchange\s*rate|unit\s*convert|radix|binary|hex|octal|rmb|income\s*tax|mortgage|loan|bmi|note|notes|memo|notepad|folder|trash|pin|checklist|table|attachment|bookmark|bookmarks|library|search\s*history|browsing\s*history|history|rss|feed|feeds|news|screen\s*time|mail|email|emails|inbox|unread|reply|gmail|outlook|today|tomorrow|yesterday|weekend|week|morning|afternoon|evening|tonight|plan|busy|free|summary|add|create|delete|remove|complete|undo|cpu|memory|ram|battery|charging|tabs|open\s*tabs|system\s*status)\b/iu;
 
 const SHORT_FOLLOWUP_CONFIRM_RE =
   /^(?:好的|好呀|好滴|行|可以|嗯|嗯嗯|是的|对|没问题|帮我|顺手|打上|补上|勾上|加上|完成吧|打卡吧|改一下|处理吧|yes|sure|ok|okay|please|do it|go ahead)/iu;
@@ -260,6 +260,16 @@ export function buildAssistantContextSnapshot(
             : '空'
         }（共 ${worldClockCitiesList.length} 城；桌面时钟小组件 ${clockWidgetsList.length} 个；详情与换算请调用 query_world_clocks / convert_world_time）`
       : null;
+  const calcWidgetsList = snapshot.calculatorWidgets ?? [];
+  const primaryCalcData = calcWidgetsList[0]?.data ?? snapshot.standaloneCalculatorData;
+  const calculatorLine =
+    snapshot.calculatorWidgets !== undefined || snapshot.standaloneCalculatorData !== undefined
+      ? `计算器概览：桌面小组件 ${calcWidgetsList.length} 个${
+          primaryCalcData
+            ? `（当前模式 ${primaryCalcData.mode ?? 'calc'}${primaryCalcData.scientific ? '/科学' : ''}，角度 ${primaryCalcData.angleUnit ?? 'deg'}${primaryCalcData.activeTool ? `，工具 ${primaryCalcData.activeTool}` : ''}，历史 ${primaryCalcData.history?.length ?? 0} 条）`
+            : ''
+        }（查询详情、全部计算换算、控制与删除历史请调用 query_calculator / evaluate_calculator / convert_calculator_* / calculate_calculator_* / *_calculator_history / update_calculator_state / focus_calculator）`
+      : null;
   const rssWidgets = snapshot.rssWidgets ?? [];
   const rssSummaryLine =
     rssWidgets.length > 0
@@ -354,6 +364,7 @@ export function buildAssistantContextSnapshot(
     `近8天日期对照：${dateGuide.join('，')}`,
     ...(weatherLine ? [weatherLine] : []),
     ...(worldClockLine ? [worldClockLine] : []),
+    ...(calculatorLine ? [calculatorLine] : []),
     ...(rssSummaryLine ? [rssSummaryLine] : []),
     ...(bookmarkSummaryLine ? [bookmarkSummaryLine] : []),
     ...(librarySummaryLine ? [librarySummaryLine] : []),

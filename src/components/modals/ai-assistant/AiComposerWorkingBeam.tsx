@@ -375,14 +375,29 @@ export const AiComposerWorkingBeam: React.FC<AiComposerWorkingBeamProps> = ({ ac
       );
     };
 
+    let rafId: number | null = null;
+    const scheduleMeasure = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        measure();
+      });
+    };
+
     measure();
     if (typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(measure);
+      const ro = new ResizeObserver(scheduleMeasure);
       ro.observe(parent);
-      return () => ro.disconnect();
+      return () => {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        ro.disconnect();
+      };
     }
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    window.addEventListener('resize', scheduleMeasure);
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleMeasure);
+    };
   }, []);
 
   useEffect(() => {

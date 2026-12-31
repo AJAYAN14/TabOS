@@ -2,6 +2,8 @@ import React from 'react';
 import { History, MessageSquare, PanelLeft, Search, Settings, Trash2 } from 'lucide-react';
 import type { AiChatSession } from '../../../platform/aiSessions';
 import type { useT } from '../../../i18n';
+import { useAppStore } from '../../../store/useAppStore';
+import { formatShortcutLabel, resolveShortcutMap } from '../../../utils/shortcuts';
 import { CollapsibleSidebar } from '../../ui/CollapsibleSidebar';
 
 interface AiAssistantSidebarProps {
@@ -45,6 +47,11 @@ export const AiAssistantSidebar: React.FC<AiAssistantSidebarProps> = ({
   onDeleteSession,
   onOpenAiSettings,
 }) => {
+  const shortcutsOverrides = useAppStore((s) => s.settings.shortcuts);
+  const toggleAiShortcut = formatShortcutLabel(
+    resolveShortcutMap(shortcutsOverrides).toggleAi
+  );
+
   return (
     <CollapsibleSidebar
       open={showSidebar}
@@ -168,7 +175,7 @@ export const AiAssistantSidebar: React.FC<AiAssistantSidebarProps> = ({
         </div>
 
         <div className={`flex items-center justify-between border-t px-3.5 py-2 text-[11.5px] ${borderClass} ${textSubtle}`}>
-          <span>{t.aiAssistantShortcutHint}</span>
+          <span>{toggleAiShortcut}</span>
           <button
             type="button"
             onClick={onOpenAiSettings}

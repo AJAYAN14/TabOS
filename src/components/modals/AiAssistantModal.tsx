@@ -299,13 +299,32 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey) {
+        const lower = e.key.toLowerCase();
+        if (lower === 'o') {
+          e.preventDefault();
+          session.handleNewChat();
+          requestAnimationFrame(() => session.inputRef.current?.focus());
+          return;
+        }
+        if (lower === 's') {
+          e.preventDefault();
+          if (session.isFullscreen) {
+            session.setSidebarOpen((v) => !v);
+          } else {
+            session.setHistoryOpen((v) => !v);
+          }
+          return;
+        }
+      }
       if (e.key === 'Escape' && !hiddenForGenieRef.current) {
         requestClose();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, requestClose, hiddenForGenieRef]);
+  }, [open, requestClose, hiddenForGenieRef, session]);
 
   const handleToggleFullscreen = () => {
     const next = !session.isFullscreen;

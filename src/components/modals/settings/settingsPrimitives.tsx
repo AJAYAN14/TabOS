@@ -31,6 +31,10 @@ export const SETTINGS_NAV_ICON_STYLES: Record<string, SettingsIconStyle> = {
     gradient: 'linear-gradient(180deg, #c7c7cc 0%, #8e8e93 100%)',
     innerBorder: 'inset 0 1px 0 rgba(255,255,255,0.58), inset 0 -0.5px 0 rgba(0,0,0,0.18)',
   },
+  shortcuts: {
+    gradient: 'linear-gradient(180deg, #636366 0%, #3a3a3c 100%)',
+    innerBorder: 'inset 0 1px 0 rgba(255,255,255,0.34), inset 0 -0.5px 0 rgba(0,0,0,0.28)',
+  },
   mail: {
     gradient: 'linear-gradient(180deg, #409cff 0%, #007aff 100%)',
     innerBorder: 'inset 0 1px 0 rgba(255,255,255,0.44), inset 0 -0.5px 0 rgba(0,0,0,0.14)',

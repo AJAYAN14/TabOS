@@ -32,6 +32,7 @@ import type {
   CalculatorWidgetData,
   UnitCategory,
 } from '../../types';
+import type { CalculatorFocusRequest } from '../../engine/ai-tools/types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
@@ -82,6 +83,8 @@ interface CalculatorModalProps {
   hiddenForGenie?: boolean;
   skipEnterAnimation?: boolean;
   data: CalculatorWidgetData | null;
+  focusRequest?: CalculatorFocusRequest | null;
+  onFocusRequestHandled?: () => void;
   onUpdate: (patch: Partial<CalculatorWidgetData>) => void;
   onClose: () => void;
 }
@@ -172,6 +175,8 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
   hiddenForGenie = false,
   skipEnterAnimation = false,
   data,
+  focusRequest,
+  onFocusRequestHandled,
   onUpdate,
   onClose,
 }) => {
@@ -607,14 +612,116 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
         dispatch('⌫');
         return;
       }
-      if (k === 'Escape' || k === 'Delete') {
+      if (k === 'Delete') {
         e.preventDefault();
         dispatch(inConvKeypad ? 'C' : 'AC');
+        return;
+      }
+      if (k === 'Escape') {
+        const hasValue = inConvKeypad ? convInput !== '0' && convInput !== '' : expr !== '0' && expr !== '';
+        if (hasValue) {
+          e.preventDefault();
+          e.stopPropagation();
+          dispatch(inConvKeypad ? 'C' : 'AC');
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, activeTool, pressKey, pressConvKey]);
+  }, [open, activeTool, pressKey, pressConvKey, expr, convInput]);
+
+  useEffect(() => {
+    if (!open || !focusRequest) return;
+    const req = focusRequest;
+    const patch: Partial<CalculatorWidgetData> = {};
+
+    if (req.mode) patch.mode = req.mode;
+    if (typeof req.scientific === 'boolean') patch.scientific = req.scientific;
+    if (req.angleUnit === 'deg' || req.angleUnit === 'rad') patch.angleUnit = req.angleUnit;
+    if (req.activeTool !== undefined) {
+      if (req.activeTool === null) {
+        setActiveTool(null);
+        patch.mode = 'calc';
+      } else {
+        setActiveTool(req.activeTool);
+        patch.activeTool = req.activeTool;
+        if (req.activeTool === 'currency') {
+          patch.mode = 'currency';
+        } else {
+          patch.mode = 'unit';
+          if (
+            req.activeTool === 'length' ||
+            req.activeTool === 'weight' ||
+            req.activeTool === 'temp' ||
+            req.activeTool === 'storage'
+          ) {
+            patch.unitCategory = req.activeTool;
+          }
+        }
+      }
+    }
+    if (typeof req.historyOpen === 'boolean') setHistoryOpen(req.historyOpen);
+    if (typeof req.leftSidebarOpen === 'boolean') setLeftSidebarOpen(req.leftSidebarOpen);
+    if (req.baseCurrency) {
+      patch.baseCurrency = req.baseCurrency;
+      setCurRows((prev) => [req.baseCurrency!, prev[1], prev[2]]);
+    }
+    if (req.targetCurrency) {
+      patch.targetCurrency = req.targetCurrency;
+      setCurRows((prev) => [prev[0], req.targetCurrency!, prev[2]]);
+    }
+    if (req.convInput !== undefined) setConvInput(req.convInput);
+    if (req.refreshRates) {
+      void loadRates(req.baseCurrency ?? curRows[0], true);
+    }
+    if (req.radixBase) setRadixBase(req.radixBase);
+    if (req.radixInput !== undefined) setRadixInput(req.radixInput);
+    if (req.rmbInput !== undefined) setRmbInput(req.rmbInput);
+    if (req.amountWordLang) setAmountWordLang(req.amountWordLang);
+    if (req.taxRegion) setTaxRegion(req.taxRegion);
+    if (req.taxSalary !== undefined) setTaxSalary(req.taxSalary);
+    if (req.taxInsurance !== undefined) setTaxInsurance(req.taxInsurance);
+    if (req.taxDeduction !== undefined) setTaxDeduction(req.taxDeduction);
+    if (req.loanMode) setLoanMode(req.loanMode);
+    if (req.loanScale) setLoanScale(req.loanScale);
+    if (req.loanCurrencySymbol) setLoanCurrencySymbol(req.loanCurrencySymbol);
+    if (req.loanAmount !== undefined) setLoanAmount(req.loanAmount);
+    if (req.loanYears !== undefined) setLoanYears(req.loanYears);
+    if (req.loanRate !== undefined) setLoanRate(req.loanRate);
+    if (req.bmiStandard) setBmiStandard(req.bmiStandard);
+    if (req.bmiAge !== undefined) setBmiAge(req.bmiAge);
+    if (req.bmiGender) setBmiGender(req.bmiGender);
+    if (req.bmiHeight !== undefined) setBmiHeight(req.bmiHeight);
+    if (req.bmiWeight !== undefined) setBmiWeight(req.bmiWeight);
+    if (req.calculateBmiNow) setBmiCalculated(true);
+
+    if (req.expression !== undefined) {
+      setExpr(req.expression);
+      if (req.evaluateExpressionNow) {
+        const res = evaluateExpression(req.expression, {
+          angleUnit: req.angleUnit ?? angleUnit,
+          ans: lastAns,
+        });
+        if (res !== null) {
+          const formatted = formatCalcNumber(res);
+          setResultValue(formatted);
+          setLastAns(res);
+          setEvaluated(true);
+        } else {
+          setResultValue('Error');
+          setEvaluated(true);
+        }
+      } else {
+        setResultValue(null);
+        setEvaluated(false);
+      }
+    }
+
+    if (Object.keys(patch).length > 0) {
+      onUpdate(patch);
+    }
+    onFocusRequestHandled?.();
+  }, [open, focusRequest, onFocusRequestHandled, onUpdate, loadRates, curRows, angleUnit, lastAns]);
 
   if ((!open && !minimized) || !data) return null;
 

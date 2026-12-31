@@ -74,6 +74,29 @@ import {
   resolveWorldClockCityInput,
 } from '../worldClock';
 import {
+  type BMIStandard,
+  calculateBMI,
+  calculateMortgage,
+  calculateRegionTax,
+  convertRadix,
+  convertUnit,
+  evaluateExpression,
+  EXTENDED_UNIT_DEFINITIONS,
+  type ExtendedUnitCategory,
+  formatCalcNumber,
+  type MortgageRepayMode,
+  numberToChineseRMB,
+  numberToEnglishWords,
+  type RadixBase,
+  type TaxRegion,
+} from '../calculator';
+import {
+  fetchCurrencyRates,
+  formatRateUpdateDate,
+  getFallbackRates,
+  SUPPORTED_CURRENCIES,
+} from '../../platform/currency';
+import {
   expandCountdownEntries,
   formatDateOffset,
   normalizeDateString,
@@ -1065,6 +1088,42 @@ export async function executeReadOnlyToolAsync(
         message: err instanceof Error ? err.message : String(err),
       });
     }
+  }
+  if (call.function.name === 'convert_calculator_currency') {
+    const args = safeParseArgs(call.function.arguments);
+    const amount =
+      typeof args.amount === 'number' && Number.isFinite(args.amount) ? args.amount : 1;
+    const from =
+      typeof args.from === 'string' && args.from.trim() ? args.from.trim().toUpperCase() : 'USD';
+    const to =
+      typeof args.to === 'string' && args.to.trim() ? args.to.trim().toUpperCase() : 'CNY';
+    const forceRefresh = Boolean(args.forceRefresh);
+    const listSupported = Boolean(args.listSupported);
+
+    const rateInfo = await fetchCurrencyRates(from, forceRefresh);
+    const targetRate = rateInfo.rates[to];
+    if (typeof targetRate !== 'number' || !Number.isFinite(targetRate)) {
+      return JSON.stringify({
+        ok: false,
+        error: 'unsupported_currency',
+        from,
+        to,
+        supportedCurrencies: SUPPORTED_CURRENCIES,
+      });
+    }
+    const converted = amount * targetRate;
+    return JSON.stringify({
+      ok: true,
+      amount,
+      from,
+      to,
+      rate: targetRate,
+      result: converted,
+      formatted: formatCalcNumber(converted),
+      isOfflineFallback: rateInfo.isOfflineFallback,
+      updatedAt: formatRateUpdateDate(rateInfo, snapshot.lang),
+      ...(listSupported ? { supportedCurrencies: SUPPORTED_CURRENCIES } : {}),
+    });
   }
   return executeReadOnlyTool(call, snapshot, now);
 }
@@ -2421,6 +2480,278 @@ export function executeReadOnlyTool(
         ok: true,
         ...converted,
         ...(unresolvedTargets.length > 0 ? { unresolvedTargets } : {}),
+      });
+    }
+
+    case 'query_calculator': {
+      const refFilter = typeof args.refId === 'string' ? args.refId.trim() : '';
+      const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
+      const modeFilter =
+        args.mode === 'calc' || args.mode === 'unit' || args.mode === 'currency'
+          ? args.mode
+          : 'all';
+      const rawLimit =
+        typeof args.limit === 'number' && Number.isFinite(args.limit) && args.limit > 0
+          ? Math.floor(args.limit)
+          : 20;
+      const limit = Math.min(50, Math.max(1, rawLimit));
+
+      const formatHistory = (history: readonly { id: string; expression: string; result: string; mode: string; createdAt: number }[] | undefined) => {
+        const list = history ?? [];
+        const filtered = list.filter((item) => {
+          if (modeFilter !== 'all' && item.mode !== modeFilter) return false;
+          if (keyword) {
+            const hay = `${item.expression} ${item.result}`.toLowerCase();
+            if (!hay.includes(keyword)) return false;
+          }
+          return true;
+        });
+        return {
+          totalHistoryCount: list.length,
+          matchedHistoryCount: filtered.length,
+          history: filtered.slice(0, limit),
+        };
+      };
+
+      const widgets = (snapshot.calculatorWidgets ?? [])
+        .filter((w) => !refFilter || w.refId === refFilter || w.itemId === refFilter)
+        .map((w) => ({
+          refId: w.refId,
+          screenId: w.screenId,
+          itemId: w.itemId,
+          inStack: typeof w.stackIndex === 'number',
+          mode: w.data.mode ?? 'calc',
+          scientific: Boolean(w.data.scientific),
+          angleUnit: w.data.angleUnit ?? 'deg',
+          baseCurrency: w.data.baseCurrency ?? 'USD',
+          targetCurrency: w.data.targetCurrency ?? 'CNY',
+          unitCategory: w.data.unitCategory ?? 'length',
+          activeTool: w.data.activeTool ?? null,
+          ...formatHistory(w.data.history),
+        }));
+
+      const standalone = snapshot.standaloneCalculatorData
+        ? {
+            mode: snapshot.standaloneCalculatorData.mode ?? 'calc',
+            scientific: Boolean(snapshot.standaloneCalculatorData.scientific),
+            angleUnit: snapshot.standaloneCalculatorData.angleUnit ?? 'deg',
+            baseCurrency: snapshot.standaloneCalculatorData.baseCurrency ?? 'USD',
+            targetCurrency: snapshot.standaloneCalculatorData.targetCurrency ?? 'CNY',
+            unitCategory: snapshot.standaloneCalculatorData.unitCategory ?? 'length',
+            activeTool: snapshot.standaloneCalculatorData.activeTool ?? null,
+            ...formatHistory(snapshot.standaloneCalculatorData.history),
+          }
+        : null;
+
+      return JSON.stringify({
+        ok: true,
+        widgetCount: widgets.length,
+        widgets,
+        standalone,
+        hasDesktopWidget: widgets.length > 0,
+      });
+    }
+
+    case 'evaluate_calculator': {
+      const expression = typeof args.expression === 'string' ? args.expression.trim() : '';
+      if (!expression) {
+        return JSON.stringify({ ok: false, error: 'expression_required' });
+      }
+      const angleUnit = args.angleUnit === 'rad' ? 'rad' : 'deg';
+      const ans = typeof args.ans === 'number' && Number.isFinite(args.ans) ? args.ans : 0;
+      const value = evaluateExpression(expression, { angleUnit, ans });
+      if (value === null) {
+        return JSON.stringify({ ok: false, error: 'invalid_expression', expression });
+      }
+      return JSON.stringify({
+        ok: true,
+        expression,
+        angleUnit,
+        value,
+        formatted: formatCalcNumber(value),
+      });
+    }
+
+    case 'convert_calculator_currency': {
+      const amount =
+        typeof args.amount === 'number' && Number.isFinite(args.amount) ? args.amount : 1;
+      const from =
+        typeof args.from === 'string' && args.from.trim() ? args.from.trim().toUpperCase() : 'USD';
+      const to =
+        typeof args.to === 'string' && args.to.trim() ? args.to.trim().toUpperCase() : 'CNY';
+      const listSupported = Boolean(args.listSupported);
+      const fallbackRates = getFallbackRates(from);
+      const targetRate = fallbackRates[to];
+      if (typeof targetRate !== 'number' || !Number.isFinite(targetRate)) {
+        return JSON.stringify({
+          ok: false,
+          error: 'unsupported_currency',
+          from,
+          to,
+          supportedCurrencies: SUPPORTED_CURRENCIES,
+        });
+      }
+      const converted = amount * targetRate;
+      return JSON.stringify({
+        ok: true,
+        amount,
+        from,
+        to,
+        rate: targetRate,
+        result: converted,
+        formatted: formatCalcNumber(converted),
+        isOfflineFallback: true,
+        ...(listSupported ? { supportedCurrencies: SUPPORTED_CURRENCIES } : {}),
+      });
+    }
+
+    case 'convert_calculator_unit': {
+      const validCats = new Set<ExtendedUnitCategory>([
+        'length',
+        'weight',
+        'temp',
+        'storage',
+        'area',
+        'volume',
+        'speed',
+        'time',
+      ]);
+      const rawCat = typeof args.category === 'string' ? args.category.trim() : '';
+      if (!validCats.has(rawCat as ExtendedUnitCategory)) {
+        return JSON.stringify({ ok: false, error: 'invalid_unit_category', category: rawCat });
+      }
+      const category = rawCat as ExtendedUnitCategory;
+      const defs = EXTENDED_UNIT_DEFINITIONS[category];
+      const value =
+        typeof args.value === 'number' && Number.isFinite(args.value) ? args.value : 1;
+      const fromUnit =
+        typeof args.fromUnit === 'string' && args.fromUnit.trim()
+          ? args.fromUnit.trim()
+          : defs[0].id;
+      const toUnit =
+        typeof args.toUnit === 'string' && args.toUnit.trim()
+          ? args.toUnit.trim()
+          : (defs[1]?.id ?? defs[0].id);
+      const result = convertUnit(value, category, fromUnit, toUnit);
+      return JSON.stringify({
+        ok: true,
+        category,
+        value,
+        fromUnit,
+        toUnit,
+        result,
+        formatted: formatCalcNumber(result),
+        ...(args.listUnits
+          ? { units: defs.map((d) => ({ id: d.id, labelZh: d.labelZh, labelEn: d.labelEn })) }
+          : {}),
+      });
+    }
+
+    case 'convert_calculator_radix': {
+      const rawValue = typeof args.value === 'string' ? args.value : String(args.value ?? '');
+      const baseNum = Number(args.fromBase ?? 10);
+      const fromBase: RadixBase =
+        baseNum === 2 || baseNum === 8 || baseNum === 10 || baseNum === 16 ? baseNum : 10;
+      const res = convertRadix(rawValue, fromBase);
+      if (!res.valid) {
+        return JSON.stringify({ ok: false, error: 'invalid_radix_input', value: rawValue, fromBase });
+      }
+      return JSON.stringify({
+        ok: true,
+        input: rawValue,
+        fromBase,
+        bin: res.bin,
+        oct: res.oct,
+        dec: res.dec,
+        hex: res.hex,
+      });
+    }
+
+    case 'convert_calculator_amount_words': {
+      const amount = Number(args.amount);
+      if (!Number.isFinite(amount) || amount < 0 || amount >= 1e12) {
+        return JSON.stringify({ ok: false, error: 'invalid_amount', amount: args.amount });
+      }
+      const langMode = args.lang === 'en' || args.lang === 'both' ? args.lang : 'zh';
+      return JSON.stringify({
+        ok: true,
+        amount,
+        ...(langMode === 'zh' || langMode === 'both' ? { rmbZh: numberToChineseRMB(amount) } : {}),
+        ...(langMode === 'en' || langMode === 'both' ? { wordsEn: numberToEnglishWords(amount) } : {}),
+      });
+    }
+
+    case 'calculate_calculator_tax': {
+      const rawRegion = typeof args.region === 'string' ? args.region.trim().toUpperCase() : 'CN';
+      const region: TaxRegion =
+        rawRegion === 'HK' || rawRegion === 'US' || rawRegion === 'UK' ? rawRegion : 'CN';
+      const grossIncome = Number(args.grossIncome);
+      if (!Number.isFinite(grossIncome) || grossIncome < 0) {
+        return JSON.stringify({ ok: false, error: 'invalid_gross_income' });
+      }
+      const deductionA =
+        typeof args.deductionA === 'number' && Number.isFinite(args.deductionA)
+          ? args.deductionA
+          : 0;
+      const deductionB =
+        typeof args.deductionB === 'number' && Number.isFinite(args.deductionB)
+          ? args.deductionB
+          : 0;
+      const res = calculateRegionTax(region, grossIncome, deductionA, deductionB);
+      return JSON.stringify({
+        ok: true,
+        region,
+        period: region === 'CN' ? 'monthly' : 'annual',
+        grossIncome,
+        deductionA,
+        deductionB,
+        ...res,
+      });
+    }
+
+    case 'calculate_calculator_mortgage': {
+      const principal = Number(args.principal);
+      const years = Number(args.years);
+      const annualRatePct = Number(args.annualRatePct);
+      if (
+        !Number.isFinite(principal) ||
+        principal < 0 ||
+        !Number.isFinite(years) ||
+        years <= 0 ||
+        !Number.isFinite(annualRatePct) ||
+        annualRatePct < 0
+      ) {
+        return JSON.stringify({ ok: false, error: 'invalid_mortgage_params' });
+      }
+      const mode: MortgageRepayMode =
+        args.mode === 'equal_principal' ? 'equal_principal' : 'equal_payment';
+      const unitScale: 10000 | 1 = args.unitScale === 1 ? 1 : 10000;
+      const res = calculateMortgage(principal, years, annualRatePct, mode, unitScale);
+      return JSON.stringify({
+        ok: true,
+        principal,
+        unitScale,
+        years,
+        annualRatePct,
+        mode,
+        ...res,
+      });
+    }
+
+    case 'calculate_calculator_bmi': {
+      const heightCm = Number(args.heightCm);
+      const weightKg = Number(args.weightKg);
+      const standard: BMIStandard = args.standard === 'who' ? 'who' : 'cn';
+      const res = calculateBMI(heightCm, weightKg, standard);
+      if (!res) {
+        return JSON.stringify({ ok: false, error: 'invalid_bmi_params', heightCm, weightKg });
+      }
+      return JSON.stringify({
+        ok: true,
+        heightCm,
+        weightKg,
+        standard,
+        ...res,
       });
     }
 

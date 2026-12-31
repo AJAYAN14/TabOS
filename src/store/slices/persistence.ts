@@ -48,6 +48,7 @@ import {
   savePersistedState,
 } from '../../platform/storage';
 import { evictStoredImageCache } from '../../hooks/useStoredImage';
+import { normalizeShortcutsSettings } from '../../utils/shortcuts';
 import type { AppStore } from './types';
 
 export const DOCK_MAX_LENGTH = 14;
@@ -443,6 +444,7 @@ export function createDefaultState(lang: SupportedLang = 'zh-CN'): PersistedStat
       aiPetName: '',
       aiPetUserCallName: '',
       onboardingCompleted: false,
+      shortcuts: {},
     },
   };
 }
@@ -876,6 +878,7 @@ export function migrateAndNormalizePersistedState(
         typeof migrated.settings?.onboardingCompleted === 'boolean'
           ? migrated.settings.onboardingCompleted
           : true,
+      shortcuts: normalizeShortcutsSettings(migrated.settings?.shortcuts),
     },
   };
 }

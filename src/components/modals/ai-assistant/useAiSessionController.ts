@@ -17,6 +17,7 @@ import {
   collectBookmarkSummaries,
   collectCalendarWidgets,
   collectClockWidgets,
+  collectCalculatorWidgets,
   collectTodoWidgets,
   collectCountdownWidgets,
   collectLibrarySummaries,
@@ -33,6 +34,7 @@ import {
   type AiProposedAction,
 } from '../../../engine/aiTools';
 import { getAllMailAccountStatuses } from '../../../platform/mail/service';
+import { getStandaloneCalculatorData } from '../../../engine/calculatorCommands';
 import {
   clearAiSessions,
   createAiMessageId,
@@ -314,6 +316,8 @@ export function useAiSessionController({
       const countdownWidgets = collectCountdownWidgets(storeState.screens);
       const calendarWidgets = collectCalendarWidgets(storeState.screens);
       const clockWidgets = collectClockWidgets(storeState.screens);
+      const calculatorWidgets = collectCalculatorWidgets(storeState.screens);
+      const standaloneCalculatorData = getStandaloneCalculatorData();
       const todoWidgets = collectTodoWidgets(storeState.screens);
       const rssWidgets = collectRssWidgets(storeState.screens);
       const notepadWidgets = collectNotepadWidgets(storeState.screens);
@@ -348,6 +352,8 @@ export function useAiSessionController({
           weatherCities: storeState.weatherCities,
           worldClockCities: storeState.worldClockCities,
           clockWidgets,
+          calculatorWidgets,
+          standaloneCalculatorData,
           timeFormat: storeState.settings.timeFormat,
           countdownWidgets,
           calendarWidgets,

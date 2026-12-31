@@ -55,6 +55,16 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
   const [renamingScreenId, setRenamingScreenId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const searchBtnRef = useRef<HTMLButtonElement | null>(null);
+  const isSearchTriggerHidden = searchHidden || searchAmbientHidden;
+
+  useEffect(() => {
+    if (!isSearchTriggerHidden) return;
+    const btn = searchBtnRef.current;
+    if (btn && document.activeElement === btn) {
+      btn.blur();
+    }
+  }, [isSearchTriggerHidden]);
 
   const contextScreenIndex = contextMenu
     ? screens.findIndex((sc) => sc.id === contextMenu.screenId)
@@ -145,11 +155,11 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
     : null;
 
   const itemHoverClass = systemDark
-    ? 'hover:bg-[#0a84ff] hover:text-white'
-    : 'hover:bg-[#007aff] hover:text-white';
+    ? 'hover:bg-white/[0.1]'
+    : 'hover:bg-black/[0.05]';
   const iconColorClass = systemDark
-    ? 'text-white/75 group-hover/item:text-white'
-    : 'text-[#5b6472] group-hover/item:text-white';
+    ? 'text-white/75'
+    : 'text-[#5b6472]';
 
   const runMenuAction = (action: () => void) => {
     requestClose();
@@ -256,11 +266,12 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
           <div className="flex items-center gap-2">
             {onOpenSearch && (
               <button
+                ref={searchBtnRef}
                 type="button"
                 data-desktop-search-trigger="true"
                 aria-label={t.desktopSearchButton}
-                aria-hidden={searchHidden || searchAmbientHidden ? 'true' : undefined}
-                tabIndex={searchHidden || searchAmbientHidden ? -1 : 0}
+                inert={isSearchTriggerHidden || undefined}
+                tabIndex={isSearchTriggerHidden ? -1 : 0}
                 title={`${t.desktopSearchButton} (/)`}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -395,7 +406,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
               type="button"
               role="menuitem"
               onClick={() => runMenuAction(() => startRenaming(contextScreen.id))}
-              className={`group/item flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+              className={`group/item flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
             >
               <Pencil className={`h-3.5 w-3.5 shrink-0 ${iconColorClass}`} />
               <span className="truncate">{t.renameScreen}</span>
@@ -408,7 +419,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
                 onClick={() =>
                   runMenuAction(() => reorderScreens(contextScreenIndex, contextScreenIndex - 1))
                 }
-                className={`group/item flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+                className={`group/item flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
               >
                 <ArrowLeft className={`h-3.5 w-3.5 shrink-0 ${iconColorClass}`} />
                 <span className="truncate">{t.moveScreenLeft}</span>
@@ -422,7 +433,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
                 onClick={() =>
                   runMenuAction(() => reorderScreens(contextScreenIndex, contextScreenIndex + 1))
                 }
-                className={`group/item flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+                className={`group/item flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
               >
                 <ArrowRight className={`h-3.5 w-3.5 shrink-0 ${iconColorClass}`} />
                 <span className="truncate">{t.moveScreenRight}</span>
@@ -433,7 +444,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
               type="button"
               role="menuitem"
               onClick={() => runMenuAction(() => addScreen())}
-              className={`group/item flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+              className={`group/item flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
             >
               <Monitor className={`h-3.5 w-3.5 shrink-0 ${iconColorClass}`} />
               <span className="truncate">{t.addScreen}</span>
@@ -441,15 +452,15 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
 
             {screens.length > 1 && (
               <>
-                <div className={`my-1 h-px ${systemDark ? 'bg-white/12' : 'bg-black/8'}`} />
+                <div className={`my-1 h-px ${systemDark ? 'bg-white/[0.08]' : 'bg-black/[0.07]'}`} />
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => runMenuAction(() => removeScreenWithUndo(contextScreen.id))}
-                  className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${
+                  className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${
                     systemDark
-                      ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white'
-                      : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white'
+                      ? 'text-[#ff453a] hover:bg-[#ff453a]/16'
+                      : 'text-[#ff3b30] hover:bg-[#ff3b30]/10'
                   }`}
                 >
                   <Trash2 className="h-3.5 w-3.5 shrink-0" />

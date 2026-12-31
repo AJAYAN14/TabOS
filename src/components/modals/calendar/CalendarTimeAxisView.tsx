@@ -114,14 +114,25 @@ export const CalendarTimeAxisView: React.FC<CalendarTimeAxisViewProps> = ({
   React.useLayoutEffect(() => {
     const el = timeGridScrollRef.current;
     if (!el) return;
+    let rafId: number | null = null;
     const sync = () => {
       const next = Math.max(0, el.offsetWidth - el.clientWidth);
       setScrollbarWidth((prev) => (prev === next ? prev : next));
     };
+    const scheduleSync = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        sync();
+      });
+    };
     sync();
-    const ro = new ResizeObserver(sync);
+    const ro = new ResizeObserver(scheduleSync);
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, [timeGridScrollRef, viewMode, colCount]);
 
   return (

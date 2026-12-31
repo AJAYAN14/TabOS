@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Archive,
   Ban,
+  Calculator,
   Calendar,
   Check,
   CheckCircle2,
@@ -47,6 +48,10 @@ import {
   AiClockActionCards,
   isClockProposedActionKind,
 } from './ai-assistant/AiClockActionCards';
+import {
+  AiCalculatorActionCards,
+  isCalculatorProposedActionKind,
+} from './ai-assistant/AiCalculatorActionCards';
 import {
   AiNoteActionCards,
   getOpenableNoteIdFromAction,
@@ -759,6 +764,42 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           icon: <Globe className="h-3.5 w-3.5" />,
           badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
         };
+      case 'add_calculator_history':
+        return {
+          label: '记录计算历史',
+          icon: <Calculator className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#fecb4d]' : 'bg-[#ff9500]/14 text-[#b25000]',
+        };
+      case 'update_calculator_state':
+        return {
+          label: '修改计算器设置',
+          icon: <Calculator className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff9f0a]/20 text-[#fecb4d]' : 'bg-[#ff9500]/14 text-[#b25000]',
+        };
+      case 'delete_calculator_history':
+        return {
+          label: '删除计算历史',
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'batch_delete_calculator_history':
+        return {
+          label: '批量删除计算历史',
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'clear_calculator_history':
+        return {
+          label: '清空计算历史',
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
+        };
+      case 'focus_calculator':
+        return {
+          label: '打开计算器',
+          icon: <Calculator className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
       case 'reply_email':
         return {
           label: t.aiAssistantActionReplyEmail,
@@ -1461,6 +1502,16 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           isPending={isPending}
           mutedText={mutedText}
           t={t}
+          onUpdate={onUpdate}
+        />
+      )}
+
+      {isCalculatorProposedActionKind(action.kind) && (
+        <AiCalculatorActionCards
+          action={action}
+          isDark={isDark}
+          isPending={isPending}
+          mutedText={mutedText}
           onUpdate={onUpdate}
         />
       )}

@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   AppWindow,
   Check,
-  ChevronDown,
   ChevronRight,
   ExternalLink,
   Folder,
@@ -126,25 +125,39 @@ export const LibraryContextMenu: React.FC<LibraryContextMenuProps> = ({
     state.target.kind === 'entry' &&
     state.target.entry.data.url.trim().startsWith('tabos://app/');
 
-  const iconTone = isDark
-    ? 'text-white/75 group-hover/mitem:text-white'
-    : 'text-[#5b6472] group-hover/mitem:text-white';
+  const iconTone = isDark ? 'text-white/75' : 'text-[#5b6472]';
 
-  const rowClass = `group/mitem flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-[7px] text-left text-[13px] font-normal transition-colors cursor-pointer ${
+  const rowClass = `group/mitem flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-[6px] text-left text-[12.5px] font-normal transition-colors cursor-pointer ${
     isDark
-      ? 'text-white/90 hover:bg-[#0a84ff] hover:text-white'
-      : 'text-[#1c1c1e] hover:bg-[#007aff] hover:text-white'
+      ? 'text-white/90 hover:bg-white/[0.1]'
+      : 'text-[#1c1c1e] hover:bg-black/[0.05]'
   }`;
 
-  const dangerRowClass = `group/mitem flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-[7px] text-left text-[13px] font-normal transition-colors cursor-pointer ${
+  const rowActiveBgClass = isDark ? 'bg-white/[0.1]' : 'bg-black/[0.05]';
+
+  const dangerRowClass = `group/mitem flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-[6px] text-left text-[12.5px] font-normal transition-colors cursor-pointer ${
     isDark
-      ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white'
-      : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white'
+      ? 'text-[#ff453a] hover:bg-[#ff453a]/16'
+      : 'text-[#ff3b30] hover:bg-[#ff3b30]/10'
   }`;
 
   const dividerClass = `my-1 border-t ${
-    isDark ? 'border-white/[0.10]' : 'border-black/[0.07]'
+    isDark ? 'border-white/[0.08]' : 'border-black/[0.07]'
   }`;
+
+  const surfaceBg = isDark
+    ? 'rgba(34, 35, 42, 0.86)'
+    : 'rgba(248, 249, 252, 0.88)';
+  const surfaceShadow = isDark
+    ? '0 18px 42px rgba(0, 0, 0, 0.55)'
+    : '0 14px 36px rgba(15, 23, 42, 0.20)';
+  const surfaceBorder = isDark
+    ? 'rgba(255, 255, 255, 0.16)'
+    : 'rgba(0, 0, 0, 0.08)';
+  const submenuWidth = 176;
+  const subOnLeft =
+    typeof window !== 'undefined' &&
+    coords.left + 224 + submenuWidth + 6 > window.innerWidth - 10;
 
   return (
     <GlassSurface
@@ -155,18 +168,9 @@ export const LibraryContextMenu: React.FC<LibraryContextMenuProps> = ({
       squircle
       blurPx={24}
       saturate={190}
-      surfaceBackground={
-        isDark ? 'rgba(34, 35, 42, 0.86)' : 'rgba(248, 249, 252, 0.88)'
-      }
-      shadow={
-        isDark
-          ? '0 18px 42px rgba(0, 0, 0, 0.55)'
-          : '0 14px 36px rgba(15, 23, 42, 0.20)'
-      }
-      borderColor={
-        isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.08)'
-      }
-      clipContent
+      surfaceBackground={surfaceBg}
+      shadow={surfaceShadow}
+      borderColor={surfaceBorder}
       contentClassName="p-1.5"
       style={{
         position: 'fixed',
@@ -284,64 +288,81 @@ export const LibraryContextMenu: React.FC<LibraryContextMenuProps> = ({
                   <span className="truncate">{t.appLibraryMenuEdit}</span>
                 </button>
 
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => setCategoryListOpen((v) => !v)}
-                  className={rowClass}
+                <div
+                  className="relative"
+                  onMouseEnter={() => setCategoryListOpen(true)}
+                  onMouseLeave={() => setCategoryListOpen(false)}
                 >
-                  <FolderInput className={`h-4 w-4 shrink-0 ${iconTone}`} />
-                  <span className="flex-1 truncate">
-                    {t.appLibraryMenuMoveCategory}
-                  </span>
-                  {categoryListOpen ? (
-                    <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                  ) : (
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                  )}
-                </button>
-
-                {categoryListOpen && (
-                  <div
-                    className={`my-1 max-h-[168px] overflow-y-auto rounded-[9px] p-1 ${
-                      isDark ? 'bg-black/25' : 'bg-black/[0.04]'
-                    }`}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-expanded={categoryListOpen}
+                    onClick={() => setCategoryListOpen((v) => !v)}
+                    className={`${rowClass} ${categoryListOpen ? rowActiveBgClass : ''}`}
                   >
-                    {categoryOptions.map((opt) => {
-                      const entry = (
-                        state.target as {
-                          kind: 'entry';
-                          entry: LibraryDisplayEntry;
-                        }
-                      ).entry;
-                      const active = entry.category === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() =>
-                            runAndClose(() =>
-                              onMoveCustomEntryCategory(
-                                entry.customId!,
-                                opt.id
-                              )
-                            )
-                          }
-                          className={`flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1 text-left text-[12px] transition cursor-pointer ${
-                            isDark
-                              ? 'text-white/85 hover:bg-[#0a84ff] hover:text-white'
-                              : 'text-[#1c1c1e] hover:bg-[#007aff] hover:text-white'
-                          }`}
-                        >
-                          <span className="truncate">{opt.label}</span>
-                          {active && (
-                            <Check className="h-3.5 w-3.5 shrink-0 stroke-[2.5]" />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                    <FolderInput className={`h-4 w-4 shrink-0 ${iconTone}`} />
+                    <span className="flex-1 truncate">
+                      {t.appLibraryMenuMoveCategory}
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-55" />
+                  </button>
+
+                  {categoryListOpen && (
+                    <div
+                      className={`absolute top-0 z-20 ${
+                        subOnLeft ? 'right-full pr-1' : 'left-full pl-1'
+                      }`}
+                      style={{ width: submenuWidth }}
+                    >
+                      <GlassSurface
+                        role="menu"
+                        theme={isDark ? 'dark' : 'light'}
+                        radius={14}
+                        squircle
+                        blurPx={24}
+                        saturate={190}
+                        surfaceBackground={surfaceBg}
+                        shadow={surfaceShadow}
+                        borderColor={surfaceBorder}
+                        contentClassName="p-1.5 max-h-[220px] overflow-y-auto"
+                      >
+                        {categoryOptions.map((opt) => {
+                          const entry = (
+                            state.target as {
+                              kind: 'entry';
+                              entry: LibraryDisplayEntry;
+                            }
+                          ).entry;
+                          const active = entry.category === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() =>
+                                runAndClose(() =>
+                                  onMoveCustomEntryCategory(
+                                    entry.customId!,
+                                    opt.id
+                                  )
+                                )
+                              }
+                              className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] transition cursor-pointer ${
+                                isDark
+                                  ? 'text-white/90 hover:bg-white/[0.1]'
+                                  : 'text-[#1c1c1e] hover:bg-black/[0.05]'
+                              }`}
+                            >
+                              <span className="truncate">{opt.label}</span>
+                              {active && (
+                                <Check className="h-3.5 w-3.5 shrink-0 stroke-[2.5]" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </GlassSurface>
+                    </div>
+                  )}
+                </div>
 
                 <div className={dividerClass} />
 

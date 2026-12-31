@@ -105,6 +105,11 @@ export interface DesktopSlice {
   ) => boolean;
 
   moveScreenItemToDock: (screenId: string, itemId: string, insertBeforeDockId?: string) => boolean;
+  moveScreenBookmarkToDockFolder: (
+    screenId: string,
+    itemId: string,
+    dockFolderId: string
+  ) => void;
   updateDockBookmark: (dockId: string, patch: Partial<BookmarkData>) => void;
   removeDockItem: (dockId: string) => void;
   reorderDock: (fromId: string, toId: string) => void;

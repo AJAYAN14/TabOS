@@ -350,6 +350,38 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
     }
   };
 
+  const translateShortcutHandlersRef = useRef({
+    swap: () => {},
+    copy: () => {},
+    hasResult: false,
+  });
+  translateShortcutHandlersRef.current = {
+    swap: handleSwapLangs,
+    copy: () => void handleCopy(),
+    hasResult: Boolean(resultText),
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey) {
+        const lower = e.key.toLowerCase();
+        if (lower === 's') {
+          e.preventDefault();
+          translateShortcutHandlersRef.current.swap();
+          return;
+        }
+        if (lower === 'c' && translateShortcutHandlersRef.current.hasResult) {
+          e.preventDefault();
+          translateShortcutHandlersRef.current.copy();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
   const handleFullscreenChange = (next: boolean) => {
     setIsFullscreen(next);
     setSidebarOpen(next);

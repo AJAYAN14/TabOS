@@ -846,6 +846,20 @@ export interface BingPhotoMeta {
 
 export type IconStyle = 'default' | 'dark';
 
+export type ShortcutActionId =
+  | 'toggleAi'
+  | 'openDesktopSearch'
+  | 'undo'
+  | 'prevScreen'
+  | 'nextScreen'
+  | 'openSettings'
+  | 'openShortcutHelp'
+  | 'toggleEditMode'
+  | 'openAddLibrary'
+  | 'nextWallpaper';
+
+export type ShortcutsSettings = Partial<Record<ShortcutActionId, string>>;
+
 export interface AppSettings {
   background: {
     type: 'preset' | 'custom' | 'unsplash' | 'bing';
@@ -882,6 +896,7 @@ export interface AppSettings {
   calendarAiAutoApproveSafe?: boolean;
   todoAiAutoApproveSafe?: boolean;
   onboardingCompleted?: boolean;
+  shortcuts?: ShortcutsSettings;
 }
 
 export interface UsageStatEntry {

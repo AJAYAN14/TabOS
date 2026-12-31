@@ -281,6 +281,11 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
           setAiToggleSignal((v) => v + 1);
           return;
         }
+        if (lower === 'p' && e.shiftKey && activeId && selectedFolderId !== TRASH_FOLDER_ID) {
+          e.preventDefault();
+          toggleNotePin(activeId);
+          return;
+        }
       }
       if (e.key !== 'Escape' || hiddenForGenieRef.current) return;
       if (confirmAction) {
@@ -294,7 +299,7 @@ export const NotepadModal: React.FC<NotepadModalProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, confirmAction, searchQuery, filterTag, selectedFolderId, addNote, requestClose, hiddenForGenieRef]);
+  }, [open, confirmAction, searchQuery, filterTag, selectedFolderId, activeId, toggleNotePin, addNote, requestClose, hiddenForGenieRef]);
 
   const counts = useMemo(() => {
     const byFolder: Record<string, number> = {};

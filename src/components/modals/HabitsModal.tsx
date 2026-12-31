@@ -572,15 +572,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
               : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.08]'
           } ${fullscreen ? 'rounded-none' : 'rounded-[3vmin]'}`}
         >
-          <header
-            className={`grid grid-cols-[1fr_auto_1fr] items-center h-[52px] px-5 shrink-0 ${
-              habits.length === 0
-                ? 'bg-transparent border-b-0'
-                : systemDark
-                ? 'border-b border-white/[0.08] bg-[#1e1e1e]/88 backdrop-blur-2xl'
-                : 'border-b border-black/[0.06] bg-white/90 backdrop-blur-2xl'
-            }`}
-          >
+          <header className="grid grid-cols-[1fr_auto_1fr] items-center h-[52px] px-5 shrink-0 bg-transparent border-b-0">
             <div className="flex items-center justify-start">
               <MacTrafficLights
                 variant={systemDark ? 'dark' : 'light'}
@@ -599,7 +591,11 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
               <button
                 type="button"
                 onClick={openCreate}
-                className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${fillSoft} ${fillSoftHover}`}
+                className={`flex h-9 w-9 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${
+                  systemDark
+                    ? 'bg-[#2c2c2e] text-white/92 ring-1 ring-inset ring-white/[0.10] shadow-[0_2px_8px_rgba(0,0,0,0.3)] hover:bg-[#3a3a3c]'
+                    : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.05] shadow-[0_2px_10px_rgba(0,0,0,0.06),0_0.5px_1.5px_rgba(0,0,0,0.04)] hover:bg-[#f5f5f5]'
+                }`}
                 aria-label={t.newHabit}
               >
                 <Plus className="h-4 w-4" />

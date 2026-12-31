@@ -1,4 +1,7 @@
 import type {
+  CalculatorAngleUnit,
+  CalculatorMode,
+  CalculatorToolId,
   CalendarColorId,
   CalendarGroup,
   CalendarNotificationStatus,
@@ -15,8 +18,10 @@ import type {
   TodoPriority,
   TodoRepeat,
   TodoSmartView,
+  UnitCategory,
   WorldClockSlot,
 } from '../../types';
+import { evaluateExpression, formatCalcNumber } from '../calculator';
 import {
   findWorldClockCity,
   formatHourDiffText,
@@ -78,6 +83,7 @@ import {
   normalizeDateString,
   normalizeHexColor,
   normalizeTimeString,
+  resolveCalculatorWidgetTarget,
   resolveCountdownDateTarget,
   safeParseArgs,
   stripEmojiFromText,
@@ -3440,6 +3446,378 @@ export function parseToolCallToProposedAction(
         payload: {
           ...(resolved ? { cityId: resolved.slot.cityId, cityLabel: resolved.slot.cityLabel } : rawCity ? { cityLabel: rawCity } : {}),
         },
+      };
+    }
+
+    case 'add_calculator_history': {
+      const expression = typeof args.expression === 'string' ? stripEmojiFromText(args.expression).trim() : '';
+      if (!expression) return null;
+      const mode: CalculatorMode =
+        args.mode === 'unit' || args.mode === 'currency' ? args.mode : 'calc';
+      const angleUnit: CalculatorAngleUnit = args.angleUnit === 'rad' ? 'rad' : 'deg';
+      let result = typeof args.result === 'string' ? stripEmojiFromText(args.result).trim() : '';
+      if (!result) {
+        const val = evaluateExpression(expression, { angleUnit });
+        if (val === null) return null;
+        result = formatCalcNumber(val);
+      }
+      const rawRefId = typeof args.refId === 'string' ? args.refId.trim() : '';
+      const target = resolveCalculatorWidgetTarget(snapshot.calculatorWidgets, rawRefId);
+      const historyId = makeActionId('calc_h');
+      return {
+        id: makeActionId('act_calc_hadd'),
+        kind: 'add_calculator_history',
+        status: 'pending',
+        payload: {
+          ...(target ? { refId: target.refId } : {}),
+          targetKind: target ? 'widget' : 'standalone',
+          expression,
+          result,
+          mode,
+          historyId,
+        },
+      };
+    }
+
+    case 'update_calculator_state': {
+      const rawRefId = typeof args.refId === 'string' ? args.refId.trim() : '';
+      const target = resolveCalculatorWidgetTarget(snapshot.calculatorWidgets, rawRefId);
+      const currentData = target?.data ?? snapshot.standaloneCalculatorData;
+
+      const validModes = new Set<CalculatorMode>(['calc', 'unit', 'currency']);
+      const validUnits = new Set<UnitCategory>(['length', 'weight', 'temp', 'storage']);
+      const validTools = new Set<CalculatorToolId>([
+        'currency',
+        'weight',
+        'area',
+        'length',
+        'volume',
+        'temp',
+        'speed',
+        'time',
+        'storage',
+        'radix',
+        'rmb',
+        'tax',
+        'mortgage',
+        'bmi',
+      ]);
+
+      const patch: {
+        mode?: CalculatorMode;
+        scientific?: boolean;
+        angleUnit?: CalculatorAngleUnit;
+        baseCurrency?: string;
+        targetCurrency?: string;
+        unitCategory?: UnitCategory;
+        activeTool?: CalculatorToolId;
+      } = {};
+
+      if (typeof args.mode === 'string' && validModes.has(args.mode as CalculatorMode)) {
+        patch.mode = args.mode as CalculatorMode;
+      }
+      if (typeof args.scientific === 'boolean') {
+        patch.scientific = args.scientific;
+      }
+      if (args.angleUnit === 'deg' || args.angleUnit === 'rad') {
+        patch.angleUnit = args.angleUnit;
+      }
+      if (typeof args.unitCategory === 'string' && validUnits.has(args.unitCategory as UnitCategory)) {
+        patch.unitCategory = args.unitCategory as UnitCategory;
+      }
+      if (typeof args.activeTool === 'string' && validTools.has(args.activeTool as CalculatorToolId)) {
+        patch.activeTool = args.activeTool as CalculatorToolId;
+      }
+
+      const swapCurrencies = Boolean(args.swapCurrencies);
+      if (swapCurrencies) {
+        const curBase = currentData?.baseCurrency ?? 'USD';
+        const curTarget = currentData?.targetCurrency ?? 'CNY';
+        patch.baseCurrency = curTarget;
+        patch.targetCurrency = curBase;
+      } else {
+        if (typeof args.baseCurrency === 'string' && args.baseCurrency.trim()) {
+          patch.baseCurrency = args.baseCurrency.trim().toUpperCase();
+        }
+        if (typeof args.targetCurrency === 'string' && args.targetCurrency.trim()) {
+          patch.targetCurrency = args.targetCurrency.trim().toUpperCase();
+        }
+      }
+
+      if (Object.keys(patch).length === 0) return null;
+
+      return {
+        id: makeActionId('act_calc_upd'),
+        kind: 'update_calculator_state',
+        status: 'pending',
+        payload: {
+          ...(target ? { refId: target.refId } : {}),
+          targetKind: target ? 'widget' : 'standalone',
+          patch,
+          ...(swapCurrencies ? { swapCurrencies: true } : {}),
+          ...(currentData
+            ? {
+                previous: {
+                  mode: currentData.mode,
+                  scientific: currentData.scientific,
+                  angleUnit: currentData.angleUnit,
+                  baseCurrency: currentData.baseCurrency,
+                  targetCurrency: currentData.targetCurrency,
+                  unitCategory: currentData.unitCategory,
+                  activeTool: currentData.activeTool,
+                },
+              }
+            : {}),
+        },
+      };
+    }
+
+    case 'delete_calculator_history': {
+      const rawRefId = typeof args.refId === 'string' ? args.refId.trim() : '';
+      const target = resolveCalculatorWidgetTarget(snapshot.calculatorWidgets, rawRefId);
+      const historyList = (target?.data ?? snapshot.standaloneCalculatorData)?.history ?? [];
+      if (historyList.length === 0) return null;
+      const rawId = typeof args.historyId === 'string' ? args.historyId.trim() : '';
+      const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
+      const found =
+        (rawId ? historyList.find((h) => h.id === rawId) : undefined) ??
+        (keyword
+          ? historyList.find((h) => `${h.expression} ${h.result}`.toLowerCase().includes(keyword))
+          : undefined);
+      if (!found) return null;
+
+      return {
+        id: makeActionId('act_calc_hdel'),
+        kind: 'delete_calculator_history',
+        status: 'pending',
+        payload: {
+          ...(target ? { refId: target.refId } : {}),
+          targetKind: target ? 'widget' : 'standalone',
+          historyId: found.id,
+          expression: found.expression,
+          result: found.result,
+          mode: found.mode,
+        },
+      };
+    }
+
+    case 'batch_delete_calculator_history': {
+      const rawRefId = typeof args.refId === 'string' ? args.refId.trim() : '';
+      const target = resolveCalculatorWidgetTarget(snapshot.calculatorWidgets, rawRefId);
+      const historyList = (target?.data ?? snapshot.standaloneCalculatorData)?.history ?? [];
+      if (historyList.length === 0) return null;
+
+      const idSet = Array.isArray(args.historyIds)
+        ? new Set(args.historyIds.filter((v): v is string => typeof v === 'string' && Boolean(v.trim())))
+        : null;
+      const modeFilter =
+        args.mode === 'calc' || args.mode === 'unit' || args.mode === 'currency'
+          ? args.mode
+          : undefined;
+      const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
+      const beforeTs =
+        typeof args.beforeTimestamp === 'number' && Number.isFinite(args.beforeTimestamp)
+          ? args.beforeTimestamp
+          : undefined;
+
+      if (!idSet?.size && !modeFilter && !keyword && beforeTs === undefined) return null;
+
+      const matched = historyList.filter((item) => {
+        if (idSet && idSet.size > 0 && !idSet.has(item.id)) return false;
+        if (modeFilter && item.mode !== modeFilter) return false;
+        if (keyword && !`${item.expression} ${item.result}`.toLowerCase().includes(keyword)) {
+          return false;
+        }
+        if (beforeTs !== undefined && item.createdAt >= beforeTs) return false;
+        return true;
+      });
+      if (matched.length === 0) return null;
+
+      const reason = typeof args.reason === 'string' ? stripEmojiFromText(args.reason).trim() : '';
+      return {
+        id: makeActionId('act_calc_hbdel'),
+        kind: 'batch_delete_calculator_history',
+        status: 'pending',
+        payload: {
+          ...(target ? { refId: target.refId } : {}),
+          targetKind: target ? 'widget' : 'standalone',
+          items: matched.map((h) => ({
+            id: h.id,
+            expression: h.expression,
+            result: h.result,
+            mode: h.mode,
+            createdAt: h.createdAt,
+            selected: true,
+          })),
+          ...(reason ? { reason } : {}),
+        },
+      };
+    }
+
+    case 'clear_calculator_history': {
+      const rawRefId = typeof args.refId === 'string' ? args.refId.trim() : '';
+      const target = resolveCalculatorWidgetTarget(snapshot.calculatorWidgets, rawRefId);
+      const historyList = (target?.data ?? snapshot.standaloneCalculatorData)?.history ?? [];
+      if (historyList.length === 0) return null;
+      return {
+        id: makeActionId('act_calc_hclr'),
+        kind: 'clear_calculator_history',
+        status: 'pending',
+        payload: {
+          ...(target ? { refId: target.refId } : {}),
+          targetKind: target ? 'widget' : 'standalone',
+          count: historyList.length,
+        },
+      };
+    }
+
+    case 'focus_calculator': {
+      const validModes = new Set<CalculatorMode>(['calc', 'unit', 'currency']);
+      const validTools = new Set<CalculatorToolId>([
+        'currency',
+        'weight',
+        'area',
+        'length',
+        'volume',
+        'temp',
+        'speed',
+        'time',
+        'storage',
+        'radix',
+        'rmb',
+        'tax',
+        'mortgage',
+        'bmi',
+      ]);
+      const payload: {
+        refId?: string;
+        mode?: CalculatorMode;
+        scientific?: boolean;
+        angleUnit?: CalculatorAngleUnit;
+        activeTool?: CalculatorToolId | null;
+        historyOpen?: boolean;
+        leftSidebarOpen?: boolean;
+        expression?: string;
+        evaluateExpressionNow?: boolean;
+        baseCurrency?: string;
+        targetCurrency?: string;
+        convInput?: string;
+        refreshRates?: boolean;
+        radixBase?: 2 | 8 | 10 | 16;
+        radixInput?: string;
+        rmbInput?: string;
+        amountWordLang?: 'zh' | 'en';
+        taxRegion?: 'CN' | 'HK' | 'US' | 'UK';
+        taxSalary?: string;
+        taxInsurance?: string;
+        taxDeduction?: string;
+        loanMode?: 'equal_payment' | 'equal_principal';
+        loanScale?: 10000 | 1;
+        loanCurrencySymbol?: string;
+        loanAmount?: string;
+        loanYears?: string;
+        loanRate?: string;
+        bmiStandard?: 'cn' | 'who';
+        bmiAge?: string;
+        bmiGender?: 'male' | 'female';
+        bmiHeight?: string;
+        bmiWeight?: string;
+        calculateBmiNow?: boolean;
+        summaryLabel?: string;
+      } = {};
+
+      if (typeof args.refId === 'string' && args.refId.trim()) payload.refId = args.refId.trim();
+      if (typeof args.mode === 'string' && validModes.has(args.mode as CalculatorMode)) {
+        payload.mode = args.mode as CalculatorMode;
+      }
+      if (typeof args.scientific === 'boolean') payload.scientific = args.scientific;
+      if (args.angleUnit === 'deg' || args.angleUnit === 'rad') payload.angleUnit = args.angleUnit;
+      if (args.activeTool === null) {
+        payload.activeTool = null;
+      } else if (typeof args.activeTool === 'string' && validTools.has(args.activeTool as CalculatorToolId)) {
+        payload.activeTool = args.activeTool as CalculatorToolId;
+      }
+      if (typeof args.historyOpen === 'boolean') payload.historyOpen = args.historyOpen;
+      if (typeof args.leftSidebarOpen === 'boolean') payload.leftSidebarOpen = args.leftSidebarOpen;
+      if (typeof args.expression === 'string' && args.expression.trim()) {
+        payload.expression = stripEmojiFromText(args.expression).trim();
+      }
+      if (typeof args.evaluateExpressionNow === 'boolean') {
+        payload.evaluateExpressionNow = args.evaluateExpressionNow;
+      }
+      if (typeof args.baseCurrency === 'string' && args.baseCurrency.trim()) {
+        payload.baseCurrency = args.baseCurrency.trim().toUpperCase();
+      }
+      if (typeof args.targetCurrency === 'string' && args.targetCurrency.trim()) {
+        payload.targetCurrency = args.targetCurrency.trim().toUpperCase();
+      }
+      if (typeof args.convInput === 'string') payload.convInput = args.convInput.trim();
+      if (typeof args.refreshRates === 'boolean') payload.refreshRates = args.refreshRates;
+      if (args.radixBase === 2 || args.radixBase === 8 || args.radixBase === 10 || args.radixBase === 16) {
+        payload.radixBase = args.radixBase;
+      }
+      if (typeof args.radixInput === 'string') payload.radixInput = args.radixInput.trim();
+      if (typeof args.rmbInput === 'string') payload.rmbInput = args.rmbInput.trim();
+      if (args.amountWordLang === 'zh' || args.amountWordLang === 'en') {
+        payload.amountWordLang = args.amountWordLang;
+      }
+      if (args.taxRegion === 'CN' || args.taxRegion === 'HK' || args.taxRegion === 'US' || args.taxRegion === 'UK') {
+        payload.taxRegion = args.taxRegion;
+      }
+      if (typeof args.taxSalary === 'string' || typeof args.taxSalary === 'number') {
+        payload.taxSalary = String(args.taxSalary);
+      }
+      if (typeof args.taxInsurance === 'string' || typeof args.taxInsurance === 'number') {
+        payload.taxInsurance = String(args.taxInsurance);
+      }
+      if (typeof args.taxDeduction === 'string' || typeof args.taxDeduction === 'number') {
+        payload.taxDeduction = String(args.taxDeduction);
+      }
+      if (args.loanMode === 'equal_payment' || args.loanMode === 'equal_principal') {
+        payload.loanMode = args.loanMode;
+      }
+      if (args.loanScale === 10000 || args.loanScale === 1) {
+        payload.loanScale = args.loanScale;
+      }
+      if (typeof args.loanCurrencySymbol === 'string' && args.loanCurrencySymbol.trim()) {
+        payload.loanCurrencySymbol = args.loanCurrencySymbol.trim();
+      }
+      if (typeof args.loanAmount === 'string' || typeof args.loanAmount === 'number') {
+        payload.loanAmount = String(args.loanAmount);
+      }
+      if (typeof args.loanYears === 'string' || typeof args.loanYears === 'number') {
+        payload.loanYears = String(args.loanYears);
+      }
+      if (typeof args.loanRate === 'string' || typeof args.loanRate === 'number') {
+        payload.loanRate = String(args.loanRate);
+      }
+      if (args.bmiStandard === 'cn' || args.bmiStandard === 'who') {
+        payload.bmiStandard = args.bmiStandard;
+      }
+      if (typeof args.bmiAge === 'string' || typeof args.bmiAge === 'number') {
+        payload.bmiAge = String(args.bmiAge);
+      }
+      if (args.bmiGender === 'male' || args.bmiGender === 'female') {
+        payload.bmiGender = args.bmiGender;
+      }
+      if (typeof args.bmiHeight === 'string' || typeof args.bmiHeight === 'number') {
+        payload.bmiHeight = String(args.bmiHeight);
+      }
+      if (typeof args.bmiWeight === 'string' || typeof args.bmiWeight === 'number') {
+        payload.bmiWeight = String(args.bmiWeight);
+      }
+      if (typeof args.calculateBmiNow === 'boolean') {
+        payload.calculateBmiNow = args.calculateBmiNow;
+      }
+      if (typeof args.summaryLabel === 'string' && args.summaryLabel.trim()) {
+        payload.summaryLabel = stripEmojiFromText(args.summaryLabel).trim();
+      }
+
+      return {
+        id: makeActionId('act_calc_focus'),
+        kind: 'focus_calculator',
+        status: 'pending',
+        payload,
       };
     }
 

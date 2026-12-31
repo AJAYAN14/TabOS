@@ -13,6 +13,7 @@ export type BrowserPermissionName =
   | 'bookmarks'
   | 'favicon'
   | 'downloads'
+  | 'downloads.open'
   | 'system.cpu'
   | 'system.memory'
   | 'system.storage';
@@ -342,7 +343,10 @@ export async function hasOptionalPermissions(
     return false;
   }
   try {
-    return await chrome.permissions.contains({ permissions });
+    return await chrome.permissions.contains({
+      // @types/chrome 0.0.305 的 ManifestPermissions 联合类型遗漏了 downloads.open
+      permissions: permissions as chrome.runtime.ManifestPermissions[],
+    });
   } catch {
     return false;
   }
@@ -355,13 +359,17 @@ export async function requestOptionalPermissions(
     return false;
   }
   try {
-    return await chrome.permissions.request({ permissions });
+    return await chrome.permissions.request({
+      permissions: permissions as chrome.runtime.ManifestPermissions[],
+    });
   } catch (err) {
     console.warn('[TabOS] Optional permission request failed:', permissions, err);
     if (permissions.length > 1) {
       const primary = permissions[0];
       try {
-        return await chrome.permissions.request({ permissions: [primary] });
+        return await chrome.permissions.request({
+          permissions: [primary as chrome.runtime.ManifestPermissions],
+        });
       } catch (fallbackErr) {
         console.warn('[TabOS] Fallback permission request failed:', [primary], fallbackErr);
       }
@@ -469,7 +477,15 @@ export async function openDownloadedItem(
       return true;
     }
     if (action === 'open' && chrome.downloads.open) {
-      chrome.downloads.open(downloadId);
+      const canOpen = await hasOptionalPermissions(['downloads.open']);
+      if (!canOpen) {
+        if (chrome.downloads.show) {
+          chrome.downloads.show(downloadId);
+          return true;
+        }
+        return false;
+      }
+      await chrome.downloads.open(downloadId);
       return true;
     }
     return false;
@@ -502,12 +518,23 @@ export async function queryBrowserHistory(options: {
   range?: HistoryTimeRange;
   sortBy?: HistorySortBy;
   maxResults?: number;
+  startTime?: number;
+  endTime?: number;
 } = {}): Promise<BrowserHistoryEntry[]> {
   if (!isExtensionEnv() || !chrome.history?.search) {
     return [];
   }
-  const { query = '', range = 'week', sortBy = 'recent', maxResults = 150 } = options;
-  const { startTime, endTime } = getHistoryTimeBounds(range);
+  const {
+    query = '',
+    range = 'week',
+    sortBy = 'recent',
+    maxResults = 150,
+    startTime: customStartTime,
+    endTime: customEndTime,
+  } = options;
+  const bounds = getHistoryTimeBounds(range);
+  const startTime = customStartTime ?? bounds.startTime;
+  const endTime = customEndTime ?? bounds.endTime;
   try {
     const items = await chrome.history.search({
       text: query.trim(),

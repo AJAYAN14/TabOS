@@ -1081,12 +1081,21 @@ export const SearchWidget: React.FC<SearchWidgetProps> = ({
   const activeCategory = resolveActiveSearchCategory(data.searchCategory, categories);
   const theme = SEARCH_CATEGORY_THEMES[activeCategory];
 
+  useEffect(() => {
+    if (!hidden) return;
+    const el = cardRef.current;
+    const active = document.activeElement;
+    if (el && active instanceof HTMLElement && el.contains(active)) {
+      active.blur();
+    }
+  }, [hidden]);
+
   return (
     <div
       ref={cardRef}
       data-search-origin-key={originKey}
       onMouseEnter={() => warmUpOrigin(getSearchEngineOrigin(activeEngine, lang))}
-      aria-hidden={hidden || undefined}
+      inert={hidden || undefined}
       className={`relative h-full w-full ${MAC_WIDGET_RADIUS_CLASS} select-none ${
         hidden ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}

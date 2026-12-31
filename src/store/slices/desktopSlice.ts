@@ -871,6 +871,39 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
       return true;
     },
 
+    moveScreenBookmarkToDockFolder: (screenId, itemId, dockFolderId) =>
+      commit((s) => {
+        const sc = s.screens.find((x) => x.id === screenId);
+        if (!sc) return {};
+        const dragged = sc.layout.find((i) => i.id === itemId);
+        const target = s.dock.find((d) => d.id === dockFolderId);
+        if (!dragged || dragged.data.type !== 'bookmark' || !target || target.data.type !== 'folder') {
+          return {};
+        }
+        const bmData = dragged.data;
+        return {
+          screens: s.screens.map((x) =>
+            x.id !== screenId
+              ? x
+              : {
+                  ...x,
+                  layout: x.layout.filter((i) => i.id !== itemId),
+                }
+          ),
+          dock: s.dock.map((d) =>
+            d.id === dockFolderId && d.data.type === 'folder'
+              ? {
+                  ...d,
+                  data: {
+                    ...d.data,
+                    items: [...d.data.items, { id: uid('fbm'), data: bmData }],
+                  },
+                }
+              : d
+          ),
+        };
+      }),
+
     updateDockBookmark: (dockId, patch) =>
       commit((s) => ({
         dock: s.dock.map((d) =>

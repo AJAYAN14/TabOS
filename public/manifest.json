@@ -30,12 +30,18 @@
     "bookmarks",
     "favicon",
     "downloads",
+    "downloads.open",
     "system.cpu",
     "system.memory"
   ],
   "host_permissions": [
     "https://*.bing.com/*",
-    "https://*.supabase.co/*"
+    "https://*.supabase.co/*",
+    "https://top.baidu.com/*",
+    "https://www.v2ex.com/*",
+    "https://hn.algolia.com/*",
+    "https://github.blog/*",
+    "https://www.ruanyifeng.com/*"
   ],
   "optional_host_permissions": [
     "http://*/*",

@@ -3,7 +3,7 @@ import { PRESET_SITES, getRandomBookmarkColor } from '../../data/presets';
 import { normalizeUrl } from '../../platform/browser';
 import { getLocalDateKey } from '../todo';
 import { resolveEffectiveCountdownDate } from '../smartRotate';
-import type { AiProposedAction, CountdownWidgetRef } from './types';
+import type { AiProposedAction, CalculatorWidgetRef, CountdownWidgetRef } from './types';
 
 const WEBP_BOOKMARK_ICONS = new Set([
   'gemini',
@@ -115,6 +115,9 @@ export function isDeleteProposedAction(action: AiProposedAction): boolean {
     action.kind === 'remove_weather_city' ||
     action.kind === 'remove_world_clock_city' ||
     action.kind === 'batch_remove_world_clock_cities' ||
+    action.kind === 'delete_calculator_history' ||
+    action.kind === 'batch_delete_calculator_history' ||
+    action.kind === 'clear_calculator_history' ||
     action.kind === 'trash_email' ||
     action.kind === 'batch_trash_emails'
   );
@@ -398,6 +401,20 @@ export function resolveCountdownRef(
     if (partial) return partial;
   }
   return undefined;
+}
+
+export function resolveCalculatorWidgetTarget(
+  widgets: readonly CalculatorWidgetRef[] | undefined,
+  rawRefId: string
+): CalculatorWidgetRef | undefined {
+  const list = widgets ?? [];
+  if (list.length === 0) return undefined;
+  const trimmed = rawRefId.trim();
+  if (trimmed) {
+    const exact = list.find((w) => w.refId === trimmed || w.itemId === trimmed);
+    if (exact) return exact;
+  }
+  return list[0];
 }
 
 export function normalizeHexColor(raw: unknown, fallback = '#007aff'): string {

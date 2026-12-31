@@ -10,6 +10,7 @@ import { PRESET_SITE_CATEGORIES, PRESET_SITES } from '../../data/presets';
 import { readWidgetSnapshot } from '../../platform/storage';
 import type {
   BookmarkSummary,
+  CalculatorWidgetRef,
   ClockWidgetRef,
   CountdownWidgetRef,
   LibraryEntrySummary,
@@ -137,6 +138,41 @@ export function collectClockWidgets(screens: readonly Screen[]): ClockWidgetRef[
               cityLabel: child.cityLabel,
               timeZone: child.timeZone,
               cities: child.cities ? child.cities.map((c) => ({ ...c })) : undefined,
+            });
+          }
+        });
+      }
+    }
+  }
+  return result;
+}
+
+export function collectCalculatorWidgets(screens: readonly Screen[]): CalculatorWidgetRef[] {
+  const result: CalculatorWidgetRef[] = [];
+  for (const screen of screens) {
+    for (const item of screen.layout) {
+      if (item.data.type === 'calculator') {
+        result.push({
+          refId: `${screen.id}:${item.id}`,
+          screenId: screen.id,
+          itemId: item.id,
+          data: {
+            ...item.data,
+            history: item.data.history ? item.data.history.map((h) => ({ ...h })) : undefined,
+          },
+        });
+      } else if (item.data.type === 'stack') {
+        item.data.items.forEach((child, idx) => {
+          if (child.type === 'calculator') {
+            result.push({
+              refId: `${screen.id}:${item.id}:${idx}`,
+              screenId: screen.id,
+              itemId: item.id,
+              stackIndex: idx,
+              data: {
+                ...child,
+                history: child.history ? child.history.map((h) => ({ ...h })) : undefined,
+              },
             });
           }
         });

@@ -251,6 +251,11 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
       return;
     }
 
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
+    const yesterdaySameTime = startOfYesterday + Math.max(0, now.getTime() - startOfToday);
+
     const [rows, yesterdayRows] = await Promise.all([
       queryBrowserHistory({
         range: 'today',
@@ -261,6 +266,8 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
         range: 'yesterday',
         sortBy: 'recent',
         maxResults: 300,
+        startTime: startOfYesterday,
+        endTime: yesterdaySameTime,
       }),
     ]);
 
@@ -303,7 +310,7 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
       }));
 
     const deltaPercent =
-      yesterdayRows.length > 0
+      rows.length > 0 && yesterdayRows.length > 0
         ? Math.round(((rows.length - yesterdayRows.length) / yesterdayRows.length) * 100)
         : null;
 
@@ -366,6 +373,9 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
       : subTextClass;
   const barPrimaryColor = isDark ? '#0a84ff' : '#007aff';
   const barSoftColor = isDark ? 'rgba(10, 132, 255, 0.45)' : 'rgba(0, 122, 255, 0.40)';
+  const currentBucketBarColor = isDark ? 'rgba(10, 132, 255, 0.24)' : 'rgba(0, 122, 255, 0.22)';
+  const currentBucketIdx = Math.min(11, Math.max(0, Math.floor(new Date().getHours() / 2)));
+  const showDelta = stats.totalVisits > 0 && stats.deltaPercent !== null;
 
   const renderHourlyBars = (options: {
     barHeightClass: string;
@@ -389,6 +399,8 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
         {stats.hourlyBuckets.map((count, idx) => {
           const isPeak = maxBucket > 0 && count === maxBucket;
           const isHovered = hoveredBucket === idx;
+          const isCurrentEmpty = !preview && count === 0 && idx === currentBucketIdx;
+          const isFutureEmpty = !preview && count === 0 && idx > currentBucketIdx;
           const heightPct =
             count === 0
               ? 10
@@ -401,13 +413,15 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
             >
               <div
                 className={`w-full rounded-t-[3px] rounded-b-[1.5px] transition-all duration-150 ${
-                  count === 0 ? emptyBarClass : ''
-                }`}
+                  count === 0 && !isCurrentEmpty ? emptyBarClass : ''
+                } ${isFutureEmpty ? 'opacity-45' : ''}`}
                 style={{
                   height: `${heightPct}%`,
                   ...(count > 0
                     ? { backgroundColor: isPeak || isHovered ? barPrimaryColor : barSoftColor }
-                    : undefined),
+                    : isCurrentEmpty
+                      ? { backgroundColor: currentBucketBarColor }
+                      : undefined),
                 }}
               />
             </div>
@@ -489,10 +503,10 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
             <span className="text-[20cqh] font-bold leading-none tracking-tight tabular-nums">
               {stats.totalVisits}
             </span>
-            {stats.deltaPercent !== null && (
+            {showDelta && (
               <span className={`text-[7.2cqh] font-semibold tabular-nums ${deltaTextClass}`}>
-                {stats.deltaPercent >= 0 ? '↑' : '↓'}
-                {Math.abs(stats.deltaPercent)}%
+                {stats.deltaPercent! >= 0 ? '↑' : '↓'}
+                {Math.abs(stats.deltaPercent!)}%
               </span>
             )}
           </div>
@@ -518,13 +532,18 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
                 <span className={`text-[3.4cqh] ${subTextClass}`}>
                   {t.screenTimeVisitsUnit}
                 </span>
-                {stats.deltaPercent !== null && (
+                {showDelta && (
                   <span className={`text-[3.3cqh] font-semibold tabular-nums ${deltaTextClass}`}>
-                    {stats.deltaPercent >= 0 ? '↑' : '↓'}
-                    {Math.abs(stats.deltaPercent)}%
+                    {stats.deltaPercent! >= 0 ? '↑' : '↓'}
+                    {Math.abs(stats.deltaPercent!)}%
                   </span>
                 )}
               </div>
+              {stats.totalVisits === 0 && (
+                <div className={`mt-[0.8cqh] truncate text-[3cqh] ${subTextClass}`}>
+                  {t.screenTimeNewDayHint}
+                </div>
+              )}
             </div>
 
             <span className={`shrink-0 pt-[0.4cqh] text-[3.3cqh] tabular-nums ${subTextClass}`}>
@@ -544,8 +563,9 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
           </div>
 
           {stats.topDomains.length === 0 ? (
-            <div className={`flex flex-1 items-center justify-center text-[3.5cqh] ${subTextClass}`}>
-              {t.emptyHistory}
+            <div className={`flex flex-1 flex-col items-center justify-center gap-[1cqh] px-2 text-center ${subTextClass}`}>
+              <span className="text-[3.5cqh] font-medium">{t.screenTimeEmptyToday}</span>
+              <span className="text-[2.9cqh] opacity-80">{t.screenTimeEmptySub}</span>
             </div>
           ) : (
             <div
@@ -614,13 +634,18 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
                 <span className="text-[16.5cqh] font-bold leading-none tracking-tight tabular-nums">
                   {stats.totalVisits}
                 </span>
-                {stats.deltaPercent !== null && (
+                {showDelta && (
                   <span className={`text-[6.4cqh] font-semibold tabular-nums ${deltaTextClass}`}>
-                    {stats.deltaPercent >= 0 ? '↑' : '↓'}
-                    {Math.abs(stats.deltaPercent)}%
+                    {stats.deltaPercent! >= 0 ? '↑' : '↓'}
+                    {Math.abs(stats.deltaPercent!)}%
                   </span>
                 )}
               </div>
+              {stats.totalVisits === 0 && (
+                <div className={`mt-[2cqh] truncate text-[5.8cqh] ${subTextClass}`}>
+                  {t.screenTimeNewDayHint}
+                </div>
+              )}
             </div>
 
             {renderHourlyBars({
@@ -644,8 +669,9 @@ export const ScreenTimeWidget: React.FC<ScreenTimeWidgetProps> = ({
             </div>
 
             {stats.topDomains.length === 0 ? (
-              <div className={`flex flex-1 items-center justify-center text-[6.8cqh] ${subTextClass}`}>
-                {t.emptyHistory}
+              <div className={`flex flex-1 flex-col items-center justify-center gap-[2cqh] px-1 text-center ${subTextClass}`}>
+                <span className="text-[6.8cqh] font-medium">{t.screenTimeEmptyToday}</span>
+                <span className="text-[5.6cqh] opacity-80">{t.screenTimeEmptySub}</span>
               </div>
             ) : (
               <div

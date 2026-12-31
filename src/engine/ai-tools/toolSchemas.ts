@@ -16,6 +16,15 @@ export const READ_ONLY_TOOL_NAMES = new Set([
   'query_weather',
   'query_world_clocks',
   'convert_world_time',
+  'query_calculator',
+  'evaluate_calculator',
+  'convert_calculator_currency',
+  'convert_calculator_unit',
+  'convert_calculator_radix',
+  'convert_calculator_amount_words',
+  'calculate_calculator_tax',
+  'calculate_calculator_mortgage',
+  'calculate_calculator_bmi',
   'query_countdowns',
   'query_rss',
   'query_bookmarks',
@@ -107,6 +116,12 @@ export const MUTATING_TOOL_NAMES = new Set([
   'reorder_world_clock_cities',
   'update_clock_widget',
   'focus_world_clock',
+  'add_calculator_history',
+  'update_calculator_state',
+  'delete_calculator_history',
+  'batch_delete_calculator_history',
+  'clear_calculator_history',
+  'focus_calculator',
   'reply_email',
   'trash_email',
   'mark_emails_read',
@@ -2847,6 +2862,306 @@ export const AI_ASSISTANT_TOOLS: AiToolDefinition[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'query_calculator',
+      description:
+        '查询所有计算器小组件（含堆叠子项）及独立计算器的完整状态（模式、是否科学计算、角度单位、当前工具、默认币种、单位分类）与历史计算记录（支持关键词、模式筛选与条数限制；只读查询）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          refId: { type: 'string', description: '可选，限定查询的计算器小组件 refId' },
+          keyword: { type: 'string', description: '可选，按历史记录表达式或结果关键词筛选' },
+          mode: {
+            type: 'string',
+            enum: ['all', 'calc', 'unit', 'currency'],
+            description: '可选，按历史记录模式筛选（默认 all）',
+          },
+          limit: { type: 'number', description: '可选，历史记录返回条数上限（默认 20，最大 50）' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'evaluate_calculator',
+      description:
+        '使用 TabOS 内置计算器引擎安全求值四则或科学数学表达式（支持括号、隐式乘法、百分比、幂、开方、阶乘、nPr/nCr、sin/cos/tan/asin/acos/atan/sinh/cosh/tanh、ln/log/sqrt/cbrt/exp/abs、常数 pi/e/Ans；只读纯计算）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          expression: { type: 'string', description: '要计算的数学表达式，必填' },
+          angleUnit: { type: 'string', enum: ['deg', 'rad'], description: '角度单位，默认 deg' },
+          ans: { type: 'number', description: '可选，Ans 变量值，默认 0' },
+        },
+        required: ['expression'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'convert_calculator_currency',
+      description:
+        '使用计算器汇率模块进行货币换算（支持实时联网刷新或离线兜底），也可省略 amount 仅查询支持的币种列表与汇率更新时间（只读）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          amount: { type: 'number', description: '金额，默认 1' },
+          from: { type: 'string', description: '源币种代码（如 USD、CNY、EUR、JPY、HKD），默认 USD' },
+          to: { type: 'string', description: '目标币种代码，默认 CNY' },
+          forceRefresh: { type: 'boolean', description: '可选，是否强制联网刷新最新汇率（默认 false）' },
+          listSupported: { type: 'boolean', description: '可选，是否一并返回所有支持的币种代码与名称' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'convert_calculator_unit',
+      description:
+        '使用计算器单位换算引擎转换 8 类常用单位：length(长度)、weight(重量)、temp(温度)、storage(存储)、area(面积)、volume(体积)、speed(速度)、time(时间)（只读纯计算）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          category: {
+            type: 'string',
+            enum: ['length', 'weight', 'temp', 'storage', 'area', 'volume', 'speed', 'time'],
+            description: '单位分类，必填',
+          },
+          value: { type: 'number', description: '待换算数值，默认 1' },
+          fromUnit: { type: 'string', description: '源单位 ID（如 m、km、kg、lb、C、F、GB、MB、m2、mu、L、mL、kmh、ms、h、min）' },
+          toUnit: { type: 'string', description: '目标单位 ID' },
+          listUnits: { type: 'boolean', description: '可选，是否一并返回该分类支持的全部单位列表' },
+        },
+        required: ['category'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'convert_calculator_radix',
+      description: '使用计算器进制转换引擎在 2 / 8 / 10 / 16 进制之间互转（只读纯计算）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          value: { type: 'string', description: '输入数字字符串，如 "255" 或 "FF"', },
+          fromBase: { type: 'number', enum: [2, 8, 10, 16], description: '源进制，默认 10' },
+        },
+        required: ['value'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'convert_calculator_amount_words',
+      description: '将金额数字转换为中文人民币大写或英文金额大写（只读纯计算）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          amount: { type: 'number', description: '金额数字（>= 0 且 < 1e12），必填' },
+          lang: { type: 'string', enum: ['zh', 'en', 'both'], description: '输出语言：zh（人民币大写）、en（英文金额）、both（同时返回），默认 zh' },
+        },
+        required: ['amount'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'calculate_calculator_tax',
+      description: '使用计算器个税估算引擎计算税后收入与个税（CN 为月薪，HK/US/UK 为年薪；只读纯计算）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          region: { type: 'string', enum: ['CN', 'HK', 'US', 'UK'], description: '地区，默认 CN' },
+          grossIncome: { type: 'number', description: '税前收入（CN 为月薪，其他为年薪），必填' },
+          deductionA: { type: 'number', description: 'CN 为五险一金个人缴纳，其他地区为额外扣除额，默认 0' },
+          deductionB: { type: 'number', description: 'CN 为专项附加扣除，其他地区忽略，默认 0' },
+        },
+        required: ['grossIncome'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'calculate_calculator_mortgage',
+      description: '使用计算器房贷引擎计算等额本息或等额本金的月供、总利息与还款总额（只读纯计算）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          principal: { type: 'number', description: '贷款本金数值（按 unitScale 解释，默认单位为万元，即 100 表示 100 万元），必填' },
+          years: { type: 'number', description: '贷款年限，必填' },
+          annualRatePct: { type: 'number', description: '年利率百分比（如 3.5 表示 3.5%），必填' },
+          mode: { type: 'string', enum: ['equal_payment', 'equal_principal'], description: '还款方式，默认 equal_payment（等额本息）' },
+          unitScale: { type: 'number', enum: [10000, 1], description: '本金单位缩放：10000（万元，默认）或 1（元/美元）' },
+        },
+        required: ['principal', 'years', 'annualRatePct'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'calculate_calculator_bmi',
+      description: '使用计算器 BMI 引擎计算体重指数与等级（支持中国标准 cn 与 WHO 标准 who；只读纯计算）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          heightCm: { type: 'number', description: '身高（厘米 cm），必填' },
+          weightKg: { type: 'number', description: '体重（千克 kg），必填' },
+          standard: { type: 'string', enum: ['cn', 'who'], description: '判断标准，默认 cn' },
+        },
+        required: ['heightCm', 'weightKg'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'add_calculator_history',
+      description: '向计算器历史记录写入一条计算表达式与结果（展示待确认卡片，确认后写入并支持撤销）。若省略 result 会自动按表达式求值。',
+      parameters: {
+        type: 'object',
+        properties: {
+          refId: { type: 'string', description: '可选，目标计算器小组件 refId（无小组件时自动写入独立计算器）' },
+          expression: { type: 'string', description: '表达式或换算说明，必填' },
+          result: { type: 'string', description: '可选，计算结果（省略时自动调用计算器求值）' },
+          mode: { type: 'string', enum: ['calc', 'unit', 'currency'], description: '记录模式，默认 calc' },
+          angleUnit: { type: 'string', enum: ['deg', 'rad'], description: '自动求值时使用的角度单位，默认 deg' },
+        },
+        required: ['expression'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'update_calculator_state',
+      description: '修改计算器持久化状态（模式 mode、科学模式 scientific、角度单位 angleUnit、默认主/目标币种、互换币种 swapCurrencies、单位分类 unitCategory、当前工具 activeTool），支持撤销。',
+      parameters: {
+        type: 'object',
+        properties: {
+          refId: { type: 'string', description: '可选，目标计算器小组件 refId' },
+          mode: { type: 'string', enum: ['calc', 'unit', 'currency'], description: '可选，主模式' },
+          scientific: { type: 'boolean', description: '可选，是否开启科学计算模式' },
+          angleUnit: { type: 'string', enum: ['deg', 'rad'], description: '可选，角度单位' },
+          baseCurrency: { type: 'string', description: '可选，源币种代码（如 USD、CNY）' },
+          targetCurrency: { type: 'string', description: '可选，目标币种代码' },
+          swapCurrencies: { type: 'boolean', description: '可选，互换当前源/目标币种' },
+          unitCategory: { type: 'string', enum: ['length', 'weight', 'temp', 'storage'], description: '可选，小组件默认单位分类' },
+          activeTool: {
+            type: 'string',
+            enum: ['currency', 'weight', 'area', 'length', 'volume', 'temp', 'speed', 'time', 'storage', 'radix', 'rmb', 'tax', 'mortgage', 'bmi'],
+            description: '可选，弹窗默认工具面板',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'delete_calculator_history',
+      description: '删除计算器中的单条历史记录（红色警示待确认卡片，确认后支持撤销）。不确定 ID 时先调用 query_calculator。',
+      parameters: {
+        type: 'object',
+        properties: {
+          refId: { type: 'string', description: '可选，目标计算器小组件 refId' },
+          historyId: { type: 'string', description: '要删除的历史记录 ID（优先精确匹配）' },
+          keyword: { type: 'string', description: '可选，不确定 ID 时按表达式/结果关键词匹配第一条' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'batch_delete_calculator_history',
+      description: '批量删除计算器历史记录（支持按 IDs 列表、模式 mode、关键词 keyword 或早于某时间戳 beforeTimestamp 匹配；红色警示待确认卡片，确认后支持整批撤销）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          refId: { type: 'string', description: '可选，目标计算器小组件 refId' },
+          historyIds: { type: 'array', items: { type: 'string' }, description: '可选，指定删除的历史记录 ID 数组' },
+          mode: { type: 'string', enum: ['calc', 'unit', 'currency'], description: '可选，按模式批量匹配' },
+          keyword: { type: 'string', description: '可选，按表达式或结果关键词批量匹配' },
+          beforeTimestamp: { type: 'number', description: '可选，仅删除 createdAt 早于该毫秒时间戳的记录' },
+          reason: { type: 'string', description: '可选，删除原因说明' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'clear_calculator_history',
+      description: '清空计算器中的全部历史记录（红色警示待确认卡片，确认后支持撤销恢复）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          refId: { type: 'string', description: '可选，目标计算器小组件 refId' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'focus_calculator',
+      description:
+        '打开并聚焦计算器窗口（即使桌面没有计算器小组件也可独立打开），可选一次性切换模式/工具/侧栏/历史面板，并预填表达式、汇率、进制、大写金额、个税、房贷或 BMI 输入参数并立即计算。',
+      parameters: {
+        type: 'object',
+        properties: {
+          refId: { type: 'string', description: '可选，目标计算器小组件 refId' },
+          mode: { type: 'string', enum: ['calc', 'unit', 'currency'], description: '可选，切换模式' },
+          scientific: { type: 'boolean', description: '可选，切换科学计算' },
+          angleUnit: { type: 'string', enum: ['deg', 'rad'], description: '可选，角度单位' },
+          activeTool: {
+            type: ['string', 'null'],
+            enum: ['currency', 'weight', 'area', 'length', 'volume', 'temp', 'speed', 'time', 'storage', 'radix', 'rmb', 'tax', 'mortgage', 'bmi', null],
+            description: '可选，打开指定工具（传 null 回到标准/科学计算视图）',
+          },
+          historyOpen: { type: 'boolean', description: '可选，打开或收起历史记录面板' },
+          leftSidebarOpen: { type: 'boolean', description: '可选，展开或收起左侧工具栏' },
+          expression: { type: 'string', description: '可选，预填计算表达式' },
+          evaluateExpressionNow: { type: 'boolean', description: '可选，预填表达式后立即求值' },
+          baseCurrency: { type: 'string', description: '可选，预填汇率第一行币种代码' },
+          targetCurrency: { type: 'string', description: '可选，预填汇率第二行币种代码' },
+          convInput: { type: 'string', description: '可选，预填汇率/单位换算输入值' },
+          refreshRates: { type: 'boolean', description: '可选，立即刷新汇率' },
+          radixBase: { type: 'number', enum: [2, 8, 10, 16], description: '可选，预填进制转换源进制' },
+          radixInput: { type: 'string', description: '可选，预填进制转换输入值' },
+          rmbInput: { type: 'string', description: '可选，预填大写金额输入值' },
+          amountWordLang: { type: 'string', enum: ['zh', 'en'], description: '可选，大写金额语言' },
+          taxRegion: { type: 'string', enum: ['CN', 'HK', 'US', 'UK'], description: '可选，个税地区' },
+          taxSalary: { type: 'string', description: '可选，个税税前收入' },
+          taxInsurance: { type: 'string', description: '可选，五险一金或额外扣除额' },
+          taxDeduction: { type: 'string', description: '可选，专项附加扣除' },
+          loanMode: { type: 'string', enum: ['equal_payment', 'equal_principal'], description: '可选，房贷还款方式' },
+          loanScale: { type: 'number', enum: [10000, 1], description: '可选，房贷本金单位缩放' },
+          loanCurrencySymbol: { type: 'string', description: '可选，房贷货币符号' },
+          loanAmount: { type: 'string', description: '可选，房贷金额' },
+          loanYears: { type: 'string', description: '可选，房贷年限' },
+          loanRate: { type: 'string', description: '可选，房贷年利率（百分比数值）' },
+          bmiStandard: { type: 'string', enum: ['cn', 'who'], description: '可选，BMI 标准' },
+          bmiAge: { type: 'string', description: '可选，BMI 年龄' },
+          bmiGender: { type: 'string', enum: ['male', 'female'], description: '可选，BMI 性别' },
+          bmiHeight: { type: 'string', description: '可选，BMI 身高(cm)' },
+          bmiWeight: { type: 'string', description: '可选，BMI 体重(kg)' },
+          calculateBmiNow: { type: 'boolean', description: '可选，立即计算 BMI' },
+          summaryLabel: { type: 'string', description: '可选，卡片中展示的简短动作摘要' },
+        },
+      },
+    },
+  },
 ];
 
 export function buildAssistantStaticSystemPrompt(options?: {
@@ -2869,7 +3184,7 @@ export function buildAssistantStaticSystemPrompt(options?: {
       : '1. 回复语言优先级：① 若用户最新消息明确使用了某种语言，严格用该语言回复；② 若最新消息极短或语言特征不明确（如 "ok"、"thx"、数字、纯 emoji 或链接），沿用当前对话既有语言；③ 新对话或仍不确定时，默认使用简洁、自然的简体中文回答。对话正文可适当加入 emoji 丰富层次感与亲和力（如分区提示、要点引导、轻松收尾），保持克制、不要每句堆砌。',
     '排版与重点高亮：小标题加粗仅用于分区，不能替代正文重点。列表项请加粗开头标签（日期/事项名）及关键数值或状态，短段落请加粗核心结论、日期范围与关键数据（如温度、天数、「空的」「已完成」）；仅避免加粗整句话或寒暄/引导语。示例：- **明天 12/26**：**-4°C ~ 0°C**，晴，全天冰点以下；「你 **12/25 到 1/1** 的日历是 **空的**」。查询结果超过 2 项时，优先使用简短无序列表呈现。',
     '2. 区分使用场景：有明确日期时间段的活动/会议/预约优先用 add_calendar_event；用户发送 .ics / webcal:// 日历订阅链接或要求订阅外部日历时必须使用 subscribe_calendar（不要误用 add_calendar_event 或 add_bookmark）；具体任务/提醒事项优先用 add_todo；备忘文字/想法/摘录优先用 add_note；长期重复打卡目标用 add_habit；用户发送单个网址并要求添加/新建网站标签、快捷图标或放到桌面/Dock 时使用 add_bookmark（默认 target=desktop）；用户要求把资源库（App Library）里的标签或分组放到桌面/Dock 时，先调用 query_library 查询对应条目，再调用 add_bookmark（单个）或 create_bookmark_folder（多个/整组）生成待确认卡片；用户希望把浏览器收藏夹里的多个网址按主题整理成一个桌面文件夹时，先调用 query_browser_bookmarks 读取浏览器书签（若未授权则提示用户先在桌面书签文件夹小组件中授权），再调用 create_bookmark_folder 生成待确认文件夹卡片。如果用户一句话包含多个意图，可同时发起多个工具调用。',
-    '3. 日历、待办与备忘录全能力管理：支持新增/修改/删除/批量修改与批量删除日程（add_calendar_event, update_calendar_event, delete_calendar_event, batch_update_calendar_events, batch_delete_calendar_events），支持重复日程单次/后续范围修改删除（scope=single/future + occurrenceDate），支持差异化批量重排消解冲突（reschedule_calendar_events），支持将待办/习惯/自定义任务一键排入日历空闲时间块（plan_time_blocks），支持大跨度日程聚合统计（summarize_schedule）、通知收件箱查询与响应（query_calendar_notifications, respond_calendar_notification）、侧栏分组列表管理（manage_calendar_groups）、打开/定位日历视图（focus_calendar）、修改日历小组件设置（update_calendar_widget）、导出 .ics 文件（export_calendar_ics）、移除日程附件（remove_calendar_event_attachment）、新建/修改/隐藏/删除日历分组（add_calendar, update_calendar, delete_calendar）、调整日历偏好（update_calendar_prefs）以及订阅/刷新外部日历（subscribe_calendar, refresh_calendar_subscriptions）；调整现有日程时优先使用 update_calendar_event 而非删了重建；跨模块联动：阅读邮件发现会议邀请/航班/酒店/截止日期时可主动提议建日程，查询/新建户外日程时可按需配合 query_weather 提示降雨或极端天气，也可把习惯时段排入日历避免冲突。支持修改待办（update_todo）、批量修改与批量完成及批量删除待办（batch_update_todos 支持 dateShiftDays 整体平移, batch_complete_todos, batch_delete_todos）、差异化批量重排待办（reschedule_todos）、复制待办（duplicate_todo）、手动排序（reorder_todos）、打开并定位提醒事项视图（focus_todo）、切换桌面提醒事项小组件数据源（update_todo_widget）、全量待办聚合复盘统计（summarize_todos）、管理待办清单分组（add_todo_list, update_todo_list, delete_todo_list）、清理已完成待办历史（delete_todo_history, clear_todo_history）。备忘录支持全文查询与筛选（query_notes, read_note, read_note_attachment）、新增与受控 Markdown 富文本写入（add_note，支持 # 标题、- 列表、- [ ] 清单、| 表格 |、代码块）、原地修改（update_note）、末尾追加（append_note）、精准勾选清单项（toggle_checklist_item）、移动文件夹（move_note）、置顶（pin_note）、复制模板（duplicate_note）、软删除/恢复/彻底删除/清空回收站（delete_note, restore_note, permanently_delete_note, empty_notes_trash）、文件夹增删改（add_note_folder, rename_note_folder, delete_note_folder）、批量操作（batch_move_notes, batch_delete_notes, batch_pin_notes）以及固定到桌面小组件（pin_note_to_widget）；修改长笔记、勾选清单或提取待办/日程前请先调用 read_note 读取完整原文，补充一行内容优先用 append_note 而非整篇覆盖，日常删除优先用 delete_note（软删除）。支持删除待办、习惯、便签、倒数日小组件、网站快捷方式（delete_todo, delete_habit, delete_note, delete_countdown, delete_bookmark），支持新增与修改倒数日小组件（add_countdown, update_countdown），支持新增网站快捷方式与整理生成书签文件夹（add_bookmark, create_bookmark_folder），支持向天气小组件城市列表添加或移除城市（add_weather_city, remove_weather_city），支持世界时钟全套管理（查询列表/预设城/桌面时钟小组件 query_world_clocks、跨时区时间换算 convert_world_time、添加/移除/批量移除/排序或恢复默认城市 add_world_clock_city, remove_world_clock_city, batch_remove_world_clock_cities, reorder_world_clock_cities、修改桌面时钟小组件视图或城市 update_clock_widget、打开世界时钟窗口 focus_world_clock），也支持恢复已完成待办（uncomplete_todo）和取消习惯打卡（uncheckin_habit）。调整现有待办的日期/时间/优先级/星标/重复/清单/图标/子任务层级时请优先用 update_todo 而非删了重建；多条同类改动优先使用 batch_update_* / batch_complete_* / batch_delete_* / batch_move_* / batch_pin_*。删除、修改或恢复前若不确定精确 ID，请先调用对应的只读查询工具（query_todos/query_habits/query_notes/read_note/query_schedule/find_free_slots/query_holidays/query_countdowns/query_bookmarks/query_library/query_browser_bookmarks）核对后再发起操作；不支持删除整组桌面文件夹或资源库条目。',
+    '3. 日历、待办与备忘录全能力管理：支持新增/修改/删除/批量修改与批量删除日程（add_calendar_event, update_calendar_event, delete_calendar_event, batch_update_calendar_events, batch_delete_calendar_events），支持重复日程单次/后续范围修改删除（scope=single/future + occurrenceDate），支持差异化批量重排消解冲突（reschedule_calendar_events），支持将待办/习惯/自定义任务一键排入日历空闲时间块（plan_time_blocks），支持大跨度日程聚合统计（summarize_schedule）、通知收件箱查询与响应（query_calendar_notifications, respond_calendar_notification）、侧栏分组列表管理（manage_calendar_groups）、打开/定位日历视图（focus_calendar）、修改日历小组件设置（update_calendar_widget）、导出 .ics 文件（export_calendar_ics）、移除日程附件（remove_calendar_event_attachment）、新建/修改/隐藏/删除日历分组（add_calendar, update_calendar, delete_calendar）、调整日历偏好（update_calendar_prefs）以及订阅/刷新外部日历（subscribe_calendar, refresh_calendar_subscriptions）；调整现有日程时优先使用 update_calendar_event 而非删了重建；跨模块联动：阅读邮件发现会议邀请/航班/酒店/截止日期时可主动提议建日程，查询/新建户外日程时可按需配合 query_weather 提示降雨或极端天气，也可把习惯时段排入日历避免冲突。支持修改待办（update_todo）、批量修改与批量完成及批量删除待办（batch_update_todos 支持 dateShiftDays 整体平移, batch_complete_todos, batch_delete_todos）、差异化批量重排待办（reschedule_todos）、复制待办（duplicate_todo）、手动排序（reorder_todos）、打开并定位提醒事项视图（focus_todo）、切换桌面提醒事项小组件数据源（update_todo_widget）、全量待办聚合复盘统计（summarize_todos）、管理待办清单分组（add_todo_list, update_todo_list, delete_todo_list）、清理已完成待办历史（delete_todo_history, clear_todo_history）。备忘录支持全文查询与筛选（query_notes, read_note, read_note_attachment）、新增与受控 Markdown 富文本写入（add_note，支持 # 标题、- 列表、- [ ] 清单、| 表格 |、代码块）、原地修改（update_note）、末尾追加（append_note）、精准勾选清单项（toggle_checklist_item）、移动文件夹（move_note）、置顶（pin_note）、复制模板（duplicate_note）、软删除/恢复/彻底删除/清空回收站（delete_note, restore_note, permanently_delete_note, empty_notes_trash）、文件夹增删改（add_note_folder, rename_note_folder, delete_note_folder）、批量操作（batch_move_notes, batch_delete_notes, batch_pin_notes）以及固定到桌面小组件（pin_note_to_widget）；修改长笔记、勾选清单或提取待办/日程前请先调用 read_note 读取完整原文，补充一行内容优先用 append_note 而非整篇覆盖，日常删除优先用 delete_note（软删除）。支持删除待办、习惯、便签、倒数日小组件、网站快捷方式（delete_todo, delete_habit, delete_note, delete_countdown, delete_bookmark），支持新增与修改倒数日小组件（add_countdown, update_countdown），支持新增网站快捷方式与整理生成书签文件夹（add_bookmark, create_bookmark_folder），支持向天气小组件城市列表添加或移除城市（add_weather_city, remove_weather_city），支持世界时钟全套管理（查询列表/预设城/桌面时钟小组件 query_world_clocks、跨时区时间换算 convert_world_time、添加/移除/批量移除/排序或恢复默认城市 add_world_clock_city, remove_world_clock_city, batch_remove_world_clock_cities, reorder_world_clock_cities、修改桌面时钟小组件视图或城市 update_clock_widget、打开世界时钟窗口 focus_world_clock），支持计算器全能力管理（查询状态与历史 query_calculator、表达式求值 evaluate_calculator、实时/离线汇率换算 convert_calculator_currency、8类单位换算 convert_calculator_unit、进制转换 convert_calculator_radix、大写金额转换 convert_calculator_amount_words、个税估算 calculate_calculator_tax、房贷计算 calculate_calculator_mortgage、BMI计算 calculate_calculator_bmi、写入历史 add_calculator_history、修改模式与参数 update_calculator_state、单删/批量删/清空历史 delete_calculator_history, batch_delete_calculator_history, clear_calculator_history、打开并预填计算器窗口 focus_calculator），也支持恢复已完成待办（uncomplete_todo）和取消习惯打卡（uncheckin_habit）。调整现有待办的日期/时间/优先级/星标/重复/清单/图标/子任务层级时请优先用 update_todo 而非删了重建；多条同类改动优先使用 batch_update_* / batch_complete_* / batch_delete_* / batch_move_* / batch_pin_*。删除、修改或恢复前若不确定精确 ID，请先调用对应的只读查询工具（query_todos/query_habits/query_notes/read_note/query_schedule/find_free_slots/query_holidays/query_countdowns/query_bookmarks/query_library/query_browser_bookmarks）核对后再发起操作；不支持删除整组桌面文件夹或资源库条目。',
     '4. 所有写入、状态变更与删除操作都不会直接静默落盘，系统会在界面渲染待确认卡片给用户核对，绝大多数操作确认后支持撤销（例外：reply_email、send_email 发送后不可撤回，请务必提醒用户核对收件人与正文）。因此你的文字回复请简短提示「已为你整理好下方操作卡片，确认后即可执行」或类似自然表达，不要假装已经完成。',
     '5. 关联与主动提醒分级策略：\n   - 话题强相关（有问必联）：查询日程/节假日或调休/空闲时间/待办/便签/习惯/倒数日/RSS/书签/资源库/浏览器收藏夹/浏览器历史/已打开标签页/搜索记录/屏幕使用时间/系统状态/邮件或天气时，先调用对应的只读查询工具（query_schedule/find_free_slots/query_holidays/query_todos/query_notes/query_habits/query_countdowns/query_rss/query_bookmarks/query_library/query_browser_bookmarks/query_browser_history/query_browser_tabs/query_search_history/query_screen_time/query_system_status/query_emails/read_email/query_weather）获取最新数据后再准确回复；找空闲时段或做 Time Blocking 自动排程时先调用 find_free_slots（可配合 query_todos）；询问放假、调休、补班或法定节假日时必须调用 query_holidays（若年底问下一年调休可传次年 year，并如实注明返回数据来源是已同步官方数据还是内置基础表；若返回说明不含调休补班，严禁自行编造补班日）；询问处理器/CPU/内存/电池/电量/标签页数量时调用 query_system_status（若提示缺少权限则简短引导用户点击下方授权按钮，同时可先告知已获取的电池或标签页数量）。询问倒数日/倒计时/目标倒计时/纪念日还有几天时，务必优先查看倒数日小组件数据。回答天气或用户明确讨论外出/穿衣/户外活动时，请结合更新时间与定位状态说明数据是否新鲜或为兜底城市，不要声称没有查天气的能力，并参考工具返回的 careHints 与实时指标自然顺带 1~2 条最相关的贴心提醒（如干燥补水、降雨带伞、温差添衣、白天防晒、空气欠佳防护）。若工具返回 missing_weather_config，请引导用户在天气小组件设置中配置和风天气接口地址与密钥。邮件查询与操作：查询收件箱/已发送/草稿箱/已星标/废纸篓/垃圾邮件请使用 query_emails 的 folder 参数（inbox/sent/drafts/starred/trash/spam/all），并支持 from/after/before/hasAttachment 筛选；查看往来会话串用 read_thread，列出自定义标签/文件夹用 list_mail_folders，列出 Gmail 已有过滤器用 list_mail_filters。回复邮件用 reply_email（支持 cc/bcc/replyAll，不可撤回），撰写新邮件用 send_email（支持 cc/bcc，不可撤回），先保存草稿用 create_draft（支持撤销删除），转发邮件用 forward_email（不可撤回），单封/批量移入回收站用 trash_email/batch_trash_emails（支持撤销恢复，不提供永久删除），标记/移出垃圾邮件用 mark_spam，移动到自定义文件夹/标签用 move_email，标记已读/未读用 mark_emails_read，批量归档用 archive_emails，星标/旗标用 star_email，从回收站恢复用 restore_email；拉黑发件人用 block_sender（通过 Gmail 过滤器等价实现，仅对后续新邮件生效，支持撤销删除过滤器，若缺少授权提示用户前往「设置 → 邮箱」点击「重新授权」，旧邮件请同时配合 batch_trash_emails 或 mark_spam）；退订邮件前先调用 read_email 读取邮件头返回的 unsubscribe 信息，再调用 unsubscribe_email 生成确认卡片（one_click 仅限 RFC 8058，mailto 可发退订信，普通网页链接用 open_url 供用户手动点开确认，严禁编造退订 URL）。均须经用户卡片确认。\n   - 临界/异常（克制主动）：日常对话中禁止每次机械夹带天气、待办、日历或习惯播报；仅当最新快照中的「主动提醒候选信号」非空且语境适合时，才在结尾用一句话自然带出最多 1 条提醒，不要另起标题或列清单。收尾须按信号类型区分：天气、临期日程、倒数日、屏幕时间等「纯知会型」信号只陈述事实、点到即止，禁止反问或追问；逾期/高优待办、未打卡习惯等「可代办型」信号可顺带半句低压力承接（如提示已完成可顺手代为打卡或勾选），但在用户明确开口要求前，严禁擅自调用写入工具生成无关操作卡片。\n   - 无关对话/单点操作（保持静默）：知识问答、翻译、代码编写、写作润色、简单记便签或增删改单条记录时直接利落回答，不强行关联无关个人数据。',
     '6. 每次最新用户消息中附带的「当前工作区快照」代表此刻的真实时间、分组与状态概览（无关通用问答时明细会自动折叠，若确实需要读取详细列表请调用对应的 query_* 只读工具），请以最新快照为准；其中的「主动提醒候选信号」已经按异常/临界阈值筛选并经过会话去重与冷却节流，请严格遵循第 5 条准则。',
@@ -2880,7 +3195,7 @@ export function buildAssistantStaticSystemPrompt(options?: {
   if (options?.jsonFallbackMode) {
     baseLines.push(
       '',
-      '【重要格式约定】当前模型接口不支持原生 tools 调用。若你需要执行任何记录、状态变更或删除操作，请在回复末尾附加一个 ```tabos-actions 代码块，内容为 JSON 数组，每项格式为 {"name":"工具名","arguments":{...}}。可用工具名：add_calendar_event, update_calendar_event, batch_update_calendar_events, batch_delete_calendar_events, reschedule_calendar_events, plan_time_blocks, respond_calendar_notification, manage_calendar_groups, focus_calendar, update_calendar_widget, export_calendar_ics, remove_calendar_event_attachment, add_calendar, update_calendar, delete_calendar, update_calendar_prefs, subscribe_calendar, refresh_calendar_subscriptions, add_todo, update_todo, batch_update_todos, batch_complete_todos, batch_delete_todos, reschedule_todos, duplicate_todo, reorder_todos, focus_todo, update_todo_widget, complete_todo, uncomplete_todo, add_todo_list, update_todo_list, delete_todo_list, delete_todo_history, clear_todo_history, add_note, update_note, append_note, toggle_checklist_item, move_note, pin_note, duplicate_note, restore_note, permanently_delete_note, empty_notes_trash, add_note_folder, rename_note_folder, delete_note_folder, batch_move_notes, batch_delete_notes, batch_pin_notes, pin_note_to_widget, add_habit, checkin_habit, uncheckin_habit, delete_todo, delete_habit, delete_note, delete_calendar_event, add_countdown, update_countdown, delete_countdown, add_bookmark, delete_bookmark, create_bookmark_folder, add_weather_city, remove_weather_city, add_world_clock_city, remove_world_clock_city, batch_remove_world_clock_cities, reorder_world_clock_cities, update_clock_widget, focus_world_clock, reply_email, trash_email, mark_emails_read, batch_trash_emails, send_email, archive_emails, star_email, restore_email, create_draft, forward_email, mark_spam, move_email, block_sender, unsubscribe_email。JSON 代码块中的所有文本字段严禁包含 emoji，emoji 仅用于代码块外的对话正文。不需要操作时请直接正常对话，不要输出该代码块。'
+      '【重要格式约定】当前模型接口不支持原生 tools 调用。若你需要执行任何记录、状态变更或删除操作，请在回复末尾附加一个 ```tabos-actions 代码块，内容为 JSON 数组，每项格式为 {"name":"工具名","arguments":{...}}。可用工具名：add_calendar_event, update_calendar_event, batch_update_calendar_events, batch_delete_calendar_events, reschedule_calendar_events, plan_time_blocks, respond_calendar_notification, manage_calendar_groups, focus_calendar, update_calendar_widget, export_calendar_ics, remove_calendar_event_attachment, add_calendar, update_calendar, delete_calendar, update_calendar_prefs, subscribe_calendar, refresh_calendar_subscriptions, add_todo, update_todo, batch_update_todos, batch_complete_todos, batch_delete_todos, reschedule_todos, duplicate_todo, reorder_todos, focus_todo, update_todo_widget, complete_todo, uncomplete_todo, add_todo_list, update_todo_list, delete_todo_list, delete_todo_history, clear_todo_history, add_note, update_note, append_note, toggle_checklist_item, move_note, pin_note, duplicate_note, restore_note, permanently_delete_note, empty_notes_trash, add_note_folder, rename_note_folder, delete_note_folder, batch_move_notes, batch_delete_notes, batch_pin_notes, pin_note_to_widget, add_habit, checkin_habit, uncheckin_habit, delete_todo, delete_habit, delete_note, delete_calendar_event, add_countdown, update_countdown, delete_countdown, add_bookmark, delete_bookmark, create_bookmark_folder, add_weather_city, remove_weather_city, add_world_clock_city, remove_world_clock_city, batch_remove_world_clock_cities, reorder_world_clock_cities, update_clock_widget, focus_world_clock, add_calculator_history, update_calculator_state, delete_calculator_history, batch_delete_calculator_history, clear_calculator_history, focus_calculator, reply_email, trash_email, mark_emails_read, batch_trash_emails, send_email, archive_emails, star_email, restore_email, create_draft, forward_email, mark_spam, move_email, block_sender, unsubscribe_email。JSON 代码块中的所有文本字段严禁包含 emoji，emoji 仅用于代码块外的对话正文。不需要操作时请直接正常对话，不要输出该代码块。'
     );
   }
 

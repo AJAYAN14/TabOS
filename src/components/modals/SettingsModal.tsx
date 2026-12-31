@@ -5,6 +5,7 @@ import {
   Cloud,
   Cpu,
   Image as ImageIcon,
+  Keyboard,
   Mail,
   Palette,
   Search,
@@ -34,6 +35,7 @@ import { MAC_APP_WINDOW_SIZE_CLASS, MacTrafficLights } from '../ui/Modal';
 import { AppearancePane } from './settings/AppearancePane';
 import { WallpaperPane } from './settings/WallpaperPane';
 import { GeneralPane } from './settings/GeneralPane';
+import { ShortcutsPane } from './settings/ShortcutsPane';
 import { AiSettingsPane } from './settings/AiSettingsPane';
 import { MailSettingsPane } from './settings/MailSettingsPane';
 import { AccountPane } from './settings/AccountPane';
@@ -49,6 +51,7 @@ export type SettingsTab =
   | 'appearance'
   | 'background'
   | 'general'
+  | 'shortcuts'
   | 'mail'
   | 'ai';
 
@@ -59,6 +62,7 @@ const SETTINGS_VALID_TABS = new Set<SettingsTab>([
   'appearance',
   'background',
   'general',
+  'shortcuts',
   'mail',
   'ai',
 ]);
@@ -372,6 +376,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         iconStyle: SETTINGS_NAV_ICON_STYLES.general,
       },
       {
+        id: 'shortcuts',
+        group: 1,
+        label: t.settingsNavShortcuts,
+        icon: <Keyboard className="h-[13px] w-[13px] text-white" strokeWidth={2.1} />,
+        iconStyle: SETTINGS_NAV_ICON_STYLES.shortcuts,
+      },
+      {
         id: 'mail',
         group: 1,
         label: t.settingsNavMail,
@@ -458,6 +469,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         keywords: `${t.settingsNavGeneral} ${t.onboardingReplayLabel} ${t.onboardingReplayDesc} onboarding welcome guide setup tour 引导 欢迎 向导 新手`,
       },
       {
+        id: 'shortcuts-config',
+        tab: 'shortcuts',
+        title: t.settingsNavShortcuts,
+        keywords: `${t.settingsNavShortcuts} ${t.shortcutsPageTitle} ${t.shortcutsResetAllBtn} shortcut hotkey keybind keyboard 快捷键 按键 自定义 恢复默认 键盘 组合键`,
+      },
+      {
         id: 'mail-config',
         tab: 'mail',
         title: t.mailSettingsTitle,
@@ -502,7 +519,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const canGoBack = historyIndex > 0;
   const canGoForward = historyIndex < navHistory.length - 1;
   const accountSelected = tab === 'account';
-  const hasOwnHero = tab === 'ai' || (tab === 'account' && Boolean(syncUser));
+  const hasOwnHero =
+    tab === 'ai' || tab === 'shortcuts' || (tab === 'account' && Boolean(syncUser));
   const showHeaderTitle = hasOwnHero || contentScrolled;
 
   return (
@@ -970,6 +988,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onReplayOnboarding={onReplayOnboarding}
                       onClose={onClose}
                     />
+                  )}
+                  {tab === 'shortcuts' && (
+                    <ShortcutsPane isDark={isDark} onStatusMsg={handleStatusMsg} />
                   )}
                   {tab === 'mail' && (
                     <MailSettingsPane isDark={isDark} onStatusMsg={handleStatusMsg} />

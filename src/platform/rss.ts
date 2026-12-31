@@ -1,5 +1,10 @@
 import type { RssFeedItem } from '../types';
-import { isExtensionEnv, isSafeHttpLikeUrl, requestHostOriginPermission } from './browser';
+import {
+  hasHostOriginPermission,
+  isExtensionEnv,
+  isSafeHttpLikeUrl,
+  requestHostOriginPermission,
+} from './browser';
 
 export interface PresetRssFeed {
   id: string;
@@ -110,10 +115,17 @@ export async function fetchRssFeed(
     return { items: [], error: 'invalid_url' };
   }
 
-  if (options?.requestPermissionIfNeeded && isExtensionEnv()) {
-    const granted = await requestHostOriginPermission(feedUrl);
-    if (!granted) {
-      return { items: [], error: 'permission_denied' };
+  if (isExtensionEnv()) {
+    if (options?.requestPermissionIfNeeded) {
+      const granted = await requestHostOriginPermission(feedUrl);
+      if (!granted) {
+        return { items: [], error: 'permission_denied' };
+      }
+    } else {
+      const granted = await hasHostOriginPermission(feedUrl);
+      if (!granted) {
+        return { items: [], error: 'permission_denied' };
+      }
     }
   }
 

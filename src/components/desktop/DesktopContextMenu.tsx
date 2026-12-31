@@ -92,7 +92,7 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
     action();
   };
 
-  const iconColorClass = systemDark ? 'text-white/75 group-hover/item:text-white' : 'text-[#5b6472] group-hover/item:text-white';
+  const iconColorClass = systemDark ? 'text-white/75' : 'text-[#5b6472]';
 
   const items: Array<{
     key: string;
@@ -106,7 +106,7 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
     {
       key: 'add-widget',
       label: t.editWidgetsEllipsis,
-      icon: <LayoutGrid className={`h-4 w-4 ${systemDark ? 'text-[#0a84ff]' : 'text-[#007aff]'} group-hover/item:text-white`} />,
+      icon: <LayoutGrid className={`h-4 w-4 ${systemDark ? 'text-[#0a84ff]' : 'text-[#007aff]'}`} />,
       onClick: onAddWidget,
     },
     ...(onOpenBookmarks
@@ -136,7 +136,7 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
       key: 'edit-mode',
       label: editMode ? t.exitEditMode : t.enterEditMode,
       icon: editMode ? (
-        <Check className={`h-4 w-4 ${systemDark ? 'text-[#0a84ff]' : 'text-[#007aff]'} group-hover/item:text-white`} />
+        <Check className={`h-4 w-4 ${systemDark ? 'text-[#0a84ff]' : 'text-[#007aff]'}`} />
       ) : (
         <LayoutGrid className={`h-4 w-4 ${iconColorClass}`} />
       ),
@@ -226,20 +226,20 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
         {items.map((item) => (
           <React.Fragment key={item.key}>
             {item.dividerBefore && (
-              <div className={`my-1 h-px ${systemDark ? 'bg-white/12' : 'bg-black/8'}`} />
+              <div className={`my-1 h-px ${systemDark ? 'bg-white/[0.08]' : 'bg-black/[0.07]'}`} />
             )}
             <button
               type="button"
               role="menuitem"
               onClick={() => runAction(item.onClick)}
-              className={`group/item flex w-full items-center gap-2.5 rounded-[9px] px-3 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${
+              className={`group/item flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${
                 item.danger
                   ? systemDark
-                    ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white'
-                    : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white'
+                    ? 'text-[#ff453a] hover:bg-[#ff453a]/16'
+                    : 'text-[#ff3b30] hover:bg-[#ff3b30]/10'
                   : systemDark
-                  ? 'hover:bg-[#0a84ff] hover:text-white'
-                  : 'hover:bg-[#007aff] hover:text-white'
+                  ? 'hover:bg-white/[0.1]'
+                  : 'hover:bg-black/[0.05]'
               }`}
             >
               <span className="flex h-4 w-4 shrink-0 items-center justify-center">
@@ -248,7 +248,7 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
               <span className="truncate">{item.label}</span>
             </button>
             {item.dividerAfter && (
-              <div className={`my-1 h-px ${systemDark ? 'bg-white/12' : 'bg-black/8'}`} />
+              <div className={`my-1 h-px ${systemDark ? 'bg-white/[0.08]' : 'bg-black/[0.07]'}`} />
             )}
           </React.Fragment>
         ))}

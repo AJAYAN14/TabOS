@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   Check,
-  ChevronDown,
   ChevronRight,
   CopyPlus,
   Layers,
@@ -197,12 +196,24 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
   };
 
   const menuSurfaceClass = systemDark ? 'text-white/92' : 'text-[#1c1c1e]';
-
   const itemHoverClass = systemDark
-    ? 'hover:bg-[#0a84ff] hover:text-white'
-    : 'hover:bg-[#007aff] hover:text-white';
+    ? 'hover:bg-white/[0.1] focus-visible:bg-white/[0.1]'
+    : 'hover:bg-black/[0.05] focus-visible:bg-black/[0.05]';
+  const itemActiveBgClass = systemDark ? 'bg-white/[0.1]' : 'bg-black/[0.05]';
+  const dividerClass = systemDark ? 'bg-white/[0.08]' : 'bg-black/[0.07]';
+  const submenuWidth = 176;
+  const subOnLeft =
+    typeof window !== 'undefined' &&
+    coords.left + 210 + submenuWidth + 6 > window.innerWidth - VIEWPORT_PADDING;
 
-  const dividerClass = systemDark ? 'bg-white/12' : 'bg-black/8';
+  const surfaceBg = systemDark ? 'rgba(32, 32, 36, 0.68)' : 'rgba(255, 255, 255, 0.72)';
+  const surfaceShadow = systemDark
+    ? '0 18px 36px rgba(0, 0, 0, 0.48)'
+    : '0 16px 32px rgba(15, 23, 42, 0.18)';
+  const surfaceBorder = systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)';
+  const surfaceInnerHighlight = systemDark
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
+    : 'inset 0 1px 0 rgba(255, 255, 255, 0.75)';
 
   return (
     <GlassSurface
@@ -214,22 +225,10 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
       squircle
       blurPx={24}
       saturate={190}
-      surfaceBackground={
-        systemDark ? 'rgba(32, 32, 36, 0.68)' : 'rgba(255, 255, 255, 0.72)'
-      }
-      shadow={
-        systemDark
-          ? '0 18px 36px rgba(0, 0, 0, 0.48)'
-          : '0 16px 32px rgba(15, 23, 42, 0.18)'
-      }
-      borderColor={
-        systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.08)'
-      }
-      innerHighlight={
-        systemDark
-          ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
-          : 'inset 0 1px 0 rgba(255, 255, 255, 0.75)'
-      }
+      surfaceBackground={surfaceBg}
+      shadow={surfaceShadow}
+      borderColor={surfaceBorder}
+      innerHighlight={surfaceInnerHighlight}
       contentClassName={`p-1.5 ${menuSurfaceClass}`}
       onMouseDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => {
@@ -252,7 +251,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
           type="button"
           role="menuitem"
           onClick={() => runAction(() => onEditWidget(item))}
-          className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+          className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
         >
           <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 opacity-80" />
           <span className="truncate">{editMenuLabel}</span>
@@ -264,7 +263,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
           type="button"
           role="menuitem"
           onClick={() => runAction(() => onEditStack(item))}
-          className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+          className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
         >
           <Layers className="h-3.5 w-3.5 shrink-0 opacity-80" />
           <span className="truncate">{t.stackEditMenu}</span>
@@ -276,7 +275,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
           type="button"
           role="menuitem"
           onClick={() => runAction(() => onReplaceWidget(item))}
-          className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+          className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
         >
           <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 opacity-80" />
           <span className="truncate">{t.widgetReplace}</span>
@@ -284,17 +283,23 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
       )}
 
       {onMergeIntoStack && (
-        <div className="space-y-0.5">
+        <div
+          className="relative"
+          onMouseEnter={() => {
+            if (stackTargets.length > 0) setStackListOpen(true);
+          }}
+          onMouseLeave={() => setStackListOpen(false)}
+        >
           <button
             type="button"
             role="menuitem"
             aria-expanded={stackTargets.length > 0 ? stackListOpen : undefined}
             disabled={stackTargets.length === 0}
             onClick={() => setStackListOpen((v) => !v)}
-            className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
+            className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors ${
               stackTargets.length === 0
                 ? 'opacity-45 cursor-default'
-                : `cursor-pointer ${itemHoverClass}`
+                : `cursor-pointer ${stackListOpen ? itemActiveBgClass : itemHoverClass}`
             }`}
           >
             <span className="flex items-center gap-2.5 truncate">
@@ -303,31 +308,41 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
                 {stackTargets.length === 0 ? t.stackNoCompatible : t.stackInto}
               </span>
             </span>
-            {stackTargets.length > 0 &&
-              (stackListOpen ? (
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-75" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-75" />
-              ))}
+            {stackTargets.length > 0 && (
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-55" />
+            )}
           </button>
 
           {stackListOpen && stackTargets.length > 0 && (
             <div
-              className={`ml-2 space-y-0.5 rounded-[10px] p-1 max-h-[180px] overflow-y-auto ${
-                systemDark ? 'bg-white/6' : 'bg-black/[0.04]'
-              }`}
+              className={`absolute top-0 z-20 ${subOnLeft ? 'right-full pr-1' : 'left-full pl-1'}`}
+              style={{ width: submenuWidth }}
             >
-              {stackTargets.map((target) => (
-                <button
-                  key={target.id}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => runAction(() => onMergeIntoStack(item, target.id))}
-                  className={`flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
-                >
-                  <span className="truncate">{target.label}</span>
-                </button>
-              ))}
+              <GlassSurface
+                role="menu"
+                theme={systemDark ? 'dark' : 'light'}
+                radius={14}
+                squircle
+                blurPx={24}
+                saturate={190}
+                surfaceBackground={surfaceBg}
+                shadow={surfaceShadow}
+                borderColor={surfaceBorder}
+                innerHighlight={surfaceInnerHighlight}
+                contentClassName={`p-1.5 max-h-[240px] overflow-y-auto ${menuSurfaceClass}`}
+              >
+                {stackTargets.map((target) => (
+                  <button
+                    key={target.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => runAction(() => onMergeIntoStack(item, target.id))}
+                    className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+                  >
+                    <span className="truncate">{target.label}</span>
+                  </button>
+                ))}
+              </GlassSurface>
             </div>
           )}
         </div>
@@ -338,7 +353,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
           type="button"
           role="menuitem"
           onClick={() => runAction(() => onUnstackWidget(item))}
-          className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+          className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
         >
           <Ungroup className="h-3.5 w-3.5 shrink-0 opacity-80" />
           <span className="truncate">{t.stackUnstack}</span>
@@ -370,7 +385,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
                       }
                     })
                   }
-                  className={`flex w-full items-center justify-between gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+                  className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
                 >
                   <span>{sizeLabels[opt.key]}</span>
                   {active && <Check className="h-3.5 w-3.5 shrink-0 stroke-[2.4]" />}
@@ -387,7 +402,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
         type="button"
         role="menuitem"
         onClick={() => runAction(onToggleEditMode)}
-        className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+        className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
       >
         {editMode ? (
           <Check className="h-3.5 w-3.5 shrink-0 opacity-80" />
@@ -401,10 +416,10 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
         type="button"
         role="menuitem"
         onClick={() => runAction(() => onRemoveWidget(item))}
-        className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors cursor-pointer ${
+        className={`flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${
           systemDark
-            ? 'text-[#ff453a] hover:bg-[#ff453a] hover:text-white'
-            : 'text-[#ff3b30] hover:bg-[#ff3b30] hover:text-white'
+            ? 'text-[#ff453a] hover:bg-[#ff453a]/16 focus-visible:bg-[#ff453a]/16'
+            : 'text-[#ff3b30] hover:bg-[#ff3b30]/10 focus-visible:bg-[#ff3b30]/10'
         }`}
       >
         <Trash2 className="h-3.5 w-3.5 shrink-0" />

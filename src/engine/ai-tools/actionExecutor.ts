@@ -1,5 +1,6 @@
 import type {
   BookmarkData,
+  CalculatorWidgetData,
   CalendarWidgetData,
   ClockData,
   CountdownWidgetData,
@@ -26,7 +27,7 @@ import {
   normalizeHexColor,
   syncCountdownDateItemsPatch,
 } from './shared';
-import { collectCountdownWidgets } from './collectors';
+import { collectCalculatorWidgets, collectCountdownWidgets } from './collectors';
 
 export type AiActionStoreDeps = Pick<
   AppStore,
@@ -106,7 +107,109 @@ export type AiActionStoreDeps = Pick<
       | 'removeNoteFolder'
       | 'restoreNoteFolderSnapshot'
     >
-  >;
+  > & {
+    standaloneCalculatorData?: CalculatorWidgetData;
+    updateStandaloneCalculator?: (patch: Partial<CalculatorWidgetData>) => void;
+  };
+
+function applyCalculatorPatch(
+  store: AiActionStoreDeps,
+  targetKind: 'widget' | 'standalone',
+  refId: string | undefined,
+  patch: Partial<CalculatorWidgetData>
+): {
+  ok: boolean;
+  error?: string;
+  screenId?: string;
+  itemId?: string;
+  stackIndex?: number;
+  previous?: CalculatorWidgetData;
+} {
+  if (targetKind === 'widget') {
+    const widgets = collectCalculatorWidgets(store.screens ?? []);
+    const target =
+      (refId ? widgets.find((w) => w.refId === refId || w.itemId === refId) : undefined) ??
+      widgets[0];
+    if (!target) {
+      return { ok: false, error: '目标计算器小组件不存在' };
+    }
+    const screen = (store.screens ?? []).find((sc) => sc.id === target.screenId);
+    const item = screen?.layout.find((it) => it.id === target.itemId);
+    if (!screen || !item) {
+      return { ok: false, error: '目标计算器小组件不存在' };
+    }
+    if (typeof target.stackIndex === 'number') {
+      if (item.data.type !== 'stack' || !store.commitGridLayout) {
+        return { ok: false, error: '无法更新堆叠中的计算器小组件' };
+      }
+      const nextItems = item.data.items.map((child, idx) =>
+        idx === target.stackIndex && child.type === 'calculator'
+          ? { ...child, ...patch }
+          : child
+      );
+      const nextLayout = screen.layout.map((it) =>
+        it.id === item.id && it.data.type === 'stack'
+          ? { ...it, data: { ...it.data, items: nextItems } }
+          : it
+      );
+      store.commitGridLayout(screen.id, nextLayout);
+    } else {
+      if (item.data.type !== 'calculator' || !store.updateScreenItem) {
+        return { ok: false, error: '无法更新计算器小组件' };
+      }
+      store.updateScreenItem(screen.id, item.id, patch);
+    }
+    return {
+      ok: true,
+      screenId: target.screenId,
+      itemId: target.itemId,
+      stackIndex: target.stackIndex,
+      previous: target.data,
+    };
+  }
+  if (!store.updateStandaloneCalculator) {
+    return { ok: false, error: '当前环境不支持更新独立计算器' };
+  }
+  const previous = store.standaloneCalculatorData
+    ? {
+        ...store.standaloneCalculatorData,
+        history: store.standaloneCalculatorData.history
+          ? store.standaloneCalculatorData.history.map((h) => ({ ...h }))
+          : undefined,
+      }
+    : { type: 'calculator' as const };
+  store.updateStandaloneCalculator(patch);
+  return { ok: true, previous };
+}
+
+function readCalculatorData(
+  store: AiActionStoreDeps,
+  targetKind: 'widget' | 'standalone',
+  refId: string | undefined
+): {
+  data: CalculatorWidgetData;
+  screenId?: string;
+  itemId?: string;
+  stackIndex?: number;
+} | null {
+  if (targetKind === 'widget') {
+    const widgets = collectCalculatorWidgets(store.screens ?? []);
+    const target =
+      (refId ? widgets.find((w) => w.refId === refId || w.itemId === refId) : undefined) ??
+      widgets[0];
+    if (!target) return null;
+    return {
+      data: target.data,
+      screenId: target.screenId,
+      itemId: target.itemId,
+      stackIndex: target.stackIndex,
+    };
+  }
+  if (!store.standaloneCalculatorData) {
+    return { data: { type: 'calculator', mode: 'calc' } };
+  }
+  return { data: store.standaloneCalculatorData };
+}
 
 export function executeProposedAction(
   action: AiProposedAction,
@@ -2863,6 +2966,135 @@ export function executeProposedAction(
       return { ok: true };
     }
 
+    case 'add_calculator_history': {
+      const p = action.payload;
+      const resolved = readCalculatorData(store, p.targetKind, p.refId);
+      if (!resolved) return { ok: false, error: '目标计算器不存在' };
+      const prevHistory = resolved.data.history ?? [];
+      const newItem = {
+        id: p.historyId,
+        expression: p.expression,
+        result: p.result,
+        mode: p.mode,
+        createdAt: Date.now(),
+      };
+      const applied = applyCalculatorPatch(store, p.targetKind, p.refId, {
+        history: [newItem, ...prevHistory].slice(0, 50),
+      });
+      if (!applied.ok) return { ok: false, error: applied.error };
+      return {
+        ok: true,
+        undoData: {
+          type: 'remove_created_calculator_history',
+          targetKind: p.targetKind,
+          screenId: applied.screenId,
+          itemId: applied.itemId,
+          stackIndex: applied.stackIndex,
+          historyId: p.historyId,
+        },
+      };
+    }
+
+    case 'update_calculator_state': {
+      const p = action.payload;
+      const resolved = readCalculatorData(store, p.targetKind, p.refId);
+      if (!resolved) return { ok: false, error: '目标计算器不存在' };
+      const previous: Partial<Omit<CalculatorWidgetData, 'type' | 'history'>> = {
+        mode: resolved.data.mode,
+        scientific: resolved.data.scientific,
+        angleUnit: resolved.data.angleUnit,
+        baseCurrency: resolved.data.baseCurrency,
+        targetCurrency: resolved.data.targetCurrency,
+        unitCategory: resolved.data.unitCategory,
+        activeTool: resolved.data.activeTool,
+      };
+      const applied = applyCalculatorPatch(store, p.targetKind, p.refId, p.patch);
+      if (!applied.ok) return { ok: false, error: applied.error };
+      return {
+        ok: true,
+        undoData: {
+          type: 'revert_update_calculator_state',
+          targetKind: p.targetKind,
+          screenId: applied.screenId,
+          itemId: applied.itemId,
+          stackIndex: applied.stackIndex,
+          previous,
+        },
+      };
+    }
+
+    case 'delete_calculator_history': {
+      const p = action.payload;
+      const resolved = readCalculatorData(store, p.targetKind, p.refId);
+      if (!resolved) return { ok: false, error: '目标计算器不存在' };
+      const prevHistory = (resolved.data.history ?? []).map((h) => ({ ...h }));
+      const nextHistory = prevHistory.filter((h) => h.id !== p.historyId);
+      const applied = applyCalculatorPatch(store, p.targetKind, p.refId, { history: nextHistory });
+      if (!applied.ok) return { ok: false, error: applied.error };
+      return {
+        ok: true,
+        undoData: {
+          type: 'restore_calculator_history',
+          targetKind: p.targetKind,
+          screenId: applied.screenId,
+          itemId: applied.itemId,
+          stackIndex: applied.stackIndex,
+          previousHistory: prevHistory,
+        },
+      };
+    }
+
+    case 'batch_delete_calculator_history': {
+      const p = action.payload;
+      const selectedIds = new Set(p.items.filter((i) => i.selected).map((i) => i.id));
+      if (selectedIds.size === 0) return { ok: false, error: '未勾选要删除的历史记录' };
+      const resolved = readCalculatorData(store, p.targetKind, p.refId);
+      if (!resolved) return { ok: false, error: '目标计算器不存在' };
+      const prevHistory = (resolved.data.history ?? []).map((h) => ({ ...h }));
+      const nextHistory = prevHistory.filter((h) => !selectedIds.has(h.id));
+      const applied = applyCalculatorPatch(store, p.targetKind, p.refId, { history: nextHistory });
+      if (!applied.ok) return { ok: false, error: applied.error };
+      return {
+        ok: true,
+        undoData: {
+          type: 'restore_calculator_history',
+          targetKind: p.targetKind,
+          screenId: applied.screenId,
+          itemId: applied.itemId,
+          stackIndex: applied.stackIndex,
+          previousHistory: prevHistory,
+        },
+      };
+    }
+
+    case 'clear_calculator_history': {
+      const p = action.payload;
+      const resolved = readCalculatorData(store, p.targetKind, p.refId);
+      if (!resolved) return { ok: false, error: '目标计算器不存在' };
+      const prevHistory = (resolved.data.history ?? []).map((h) => ({ ...h }));
+      const applied = applyCalculatorPatch(store, p.targetKind, p.refId, { history: [] });
+      if (!applied.ok) return { ok: false, error: applied.error };
+      return {
+        ok: true,
+        undoData: {
+          type: 'restore_calculator_history',
+          targetKind: p.targetKind,
+          screenId: applied.screenId,
+          itemId: applied.itemId,
+          stackIndex: applied.stackIndex,
+          previousHistory: prevHistory,
+        },
+      };
+    }
+
+    case 'focus_calculator': {
+      if (typeof window !== 'undefined') {
+        const { summaryLabel: _label, ...request } = action.payload;
+        window.dispatchEvent(new CustomEvent('tabos:open-calculator', { detail: request }));
+      }
+      return { ok: true };
+    }
+
     case 'request_browser_permission':
       return { ok: false, error: '请在授权卡片中点击授予权限' };
 
@@ -3470,6 +3702,46 @@ export function revertProposedAction(
       }
       store.updateScreenItem(screen.id, item.id, undoData.previous);
       return { ok: true };
+    }
+
+    case 'remove_created_calculator_history': {
+      const refId =
+        undoData.screenId && undoData.itemId
+          ? typeof undoData.stackIndex === 'number'
+            ? `${undoData.screenId}:${undoData.itemId}:${undoData.stackIndex}`
+            : `${undoData.screenId}:${undoData.itemId}`
+          : undefined;
+      const resolved = readCalculatorData(store, undoData.targetKind, refId);
+      if (!resolved) return { ok: false, error: '目标计算器不存在' };
+      const nextHistory = (resolved.data.history ?? []).filter((h) => h.id !== undoData.historyId);
+      const applied = applyCalculatorPatch(store, undoData.targetKind, refId, {
+        history: nextHistory,
+      });
+      return applied.ok ? { ok: true } : { ok: false, error: applied.error };
+    }
+
+    case 'revert_update_calculator_state': {
+      const refId =
+        undoData.screenId && undoData.itemId
+          ? typeof undoData.stackIndex === 'number'
+            ? `${undoData.screenId}:${undoData.itemId}:${undoData.stackIndex}`
+            : `${undoData.screenId}:${undoData.itemId}`
+          : undefined;
+      const applied = applyCalculatorPatch(store, undoData.targetKind, refId, undoData.previous);
+      return applied.ok ? { ok: true } : { ok: false, error: applied.error };
+    }
+
+    case 'restore_calculator_history': {
+      const refId =
+        undoData.screenId && undoData.itemId
+          ? typeof undoData.stackIndex === 'number'
+            ? `${undoData.screenId}:${undoData.itemId}:${undoData.stackIndex}`
+            : `${undoData.screenId}:${undoData.itemId}`
+          : undefined;
+      const applied = applyCalculatorPatch(store, undoData.targetKind, refId, {
+        history: undoData.previousHistory.map((h) => ({ ...h })),
+      });
+      return applied.ok ? { ok: true } : { ok: false, error: applied.error };
     }
 
     case 'restore_trashed_email':

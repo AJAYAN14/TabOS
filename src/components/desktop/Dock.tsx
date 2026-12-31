@@ -623,6 +623,7 @@ export const Dock: React.FC<DockProps> = ({
 
   useLayoutEffect(() => {
     if (isMobile || typeof window === 'undefined') return;
+    let rafId: number | null = null;
     const syncViewport = () => {
       const nextW = window.innerWidth;
       const nextH = window.innerHeight;
@@ -630,13 +631,21 @@ export const Dock: React.FC<DockProps> = ({
         prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }
       );
     };
+    const scheduleSync = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        syncViewport();
+      });
+    };
     syncViewport();
-    window.addEventListener('resize', syncViewport);
+    window.addEventListener('resize', scheduleSync);
     const observer =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncViewport) : null;
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleSync) : null;
     observer?.observe(document.documentElement);
     return () => {
-      window.removeEventListener('resize', syncViewport);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleSync);
       observer?.disconnect();
     };
   }, [isMobile]);

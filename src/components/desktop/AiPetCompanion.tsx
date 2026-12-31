@@ -113,7 +113,17 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
   const petName = normalizeAiPetCallName(rawPetName);
   const userCallName = normalizeAiPetCallName(rawUserCallName);
   const petSizeRef = useRef(petSize);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const petNameRef = useRef(petName);
+
+  useEffect(() => {
+    if (visible) return;
+    const el = rootRef.current;
+    const active = document.activeElement;
+    if (el && active instanceof HTMLElement && el.contains(active)) {
+      active.blur();
+    }
+  }, [visible]);
   const userCallNameRef = useRef(userCallName);
   const isEnRef = useRef(lang === 'en');
   petNameRef.current = petName;
@@ -787,8 +797,9 @@ export const AiPetCompanion: React.FC<AiPetCompanionProps> = ({
 
   return (
     <div
+      ref={rootRef}
       data-ai-pet-layer="true"
-      aria-hidden={!visible}
+      inert={!visible || undefined}
       className={`pointer-events-none fixed inset-0 z-40 overflow-hidden select-none ${
         visible ? '' : 'hidden'
       }`}
