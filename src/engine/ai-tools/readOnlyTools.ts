@@ -32,7 +32,11 @@ import {
 } from '../../components/modals/notepad/notesUtils';
 import { loadImageFromDB } from '../../platform/storage';
 import type { AiToolCall } from '../../platform/ai';
-import { fetchWeatherSnapshot, searchWeatherCities } from '../../platform/weather';
+import {
+  canFetchAutoWeatherSilently,
+  fetchWeatherSnapshot,
+  searchWeatherCities,
+} from '../../platform/weather';
 import { fetchRssFeed } from '../../platform/rss';
 import {
   flattenBookmarkTree,
@@ -155,6 +159,24 @@ async function executeQueryWeatherTool(
       }
       return missingConfigPayload('尚未配置和风天气 API 凭证，请在天气小组件设置中填写接口地址与密钥');
     }
+    if (widget.locationMode === 'auto') {
+      const hasRealCoord = Boolean(widget.cached?.coord && !widget.cached.isFallbackLocation);
+      const allowed = await canFetchAutoWeatherSilently(hasRealCoord);
+      if (!allowed) {
+        if (widget.cached?.temp) {
+          return serializeWeatherSnapshot(widget.cached, nowMs, {
+            source: 'widget',
+            refreshed: false,
+            warning: '未获得定位授权且无真实缓存坐标，当前返回本地缓存数据',
+          });
+        }
+        return JSON.stringify({
+          ok: false,
+          reason: 'geolocation_permission_required',
+          message: '当前未授予浏览器定位权限，请先在天气小组件授权定位或在查询中指定城市名称',
+        });
+      }
+    }
     try {
       const fresh = await fetchWeatherSnapshot({
         locationMode: widget.locationMode,
@@ -245,6 +267,15 @@ async function executeQueryWeatherTool(
       return missingConfigPayload(
         '桌面未添加带缓存的天气小组件，且尚未配置和风天气 API 凭证，请在天气小组件设置中填写接口地址与密钥'
       );
+    }
+
+    const allowed = await canFetchAutoWeatherSilently(false);
+    if (!allowed) {
+      return JSON.stringify({
+        ok: false,
+        reason: 'geolocation_permission_required',
+        message: '当前未授予浏览器定位权限，请先指定要查询的城市名称',
+      });
     }
 
     try {

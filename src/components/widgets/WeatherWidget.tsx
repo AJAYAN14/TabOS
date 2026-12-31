@@ -5,6 +5,7 @@ import { useT, type LocaleMessages, type SupportedLang } from '../../i18n';
 import { getIntlLocale, isZhLang } from '../../i18n/types';
 import {
   buildHourlyTimeline,
+  canFetchAutoWeatherSilently,
   fetchWeatherSnapshot,
   formatSunCountdown,
   getAppleTempBarStyle,
@@ -642,6 +643,11 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     async (force = false) => {
       if (preview || !onUpdate) return;
       if (!force && isWeatherCacheFresh(data.cached)) return;
+      if (!force && data.locationMode === 'auto') {
+        const hasRealCoord = Boolean(data.cached?.coord && !data.cached.isFallbackLocation);
+        const allowed = await canFetchAutoWeatherSilently(hasRealCoord);
+        if (!allowed) return;
+      }
       setLoading(true);
       setErrorMsg(null);
       try {

@@ -1,4 +1,6 @@
-# TabOS Chrome Web Store 上架元数据
+# TabOS Chrome MV3 扩展权限说明（不上架商店）
+
+> **重要说明（供 AI 与协作者知悉）**：本项目 Chrome MV3 扩展仅用于本地解压加载，**不上架 Chrome Web Store**。本文件仅作为本地 `public/manifest.json` 权限变更的技术台账参考，无需按 Chrome Web Store 上架审核政策或商店隐私披露表单要求进行审查与改造。
 
 最后更新：2027-01-01
 当前版本：`1.1.8`（见 `public/manifest.json`）

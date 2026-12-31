@@ -17,6 +17,7 @@ import {
 import { isExtensionEnv } from '../../platform/browser';
 import { fetchRssFeed, PRESET_RSS_FEEDS } from '../../platform/rss';
 import {
+  canFetchAutoWeatherSilently,
   fetchWeatherSnapshot,
   isWeatherCacheFresh,
 } from '../../platform/weather';
@@ -44,19 +45,6 @@ const RSS_BG_TTL_MS = 15 * 60 * 1000;
 const BG_FETCH_RETRY_COOLDOWN_MS = 10 * 60 * 1000;
 const bgRefreshInFlightKeys = new Set<string>();
 const bgRefreshFailedAtByKey = new Map<string, number>();
-
-async function canFetchAutoWeatherSilently(hasCachedCoord: boolean): Promise<boolean> {
-  if (hasCachedCoord) return true;
-  if (typeof navigator === 'undefined' || !navigator.permissions?.query) {
-    return false;
-  }
-  try {
-    const status = await navigator.permissions.query({ name: 'geolocation' });
-    return status.state === 'granted';
-  } catch {
-    return false;
-  }
-}
 
 const DRUM_RESPONSE = 0.28;
 const DRUM_DAMPING = 0.95;
@@ -717,7 +705,8 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
           void (async () => {
             try {
               if (child.locationMode === 'auto') {
-                const allowed = await canFetchAutoWeatherSilently(Boolean(child.cached?.coord));
+                const hasRealCoord = Boolean(child.cached?.coord && !child.cached.isFallbackLocation);
+                const allowed = await canFetchAutoWeatherSilently(hasRealCoord);
                 if (!allowed) {
                   bgRefreshFailedAtByKey.set(taskKey, Date.now());
                   return;

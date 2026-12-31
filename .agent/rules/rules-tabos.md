@@ -17,7 +17,7 @@ description: "TabOS 项目专用开发约束：React 19 + TypeScript + Vite + Ta
      - **`chrome-extensions` Skill**（`C:\Users\AJIAN14\.gemini\config\skills\chrome-extensions\SKILL.md`）：凡涉及 `public/manifest.json`、`chrome.*` API、Service Worker（`src/extension/background.ts`）、新标签页/扩展界面或 Chrome Web Store 上架准备，必须先遵循 Manifest V3 最佳实践。
      - **`retrieving-developer-knowledge` Skill 与 `google-developer-knowledge` MCP Server**：涉及不确定的 `chrome.*` API 签名、Manifest 字段限额或 Chrome Web Store 政策时，优先调用 `search_documents` / `get_documents` / `answer_query` 检索最新官方文档（MCP 未连通时按 Skill 指南使用降级方式）。
      - **`Chrome DevTools` 插件 Skill 与 `chrome-devtools` MCP Server**（已配置 `--categoryExtensions --autoConnect`）：需要浏览器实机测试、扩展重载、Service Worker/页面调试、无障碍审计（`a11y-debugging`）或内存泄漏排查（`memory-leak-debugging`）时优先调用（每个新浏览器会话需在 `chrome://inspect/#remote-debugging` 允许远程调试）。
-     - **`CHROMEWEBSTORE.md` 维护要求**：当创建或修改 Chrome 扩展权限、隐私数据处理或准备上架发布时，遵循 `chrome-extensions` Skill 规范创建并维护 `CHROMEWEBSTORE.md`（记录权限理由与隐私政策说明）。
+     - **不上架 Chrome Web Store 说明**：本项目 Chrome 扩展**不上架 Chrome Web Store**，仅用于本地解压加载；审查与开发时无需按商店上架政策、商店表单或隐私政策披露要求过度约束，`CHROMEWEBSTORE.md` 仅作本地权限变更记录参考（非上架用途）。
 
 1. **双端统一构建必须时刻畅通**：
    - 本项目通过 `npm run build`（即 `tsc --noEmit && vite build && vite build --config vite.background.config.ts`）统一输出到 `dist/`；

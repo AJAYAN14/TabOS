@@ -329,100 +329,46 @@ const FALLBACK_BEIJING_COORD = '116.41,39.90';
 
 const HIGH_ACCURACY_THRESHOLD_METERS = 2_000;
 
+let inFlightGeolocationPromise: Promise<GeolocationPosition> | null = null;
+
+export async function canFetchAutoWeatherSilently(hasCachedCoord: boolean): Promise<boolean> {
+  if (hasCachedCoord) return true;
+  if (typeof navigator === 'undefined' || !navigator.permissions?.query) {
+    return false;
+  }
+  try {
+    const status = await navigator.permissions.query({ name: 'geolocation' });
+    return status.state === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 function getBrowserGeolocation(): Promise<GeolocationPosition> {
-  return new Promise((resolve, reject) => {
+  if (inFlightGeolocationPromise) {
+    return inFlightGeolocationPromise;
+  }
+
+  inFlightGeolocationPromise = new Promise<GeolocationPosition>((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       reject(new Error('Geolocation unavailable'));
       return;
     }
 
-    if (typeof navigator.geolocation.watchPosition !== 'function') {
-      try {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true,
-          timeout: 8_000,
-          maximumAge: 0,
-        });
-      } catch (err) {
-        reject(err instanceof Error ? err : new Error(String(err)));
-      }
-      return;
-    }
-
-    let settled = false;
-    let bestPos: GeolocationPosition | null = null;
-    let watchId: number | null = null;
-    let timerId: ReturnType<typeof setTimeout> | null = null;
-
-    const cleanup = () => {
-      if (watchId !== null) {
-        try {
-          navigator.geolocation.clearWatch(watchId);
-        } catch {
-          // ignore
-        }
-        watchId = null;
-      }
-      if (timerId !== null) {
-        clearTimeout(timerId);
-        timerId = null;
-      }
-    };
-
-    const finishResolve = (pos: GeolocationPosition) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      resolve(pos);
-    };
-
-    const finishReject = (err: unknown) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(err instanceof Error ? err : new Error(String(err)));
-    };
-
-    timerId = setTimeout(() => {
-      if (bestPos) {
-        finishResolve(bestPos);
-      } else {
-        finishReject(new Error('Geolocation timeout'));
-      }
-    }, 8_000);
-
     try {
-      watchId = navigator.geolocation.watchPosition(
-        (pos) => {
-          const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : Infinity;
-          const bestAcc =
-            bestPos && Number.isFinite(bestPos.coords.accuracy)
-              ? bestPos.coords.accuracy
-              : Infinity;
-          if (!bestPos || acc < bestAcc) {
-            bestPos = pos;
-          }
-          if (acc <= HIGH_ACCURACY_THRESHOLD_METERS) {
-            finishResolve(pos);
-          }
-        },
-        (err) => {
-          if (bestPos) {
-            finishResolve(bestPos);
-          } else {
-            finishReject(err);
-          }
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 8_000,
-          maximumAge: 0,
-        }
-      );
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: false,
+        timeout: 8_000,
+        maximumAge: WEATHER_CACHE_TTL_MS,
+      });
     } catch (err) {
-      finishReject(err);
+      reject(err instanceof Error ? err : new Error(String(err)));
     }
+  }).finally(() => {
+    inFlightGeolocationPromise = null;
   });
+
+  return inFlightGeolocationPromise;
 }
 
 async function lookupCityByCoord(
