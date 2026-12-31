@@ -78,14 +78,114 @@ export interface UseSquircleOptions {
 
 function resolveRadius(
   radius: UseSquircleOptions['radius'],
-  element: HTMLElement
+  width: number,
+  height: number
 ): number {
-  const raw =
-    typeof radius === 'function'
-      ? radius(element.offsetWidth, element.offsetHeight)
-      : radius;
+  const raw = typeof radius === 'function' ? radius(width, height) : radius;
   if (!Number.isFinite(raw) || raw < 0) return 0;
   return Math.round(raw * 100) / 100;
+}
+
+interface SquircleResizeSubscriber {
+  measure: () => (() => void) | null;
+}
+
+let sharedResizeObserver: ResizeObserver | null = null;
+const observedElementMap = new Map<Element, Set<SquircleResizeSubscriber>>();
+const windowResizeSubscribers = new Set<SquircleResizeSubscriber>();
+const dirtySubscribers = new Set<SquircleResizeSubscriber>();
+let sharedBatchRafId: number | null = null;
+let windowResizeBound = false;
+
+function flushDirtySquircleSubscribers(): void {
+  sharedBatchRafId = null;
+  if (dirtySubscribers.size === 0) return;
+  const batch = Array.from(dirtySubscribers);
+  dirtySubscribers.clear();
+
+  // 两阶段读写分离：先批量读取几何尺寸，再统一写回 clip-path / SVG，避免百余个节点交替引发强制同步回流
+  const writes: Array<() => void> = [];
+  for (let i = 0; i < batch.length; i += 1) {
+    const commitWrite = batch[i].measure();
+    if (commitWrite) {
+      writes.push(commitWrite);
+    }
+  }
+  for (let i = 0; i < writes.length; i += 1) {
+    writes[i]();
+  }
+}
+
+function getSharedResizeObserver(): ResizeObserver | null {
+  if (typeof ResizeObserver === 'undefined') return null;
+  if (!sharedResizeObserver) {
+    sharedResizeObserver = new ResizeObserver((entries) => {
+      for (let i = 0; i < entries.length; i += 1) {
+        const subs = observedElementMap.get(entries[i].target);
+        if (!subs) continue;
+        subs.forEach((sub) => {
+          dirtySubscribers.add(sub);
+        });
+      }
+      if (
+        dirtySubscribers.size > 0 &&
+        sharedBatchRafId === null &&
+        typeof requestAnimationFrame !== 'undefined'
+      ) {
+        sharedBatchRafId = requestAnimationFrame(flushDirtySquircleSubscribers);
+      }
+    });
+  }
+  return sharedResizeObserver;
+}
+
+function observeSharedResize(el: Element, sub: SquircleResizeSubscriber): void {
+  const ro = getSharedResizeObserver();
+  if (!ro) return;
+  let subs = observedElementMap.get(el);
+  if (!subs) {
+    subs = new Set();
+    observedElementMap.set(el, subs);
+    ro.observe(el);
+  }
+  subs.add(sub);
+}
+
+function unobserveSharedResize(el: Element, sub: SquircleResizeSubscriber): void {
+  const subs = observedElementMap.get(el);
+  if (!subs) return;
+  subs.delete(sub);
+  if (subs.size === 0) {
+    observedElementMap.delete(el);
+    sharedResizeObserver?.unobserve(el);
+  }
+}
+
+function onSharedWindowResize(): void {
+  if (windowResizeSubscribers.size === 0) return;
+  windowResizeSubscribers.forEach((sub) => {
+    dirtySubscribers.add(sub);
+  });
+  if (sharedBatchRafId === null && typeof requestAnimationFrame !== 'undefined') {
+    sharedBatchRafId = requestAnimationFrame(flushDirtySquircleSubscribers);
+  }
+}
+
+function registerWindowResizeSubscriber(sub: SquircleResizeSubscriber): void {
+  if (typeof window === 'undefined') return;
+  windowResizeSubscribers.add(sub);
+  if (!windowResizeBound) {
+    windowResizeBound = true;
+    window.addEventListener('resize', onSharedWindowResize);
+  }
+}
+
+function unregisterWindowResizeSubscriber(sub: SquircleResizeSubscriber): void {
+  windowResizeSubscribers.delete(sub);
+  if (windowResizeSubscribers.size === 0 && windowResizeBound && typeof window !== 'undefined') {
+    windowResizeBound = false;
+    window.removeEventListener('resize', onSharedWindowResize);
+  }
 }
 
 export function useSquircle<T extends HTMLElement = HTMLDivElement>(
@@ -144,111 +244,102 @@ export function useSquircle<T extends HTMLElement = HTMLDivElement>(
     };
 
     let observedTarget: HTMLElement | null = null;
-    let resizeObserver: ResizeObserver | null = null;
     let lastSyncedEl: HTMLElement | null = null;
     let lastSyncedW = -1;
     let lastSyncedH = -1;
 
-    const sync = (force = false) => {
-      const targetEl = resolveTargetEl();
-      if (attachedElRef.current && attachedElRef.current !== targetEl) {
-        if (ck.inspect(attachedElRef.current)) {
-          ck.remove(attachedElRef.current);
-        }
-        attachedElRef.current = null;
-      }
-      if (resizeObserver && observedTarget && observedTarget !== targetEl) {
-        resizeObserver.unobserve(observedTarget);
-        observedTarget = null;
-      }
-      if (!targetEl) return;
-      if (resizeObserver && observedTarget !== targetEl) {
-        resizeObserver.observe(targetEl);
-        observedTarget = targetEl;
-      }
-      const w = targetEl.offsetWidth;
-      const h = targetEl.offsetHeight;
-      if (w < 1 || h < 1) return;
-      if (
-        !force &&
-        lastSyncedEl === targetEl &&
-        w === lastSyncedW &&
-        h === lastSyncedH &&
-        ck.inspect(targetEl)
-      ) {
-        return;
-      }
-      const nextRadius = resolveRadius(radiusRef.current, targetEl);
-      const nextBorder = hasBorder ? borderRef.current : null;
-      const config = {
-        radius: nextRadius,
-        smoothing,
-        border: nextBorder,
-      };
-      if (ck.inspect(targetEl)) {
-        ck.update(targetEl, config);
-      } else {
-        ck.apply(targetEl, config);
-      }
-      attachedElRef.current = targetEl;
-      lastSyncedEl = targetEl;
-      lastSyncedW = w;
-      lastSyncedH = h;
-    };
-
-    let rafId: number | null = null;
-    const scheduleSync = () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        sync(false);
-      });
-    };
-
-    if (updateOnResize && typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver((entries) => {
-        if (
-          lastSyncedEl &&
-          entries.length === 1 &&
-          entries[0].target === lastSyncedEl &&
-          entries[0].borderBoxSize &&
-          entries[0].borderBoxSize.length > 0
-        ) {
-          const box = entries[0].borderBoxSize[0];
-          if (
-            Math.round(box.inlineSize) === lastSyncedW &&
-            Math.round(box.blockSize) === lastSyncedH
-          ) {
-            return;
+    const subscriber: SquircleResizeSubscriber = {
+      measure: () => {
+        const targetEl = resolveTargetEl();
+        if (attachedElRef.current && attachedElRef.current !== targetEl) {
+          const staleEl = attachedElRef.current;
+          attachedElRef.current = null;
+          if (ck.inspect(staleEl)) {
+            ck.remove(staleEl);
           }
         }
-        scheduleSync();
-      });
-      if (targetMode === 'first-child') {
-        resizeObserver.observe(hostEl);
+        if (updateOnResize && observedTarget && observedTarget !== targetEl) {
+          unobserveSharedResize(observedTarget, subscriber);
+          observedTarget = null;
+        }
+        if (!targetEl) return null;
+        if (updateOnResize && observedTarget !== targetEl) {
+          observeSharedResize(targetEl, subscriber);
+          observedTarget = targetEl;
+        }
+        const w = targetEl.offsetWidth;
+        const h = targetEl.offsetHeight;
+        if (w < 1 || h < 1) return null;
+        const alreadyApplied = ck.inspect(targetEl);
+        if (
+          lastSyncedEl === targetEl &&
+          w === lastSyncedW &&
+          h === lastSyncedH &&
+          alreadyApplied
+        ) {
+          return null;
+        }
+        const nextRadius = resolveRadius(radiusRef.current, w, h);
+        const nextBorder = hasBorder ? borderRef.current : null;
+        const config = {
+          radius: nextRadius,
+          smoothing,
+          border: nextBorder,
+        };
+        return () => {
+          if (ck.inspect(targetEl)) {
+            ck.update(targetEl, config);
+          } else {
+            ck.apply(targetEl, config);
+          }
+          attachedElRef.current = targetEl;
+          lastSyncedEl = targetEl;
+          lastSyncedW = w;
+          lastSyncedH = h;
+        };
+      },
+    };
+
+    const syncImmediate = (force = false) => {
+      if (force) {
+        lastSyncedW = -1;
+        lastSyncedH = -1;
       }
+      const commitWrite = subscriber.measure();
+      if (commitWrite) {
+        commitWrite();
+      }
+    };
+
+    if (updateOnResize) {
+      if (targetMode === 'first-child') {
+        observeSharedResize(hostEl, subscriber);
+      }
+      registerWindowResizeSubscriber(subscriber);
     }
 
-    sync(true);
+    syncImmediate(true);
 
     let mutationObserver: MutationObserver | null = null;
     if (targetMode === 'first-child' && typeof MutationObserver !== 'undefined') {
       mutationObserver = new MutationObserver(() => {
-        sync(true);
+        syncImmediate(true);
       });
       mutationObserver.observe(hostEl, { childList: true });
     }
 
-    if (updateOnResize && typeof window !== 'undefined') {
-      window.addEventListener('resize', scheduleSync);
-    }
-
     return () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
+      dirtySubscribers.delete(subscriber);
       mutationObserver?.disconnect();
-      resizeObserver?.disconnect();
-      if (updateOnResize && typeof window !== 'undefined') {
-        window.removeEventListener('resize', scheduleSync);
+      if (updateOnResize) {
+        if (observedTarget) {
+          unobserveSharedResize(observedTarget, subscriber);
+          observedTarget = null;
+        }
+        if (targetMode === 'first-child') {
+          unobserveSharedResize(hostEl, subscriber);
+        }
+        unregisterWindowResizeSubscriber(subscriber);
       }
     };
   }, [

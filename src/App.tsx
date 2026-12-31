@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
 import { Calendar, Clock, CloudSun, Flame, Settings, Timer } from 'lucide-react';
 import { useAppStore } from './store/useAppStore';
@@ -780,6 +780,7 @@ export const App: React.FC = () => {
     screenTrackRef,
     resetViewportScroll,
     triggerScreenBounce,
+    syncDraggingActivity,
     handleViewportPointerDown,
     handleViewportPointerUp,
     handleViewportPointerCancel,
@@ -837,7 +838,11 @@ export const App: React.FC = () => {
     onDragStartEditMode: () => setWidgetGalleryOpen(false),
   });
 
-  isDraggingRef.current = Boolean(activeDrag);
+  const isDraggingActive = Boolean(activeDrag);
+  isDraggingRef.current = isDraggingActive;
+  useLayoutEffect(() => {
+    syncDraggingActivity(isDraggingActive);
+  }, [isDraggingActive, syncDraggingActivity]);
 
   useGlobalDesktopEffects({
     onEdgeBounce: triggerScreenBounce,
@@ -847,7 +852,8 @@ export const App: React.FC = () => {
 
   const updateWidgetTarget = useCallback(
     (ref: WidgetTargetRef, patch: Partial<WidgetData>) => {
-      const targetScreen = screens.find((sc) => sc.id === ref.screenId);
+      const latestScreens = useAppStore.getState().screens;
+      const targetScreen = latestScreens.find((sc) => sc.id === ref.screenId);
       const targetItem = targetScreen?.layout.find((it) => it.id === ref.itemId);
       if (!targetItem) return;
 
@@ -935,11 +941,12 @@ export const App: React.FC = () => {
         );
       }
     },
-    [screens, syncWeatherWidgets, syncWidgetsByType, updateScreenItem]
+    [syncWeatherWidgets, syncWidgetsByType, updateScreenItem]
   );
 
   const renderWidgetDataNode = useCallback(
     (
+      screenId: string,
       widgetData: WidgetData,
       itemId: string,
       rawWidthCells: number,
@@ -949,7 +956,7 @@ export const App: React.FC = () => {
     ): React.ReactNode => {
       const { widthCells, heightCells } = toLogicalWidgetSpan(rawWidthCells, rawHeightCells);
       const targetRef: WidgetTargetRef = {
-        screenId: activeScreen.id,
+        screenId,
         itemId,
         ...(stackChildIndex !== undefined ? { stackChildIndex } : {}),
       };
@@ -964,7 +971,7 @@ export const App: React.FC = () => {
               onEdit={() =>
                 setEditingBookmark({
                   location: 'grid',
-                  screenId: activeScreen.id,
+                  screenId,
                   itemId,
                   data: widgetData,
                 })
@@ -1007,13 +1014,13 @@ export const App: React.FC = () => {
           );
         case 'search': {
           const searchOriginKey = buildSearchOriginKey(
-            activeScreen.id,
+            screenId,
             itemId,
             stackChildIndex
           );
           const isSearchHidden =
             !isOverlay &&
-            activeSearchModal?.screenId === activeScreen.id &&
+            activeSearchModal?.screenId === screenId &&
             activeSearchModal?.itemId === itemId &&
             activeSearchModal?.stackChildIndex === stackChildIndex;
           return (
@@ -1232,11 +1239,11 @@ export const App: React.FC = () => {
               data={widgetData}
               widthCells={widthCells}
               heightCells={heightCells}
-              onChangeIndex={(nextIdx) => setStackActiveIndex(activeScreen.id, itemId, nextIdx)}
+              onChangeIndex={(nextIdx) => setStackActiveIndex(screenId, itemId, nextIdx)}
               onUpdateChild={(childIdx, patch) =>
                 updateWidgetTarget(
                   {
-                    screenId: activeScreen.id,
+                    screenId,
                     itemId,
                     stackChildIndex: childIdx,
                   },
@@ -1245,6 +1252,7 @@ export const App: React.FC = () => {
               }
               renderChild={(childData, childIdx) =>
                 renderWidgetDataNode(
+                  screenId,
                   childData,
                   itemId,
                   rawWidthCells,
@@ -1259,7 +1267,6 @@ export const App: React.FC = () => {
       }
     },
     [
-      activeScreen.id,
       activeSearchModal?.itemId,
       activeSearchModal?.screenId,
       activeSearchModal?.stackChildIndex,
@@ -1267,6 +1274,8 @@ export const App: React.FC = () => {
       folderClosing,
       openAiAssistant,
       openCalendar,
+      openClock,
+      openCountdown,
       openFolderState?.id,
       openFolderState?.location,
       openHabits,
@@ -1280,14 +1289,15 @@ export const App: React.FC = () => {
   );
 
   const renderWidget = useCallback(
-    (item: ScreenItem) =>
-      renderWidgetDataNode(item.data, item.id, item.position.w, item.position.h),
+    (item: ScreenItem, screenId: string) =>
+      renderWidgetDataNode(screenId, item.data, item.id, item.position.w, item.position.h),
     [renderWidgetDataNode]
   );
 
   const renderOverlayWidget = useCallback(
-    (item: ScreenItem) =>
+    (item: ScreenItem, screenId: string) =>
       renderWidgetDataNode(
+        screenId,
         item.data,
         item.id,
         item.position.w,
@@ -1473,13 +1483,22 @@ export const App: React.FC = () => {
   }, []);
 
   const handleOpenWidgetMenu = useCallback(
-    (screenId: string) => (item: ScreenItem, x: number, y: number) => {
-      if (openModalCount > 0 || activeDrag) return;
+    (screenId: string, item: ScreenItem, x: number, y: number) => {
+      if (useAppStore.getState().openModalCount > 0 || isDraggingRef.current) return;
       setContextMenuPos(null);
       setWidgetContextMenu({ screenId, itemId: item.id, x, y });
     },
-    [openModalCount, activeDrag]
+    []
   );
+
+  const handleOpenWidgetGalleryFromScreen = useCallback(() => {
+    setReplaceWidgetTarget(null);
+    setWidgetGalleryOpen(true);
+  }, []);
+
+  const handleDeleteScreenById = useCallback((id: string) => {
+    removeScreenWithUndo(id);
+  }, []);
 
   const handleDesktopContextMenu = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
@@ -1591,7 +1610,7 @@ export const App: React.FC = () => {
           }`}
         >
           <div ref={screenTrackRef} className="flex h-full w-full will-change-transform">
-            {screens.map((sc) => {
+            {screens.map((sc, idx) => {
               const hiddenMorphItemId = computeHiddenMorphItemId(
                 sc,
                 activeStackModal,
@@ -1599,7 +1618,12 @@ export const App: React.FC = () => {
               );
 
               return (
-                <div key={sc.id} className="h-full w-full shrink-0">
+                <div
+                  key={sc.id}
+                  data-screen-id={sc.id}
+                  data-screen-page-index={idx}
+                  className="h-full w-full shrink-0"
+                >
                   {viewportMode === 'mobile' ? (
                     <MobileScreenFlow
                       screen={sc}
@@ -1607,13 +1631,10 @@ export const App: React.FC = () => {
                       editMode={editMode}
                       canDeleteScreen={screens.length > 1}
                       onSetEditMode={setEditMode}
-                      onAddWidget={() => {
-                        setReplaceWidgetTarget(null);
-                        setWidgetGalleryOpen(true);
-                      }}
-                      onDeleteScreen={(id) => removeScreenWithUndo(id)}
-                      onEditWidget={(item) => openWidgetEditor(sc.id, item)}
-                      onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
+                      onAddWidget={handleOpenWidgetGalleryFromScreen}
+                      onDeleteScreen={handleDeleteScreenById}
+                      onEditWidget={openWidgetEditor}
+                      onOpenWidgetMenu={handleOpenWidgetMenu}
                       renderWidget={renderWidget}
                     />
                   ) : (
@@ -1631,14 +1652,11 @@ export const App: React.FC = () => {
                       editMode={editMode}
                       canDeleteScreen={screens.length > 1}
                       onSetEditMode={setEditMode}
-                      onAddWidget={() => {
-                        setReplaceWidgetTarget(null);
-                        setWidgetGalleryOpen(true);
-                      }}
-                      onDeleteScreen={(id) => removeScreenWithUndo(id)}
-                      onEditWidget={(item) => openWidgetEditor(sc.id, item)}
-                      onResizeItem={(itemId, w, h) => resizeScreenItem(sc.id, itemId, w, h)}
-                      onOpenWidgetMenu={handleOpenWidgetMenu(sc.id)}
+                      onAddWidget={handleOpenWidgetGalleryFromScreen}
+                      onDeleteScreen={handleDeleteScreenById}
+                      onEditWidget={openWidgetEditor}
+                      onResizeItem={resizeScreenItem}
+                      onOpenWidgetMenu={handleOpenWidgetMenu}
                       renderWidget={renderWidget}
                     />
                   )}
@@ -1714,7 +1732,7 @@ export const App: React.FC = () => {
                 <SquircleClipBox
                   enabled={!isSmallIcon && activeDrag.item.data.type !== 'stack'}
                 >
-                  {renderOverlayWidget(activeDrag.item)}
+                  {renderOverlayWidget(activeDrag.item, activeScreen.id)}
                 </SquircleClipBox>
                 {!isSmallIcon && <SquircleBorderOverlay />}
                 {dragHint && (
@@ -2067,6 +2085,7 @@ export const App: React.FC = () => {
           screenCandidates={modalScreenCandidates}
           renderCard={(childData, childIdx) =>
             renderWidgetDataNode(
+              activeStackModal.screenId,
               childData,
               liveStackItem.id,
               liveStackItem.position.w,

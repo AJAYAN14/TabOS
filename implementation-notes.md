@@ -1,3 +1,39 @@
+# 桌面满铺三屏切屏掉帧排查与渲染链路优化记录
+
+## 目标范围
+以已推送云端的提交 `d24f98a` 为安全回退基线，在不删减 `12×6` 满铺三屏与 Dock 任何内容、不降级毛玻璃质感与全部 G3 超椭圆圆角（含文件夹内 `11px` 3×3 迷你缩略图标）的前提下，彻底解决三屏组件铺满后切屏起跳顿挫与横向滑动掉帧问题。
+
+## 关键设计与改动
+- **消除切屏首帧三屏全量重渲染（[App.tsx](file:///e:/Web/TabOS/src/App.tsx)、[ScreenGrid.tsx](file:///e:/Web/TabOS/src/components/desktop/ScreenGrid.tsx)、[MobileScreenFlow.tsx](file:///e:/Web/TabOS/src/components/desktop/MobileScreenFlow.tsx)）**：
+  - 将 `renderWidgetDataNode` / `renderWidget` 改为显式接收所属屏幕 `screenId`，移除对 `activeScreen.id` 的闭包依赖（顺带修复非当前屏小组件 `targetRef.screenId` 误指向 `activeScreen.id` 的隐患）；
+  - `updateWidgetTarget` 改为通过 `useAppStore.getState().screens` 读取最新屏幕列表以保持稳定引用；并将传给 `ScreenGrid` 与 `MobileScreenFlow` 的 `onAddWidget`、`onDeleteScreen`、`onEditWidget`、`onResizeItem`、`onOpenWidgetMenu` 全部收口为恒定 `useCallback`，使切屏改变 `activeScreenId` 时三屏全部命中 `React.memo`（0 次子组件重渲染）。
+- **延后切屏状态写盘避开动画峰值（[persistence.ts](file:///e:/Web/TabOS/src/store/slices/persistence.ts)、[useAppStore.ts](file:///e:/Web/TabOS/src/store/useAppStore.ts)）**：
+  - `schedulePersist` 不再在状态更新同步帧内立即构造全量持久化对象，改为仅缓存最新状态引用并在防抖到期或 `beforeunload` / `visibilitychange` 刷盘时序列化；
+  - 对重复点击当前激活屏的 `setActiveScreen` 直接短路跳过无效通知；当变更仅涉及 `activeScreenId` 时，将写盘防抖从 `180ms`（切屏弹簧高速运动半途）延后至 `520ms`（弹簧停稳后），其余业务数据变更仍维持 `180ms`。
+- **清理无效全局样式重算监听并落地离屏静默休眠与横滑微动效冻结（[useScreenPager.ts](file:///e:/Web/TabOS/src/components/desktop/app/useScreenPager.ts)、[index.css](file:///e:/Web/TabOS/src/index.css)）**：
+  - 移除 `useScreenPager` 中全项目无任何样式消费、却在鼠标移动时以约 30fps 修改 `<html>` 内联变量 `--glass-light-angle` 触发全树样式重算的 `pointermove` 监听；
+  - 在切屏弹簧生命周期与编辑/拖拽切换中同步维护轨道 `data-screen-paging="true"` 与离屏节点 `data-screen-dormant="true"`（及 `aria-hidden="true"`）：静止时通过 `visibility: hidden` 跳过不可见屏绘制与合成并暂停其子树 CSS 动画（不采用 `contain: paint` 或 `content-visibility: auto`，避免创建 Backdrop Root 截断文件夹毛玻璃对底层壁纸的采样，且保持真实几何盒模型不影响跨屏拖拽 `getBoundingClientRect`）；横滑约 `350ms` 运动期间临时暂停屏内天气云层漂移与雨雪粒子微动效，停稳立即无缝恢复。
+- **收敛常驻 GPU 合成层与暂停离屏后台循环（[ScreenGrid.tsx](file:///e:/Web/TabOS/src/components/desktop/ScreenGrid.tsx)、[WidgetStack.tsx](file:///e:/Web/TabOS/src/components/widgets/WidgetStack.tsx)、[ClockWidget.tsx](file:///e:/Web/TabOS/src/components/widgets/ClockWidget.tsx)、[SystemMonitorWidget.tsx](file:///e:/Web/TabOS/src/components/widgets/SystemMonitorWidget.tsx)）**：
+  - 移除 `DraggableGridItem` 内外双层以及 `StackDrumCard` 上无条件常驻的 `will-change: transform`（消除 126+ 个碎裂 GPU 纹理层），改为仅在编辑态、拖拽预览重排、拖拽缩放手柄、合并目标高亮或叠放滚筒展开/滚动时按需开启；
+  - 通过 `ScreenIdContext` 与零 React 重渲染的 `subscribeDesktopScreenAwake` 订阅，在所在屏幕进入离屏静止休眠时自动暂停 `ClockWidget` 模拟指针 `requestAnimationFrame` 循环、数字时钟每秒定时器以及 `SystemMonitorWidget` 的 2 秒系统采样轮询（系统监控在屏幕唤醒后延迟 `420ms` 待切屏停稳再执行首次刷新采样，避免抢占切屏首帧主线程）。
+- **收敛 G3 超椭圆观察器开销（[useSquircle.ts](file:///e:/Web/TabOS/src/hooks/useSquircle.ts)）**：
+  - 严格保留全部 G3 超椭圆裁剪路径与描边，将原本每个实例独立创建的百余个 `ResizeObserver` 与百余个 `window.resize` 监听重构为模块级共享单例 `ResizeObserver` + 单一 `window.resize` 合并 `requestAnimationFrame` 两阶段读写分离批量同步。
+
+## 偏离与新增边界情况
+- **无计划偏离**：严格遵循与用户对齐的 4 项决策与 12 个授权修改文件边界，未新增或删除任何文件，未触碰默认三屏布局数据与 G3 圆角覆盖范围。
+- **编辑模式与跨屏拖拽唤醒边界**：进入编辑模式或发起拖拽时同步解除所有桌面屏的 `data-screen-dormant`，确保跨屏拖拽碰撞检测与网格放置盒模型始终立即可见；退出编辑模式后非当前屏自动恢复休眠。
+- **键盘方向键切屏焦点提示细节**：浏览器回归实测发现先点击第 1 屏圆点使其获得焦点、再按键盘 `ArrowRight` 切到第 2 屏时，浏览器焦点仍停留在第 1 屏圆点按钮上（不影响高亮状态与屏幕切换，属既有焦点行为，按最小变更原则未越界改动 `ScreenSwitcher.tsx`）。
+
+## 待复核问题
+- 在内置浏览器沙箱中已完成 DOM 状态机、计算可见性、合成层收敛与视觉截图验证；用户可在本地 Chrome 扩展新标签页高刷屏环境下实际体验三屏满铺连续滚动与切屏手感。
+
+## 验证结果
+- `npm run build`（`tsc --noEmit && vite build && vite build --config vite.background.config.ts`）：退出码 0 零错误通过，Web 与 Chrome MV3 双端构建产物完整。
+- 核心单元测试：`persistence.test.ts`（6/6）、`stack.test.ts`（13/13）、`uxEnhancements.test.ts`（4/4）、`useSyncStore.test.ts`（2/2）、`grid.test.ts`（16/16）、`wallpaperLuminance.test.ts`（4/4）、`spotlightRecommendations.test.ts`（4/4）共 7 个文件 49 项测试全部通过。
+- 浏览器真机验收（`1440×900`）：控制台 JS 错误数 = 0；首屏唤醒与离屏 `data-screen-dormant="true"` 状态切换精确、横滑期间 `data-screen-paging="true"` 生效且停稳自动清除；普通浏览态网格项 `will-change` 全部收敛为 `auto`、进入编辑模式按需恢复 `transform`；常规图标、大组件与文件夹内 9 个迷你图标的 G3 `clip-path: path(...)` 及文件夹 `backdrop-filter: blur(20px)` 均完好无损；切至第 2 屏等待超过 `520ms` 后刷新页面准确保持在第 2 屏。
+
+---
+
 # macOS / iPadOS Setup Assistant 风格引导界面重构记录
 
 ## 目标范围

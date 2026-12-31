@@ -9,6 +9,7 @@ import { useSystemDark } from '../../hooks/useSystemDark';
 import { getMacWidgetRadiusPx, useSquircle } from '../../hooks/useSquircle';
 import { useToastStore } from '../../store/useToastStore';
 import { WidgetErrorBoundary } from '../ui/WidgetErrorBoundary';
+import { ScreenIdContext } from './app/useScreenPager';
 import {
   getStackSupportedSizes,
   getWidgetSupportedSizes,
@@ -33,6 +34,7 @@ interface DraggableItemProps {
   gap: number;
   editMode: boolean;
   systemDark: boolean;
+  isLayoutAnimating: boolean;
   isEditingTarget?: boolean;
   isMergeTarget: boolean;
   isStackMergeTarget: boolean;
@@ -42,12 +44,12 @@ interface DraggableItemProps {
   removeLabel: string;
   resizeHandleLabel: string;
   resizeNoSpaceMessage: string;
-  renderWidget: (item: ScreenItem) => React.ReactNode;
+  renderWidget: (item: ScreenItem, screenId: string) => React.ReactNode;
   onRemoveItem: (itemId: string) => void;
   onEnterEditMode: () => void;
-  onEditWidget?: (item: ScreenItem) => void;
-  onResizeItem?: (itemId: string, w: number, h: number) => boolean;
-  onOpenWidgetMenu?: (item: ScreenItem, x: number, y: number) => void;
+  onEditWidget?: (screenId: string, item: ScreenItem) => void;
+  onResizeItem?: (screenId: string, itemId: string, w: number, h: number) => boolean;
+  onOpenWidgetMenu?: (screenId: string, item: ScreenItem, x: number, y: number) => void;
 }
 
 const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
@@ -58,6 +60,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
   gap,
   editMode,
   systemDark,
+  isLayoutAnimating,
   isEditingTarget = false,
   isMergeTarget,
   isStackMergeTarget,
@@ -163,7 +166,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
         const curDist = Math.hypot(rawCols - appliedW, rawRows - appliedH);
         if (curDist - bestDist < 0.14) return;
 
-        const ok = onResizeItem(item.id, best.w, best.h);
+        const ok = onResizeItem(screenId, item.id, best.w, best.h);
         if (ok !== false) {
           appliedW = best.w;
           appliedH = best.h;
@@ -197,8 +200,11 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
       window.addEventListener('pointerup', onEnd);
       window.addEventListener('pointercancel', onEnd);
     },
-    [gap, item.id, item.position.h, item.position.w, onResizeItem, resizeNoSpaceMessage, sizeOptions, step]
+    [gap, item.id, item.position.h, item.position.w, onResizeItem, resizeNoSpaceMessage, screenId, sizeOptions, step]
   );
+
+  const promoteOuterLayer =
+    !isDragging && (editMode || isLayoutAnimating || isResizing);
 
   const style: React.CSSProperties = {
     position: 'absolute',
@@ -211,7 +217,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
       isDragging || justDropped
         ? 'none'
         : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1), height 200ms cubic-bezier(0.22, 1, 0.36, 1)',
-    willChange: isDragging ? 'auto' : 'transform',
+    willChange: promoteOuterLayer ? 'transform' : 'auto',
     opacity: isDragging ? 0 : isRightDragSource ? 0.45 : 1,
     pointerEvents: isDragging ? 'none' : undefined,
     zIndex: isMergeTarget || isResizing || isEditingTarget ? 30 : 10,
@@ -260,7 +266,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
           if (!start || start.pointerId !== e.pointerId || e.button !== 0) return;
           if (!editMode || isSmallIcon || isDragging || isResizing || !onEditWidget) return;
           if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) {
-            onEditWidget(item);
+            onEditWidget(screenId, item);
           }
         }}
         onContextMenu={(e) => {
@@ -277,7 +283,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
           e.preventDefault();
           e.stopPropagation();
           if (onOpenWidgetMenu) {
-            onOpenWidgetMenu(item, e.clientX, e.clientY);
+            onOpenWidgetMenu(screenId, item, e.clientX, e.clientY);
           } else {
             onEnterEditMode();
           }
@@ -301,7 +307,10 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
               ? 'transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1)'
               : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
             transformOrigin: 'center center',
-            willChange: 'transform',
+            willChange:
+              isMergeTarget || isStackMergeTarget || isEditingTarget
+                ? 'transform'
+                : 'auto',
           }}
           className={`relative h-full w-full rounded-[inherit] ${
             isHiddenByMorph ? 'opacity-0 pointer-events-none' : ''
@@ -332,7 +341,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
             }`}
           >
             <WidgetErrorBoundary resetKey={item.id}>
-              {renderWidget(displayItem)}
+              {renderWidget(displayItem, screenId)}
             </WidgetErrorBoundary>
           </div>
 
@@ -447,10 +456,10 @@ interface ScreenGridProps {
   onSetEditMode: (active: boolean) => void;
   onAddWidget?: () => void;
   onDeleteScreen?: (screenId: string) => void;
-  onEditWidget?: (item: ScreenItem) => void;
-  onResizeItem?: (itemId: string, w: number, h: number) => boolean;
-  onOpenWidgetMenu?: (item: ScreenItem, x: number, y: number) => void;
-  renderWidget: (item: ScreenItem) => React.ReactNode;
+  onEditWidget?: (screenId: string, item: ScreenItem) => void;
+  onResizeItem?: (screenId: string, itemId: string, w: number, h: number) => boolean;
+  onOpenWidgetMenu?: (screenId: string, item: ScreenItem, x: number, y: number) => void;
+  renderWidget: (item: ScreenItem, screenId: string) => React.ReactNode;
 }
 
 export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
@@ -497,7 +506,10 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
     onSetEditMode(true);
   }, [onSetEditMode]);
 
+  const hasPreviewLayout = previewLayout !== null;
+
   return (
+    <ScreenIdContext.Provider value={screen.id}>
     <div
       ref={setGridDropRef}
       data-screen-background="true"
@@ -588,6 +600,7 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
             gap={gap}
             editMode={editMode}
             systemDark={systemDark}
+            isLayoutAnimating={hasPreviewLayout}
             isEditingTarget={editingItemId === item.id}
             isMergeTarget={mergeTargetId === item.id}
             isStackMergeTarget={mergeTargetId === item.id && mergeTargetKind === 'stack'}
@@ -607,5 +620,6 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
         ))}
       </div>
     </div>
+    </ScreenIdContext.Provider>
   );
 });

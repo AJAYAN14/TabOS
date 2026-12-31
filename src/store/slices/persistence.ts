@@ -552,8 +552,11 @@ export function normalizeAiSettings(raw?: Partial<AiSettings> | null): AiSetting
   };
 }
 
+const DEFAULT_PERSIST_DELAY_MS = 180;
+export const SCREEN_SWITCH_PERSIST_DELAY_MS = 520;
+
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
-let pendingPayload: PersistedState | null = null;
+let pendingState: AppStore | null = null;
 
 function buildPersistPayload(state: AppStore): PersistedState {
   return {
@@ -585,9 +588,9 @@ export async function flushPendingPersistAsync(): Promise<void> {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  if (pendingPayload) {
-    const payload = pendingPayload;
-    pendingPayload = null;
+  if (pendingState) {
+    const payload = buildPersistPayload(pendingState);
+    pendingState = null;
     await savePersistedState(payload);
   }
 }
@@ -596,13 +599,16 @@ export function flushPendingPersist(): void {
   void flushPendingPersistAsync();
 }
 
-export function schedulePersist(state: AppStore): void {
+export function schedulePersist(
+  state: AppStore,
+  delayMs = DEFAULT_PERSIST_DELAY_MS
+): void {
   if (!state.hydrated) return;
-  pendingPayload = buildPersistPayload(state);
+  pendingState = state;
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     flushPendingPersist();
-  }, 180);
+  }, delayMs);
 }
 
 if (typeof window !== 'undefined') {

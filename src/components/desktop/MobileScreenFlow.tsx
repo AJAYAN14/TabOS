@@ -4,6 +4,7 @@ import type { Screen, ScreenItem } from '../../types';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { WidgetErrorBoundary } from '../ui/WidgetErrorBoundary';
+import { ScreenIdContext } from './app/useScreenPager';
 import { MAC_SYSTEM_FONT, MAC_WIDGET_RADIUS_CLASS } from '../widgets/widgetTheme';
 import { removeScreenItemWithUndo } from '../../utils/undoableDesktop';
 
@@ -15,9 +16,9 @@ interface MobileScreenFlowProps {
   onSetEditMode: (active: boolean) => void;
   onAddWidget?: () => void;
   onDeleteScreen?: (screenId: string) => void;
-  onOpenWidgetMenu?: (item: ScreenItem, x: number, y: number) => void;
-  onEditWidget?: (item: ScreenItem) => void;
-  renderWidget: (item: ScreenItem) => React.ReactNode;
+  onOpenWidgetMenu?: (screenId: string, item: ScreenItem, x: number, y: number) => void;
+  onEditWidget?: (screenId: string, item: ScreenItem) => void;
+  renderWidget: (item: ScreenItem, screenId: string) => React.ReactNode;
 }
 
 function computeMobileJiggleDelay(id: string): string {
@@ -118,6 +119,7 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
     }
 
     return (
+      <ScreenIdContext.Provider value={screen.id}>
       <div className="h-full w-full overflow-y-auto px-4 pt-12 pb-28">
         <div className="mx-auto grid max-w-[520px] grid-cols-2 gap-3.5">
           {orderedItems.map((item) => {
@@ -147,7 +149,7 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
                   if (!editMode || isSmallIcon || !onEditWidget) return;
                   const target = e.target as HTMLElement | null;
                   if (target?.closest('[data-widget-editmode-button]')) return;
-                  onEditWidget(item);
+                  onEditWidget(screen.id, item);
                 }}
                 onContextMenu={(e) => {
                   if (isSmallIcon) {
@@ -163,7 +165,7 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
                   e.preventDefault();
                   e.stopPropagation();
                   if (onOpenWidgetMenu) {
-                    onOpenWidgetMenu(item, e.clientX, e.clientY);
+                    onOpenWidgetMenu(screen.id, item, e.clientX, e.clientY);
                   } else {
                     onSetEditMode(true);
                   }
@@ -182,7 +184,7 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
                 >
                   <div className={`h-full w-full ${editMode && !isSmallIcon ? 'pointer-events-none' : ''}`}>
                     <WidgetErrorBoundary resetKey={item.id}>
-                      {renderWidget(item)}
+                      {renderWidget(item, screen.id)}
                     </WidgetErrorBoundary>
                   </div>
 
@@ -211,6 +213,7 @@ export const MobileScreenFlow: React.FC<MobileScreenFlowProps> = React.memo(
           })}
         </div>
       </div>
+      </ScreenIdContext.Provider>
     );
   }
 );

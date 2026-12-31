@@ -6,6 +6,7 @@ import {
 } from '../platform/storage';
 import {
   DOCK_MAX_LENGTH,
+  SCREEN_SWITCH_PERSIST_DELAY_MS,
   cleanupOrphanedMedia,
   createDefaultState,
   defaultStateSnapshot,
@@ -38,6 +39,14 @@ export const useAppStore = create<AppStore>((set, get) => {
   const commit = (updater: (s: AppStore) => Partial<AppStore>) => {
     set((s) => {
       const patch = updater(s);
+      const keys = Object.keys(patch);
+      if (keys.length === 0) {
+        return patch;
+      }
+      const onlyActiveScreen = keys.length === 1 && keys[0] === 'activeScreenId';
+      if (onlyActiveScreen && patch.activeScreenId === s.activeScreenId) {
+        return {};
+      }
       const next = { ...s, ...patch };
       if (
         patch.screens !== undefined ||
@@ -47,7 +56,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       ) {
         cleanupOrphanedMedia(s, next, get);
       }
-      schedulePersist(next);
+      schedulePersist(next, onlyActiveScreen ? SCREEN_SWITCH_PERSIST_DELAY_MS : undefined);
       return patch;
     });
   };

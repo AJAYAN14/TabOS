@@ -695,6 +695,24 @@ body.tabos-dragging * {
   transition: transform 360ms cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 
+[data-screen-dormant="true"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+[data-screen-dormant="true"],
+[data-screen-dormant="true"] * {
+  animation-play-state: paused !important;
+}
+
+[data-screen-paging="true"] .weather-sky-pan,
+[data-screen-paging="true"] .weather-sky-pan-reverse,
+[data-screen-paging="true"] .weather-rain-drop,
+[data-screen-paging="true"] .weather-snow-flake,
+[data-screen-paging="true"] .weather-storm-flash {
+  animation-play-state: paused !important;
+}
+
 .folder-origin-locked {
   pointer-events: none;
 }

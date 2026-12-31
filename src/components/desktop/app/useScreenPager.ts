@@ -8,6 +8,53 @@ import {
   type SpringState,
 } from '../../../utils/spring';
 
+export const ScreenIdContext = React.createContext<string | null>(null);
+
+type ScreenWakeListener = (awake: boolean) => void;
+const dormantScreenIds = new Set<string>();
+const screenWakeListeners = new Map<string, Set<ScreenWakeListener>>();
+
+export function isDesktopScreenAwake(screenId: string | null): boolean {
+  if (!screenId) return true;
+  return !dormantScreenIds.has(screenId);
+}
+
+export function subscribeDesktopScreenAwake(
+  screenId: string | null,
+  listener: ScreenWakeListener
+): () => void {
+  if (!screenId) return () => {};
+  let listeners = screenWakeListeners.get(screenId);
+  if (!listeners) {
+    listeners = new Set();
+    screenWakeListeners.set(screenId, listeners);
+  }
+  listeners.add(listener);
+  return () => {
+    const current = screenWakeListeners.get(screenId);
+    if (!current) return;
+    current.delete(listener);
+    if (current.size === 0) {
+      screenWakeListeners.delete(screenId);
+    }
+  };
+}
+
+function updateScreenDormantFlag(screenId: string | null, dormant: boolean): void {
+  if (!screenId) return;
+  const wasDormant = dormantScreenIds.has(screenId);
+  if (wasDormant === dormant) return;
+  if (dormant) {
+    dormantScreenIds.add(screenId);
+  } else {
+    dormantScreenIds.delete(screenId);
+  }
+  const listeners = screenWakeListeners.get(screenId);
+  if (listeners) {
+    listeners.forEach((fn) => fn(!dormant));
+  }
+}
+
 export interface UseScreenPagerOptions {
   hydrated: boolean;
   screens: Screen[];
@@ -43,6 +90,62 @@ export function useScreenPager({
   const screenLastTimeRef = useRef(0);
   const screenInitializedRef = useRef(false);
   const edgePressRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+  const editModeRef = useRef(editMode);
+  editModeRef.current = editMode;
+
+  const syncTrackActivity = useCallback(
+    (currentValue: number, targetIdx: number, isAnimating: boolean) => {
+      const trackEl = screenTrackRef.current;
+      if (!trackEl) return;
+
+      if (isAnimating) {
+        if (trackEl.getAttribute('data-screen-paging') !== 'true') {
+          trackEl.setAttribute('data-screen-paging', 'true');
+        }
+      } else if (trackEl.hasAttribute('data-screen-paging')) {
+        trackEl.removeAttribute('data-screen-paging');
+      }
+
+      const forceAllAwake = Boolean(editModeRef.current || isDraggingRef.current);
+      const children = trackEl.children;
+      for (let i = 0; i < children.length; i += 1) {
+        const pageEl = children[i] as HTMLElement;
+        const screenId = pageEl.getAttribute('data-screen-id');
+        const shouldAwake =
+          forceAllAwake ||
+          i === targetIdx ||
+          (isAnimating && Math.abs(i - currentValue) < 1.05);
+        const isCurrentlyDormant = pageEl.getAttribute('data-screen-dormant') === 'true';
+
+        if (shouldAwake) {
+          if (isCurrentlyDormant) {
+            pageEl.removeAttribute('data-screen-dormant');
+            pageEl.removeAttribute('aria-hidden');
+          }
+          updateScreenDormantFlag(screenId, false);
+        } else {
+          if (!isCurrentlyDormant) {
+            pageEl.setAttribute('data-screen-dormant', 'true');
+            pageEl.setAttribute('aria-hidden', 'true');
+          }
+          updateScreenDormantFlag(screenId, true);
+        }
+      }
+    },
+    [isDraggingRef]
+  );
+
+  const syncDraggingActivity = useCallback(
+    (dragging: boolean) => {
+      isDraggingRef.current = dragging;
+      syncTrackActivity(
+        screenSpringRef.current.value,
+        screenTargetRef.current,
+        screenRafRef.current !== null
+      );
+    },
+    [isDraggingRef, syncTrackActivity]
+  );
 
   const resetViewportScroll = useCallback(() => {
     const vp = viewportRef.current;
@@ -57,8 +160,18 @@ export function useScreenPager({
         cancelAnimationFrame(screenRafRef.current);
         screenRafRef.current = null;
       }
+      dormantScreenIds.clear();
     };
   }, []);
+
+  useLayoutEffect(() => {
+    if (!hydrated) return;
+    syncTrackActivity(
+      screenSpringRef.current.value,
+      screenTargetRef.current,
+      screenRafRef.current !== null
+    );
+  }, [editMode, hydrated, screens, syncTrackActivity]);
 
   useLayoutEffect(() => {
     if (!hydrated) return;
@@ -75,17 +188,23 @@ export function useScreenPager({
       }
       screenSpringRef.current = { value: activeIdx, velocity: 0 };
       trackEl.style.transform = `translate3d(-${activeIdx * 100}%, 0, 0)`;
+      syncTrackActivity(activeIdx, activeIdx, false);
       return;
     }
 
-    if (screenRafRef.current !== null) return;
+    if (screenRafRef.current !== null) {
+      syncTrackActivity(screenSpringRef.current.value, activeIdx, true);
+      return;
+    }
 
     if (Math.abs(screenSpringRef.current.value - activeIdx) < 0.0008) {
       screenSpringRef.current = { value: activeIdx, velocity: 0 };
       trackEl.style.transform = `translate3d(-${activeIdx * 100}%, 0, 0)`;
+      syncTrackActivity(activeIdx, activeIdx, false);
       return;
     }
 
+    syncTrackActivity(screenSpringRef.current.value, activeIdx, true);
     screenLastTimeRef.current = performance.now();
     const tick = (now: number) => {
       const el = screenTrackRef.current;
@@ -109,55 +228,64 @@ export function useScreenPager({
         el.style.transform = `translate3d(-${target * 100}%, 0, 0)`;
         resetViewportScroll();
         screenRafRef.current = null;
+        syncTrackActivity(target, target, false);
         return;
       }
 
       screenSpringRef.current = next;
       el.style.transform = `translate3d(-${(next.value * 100).toFixed(4)}%, 0, 0)`;
+      syncTrackActivity(next.value, target, true);
       screenRafRef.current = requestAnimationFrame(tick);
     };
 
     screenRafRef.current = requestAnimationFrame(tick);
-  }, [activeIdx, hydrated, screens.length, resetViewportScroll]);
+  }, [activeIdx, hydrated, screens.length, resetViewportScroll, syncTrackActivity]);
 
-  const triggerScreenBounce = useCallback((dir: 'prev' | 'next') => {
-    if (prefersReducedMotion()) return;
-    const el = screenTrackRef.current;
-    if (!el) return;
-    const nudge = rubberBand(dir === 'prev' ? -0.14 : 0.14, 0.08);
-    screenSpringRef.current = {
-      value: screenTargetRef.current + nudge,
-      velocity: dir === 'prev' ? -0.32 : 0.32,
-    };
-    if (screenRafRef.current !== null) return;
-    screenLastTimeRef.current = performance.now();
-    const tick = (now: number) => {
-      const track = screenTrackRef.current;
-      if (!track) {
-        screenRafRef.current = null;
-        return;
-      }
-      const rawDt = Math.min(0.05, Math.max(0.001, (now - screenLastTimeRef.current) / 1000));
-      screenLastTimeRef.current = now;
-      const target = screenTargetRef.current;
-      const subSteps = Math.max(1, Math.ceil(rawDt / (1 / 120)));
-      const subDt = rawDt / subSteps;
-      let next = screenSpringRef.current;
-      for (let i = 0; i < subSteps; i++) {
-        next = stepSpring(next, target, subDt, 0.3, 0.86);
-      }
-      if (Math.abs(next.value - target) < 0.0008 && Math.abs(next.velocity) < 0.004) {
-        screenSpringRef.current = { value: target, velocity: 0 };
-        track.style.transform = `translate3d(-${target * 100}%, 0, 0)`;
-        screenRafRef.current = null;
-        return;
-      }
-      screenSpringRef.current = next;
-      track.style.transform = `translate3d(-${(next.value * 100).toFixed(4)}%, 0, 0)`;
+  const triggerScreenBounce = useCallback(
+    (dir: 'prev' | 'next') => {
+      if (prefersReducedMotion()) return;
+      const el = screenTrackRef.current;
+      if (!el) return;
+      const nudge = rubberBand(dir === 'prev' ? -0.14 : 0.14, 0.08);
+      const bounceStart = screenTargetRef.current + nudge;
+      screenSpringRef.current = {
+        value: bounceStart,
+        velocity: dir === 'prev' ? -0.32 : 0.32,
+      };
+      syncTrackActivity(bounceStart, screenTargetRef.current, true);
+      if (screenRafRef.current !== null) return;
+      screenLastTimeRef.current = performance.now();
+      const tick = (now: number) => {
+        const track = screenTrackRef.current;
+        if (!track) {
+          screenRafRef.current = null;
+          return;
+        }
+        const rawDt = Math.min(0.05, Math.max(0.001, (now - screenLastTimeRef.current) / 1000));
+        screenLastTimeRef.current = now;
+        const target = screenTargetRef.current;
+        const subSteps = Math.max(1, Math.ceil(rawDt / (1 / 120)));
+        const subDt = rawDt / subSteps;
+        let next = screenSpringRef.current;
+        for (let i = 0; i < subSteps; i++) {
+          next = stepSpring(next, target, subDt, 0.3, 0.86);
+        }
+        if (Math.abs(next.value - target) < 0.0008 && Math.abs(next.velocity) < 0.004) {
+          screenSpringRef.current = { value: target, velocity: 0 };
+          track.style.transform = `translate3d(-${target * 100}%, 0, 0)`;
+          screenRafRef.current = null;
+          syncTrackActivity(target, target, false);
+          return;
+        }
+        screenSpringRef.current = next;
+        track.style.transform = `translate3d(-${(next.value * 100).toFixed(4)}%, 0, 0)`;
+        syncTrackActivity(next.value, target, true);
+        screenRafRef.current = requestAnimationFrame(tick);
+      };
       screenRafRef.current = requestAnimationFrame(tick);
-    };
-    screenRafRef.current = requestAnimationFrame(tick);
-  }, []);
+    },
+    [syncTrackActivity]
+  );
 
   const handleNavigateEdge = useCallback(
     (dir: 'prev' | 'next') => {
@@ -242,27 +370,12 @@ export function useScreenPager({
     edgePressRef.current = null;
   }, []);
 
-  useEffect(() => {
-    if (prefersReducedMotion()) return;
-    let lastUpdate = 0;
-    const onPointerMove = (e: PointerEvent) => {
-      const now = performance.now();
-      if (now - lastUpdate < 32) return;
-      lastUpdate = now;
-      const nx = e.clientX / Math.max(1, window.innerWidth) - 0.5;
-      const ny = e.clientY / Math.max(1, window.innerHeight) - 0.5;
-      const angle = 135 + nx * 36 - ny * 18;
-      document.documentElement.style.setProperty('--glass-light-angle', `${angle.toFixed(1)}deg`);
-    };
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    return () => window.removeEventListener('pointermove', onPointerMove);
-  }, []);
-
   return {
     viewportRef,
     screenTrackRef,
     resetViewportScroll,
     triggerScreenBounce,
+    syncDraggingActivity,
     handleViewportPointerDown,
     handleViewportPointerUp,
     handleViewportPointerCancel,

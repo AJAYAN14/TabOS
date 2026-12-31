@@ -1,7 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Battery, BatteryCharging, Cpu, Layers, MemoryStick } from 'lucide-react';
 import type { SystemMonitorWidgetData } from '../../types';
 import { useT } from '../../i18n';
+import {
+  ScreenIdContext,
+  isDesktopScreenAwake,
+  subscribeDesktopScreenAwake,
+} from '../desktop/app/useScreenPager';
 import {
   getSystemBatteryInfo,
   getSystemCpuInfo,
@@ -167,6 +172,7 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
   preview = false,
 }) => {
   const t = useT();
+  const screenId = useContext(ScreenIdContext);
   const surface = useWidgetSurface();
   const isDark = surface.isDark;
   const isGlass = data?.surfaceStyle !== 'solid';
@@ -252,17 +258,28 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
     if (preview || !hasPerm || !isExtensionEnv()) return;
 
     let timerId: number | null = null;
+    let wakeDelayId: number | null = null;
+
+    const isInactive = () => document.hidden || !isDesktopScreenAwake(screenId);
+
+    const clearWakeDelay = () => {
+      if (wakeDelayId !== null) {
+        window.clearTimeout(wakeDelayId);
+        wakeDelayId = null;
+      }
+    };
 
     const startPolling = () => {
-      if (timerId !== null || document.hidden) return;
+      if (timerId !== null || isInactive()) return;
       timerId = window.setInterval(() => {
-        if (!document.hidden) {
+        if (!isInactive()) {
           void sampleSystem();
         }
       }, POLL_INTERVAL_MS);
     };
 
     const stopPolling = () => {
+      clearWakeDelay();
       if (timerId !== null) {
         window.clearInterval(timerId);
         timerId = null;
@@ -270,7 +287,7 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
     };
 
     const handleVisibilityChange = () => {
-      if (document.hidden) {
+      if (isInactive()) {
         stopPolling();
       } else {
         void sampleSystem();
@@ -280,12 +297,28 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
 
     startPolling();
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    const unsubScreen = subscribeDesktopScreenAwake(screenId, (awake) => {
+      if (!awake || document.hidden) {
+        stopPolling();
+        return;
+      }
+      clearWakeDelay();
+      // 避开切屏弹簧滑动帧，待切屏动画停稳后再采样刷新并重启轮询
+      wakeDelayId = window.setTimeout(() => {
+        wakeDelayId = null;
+        if (!isInactive()) {
+          void sampleSystem();
+          startPolling();
+        }
+      }, 420);
+    });
 
     return () => {
       stopPolling();
+      unsubScreen();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [preview, hasPerm, sampleSystem]);
+  }, [preview, hasPerm, sampleSystem, screenId]);
 
   const handleRequestPermission = useCallback(async () => {
     const granted = await requestOptionalPermissions(['system.cpu', 'system.memory']);

@@ -124,6 +124,7 @@ function resolveVisibleSlots(
 interface StackDrumCardProps {
   childData: StackChildWidgetData;
   childIndex: number;
+  promoteLayer?: boolean;
   renderChild: (childData: StackChildWidgetData, childIndex: number) => React.ReactNode;
   registerCardHandle: (
     childIndex: number,
@@ -132,7 +133,7 @@ interface StackDrumCardProps {
 }
 
 const StackDrumCard: React.FC<StackDrumCardProps> = React.memo(
-  ({ childData, childIndex, renderChild, registerCardHandle }) => {
+  ({ childData, childIndex, promoteLayer = false, renderChild, registerCardHandle }) => {
     const cardRef = useRef<HTMLDivElement | null>(null);
     const scrimRef = useRef<HTMLDivElement | null>(null);
 
@@ -174,7 +175,9 @@ const StackDrumCard: React.FC<StackDrumCardProps> = React.memo(
           backfaceVisibility: 'hidden',
           WebkitBackfaceVisibility: 'hidden',
         }}
-        className={`absolute inset-0 h-full w-full will-change-transform ${MAC_WIDGET_RADIUS_CLASS}`}
+        className={`absolute inset-0 h-full w-full ${
+          promoteLayer ? 'will-change-transform' : ''
+        } ${MAC_WIDGET_RADIUS_CLASS}`}
       >
         <div
           aria-hidden="true"
@@ -984,6 +987,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
           key={slot.childIdx}
           childData={items[slot.childIdx]}
           childIndex={slot.childIdx}
+          promoteLayer={renderWindow.showNeighbors}
           renderChild={renderChild}
           registerCardHandle={registerCardHandle}
         />

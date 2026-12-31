@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClockData, ClockViewType } from '../../types';
 import {
   DEFAULT_WORLD_CLOCK_IDS,
@@ -34,6 +34,11 @@ export {
   type ZonedClockParts,
 };
 import { useAppStore } from '../../store/useAppStore';
+import {
+  ScreenIdContext,
+  isDesktopScreenAwake,
+  subscribeDesktopScreenAwake,
+} from '../desktop/app/useScreenPager';
 import { useT } from '../../i18n';
 import {
   APPLE_SQUIRCLE_SMOOTHING,
@@ -116,6 +121,7 @@ function getHandAngles(parts: ZonedClockParts) {
 }
 
 function useSmoothZonedHands(timeZone: string | undefined, center: number) {
+  const screenId = useContext(ScreenIdContext);
   const hourRef = useRef<SVGGElement>(null);
   const minRef = useRef<SVGGElement>(null);
   const secRef = useRef<SVGGElement>(null);
@@ -123,6 +129,8 @@ function useSmoothZonedHands(timeZone: string | undefined, center: number) {
   useEffect(() => {
     let rafId: number | null = null;
     let active = true;
+
+    const isInactive = () => document.hidden || !isDesktopScreenAwake(screenId);
 
     const applyHands = () => {
       const { hrDeg, minDeg, secDeg } = getHandAngles(
@@ -134,7 +142,7 @@ function useSmoothZonedHands(timeZone: string | undefined, center: number) {
     };
 
     const tick = () => {
-      if (!active || document.hidden) {
+      if (!active || isInactive()) {
         rafId = null;
         return;
       }
@@ -143,7 +151,7 @@ function useSmoothZonedHands(timeZone: string | undefined, center: number) {
     };
 
     const startLoop = () => {
-      if (!active || document.hidden || rafId !== null) return;
+      if (!active || isInactive() || rafId !== null) return;
       applyHands();
       rafId = requestAnimationFrame(tick);
     };
@@ -156,18 +164,27 @@ function useSmoothZonedHands(timeZone: string | undefined, center: number) {
     };
 
     const onVisibilityChange = () => {
-      if (document.hidden) stopLoop();
+      if (isInactive()) stopLoop();
       else startLoop();
     };
 
+    applyHands();
     startLoop();
     document.addEventListener('visibilitychange', onVisibilityChange);
+    const unsubScreen = subscribeDesktopScreenAwake(screenId, (awake) => {
+      if (awake && !document.hidden) {
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    });
     return () => {
       active = false;
       stopLoop();
+      unsubScreen();
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [timeZone, center]);
+  }, [timeZone, center, screenId]);
 
   const initialAngles = useMemo(
     () => getHandAngles(getZonedClockParts(new Date(), timeZone)),
@@ -620,6 +637,7 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
   onOpenModal,
 }) => {
   const t = useT();
+  const screenId = useContext(ScreenIdContext);
   const { isDark } = useWidgetSurface();
   const timeFormat = useAppStore((s) => s.settings.timeFormat);
   const lang = useAppStore((s) => s.settings.lang);
@@ -631,12 +649,55 @@ export const ClockWidget: React.FC<ClockWidgetProps> = ({
 
   useEffect(() => {
     if (!needsTick) return;
-    setNow(new Date());
-    const id = setInterval(() => {
-      if (!document.hidden) setNow(new Date());
-    }, 1000);
-    return () => clearInterval(id);
-  }, [needsTick]);
+    let timerId: ReturnType<typeof setInterval> | null = null;
+    const isInactive = () => document.hidden || !isDesktopScreenAwake(screenId);
+
+    const syncNowIfChanged = () => {
+      const fresh = new Date();
+      setNow((prev) =>
+        Math.floor(prev.getTime() / 1000) === Math.floor(fresh.getTime() / 1000)
+          ? prev
+          : fresh
+      );
+    };
+
+    const startTimer = () => {
+      if (timerId !== null || isInactive()) return;
+      syncNowIfChanged();
+      timerId = setInterval(() => {
+        if (!isInactive()) {
+          syncNowIfChanged();
+        }
+      }, 1000);
+    };
+
+    const stopTimer = () => {
+      if (timerId !== null) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (isInactive()) stopTimer();
+      else startTimer();
+    };
+
+    startTimer();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    const unsubScreen = subscribeDesktopScreenAwake(screenId, (awake) => {
+      if (awake && !document.hidden) {
+        startTimer();
+      } else {
+        stopTimer();
+      }
+    });
+    return () => {
+      stopTimer();
+      unsubScreen();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [needsTick, screenId]);
 
   const singleCity = resolveSingleCitySlot(data, lang);
   const activeTimeZone =
