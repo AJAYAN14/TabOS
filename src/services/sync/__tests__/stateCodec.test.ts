@@ -147,11 +147,8 @@ describe('stateCodec', () => {
   });
 
   it('detects zh-CN and en factory default states accurately', () => {
-    const zh = createDefaultState();
-    const en = createDefaultState();
-    en.settings = { ...en.settings, lang: 'en' };
-    en.todoLists = createDefaultTodoLists('en');
-    en.calendars = createDefaultCalendars('en');
+    const zh = createDefaultState('zh-CN');
+    const en = createDefaultState('en');
 
     const modified = createDefaultState();
     modified.notes = [{ id: 'n_user', text: 'custom', dateAdded: 1 }];

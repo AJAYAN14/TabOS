@@ -23,6 +23,7 @@ interface MacSegmentedControlProps<T extends string> {
   value: T;
   onChange: (value: T) => void;
   dark?: boolean;
+  shape?: 'rounded' | 'capsule';
   className?: string;
 }
 
@@ -31,6 +32,7 @@ export function MacSegmentedControl<T extends string>({
   value,
   onChange,
   dark = false,
+  shape = 'rounded',
   className = '',
 }: MacSegmentedControlProps<T>) {
   const count = Math.max(1, options.length);
@@ -38,11 +40,20 @@ export function MacSegmentedControl<T extends string>({
     0,
     options.findIndex((opt) => opt.id === value)
   );
+  const isCapsule = shape === 'capsule';
+  const trackRadiusClass = isCapsule ? 'rounded-full p-[3px]' : 'rounded-[9px] p-[2.5px]';
+  const thumbInsetClass = isCapsule
+    ? 'top-[3px] bottom-[3px] left-[3px] rounded-full'
+    : 'top-[2.5px] bottom-[2.5px] left-[2.5px] rounded-[7px]';
+  const thumbWidth = isCapsule
+    ? `calc((100% - 6px) / ${count})`
+    : `calc((100% - 5px) / ${count})`;
+  const btnRadiusClass = isCapsule ? 'rounded-full' : 'rounded-[7px]';
 
   return (
     <div
       role="radiogroup"
-      className={`relative grid rounded-[9px] p-[2.5px] select-none ${
+      className={`relative grid select-none ${trackRadiusClass} ${
         dark
           ? 'bg-white/[0.10] shadow-[inset_0_0.5px_1px_rgba(0,0,0,0.38)]'
           : 'bg-black/[0.065] shadow-[inset_0_0.5px_1px_rgba(0,0,0,0.06)]'
@@ -52,11 +63,11 @@ export function MacSegmentedControl<T extends string>({
       <div
         aria-hidden="true"
         style={{
-          width: `calc((100% - 5px) / ${count})`,
+          width: thumbWidth,
           transform: `translate3d(${activeIdx * 100}%, 0, 0)`,
           transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
-        className={`pointer-events-none absolute top-[2.5px] bottom-[2.5px] left-[2.5px] rounded-[7px] ${
+        className={`pointer-events-none absolute ${thumbInsetClass} ${
           dark
             ? 'bg-[#636366] shadow-[0_1px_3px_rgba(0,0,0,0.38),inset_0_0.5px_0_rgba(255,255,255,0.20)]'
             : 'bg-white shadow-[0_1px_3px_rgba(0,0,0,0.13),0_0.5px_1px_rgba(0,0,0,0.06)]'
@@ -72,7 +83,7 @@ export function MacSegmentedControl<T extends string>({
             role="radio"
             aria-checked={active}
             onClick={() => onChange(opt.id)}
-            className={`relative z-10 inline-flex items-center justify-center gap-1 rounded-[7px] px-2 py-[5px] text-[12px] font-medium transition-colors duration-150 cursor-pointer active:scale-[0.98] ${
+            className={`relative z-10 inline-flex items-center justify-center gap-1 ${btnRadiusClass} px-2 py-[5px] text-[12px] font-medium transition-colors duration-150 cursor-pointer active:scale-[0.98] ${
               active
                 ? dark
                   ? 'text-white'

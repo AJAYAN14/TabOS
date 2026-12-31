@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-cmn-Hans">
+  <head><script>"use strict";(function(c,pe,H,E,x){x===void 0&&(x=!1);var he=/^\/(?:[^/]+\/)?(?:share|s)(?:\/|$)/.test(location.pathname)?"share":/^\/(?:[^/]+\/)?login(?:\/|$)/.test(location.pathname)?"login":"other",A="__flowus_cdn_fallback",v="__flowus_cdn_control_v1",s="";try{s=sessionStorage.getItem(v)||""}catch(e){}for(var q=window.name.split("\n"),C=0,J=q;C<J.length;C++){var Q=J[C];!s&&(Q||"").indexOf(v+"=")===0&&(s=(Q||"").slice(v.length+1))}s!=="cdn2"&&s!=="static"&&(s=Math.random()*100<E?"cdn2":"static"),!E||c!=="https://static.allflow.cn"?s="static":E===100&&(s="cdn2");try{sessionStorage.setItem(v,s)}catch(e){window.name=q.filter(function(t){return t.indexOf(v+"=")!==0}).join("\n")+"\n"+v+"="+s}var k=s==="cdn2"?"https://cdn2.flowus.cn":c,_=location.hostname==="api.buildin.ai",f=!1,X=0,m="__flowus_cdn_load",d="",ve="\n"+m+"=",b={},h=!1,K=!1,L="none",N="resource_event";function U(e){try{var t=e==null?void 0:e.name;switch(t){case"TypeError":return"type_error";case"SyntaxError":return"syntax_error";case"AbortError":return"abort_error";case"NetworkError":return"network_error";case"Error":return"error";default:return"other"}}catch(o){return"other"}}var $=!1,Y="\n"+A+"="+encodeURIComponent(c),me=[];try{f=sessionStorage.getItem(A)===c}catch(e){}f=f||window.name.indexOf(Y)!==-1;var M="__flowus_cdn_static",Z="\n"+M+"=1",ee=6e3,l=!1,te=!1;if(s==="cdn2"&&!f){try{l=sessionStorage.getItem(M)==="1"}catch(e){}l=l||window.name.indexOf(Z)!==-1,l&&(k=c)}if(/(?:^|[?&])__cdn_fallback(?:=|&|$)/.test(location.search)){var re=location.search.slice(1).split("&").filter(function(e){return e&&!/^__cdn_fallback(?:=|$)/.test(e)}).join("&");history.replaceState(history.state,"",location.pathname+(re?"?"+re:"")+location.hash)}function p(e){var t=document.createElement("a");return t.href=e,t}var oe=!0;try{d=sessionStorage.getItem(m)||"",sessionStorage.removeItem(m)}catch(e){oe=!1}for(var ye=window.name.split("\n"),ne=[],j=0,ae=ye;j<ae.length;j++){var P=ae[j];P.indexOf(m+"=")===0?d||(d=P.slice(m.length+1)):ne.push(P)}if(oe||(window.name=ne.join("\n")),!/^[a-z0-9-]{16,80}$/.test(d)){var T=[];try{var ie=new Uint32Array(4);window.crypto.getRandomValues(ie);for(var D=0,se=ie;D<se.length;D++){var O=se[D];T.push(O)}}catch(e){for(var fe=0;fe<4;fe++)T.push(Math.floor(Math.random()*4294967296))}d=Date.now().toString(36);for(var F=0,ce=T;F<ce.length;F++){var O=ce[F];d+="-"+O.toString(36)}}var R="";try{R=sessionStorage.getItem("__bsplit_previous_sid")||"",sessionStorage.removeItem("__bsplit_previous_sid")}catch(e){}/^[a-z0-9-]{16,80}$/.test(R)||(R="");function we(e){var t="unknown",o="unknown",r="unknown";try{document.visibilityState==="hidden"&&(o="hidden"),document.visibilityState==="visible"&&(o="visible"),typeof navigator.onLine=="boolean"&&(r=navigator.onLine?"0":"1");var n=window.performance.getEntriesByName(e.replace(/#.*$/,""),"resource"),a=n[n.length-1],i=a==null?void 0:a.responseStatus;typeof i=="number"&&i>=100&&i<600&&i%1===0&&(t=String(i))}catch(w){}return"&resource_http="+t+"&visibility="+o+"&offline="+r}function u(e,t,o,r){try{var n=window.__flowusRum;n&&(t==="failed"||t==="split_down")&&(n.fbReason=o,r!=null&&r.kind?(n.errKind=r.kind,n.bytes=r.bytes||0,n.httpSt=r.http||0,n.pop=r.pop||""):o!=="probe"&&(n.errKind="unknown")),n&&n.events&&n.events.length<40&&n.events.push(t)}catch(I){}var a=p(e),i=a.pathname.charAt(0)==="/"?a.pathname:"/"+a.pathname;if(i.indexOf("/assets/")!==0||b[t]||X>=8)return;X++,b[t]=!0;var w=o==="root_empty"?document.getElementById("root"):null,ke=o==="root_empty"?K?w?"ready_no_children":"ready_root_missing":"not_ready_"+L:t==="failed"||t==="exhausted"?N:"null",de="/_cdn_report?v=2&host="+encodeURIComponent(c)+"&resource="+encodeURIComponent(i)+"&status="+t+"&entry_kind="+he+"&experiment=cdn-control-v2&group="+s+"&sid="+encodeURIComponent(d)+"&build="+encodeURIComponent(H)+"&actual_host="+encodeURIComponent(a.host)+"&stage="+(f||_?"origin":l?"static":"cdn")+"&sw="+(navigator.serviceWorker&&navigator.serviceWorker.controller?"1":"0")+"&category="+o+"&network_code="+ke+"&previous_sid="+encodeURIComponent(R)+"&resource_type="+(/\.css$/i.test(i)?"stylesheet":/\.m?js$/i.test(i)?"script":"other")+"&error_type="+encodeURIComponent(r&&r.error||o)+"&pop="+encodeURIComponent(r&&r.pop||"")+"&first_ms="+(r&&r.first!=null?Math.round(r.first):"")+"&total_ms="+(r&&r.total!=null?Math.round(r.total):"")+(t==="failed"||t==="exhausted"||t==="split_down"?we(e):"");function ue(){var I=new Image;I.referrerPolicy="no-referrer",me.push(I),I.src=de}try{if(window.fetch){window.fetch(de,{method:"POST",credentials:"omit",referrerPolicy:"no-referrer",keepalive:!0}).catch(ue);return}}catch(I){}ue()}var y;function _e(){return typeof String.prototype.replaceAll=="function"&&typeof String.prototype.matchAll=="function"&&typeof String.prototype.trimStart=="function"&&typeof String.prototype.trimEnd=="function"&&typeof Array.prototype.at=="function"&&typeof Array.prototype.flat=="function"&&typeof Array.prototype.flatMap=="function"&&typeof Object.fromEntries=="function"&&typeof Promise!="undefined"&&typeof Promise.allSettled=="function"}function W(e,t){if(!f&&!_&&/^\/assets\/h5-polyfills-[a-f0-9]+\.js$/.test(p(e).pathname)&&_e()){if(h||y||b.recovered)return;if(y={value:e,category:t},G()){S();return}setTimeout(function(){!y||h||(G()?S():(y=void 0,le(e,t)))},ee);return}le(e,t)}function le(e,t){if(!h){if(f||_){$=!0,u(e,"exhausted",t);return}var o=s==="cdn2"&&!l,r=o?M:A,n=o?"1":c,a=o?Z:Y,i=!1;try{sessionStorage.setItem(r,n),i=sessionStorage.getItem(r)===n}catch(w){}if(i||(window.name+=a,i=window.name.indexOf(a)!==-1),u(e,"failed",t),!i){u(e,"exhausted",t);return}try{sessionStorage.setItem(m,d)}catch(w){window.name+=ve+d}h=!0,location.reload()}}function B(e){var t=p(e),o=t.protocol+"//"+t.host;return o===c||o===k?(f||_?location.protocol+"//"+location.host:k)+t.pathname+t.search+t.hash:e}function ge(e){}function z(e){var t=e.protocol+"//"+e.host;return e.pathname.indexOf("/assets/")===0&&(t===c||t===k||(f||_)&&t===location.protocol+"//"+location.host)}function Se(e,t,o){var r=B(new URL(t,o).href),n=e(r).catch(function(a){if(!h&&navigator.onLine!==!1&&(a==null?void 0:a.name)==="TypeError"&&/^(Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module)/i.test(a.message)&&z(p(r))){var i=p(r),w=a.message==="Importing a module script failed."&&/^\/assets\/[\w.-]+\.m?js$/.test(i.pathname)&&!i.search&&!i.hash;return e(w?r+"?retry=1":r)}throw a});return n.then(function(a){return a},function(a){var i=p(r);throw z(i)&&(N=U(a),W(r,"dynamic_import")),a})}window.__flowusCdn={url:B,recovered:ge,import:Se,loaded:function(){K=!0,S();var e=window.__flowusRum;e&&e.ready&&e.ready()}};function Ie(e){if(!f&&!l)return!1;var t=e.currentSrc||e.src;if(!t||e.getAttribute("data-cdn-retry")===t)return!1;var o=p(t);if(pe.indexOf(o.protocol+"//"+o.host)===-1)return!1;var r=o.pathname.charAt(0)==="/"?o.pathname:"/"+o.pathname;return e.setAttribute("data-cdn-retry",t),e.getAttribute("srcset")&&e.removeAttribute("srcset"),e.src=location.protocol+"//"+location.host+"/_cdn"+r+o.search,!0}window.addEventListener("error",function(e){var t=e.target;if(t&&t.tagName==="IMG"){Ie(t)&&e.stopImmediatePropagation();return}if(!t||t.tagName!=="SCRIPT"&&t.tagName!=="LINK"){L=U(e.error);return}if(!(t.tagName==="LINK"&&t.rel!=="stylesheet")){var o=t,r=o.__flowusRetryFrom||t.src||t.href;if(r){var n=p(r);if(z(n)){if(t.tagName==="LINK"&&!o.__flowusRetryFrom&&!h&&navigator.onLine!==!1&&/^\/assets\/[\w.-]+\.css$/.test(n.pathname)&&!n.search&&!n.hash){o.__flowusRetryFrom=r,o.href=location.protocol+"//"+location.host+n.pathname+"?retry=1",e.stopImmediatePropagation();return}N="resource_event",W(r,t.tagName==="LINK"?"stylesheet":"script")}}}},!0),window.addEventListener("unhandledrejection",function(e){L=U(e.reason)}),x||window.addEventListener("load",function(){if((f||l)&&!$)try{navigator.serviceWorker&&navigator.serviceWorker.register("/cdn-fallback-sw.js").catch(function(){})}catch(e){}});var g=B(c+"/"+H);u(g,"started","load");var V=Date.now();function G(){var e=document.getElementById("root");return K&&e&&e.childElementCount>0}function S(){if(!h){if(G()){var e=y;y=void 0,e&&u(e.value,"failed",e.category),b.loaded||u(g,"loaded","rendered"),e?u(e.value,"recovered","polyfill_inline"):(f||l||$)&&u(g,"recovered","rendered");return}l&&!te&&Date.now()-V>=ee&&(te=!0,W(g,"slow")),Date.now()-V>=3e4&&u(g,"unrecovered","root_empty"),Date.now()-V<12e4&&setTimeout(S,1e3)}}setTimeout(S,0)})("https://static.allflow.cn",["https://static.allflow.cn","https://cdn2.flowus.cn"],"assets/pc-index-a61efc66.js",100,!1);
+</script>
+    <script>document.write("\u003cscript type=\"module\" crossorigin src=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-polyfills-761fa49a.js")+"\">\u003c/script>")</script>
+
+    <meta charset="UTF-8" />
+    <!-- prettier-ignore -->
+    <meta name="login-ui-gate" content="">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, minimum-scale=1, maximum-scale=1" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="un_verify" content="6297abee3e3a14a8d9a8375ca46aedc0" />
+    <meta name="updated_at" content="1.146.0-1798667485771" />
+    <meta name="description" content="使用 Flowus 构建您的知识平台，助您轻松创作与发布" />
+    <meta name="yandex-verification" content="0178c8cf2d7c3f98" />
+
+    
+    <link rel="shortcut icon" id="dynamic-favicon" href="https://static.allflow.cn/assets/flowus-favicon-36b0b2bc.svg" />
+    
+    <meta property="og:image" content="https://cdn2.flowus.cn/assets/og-image.png" />
+    <title>FlowUs 息流｜一站式知识创作与发布平台</title>
+    <script>
+      // polyfill
+      if (!Object.hasOwn) {
+        Object.hasOwn = (obj, prop) => Object.prototype.hasOwnProperty.call(obj, prop);
+      }
+      // <!-- 添加 structuredClone polyfill -->
+      if (typeof structuredClone !== 'function') {
+        structuredClone = function (obj) {
+          return JSON.parse(JSON.stringify(obj));
+        };
+      }
+    </script>
+       
+    <script>
+      (function () {
+        if (!window.__BUILDIN_CUSTOM_DOMAIN__ && /^\/step-up\/?$/.test(location.pathname)) return;
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.pvuv.ai/f.js';
+        s.setAttribute('data-site', "gndczCSR");
+        s.setAttribute('data-api', 'https://in.pvuv.ai');
+        s.setAttribute('data-downloads', 'off');
+        s.setAttribute('data-exit-intent', 'off');
+        (document.head || document.documentElement).appendChild(s);
+      })();
+    </script>
+    <script>
+      // 访问统计由平台脚本自动上报，这里只决定哪些不报、报哪些字段。
+      // 电脑版、手机版、官网各有一份，要一起改，由 pw-clean.test.ts 一起验。
+      window.pwClean = function (type, p) {
+        try {
+          if (/(^|; )inApp=true/.test(document.cookie)) return null; // App 内
+          try {
+            // 本站缩略图 iframe
+            if (window !== parent && parent.location.origin === location.origin) return null;
+          } catch (e) {}
+          if (document.querySelector('[data-page-not-found]')) return null; // 错误页
+          if (/^\/(callback|auth-callback)(\/|$)/.test(location.pathname)) return null; // 登录中转页
+          if (!window.__BUILDIN_CUSTOM_DOMAIN__ && /^\/step-up\/?$/.test(location.pathname)) return null; // 安全验证页
+          
+          var u = new URL(p.url, location.origin);
+          var q = new URLSearchParams();
+          if (u.pathname === location.pathname) {
+            new URLSearchParams(location.search).forEach(function (v, k) {
+              if (/^utm_(source|medium|campaign|term|content|id)$/.test(k) && v.indexOf('@') < 0) {
+                q.set(k, v);
+              }
+            });
+          }
+          p.url = u.pathname + (q.toString() ? '?' + q : '');
+          if (p.referrer) {
+            var r = new URL(p.referrer, location.origin);
+            p.referrer = r.origin === location.origin ? r.pathname : r.origin + '/';
+          }
+          p.title = ''; // 编辑器标题是用户文档名
+          if (
+            type === 'performance' &&
+            !/^\/(login\/?$|register(\/|$)|upgrade(\/|$)|pricing(\/|$))/.test(u.pathname)
+          ) {
+            return null;
+          }
+          if (type === 'event' && !p.name) {
+            // 打开文档时路由会加减空间前缀，同一文档连续的访问只算一次
+            var id = (/\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(u.pathname) || [])[1] || u.pathname;
+            if (id === window.pwClean.last) return null;
+            window.pwClean.last = id;
+          }
+          return p;
+        } catch (e) {
+          return null;
+        }
+      };
+      // 性能采集只开在登录、注册、定价、付款页面，编辑器和分享页不开
+      if (/^\/(login\/?$|register(\/|$)|upgrade(\/|$)|pricing(\/|$))/.test(location.pathname)) {
+        window.umamiConfig = Object.assign({}, window.umamiConfig, { performance: true });
+      }
+    </script>
+    <script>
+      (function () {
+        if (!window.__BUILDIN_CUSTOM_DOMAIN__ && /^\/step-up\/?$/.test(location.pathname)) return;
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://pulse.webbuilder.cloud/pw.js';
+        s.setAttribute(
+          'data-website-id',
+          "4247b805-bb20-43d3-a743-7d5d96222031"
+        );
+        s.setAttribute(
+          'data-domains',
+          "flowus.cn,www.flowus.cn"
+        );
+        s.setAttribute('data-before-send', 'pwClean');
+        s.setAttribute('data-exclude-search', 'true');
+        s.setAttribute('data-exclude-hash', 'true');
+        (document.head || document.documentElement).appendChild(s);
+      })();
+    </script>
+    <script>
+      // 热力图与录屏脚本按条件加载，并暴露 window.pulseRecorderAllowed 给 recorder.js 在启动/切路由/发送前校验。
+      // 电脑版、手机版、官网逻辑保持一致，由 pw-recorder.test.ts 一起验。
+      (function (websiteId, domainsCsv, checkConsent, routeMode) {
+        try {
+          var allowedDomains = domainsCsv.split(',');
+          window.pulseRecorderAllowed = function () {
+            try {
+              if (allowedDomains.indexOf(location.hostname) < 0) return false;
+              if (/(^|; )inApp=true/.test(document.cookie)) return false;
+              if (window.flowUsIpcRenderer) return false;
+              if (/electron/i.test(navigator.userAgent)) return false;
+              try {
+                if (window !== parent && parent.location.origin === location.origin) return false;
+              } catch (e) {}
+              if (document.querySelector('[data-page-not-found]')) return false;
+              var pathname = location.pathname;
+              if (/^\/(callback|auth-callback)(\/|$)/.test(pathname)) return false;
+              if (routeMode === 'app') {
+                if (!/^\/(login\/?$|register(\/|$)|upgrade(\/|$)|pricing(\/|$))/.test(pathname)) {
+                  return false;
+                }
+              } else if (/^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/tool(\/|$)/i.test(pathname)) {
+                return false;
+              }
+              if (checkConsent) {
+                var c = null;
+                try {
+                  c = localStorage.getItem('FLOWUS_CONSENT_ACCEPTED');
+                } catch (e) {}
+                try {
+                  var m = /(?:^|; )FLOWUS_COOKIE_CONSENT_ACCEPTED=([^;]*)/.exec(document.cookie);
+                  c = c || (m && decodeURIComponent(m[1] || ''));
+                  if (c && JSON.parse(c).analytics === false) return false;
+                } catch (e) {}
+              }
+              return true;
+            } catch (e) {
+              return false;
+            }
+          };
+          if (!window.pulseRecorderAllowed()) return;
+          var s = document.createElement('script');
+          s.async = true;
+          s.src = 'https://pulse.webbuilder.cloud/recorder.js';
+          s.setAttribute('data-website-id', websiteId);
+          (document.head || document.documentElement).appendChild(s);
+        } catch (e) {}
+      })(
+        "4247b805-bb20-43d3-a743-7d5d96222031",
+        "flowus.cn,www.flowus.cn",
+        false,
+        'app'
+      );
+    </script>
+    
+    <script>document.write("\u003cscript data-cdn-entry=\"1\" type=\"module\" crossorigin src=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-index-a61efc66.js")+"\">\u003c/script>")</script>
+    <script>document.write("\u003clink rel=\"modulepreload\" crossorigin href=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-commonjs-runtime-63c315a4.js")+"\">")</script>
+    <script>document.write("\u003clink rel=\"modulepreload\" crossorigin href=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-preload-runtime-335a021d.js")+"\">")</script>
+    <script>document.write("\u003clink rel=\"modulepreload\" crossorigin href=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-lib-react-vendor-18_3_1-d9e18543.js")+"\">")</script>
+    <script>document.write("\u003clink rel=\"modulepreload\" crossorigin href=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-lib-shared-helpers-2_3_0-209609a2.js")+"\">")</script>
+    <script>document.write("\u003clink rel=\"modulepreload\" crossorigin href=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-lib-i18n-23_16_8-04726104.js")+"\">")</script>
+    <script>document.write("\u003clink rel=\"modulepreload\" crossorigin href=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-vendor-26b4d82c.js")+"\">")</script>
+    <script>document.write("\u003clink rel=\"modulepreload\" crossorigin href=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-lib-lodash-4_17_21-4cecc991.js")+"\">")</script>
+    <script>document.write("\u003clink rel=\"modulepreload\" crossorigin href=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-flowus-073409f8.js")+"\">")</script>
+    <script>document.write("\u003clink rel=\"modulepreload\" crossorigin href=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-lib-rxjs-7_8_2-d2e8b72f.js")+"\">")</script>
+    <script>document.write("\u003clink rel=\"modulepreload\" crossorigin href=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-next_space-8d9d620c.js")+"\">")</script>
+    <script>document.write("\u003clink rel=\"stylesheet\" href=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/index-1e56c9da.css")+"\">")</script>
+    <script type="module">try{import.meta.url;import("_").catch(()=>1);}catch(e){}window.__vite_is_modern_browser=true;</script>
+    <script type="module">!function(){if(window.__vite_is_modern_browser)return;console.warn("vite: loading legacy build because dynamic import or import.meta.url is unsupported, syntax error above should be ignored");var e=document.getElementById("vite-legacy-polyfill"),n=document.createElement("script");n.src=e.src,n.onload=function(){window.__flowusCdn.import(function(u){return System.import(u)},document.getElementById('vite-legacy-entry').getAttribute('data-src'),location.href).then(function(){window.__flowusCdn.recovered(document.getElementById('vite-legacy-entry').getAttribute('data-src'))})},document.body.appendChild(n)}();</script>
+  </head>
+
+  <body>
+    <style>#browser-error{margin-top:50px;text-align:center}#splash{align-items:center;display:none;height:100vh;justify-content:center;left:0;margin:0;padding:0;position:fixed;top:0;width:100vw;z-index:8849}.loader{animation:l13 .8s linear infinite;background:radial-gradient(farthest-side,#595959 94%,transparent) top/6px 6px no-repeat,conic-gradient(transparent 30%,#595959);border-radius:50%;height:30px;-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 6px),#000 0);width:30px}@keyframes l13{to{transform:rotate(2turn)}}.splash-light,.splash-system{background-color:#fff}.splash-dark{background-color:#171717}.splash-dark-walles{background-color:#0d0c0f}@media (color-index:48){.splash-system{background-color:#171717}}@media (color:48842621){.splash-system{background-color:#171717}}@media (prefers-color-scheme:dark){.splash-system{background-color:#171717}}</style>
+    <div id="root"></div>
+
+    <div id="splash">
+      
+      <!--  -->
+      
+      <div
+        style="
+          display: flex;
+          flex-flow: column;
+          color: #595959;
+          font-size: 12px;
+          text-align: center;
+        "
+      >
+        <span class="loader"></span>
+        <!-- <span style="margin-top: 10px">1 / 2</span> -->
+      </div>
+      
+    </div>
+    <!--  -->
+    
+    <noscript>当前浏览器环境下无法运行，请复制链接到其他浏览器打开</noscript>
+    
+    <!--  -->
+    
+
+    <script type="text/javascript">
+      (() => {
+        const isStepUp =
+          !window.__BUILDIN_CUSTOM_DOMAIN__ && /^\/step-up\/?$/.test(location.pathname);
+        const isDebug = !isStepUp && location.href.includes('~~debug~~');
+        if (isDebug) {
+          const script = document.createElement('script');
+          script.src = 'https://cdn.staticfile.org/vConsole/3.15.0/vconsole.min.js';
+          script.onload = () => {
+            new VConsole();
+          };
+          document.body.appendChild(script);
+        }
+        const splash = document.getElementById('splash');
+        const localTheme = localStorage.getItem('theme_mode');
+        splash.style.display = 'flex';
+        if (location.search.includes('blog=walles')) {
+          splash.classList.add('splash-dark-walles');
+          return;
+        }
+        if (location.search.includes('blog=buildin')) {
+          splash.classList.add('splash-light');
+          return;
+        }
+        if (!localTheme || localTheme === 'system') {
+          splash.classList.add('splash-system');
+        } else if (localTheme) {
+          splash.classList.add(localTheme === 'dark' ? 'splash-dark' : 'splash-light');
+        }
+      })();
+    </script>
+
+    
+    <!-- <script type="module" src="./src/desktop-setup.ts"></script> -->
+    
+    
+    
+    <script nomodule>!function(){var e=document,t=e.createElement("script");if(!("noModule"in t)&&"onbeforeload"in t){var n=!1;e.addEventListener("beforeload",(function(e){if(e.target===t)n=!0;else if(!e.target.hasAttribute("nomodule")||!n)return;e.preventDefault()}),!0),t.type="module",t.src=".",e.head.appendChild(t),t.remove()}}();</script>
+    <script>document.write("\u003cscript nomodule crossorigin id=\"vite-legacy-polyfill\" src=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-polyfills-legacy-7b2e1548.js")+"\">\u003c/script>")</script>
+    <script>document.write("\u003cscript nomodule crossorigin id=\"vite-legacy-entry\" data-src=\""+window.__flowusCdn.url("https://static.allflow.cn/assets/pc-index-legacy-7810bb94.js")+"\">window.__flowusCdn.import(function(u){return System.import(u)},document.getElementById('vite-legacy-entry').getAttribute('data-src'),location.href).then(function(){window.__flowusCdn.recovered(document.getElementById('vite-legacy-entry').getAttribute('data-src'))})\u003c/script>")</script>
+  </body>
+</html>

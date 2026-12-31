@@ -209,7 +209,7 @@ export function createSettingsSlice(
     },
 
     resetDesktopLayout: () => {
-      const defaults = createDefaultState();
+      const defaults = createDefaultState(get().settings.lang);
       commit(() => ({
         screens: defaults.screens,
         activeScreenId: defaults.activeScreenId,
@@ -219,7 +219,7 @@ export function createSettingsSlice(
     },
 
     resetAllData: async () => {
-      const defaults = createDefaultState();
+      const defaults = createDefaultState(get().settings.lang);
       await clearAllImagesFromDB();
       await clearPersistedState();
       await clearSmartRotateData();

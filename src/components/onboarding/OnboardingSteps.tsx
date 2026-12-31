@@ -1,22 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   Bookmark,
   Check,
   Cloud,
-  ExternalLink,
+  Contrast,
+  Image as ImageIcon,
+  Layers,
+  MousePointerClick,
   Pause,
   Play,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
   Sun,
 } from 'lucide-react';
-import {
-  JellyCheck,
-  JellyGroup,
-  JellySearch,
-  JellySparkles,
-  JellyWorkspace,
-  type JellyHandle,
-  type JellyIcon,
-} from 'madeofjelly';
 import type { IconStyle, ThemeMode } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import {
@@ -36,7 +33,6 @@ import {
   BOT_VIEWBOX_SIZE,
   buildBotTheme,
 } from '../desktop/aiPet/petTypesAndUtils';
-import { IconStyleCard } from '../modals/settings/settingsPrimitives';
 import {
   EngineSvg,
   SEARCH_ENGINES,
@@ -64,19 +60,198 @@ function getAiAssistantShortcutLabel(): string {
   return /mac|iphone|ipad|ipod/i.test(platform) ? '⌘K' : 'Ctrl+K';
 }
 
+function getSelectionRingClass(isDark: boolean, active: boolean): string {
+  if (active) {
+    return isDark
+      ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#1e1f24]'
+      : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-[#f6f6f8]';
+  }
+  return isDark
+    ? 'ring-1 ring-inset ring-white/[0.12] group-hover:ring-white/[0.28]'
+    : 'ring-1 ring-inset ring-black/[0.09] group-hover:ring-black/[0.22]';
+}
+
 interface CommonStepProps {
   isDark: boolean;
 }
 
-interface HelloIntroStageProps {
+interface StepHeroHeaderProps {
+  icon: React.ReactNode;
+  iconGradient: string;
+  title: string;
+  subtitle: string;
   isDark: boolean;
+}
+
+const StepHeroHeader: React.FC<StepHeroHeaderProps> = ({
+  icon,
+  iconGradient,
+  title,
+  subtitle,
+  isDark,
+}) => {
+  const iconClipRef = useRef<HTMLDivElement | null>(null);
+  useSquircle(iconClipRef, {
+    radius: 14,
+    smoothing: APPLE_SQUIRCLE_SMOOTHING,
+  });
+
+  return (
+    <div className="flex flex-col items-center text-center">
+      <div
+        style={{
+          boxShadow: isDark
+            ? '0 6px 16px rgba(0,0,0,0.28)'
+            : '0 6px 14px rgba(0,0,0,0.10)',
+        }}
+        className="relative h-[50px] w-[50px] rounded-[14px]"
+      >
+        <div
+          ref={iconClipRef}
+          aria-hidden="true"
+          className="absolute inset-0 overflow-hidden rounded-[14px]"
+        >
+          <div
+            style={{ background: iconGradient }}
+            className="h-full w-full"
+          />
+        </div>
+        <div
+          aria-hidden="true"
+          style={{
+            boxShadow: isDark
+              ? 'inset 0 1px 0 rgba(255,255,255,0.28)'
+              : 'inset 0 1px 0 rgba(255,255,255,0.42)',
+          }}
+          className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-[14px] text-white"
+        >
+          {icon}
+        </div>
+      </div>
+      <h2
+        style={{ fontFamily: MAC_SYSTEM_FONT }}
+        className={`mt-4 text-[25px] font-semibold tracking-[-0.025em] leading-[1.2] sm:text-[26px] ${
+          isDark ? 'text-white/95' : 'text-[#1d1d1f]'
+        }`}
+      >
+        {title}
+      </h2>
+      <p
+        className={`mx-auto mt-1.5 max-w-[440px] text-balance text-[13px] leading-[1.5] ${
+          isDark ? 'text-white/58' : 'text-[#6e6e73]'
+        }`}
+      >
+        {subtitle}
+      </p>
+    </div>
+  );
+};
+
+interface GroupedCardProps {
+  isDark: boolean;
+  className?: string;
+  children: React.ReactNode;
+}
+
+const GroupedCard: React.FC<GroupedCardProps> = ({
+  isDark,
+  className = '',
+  children,
+}) => {
+  const bgRef = useRef<HTMLDivElement | null>(null);
+  const borderRef = useRef<HTMLDivElement | null>(null);
+  useSquircle(bgRef, {
+    radius: 14,
+    smoothing: APPLE_SQUIRCLE_SMOOTHING,
+    syncKey: isDark ? 'd' : 'l',
+  });
+  useSquircle(borderRef, {
+    radius: 14,
+    smoothing: APPLE_SQUIRCLE_SMOOTHING,
+    border: {
+      width: 1,
+      color: isDark ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.06)',
+    },
+    syncKey: isDark ? 'd' : 'l',
+  });
+
+  return (
+    <div
+      style={{
+        boxShadow: isDark ? undefined : '0 1px 2px rgba(15,23,42,0.03)',
+      }}
+      className={`relative w-full rounded-[14px] ${className}`}
+    >
+      <div
+        ref={bgRef}
+        aria-hidden="true"
+        style={{
+          backgroundColor: isDark
+            ? 'rgba(255,255,255,0.055)'
+            : 'rgba(255,255,255,0.90)',
+        }}
+        className="pointer-events-none absolute inset-0 rounded-[14px]"
+      />
+      <div
+        ref={borderRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 rounded-[14px] bg-transparent"
+      />
+      <div className="relative z-[1] w-full overflow-hidden rounded-[14px]">
+        {children}
+      </div>
+    </div>
+  );
+};
+
+interface GroupedRowProps {
+  label: React.ReactNode;
+  isDark: boolean;
+  divided?: boolean;
+  stackOnMobile?: boolean;
+  children: React.ReactNode;
+}
+
+const GroupedRow: React.FC<GroupedRowProps> = ({
+  label,
+  isDark,
+  divided = false,
+  stackOnMobile = false,
+  children,
+}) => (
+  <div
+    className={`relative flex min-h-[52px] gap-3 px-4 py-2.5 ${
+      stackOnMobile
+        ? 'flex-col items-stretch sm:flex-row sm:items-center sm:justify-between'
+        : 'flex-wrap items-center justify-between'
+    } ${
+      divided
+        ? `before:pointer-events-none before:absolute before:top-0 before:left-4 before:right-4 before:h-px ${
+            isDark ? 'before:bg-white/[0.08]' : 'before:bg-black/[0.06]'
+          }`
+        : ''
+    }`}
+  >
+    <div
+      className={`text-[13px] font-medium ${
+        isDark ? 'text-white/88' : 'text-[#1d1d1f]'
+      }`}
+    >
+      {label}
+    </div>
+    <div className={stackOnMobile ? 'flex w-full items-center sm:w-auto' : 'flex max-w-full items-center'}>
+      {children}
+    </div>
+  </div>
+);
+
+interface HelloIntroStageProps {
   fading: boolean;
   onDrawComplete: () => void;
   onSkip: () => void;
 }
 
 export const HelloIntroStage: React.FC<HelloIntroStageProps> = ({
-  isDark,
   fading,
   onDrawComplete,
   onSkip,
@@ -107,20 +282,12 @@ export const HelloIntroStage: React.FC<HelloIntroStageProps> = ({
         fading ? 'onboarding-hello-exit pointer-events-none' : ''
       }`}
     >
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 ${
-            isDark
-              ? 'bg-[radial-gradient(ellipse_42%_34%_at_50%_50%,rgba(10,132,255,0.16)_0%,rgba(123,97,255,0.09)_38%,rgba(255,55,95,0.04)_58%,transparent_76%)]'
-              : 'bg-[radial-gradient(ellipse_42%_34%_at_50%_50%,rgba(10,132,255,0.10)_0%,rgba(123,97,255,0.06)_38%,rgba(255,55,95,0.03)_58%,transparent_76%)]'
-          }`}
-        />
+      <div className="pointer-events-none flex items-center justify-center">
         <AppleHelloEnglishEffect
           gradient
           speed={HELLO_INTRO_SPEED}
           onAnimationComplete={finishOnce}
-          className="relative h-[86px] w-auto max-w-[82vw] overflow-visible sm:h-[112px]"
+          className="relative h-[86px] w-auto max-w-[82vw] overflow-visible sm:h-[108px]"
         />
       </div>
     </button>
@@ -141,6 +308,7 @@ export const HelloStep: React.FC<HelloStepProps> = ({
   const defaultIdx = lang === 'en' ? 1 : 0;
   const [greetingIndex, setGreetingIndex] = useState(defaultIdx);
   const [paused, setPaused] = useState(reduced);
+  const gradientId = useId();
 
   useEffect(() => {
     setGreetingIndex(defaultIdx);
@@ -157,14 +325,21 @@ export const HelloStep: React.FC<HelloStepProps> = ({
   const currentGreeting = HELLO_GREETINGS[greetingIndex] ?? HELLO_GREETINGS[0];
   const greetingSvg =
     HELLO_STATIC_SVGS[currentGreeting.lang] ?? HELLO_STATIC_SVGS['zh-CN'];
+  const viewBoxParts = greetingSvg.viewBox.trim().split(/\s+/).map(Number);
+  const gradX1 = Number.isFinite(viewBoxParts[0]) ? viewBoxParts[0] : 0;
+  const gradWidth =
+    Number.isFinite(viewBoxParts[2]) && viewBoxParts[2] > 0
+      ? viewBoxParts[2]
+      : greetingSvg.width;
+  const gradX2 = gradX1 + gradWidth;
   const revealClass = animateReveal ? 'onboarding-reveal-item' : '';
 
   return (
-    <div className="flex min-h-full w-full flex-col items-center px-6 py-4 text-center select-none">
+    <div className="flex min-h-full w-full flex-col items-center justify-center px-6 pt-12 pb-4 text-center select-none">
       <div className="my-auto flex flex-col items-center">
         <div
           style={animateReveal ? { animationDelay: '20ms' } : undefined}
-          className={`relative flex min-h-[96px] items-center justify-center sm:min-h-[110px] ${revealClass}`}
+          className={`relative flex min-h-[104px] items-center justify-center sm:min-h-[120px] ${revealClass}`}
         >
           <svg
             key={currentGreeting.lang}
@@ -173,15 +348,28 @@ export const HelloStep: React.FC<HelloStepProps> = ({
             xmlns="http://www.w3.org/2000/svg"
             viewBox={greetingSvg.viewBox}
             fill="none"
-            stroke="currentColor"
+            stroke={`url(#${gradientId})`}
             strokeWidth={greetingSvg.strokeWidth}
             strokeLinecap="round"
             strokeLinejoin="round"
-            style={{ width: `${Math.round(greetingSvg.width * 0.082)}px` }}
-            className={`onboarding-greeting-fade relative h-auto max-w-[78vw] overflow-visible ${
-              isDark ? 'text-white/95' : 'text-[#1d1d1f]'
-            }`}
+            style={{ width: `${Math.round(greetingSvg.width * 0.088)}px` }}
+            className="onboarding-greeting-fade relative h-auto max-w-[78vw] overflow-visible"
           >
+            <defs>
+              <linearGradient
+                id={gradientId}
+                gradientUnits="userSpaceOnUse"
+                x1={String(gradX1)}
+                y1="0"
+                x2={String(gradX2)}
+                y2="0"
+              >
+                <stop offset="0%" stopColor={isDark ? '#4da3ff' : '#0a84ff'} />
+                <stop offset="36%" stopColor={isDark ? '#9882ff' : '#7b61ff'} />
+                <stop offset="72%" stopColor={isDark ? '#ff6482' : '#ff375f'} />
+                <stop offset="100%" stopColor={isDark ? '#ffb340' : '#ff9f0a'} />
+              </linearGradient>
+            </defs>
             <g transform={greetingSvg.transform}>
               {greetingSvg.paths.map((d, idx) => (
                 <path key={idx} d={d} />
@@ -193,9 +381,9 @@ export const HelloStep: React.FC<HelloStepProps> = ({
         <h1
           style={{
             fontFamily: MAC_ROUNDED_FONT,
-            ...(animateReveal ? { animationDelay: '60ms' } : undefined),
+            ...(animateReveal ? { animationDelay: '65ms' } : undefined),
           }}
-          className={`mt-4 text-[24px] font-semibold tracking-[-0.02em] sm:text-[26px] ${revealClass} ${
+          className={`mt-5 text-[24px] font-semibold tracking-[-0.02em] ${revealClass} ${
             isDark ? 'text-white/92' : 'text-[#1d1d1f]'
           }`}
         >
@@ -203,46 +391,35 @@ export const HelloStep: React.FC<HelloStepProps> = ({
         </h1>
 
         <p
-          style={animateReveal ? { animationDelay: '100ms' } : undefined}
-          className={`mt-2 max-w-[380px] text-[14.5px] leading-[1.55] ${revealClass} ${
-            isDark ? 'text-white/70' : 'text-[#48484a]'
+          style={animateReveal ? { animationDelay: '105ms' } : undefined}
+          className={`mt-1.5 max-w-[360px] text-[13.5px] leading-[1.55] ${revealClass} ${
+            isDark ? 'text-white/60' : 'text-[#6e6e73]'
           }`}
         >
           {t.onboardingHelloSubtitle}
         </p>
 
-        <div
-          style={animateReveal ? { animationDelay: '135ms' } : undefined}
-          className={`mt-5 flex items-center gap-3 ${revealClass}`}
-        >
-          <span
-            className={`text-[12.5px] ${
-              isDark ? 'text-white/50' : 'text-[#6e6e73]'
+        {!reduced && (
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            aria-label={
+              paused ? t.onboardingPlayGreeting : t.onboardingPauseGreeting
+            }
+            style={animateReveal ? { animationDelay: '140ms' } : undefined}
+            className={`mt-5 inline-flex h-7 w-7 items-center justify-center rounded-full transition-opacity duration-150 opacity-45 hover:opacity-100 cursor-pointer focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 ${revealClass} ${
+              isDark
+                ? 'bg-white/[0.10] text-white/80'
+                : 'bg-black/[0.06] text-[#48484a]'
             }`}
           >
-            {t.onboardingHelloNote}
-          </span>
-          {!reduced && (
-            <button
-              type="button"
-              onClick={() => setPaused((p) => !p)}
-              aria-label={
-                paused ? t.onboardingPlayGreeting : t.onboardingPauseGreeting
-              }
-              className={`inline-flex h-6 w-6 items-center justify-center rounded-full transition-colors cursor-pointer ${
-                isDark
-                  ? 'bg-white/10 text-white/72 hover:bg-white/18 hover:text-white'
-                  : 'bg-black/[0.06] text-[#48484a] hover:bg-black/[0.11] hover:text-[#1d1d1f]'
-              }`}
-            >
-              {paused ? (
-                <Play className="h-3 w-3 translate-x-[0.5px]" strokeWidth={2.2} />
-              ) : (
-                <Pause className="h-3 w-3" strokeWidth={2.2} />
-              )}
-            </button>
-          )}
-        </div>
+            {paused ? (
+              <Play className="h-3 w-3 translate-x-[0.5px]" strokeWidth={2.2} />
+            ) : (
+              <Pause className="h-3 w-3" strokeWidth={2.2} />
+            )}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -279,7 +456,7 @@ const MiniDesktopPreview: React.FC<{ variant: 'light' | 'dark' }> = ({
         <div className="grid flex-1 grid-cols-3 gap-1.5 p-2">
           <div
             className={`col-span-2 rounded-[4px] ${
-              light ? 'bg-[#007aff]/14' : 'bg-[#0a84ff]/24'
+              light ? 'bg-[#007aff]/16' : 'bg-[#0a84ff]/26'
             }`}
           />
           <div
@@ -303,6 +480,77 @@ const MiniDesktopPreview: React.FC<{ variant: 'light' | 'dark' }> = ({
   );
 };
 
+const ThemeThumb: React.FC<{
+  mode: ThemeMode;
+  label: string;
+  active: boolean;
+  isDark: boolean;
+  onSelect: () => void;
+}> = ({ mode, label, active, isDark, onSelect }) => {
+  const clipRef = useRef<HTMLDivElement | null>(null);
+  useSquircle(clipRef, {
+    radius: 12,
+    smoothing: APPLE_SQUIRCLE_SMOOTHING,
+  });
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className="group flex flex-col items-center gap-2 cursor-pointer focus-visible:outline-none"
+    >
+      <div
+        className={`relative h-[78px] w-full rounded-[12px] transition-[box-shadow,transform] duration-150 group-active:scale-[0.98] sm:h-[86px] ${getSelectionRingClass(
+          isDark,
+          active
+        )}`}
+      >
+        <div
+          ref={clipRef}
+          className="absolute inset-0 overflow-hidden rounded-[12px]"
+        >
+          {mode === 'light' && <MiniDesktopPreview variant="light" />}
+          {mode === 'dark' && <MiniDesktopPreview variant="dark" />}
+          {mode === 'auto' && (
+            <div className="relative h-full w-full">
+              <div
+                className="absolute inset-0"
+                style={{ clipPath: 'inset(0 50% 0 0)' }}
+              >
+                <MiniDesktopPreview variant="light" />
+              </div>
+              <div
+                className="absolute inset-0"
+                style={{ clipPath: 'inset(0 0 0 50%)' }}
+              >
+                <MiniDesktopPreview variant="dark" />
+              </div>
+            </div>
+          )}
+        </div>
+        {active && (
+          <span className="pointer-events-none absolute right-1.5 bottom-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#007aff] text-white shadow-[0_1px_4px_rgba(0,0,0,0.28)]">
+            <Check className="h-2.5 w-2.5" strokeWidth={3} />
+          </span>
+        )}
+      </div>
+      <span
+        className={`text-[12px] font-medium transition-colors ${
+          active
+            ? isDark
+              ? 'text-[#0a84ff]'
+              : 'text-[#0064dc]'
+            : isDark
+            ? 'text-white/70 group-hover:text-white/92'
+            : 'text-[#48484a] group-hover:text-[#1d1d1f]'
+        }`}
+      >
+        {label}
+      </span>
+    </button>
+  );
+};
+
 export const AppearanceStep: React.FC<CommonStepProps> = ({ isDark }) => {
   const t = useT();
   const settings = useAppStore((s) => s.settings);
@@ -314,161 +562,66 @@ export const AppearanceStep: React.FC<CommonStepProps> = ({ isDark }) => {
     { id: 'dark', label: t.themeModeDark },
   ];
 
-  const iconStyles: Array<{ id: IconStyle; label: string }> = [
-    { id: 'default', label: t.iconStyleDefault },
-    { id: 'dark', label: t.iconStyleDark },
-  ];
-
   return (
-    <div className="flex min-h-full w-full flex-col px-6 py-4 sm:px-10">
-      <div className="my-auto w-full">
-        <div className="text-center">
-          <h2
-            style={{ fontFamily: MAC_SYSTEM_FONT }}
-            className={`text-[24px] font-semibold tracking-[-0.025em] sm:text-[27px] ${
-              isDark ? 'text-white/95' : 'text-[#1d1d1f]'
-            }`}
-          >
-            {t.onboardingAppearanceTitle}
-          </h2>
-          <p
-            className={`mx-auto mt-1.5 max-w-[440px] text-balance text-[13.5px] leading-relaxed ${
-              isDark ? 'text-white/62' : 'text-[#6e6e73]'
-            }`}
-          >
-            {t.onboardingAppearanceSubtitle}
-          </p>
-        </div>
+    <div className="flex min-h-full w-full flex-col px-6 pt-7 pb-5 sm:px-10">
+      <StepHeroHeader
+        icon={<Contrast className="h-6 w-6" strokeWidth={2} />}
+        iconGradient="linear-gradient(180deg, #4da3ff 0%, #0a68e6 100%)"
+        title={t.onboardingAppearanceTitle}
+        subtitle={t.onboardingAppearanceSubtitle}
+        isDark={isDark}
+      />
 
-      <div className="mx-auto mt-6 w-full max-w-[540px] space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span
-            className={`text-[13px] font-medium ${
-              isDark ? 'text-white/82' : 'text-[#1d1d1f]'
-            }`}
-          >
-            {t.onboardingLanguageLabel}
-          </span>
-          <div className="w-[210px]">
-            <MacSegmentedControl<'zh-CN' | 'en'>
-              value={settings.lang}
-              onChange={(lang) => updateSettings({ lang })}
-              dark={isDark}
-              options={[
-                { id: 'zh-CN', label: '简体中文' },
-                { id: 'en', label: 'English' },
-              ]}
+      <div className="mx-auto mt-6 w-full max-w-[520px] space-y-4">
+        <div className="grid grid-cols-3 gap-4">
+          {themeOptions.map((opt) => (
+            <ThemeThumb
+              key={opt.id}
+              mode={opt.id}
+              label={opt.label}
+              active={(settings.theme ?? 'auto') === opt.id}
+              isDark={isDark}
+              onSelect={() => updateSettings({ theme: opt.id })}
             />
-          </div>
+          ))}
         </div>
 
-        <div
-          className={`h-px w-full ${
-            isDark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
-          }`}
-        />
-
-        <div className="space-y-2.5">
-          <div
-            className={`text-[13px] font-medium ${
-              isDark ? 'text-white/82' : 'text-[#1d1d1f]'
-            }`}
-          >
-            {t.onboardingThemeLabel}
-          </div>
-          <div className="grid grid-cols-3 gap-3.5">
-            {themeOptions.map((opt) => {
-              const active = (settings.theme ?? 'auto') === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => updateSettings({ theme: opt.id })}
-                  className="group flex flex-col items-center gap-2 cursor-pointer focus-visible:outline-none"
-                >
-                  <div
-                    className={`relative h-[74px] w-full overflow-hidden rounded-[14px] transition-[box-shadow,transform] duration-150 group-active:scale-[0.98] sm:h-[82px] ${
-                      active
-                        ? isDark
-                          ? 'ring-2 ring-[#0a84ff] ring-offset-2 ring-offset-[#1c1d22]'
-                          : 'ring-2 ring-[#007aff] ring-offset-2 ring-offset-white'
-                        : isDark
-                        ? 'ring-1 ring-inset ring-white/[0.12] group-hover:ring-white/[0.26]'
-                        : 'ring-1 ring-inset ring-black/[0.09] group-hover:ring-black/[0.18]'
-                    }`}
-                  >
-                    {opt.id === 'light' && <MiniDesktopPreview variant="light" />}
-                    {opt.id === 'dark' && <MiniDesktopPreview variant="dark" />}
-                    {opt.id === 'auto' && (
-                      <div className="relative h-full w-full">
-                        <div
-                          className="absolute inset-0"
-                          style={{ clipPath: 'inset(0 50% 0 0)' }}
-                        >
-                          <MiniDesktopPreview variant="light" />
-                        </div>
-                        <div
-                          className="absolute inset-0"
-                          style={{ clipPath: 'inset(0 0 0 50%)' }}
-                        >
-                          <MiniDesktopPreview variant="dark" />
-                        </div>
-                      </div>
-                    )}
-                    {active && (
-                      <span className="absolute right-1.5 bottom-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#007aff] text-white shadow-sm">
-                        <Check className="h-2.5 w-2.5" strokeWidth={3} />
-                      </span>
-                    )}
-                  </div>
-                  <span
-                    className={`text-[12.5px] font-medium transition-colors ${
-                      active
-                        ? isDark
-                          ? 'text-[#0a84ff]'
-                          : 'text-[#0064dc]'
-                        : isDark
-                        ? 'text-white/70 group-hover:text-white/90'
-                        : 'text-[#48484a] group-hover:text-[#1d1d1f]'
-                    }`}
-                  >
-                    {opt.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <span
-            className={`text-[13px] font-medium ${
-              isDark ? 'text-white/82' : 'text-[#1d1d1f]'
-            }`}
-          >
-            {t.onboardingIconStyleLabel}
-          </span>
-          <div className="flex items-center gap-3">
-            {iconStyles.map((item) => (
-              <IconStyleCard
-                key={item.id}
-                id={item.id}
-                label={item.label}
-                active={(settings.iconStyle ?? 'default') === item.id}
+        <GroupedCard isDark={isDark}>
+          <GroupedRow label={t.onboardingLanguageLabel} isDark={isDark}>
+            <div className="w-[216px]">
+              <MacSegmentedControl<'zh-CN' | 'en'>
+                value={settings.lang}
+                onChange={(lang) => updateSettings({ lang })}
                 dark={isDark}
-                onSelect={() => updateSettings({ iconStyle: item.id })}
+                shape="capsule"
+                options={[
+                  { id: 'zh-CN', label: '简体中文' },
+                  { id: 'en', label: 'English' },
+                ]}
               />
-            ))}
-          </div>
-        </div>
-      </div>
+            </div>
+          </GroupedRow>
+          <GroupedRow label={t.onboardingIconStyleLabel} isDark={isDark} divided>
+            <div className="w-[216px]">
+              <MacSegmentedControl<IconStyle>
+                value={settings.iconStyle ?? 'default'}
+                onChange={(iconStyle) => updateSettings({ iconStyle })}
+                dark={isDark}
+                shape="capsule"
+                options={[
+                  { id: 'default', label: t.iconStyleDefault },
+                  { id: 'dark', label: t.iconStyleDark },
+                ]}
+              />
+            </div>
+          </GroupedRow>
+        </GroupedCard>
       </div>
     </div>
   );
 };
 
 interface WallpaperThumbProps {
-  id: string;
   src: string;
   label: string;
   active: boolean;
@@ -485,7 +638,7 @@ const WallpaperThumb: React.FC<WallpaperThumbProps> = ({
 }) => {
   const thumbClipRef = useRef<HTMLDivElement | null>(null);
   useSquircle(thumbClipRef, {
-    radius: 12,
+    radius: 10,
     smoothing: APPLE_SQUIRCLE_SMOOTHING,
   });
 
@@ -496,31 +649,26 @@ const WallpaperThumb: React.FC<WallpaperThumbProps> = ({
       className="group flex w-full min-w-0 flex-col items-center gap-1.5 text-center cursor-pointer focus-visible:outline-none"
     >
       <div
-        className={`relative aspect-[16/10] w-full shrink-0 rounded-[13px] transition-[box-shadow,transform] duration-150 group-active:scale-[0.97] ${
+        className={`relative aspect-[16/10] w-full shrink-0 rounded-[10px] transition-[box-shadow,transform] duration-150 group-active:scale-[0.97] ${getSelectionRingClass(
+          isDark,
           active
-            ? isDark
-              ? 'ring-2 ring-[#0a84ff]'
-              : 'ring-2 ring-[#007aff]'
-            : isDark
-            ? 'ring-1 ring-inset ring-white/[0.12] group-hover:ring-white/[0.28]'
-            : 'ring-1 ring-inset ring-black/[0.08] group-hover:ring-black/[0.20]'
-        }`}
+        )}`}
       >
         <div
           ref={thumbClipRef}
-          className="absolute inset-[2px] overflow-hidden rounded-[11px] bg-black/10"
+          className="absolute inset-0 overflow-hidden rounded-[10px] bg-black/10"
         >
           <img
             src={src}
             alt={label}
             loading="eager"
-            decoding="async"
+            decoding="sync"
             draggable={false}
             className="block h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
           />
         </div>
         {active && (
-          <span className="pointer-events-none absolute right-1.5 bottom-1.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#007aff] text-white shadow-[0_1px_4px_rgba(0,0,0,0.3)]">
+          <span className="pointer-events-none absolute right-1.5 bottom-1.5 flex h-[17px] w-[17px] items-center justify-center rounded-full bg-[#007aff] text-white shadow-[0_1px_4px_rgba(0,0,0,0.3)]">
             <Check className="h-2.5 w-2.5" strokeWidth={3} />
           </span>
         )}
@@ -532,8 +680,8 @@ const WallpaperThumb: React.FC<WallpaperThumbProps> = ({
               ? 'text-[#0a84ff]'
               : 'text-[#0064dc]'
             : isDark
-            ? 'text-white/62 group-hover:text-white/88'
-            : 'text-[#48484a] group-hover:text-[#1d1d1f]'
+            ? 'text-white/60 group-hover:text-white/88'
+            : 'text-[#6e6e73] group-hover:text-[#1d1d1f]'
         }`}
       >
         {label}
@@ -559,85 +707,70 @@ export const WallpaperStep: React.FC<CommonStepProps> = ({ isDark }) => {
   };
 
   return (
-    <div className="flex min-h-full w-full flex-col px-5 py-4 sm:px-9">
-      <div className="my-auto w-full">
-        <div className="text-center">
-          <h2
-            style={{ fontFamily: MAC_SYSTEM_FONT }}
-            className={`text-[24px] font-semibold tracking-[-0.025em] sm:text-[27px] ${
-              isDark ? 'text-white/95' : 'text-[#1d1d1f]'
-            }`}
-          >
-            {t.onboardingWallpaperTitle}
-          </h2>
-          <p
-            className={`mx-auto mt-1.5 max-w-[460px] text-balance text-[13.5px] leading-relaxed ${
-              isDark ? 'text-white/62' : 'text-[#6e6e73]'
-            }`}
-          >
-            {t.onboardingWallpaperSubtitle}
-          </p>
+    <div className="flex min-h-full w-full flex-col px-6 pt-7 pb-5 sm:px-9">
+      <StepHeroHeader
+        icon={<ImageIcon className="h-6 w-6" strokeWidth={2} />}
+        iconGradient="linear-gradient(180deg, #5ad9f2 0%, #1592e6 100%)"
+        title={t.onboardingWallpaperTitle}
+        subtitle={t.onboardingWallpaperSubtitle}
+        isDark={isDark}
+      />
+
+      <div className="mx-auto mt-5 w-full max-w-[580px] space-y-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {WALLPAPER_PRESETS.map((preset) => {
+            const active =
+              settings.background.type === 'preset' &&
+              settings.background.src === preset.id;
+            return (
+              <WallpaperThumb
+                key={preset.id}
+                src={preset.src}
+                label={isEn ? preset.nameEn : preset.name}
+                active={active}
+                isDark={isDark}
+                onSelect={() => handleSelectPreset(preset.id)}
+              />
+            );
+          })}
         </div>
 
-      <div className="mx-auto mt-5 grid w-full max-w-[640px] grid-cols-2 gap-3 sm:grid-cols-5">
-        {WALLPAPER_PRESETS.map((preset) => {
-          const active =
-            settings.background.type === 'preset' &&
-            settings.background.src === preset.id;
-          return (
-            <WallpaperThumb
-              key={preset.id}
-              id={preset.id}
-              src={preset.src}
-              label={isEn ? preset.nameEn : preset.name}
-              active={active}
-              isDark={isDark}
-              onSelect={() => handleSelectPreset(preset.id)}
-            />
-          );
-        })}
-      </div>
-
-      <div
-        className={`mx-auto mt-5 flex w-full max-w-[460px] items-center gap-4 rounded-[14px] px-4 py-2.5 ${
-          isDark
-            ? 'bg-white/[0.06] ring-1 ring-inset ring-white/[0.09]'
-            : 'bg-black/[0.035] ring-1 ring-inset ring-black/[0.05]'
-        }`}
-      >
-        <div className="flex shrink-0 items-center gap-2">
-          <Sun
-            className={`h-4 w-4 ${isDark ? 'text-white/65' : 'text-[#6e6e73]'}`}
-            strokeWidth={1.9}
-          />
-          <span
-            className={`text-[12.5px] font-medium ${
-              isDark ? 'text-white/86' : 'text-[#1d1d1f]'
-            }`}
-          >
-            {t.onboardingBlurLabel}
-          </span>
-        </div>
-        <div className="flex-1">
-          <LiquidSlider
-            value={settings.backgroundBlur}
-            min={0}
-            max={50}
-            step={1}
-            dark={isDark}
-            ariaLabel={t.onboardingBlurLabel}
-            className="w-full"
-            onChange={(backgroundBlur) => updateSettings({ backgroundBlur })}
-          />
-        </div>
-        <span
-          className={`w-[38px] shrink-0 text-right text-[12px] font-medium tabular-nums ${
-            isDark ? 'text-white/70' : 'text-[#48484a]'
-          }`}
-        >
-          {settings.backgroundBlur}px
-        </span>
-      </div>
+        <GroupedCard isDark={isDark} className="mx-auto max-w-[460px]">
+          <div className="flex min-h-[48px] items-center gap-4 px-4 py-2">
+            <div className="flex shrink-0 items-center gap-2">
+              <Sun
+                className={`h-4 w-4 ${isDark ? 'text-white/60' : 'text-[#86868b]'}`}
+                strokeWidth={1.9}
+              />
+              <span
+                className={`text-[13px] font-medium ${
+                  isDark ? 'text-white/88' : 'text-[#1d1d1f]'
+                }`}
+              >
+                {t.onboardingBlurLabel}
+              </span>
+            </div>
+            <div className="flex-1">
+              <LiquidSlider
+                value={settings.backgroundBlur}
+                min={0}
+                max={50}
+                step={1}
+                dark={isDark}
+                ariaLabel={t.onboardingBlurLabel}
+                className="w-full"
+                onChange={(backgroundBlur) => updateSettings({ backgroundBlur })}
+              />
+            </div>
+            <span
+              className={`w-[38px] shrink-0 text-right text-[12px] font-medium tabular-nums ${
+                isDark ? 'text-white/68' : 'text-[#6e6e73]'
+              }`}
+            >
+              {settings.backgroundBlur}px
+            </span>
+          </div>
+        </GroupedCard>
       </div>
     </div>
   );
@@ -663,134 +796,65 @@ export const PreferencesStep: React.FC<CommonStepProps> = ({ isDark }) => {
     : resolveSearchEngine(undefined, settings.lang);
 
   return (
-    <div className="flex min-h-full w-full flex-col px-6 py-4 sm:px-10">
-      <div className="my-auto w-full">
-        <div className="text-center">
-          <h2
-            style={{ fontFamily: MAC_SYSTEM_FONT }}
-            className={`text-[24px] font-semibold tracking-[-0.025em] sm:text-[27px] ${
-              isDark ? 'text-white/95' : 'text-[#1d1d1f]'
-            }`}
-          >
-            {t.onboardingPrefsHeading}
-          </h2>
-          <p
-            className={`mx-auto mt-1.5 max-w-[460px] text-balance text-[13.5px] leading-relaxed ${
-              isDark ? 'text-white/62' : 'text-[#6e6e73]'
-            }`}
-          >
-            {t.onboardingPrefsSubtitle}
-          </p>
-        </div>
+    <div className="flex min-h-full w-full flex-col px-6 pt-7 pb-5 sm:px-10">
+      <StepHeroHeader
+        icon={<SlidersHorizontal className="h-6 w-6" strokeWidth={2} />}
+        iconGradient="linear-gradient(180deg, #b8bcc4 0%, #7d828c 100%)"
+        title={t.onboardingPrefsHeading}
+        subtitle={t.onboardingPrefsSubtitle}
+        isDark={isDark}
+      />
 
-        <div className="mx-auto mt-8 w-full max-w-[500px] space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span
-              className={`text-[13.5px] font-medium ${
-                isDark ? 'text-white/86' : 'text-[#1d1d1f]'
-              }`}
-            >
-              {t.searchEngine}
-            </span>
-            <div
-              role="radiogroup"
-              aria-label={t.searchEngine}
-              className={`inline-flex items-center gap-0.5 rounded-[10px] p-[3px] ${
-                isDark
-                  ? 'bg-white/[0.08] ring-1 ring-inset ring-white/[0.08]'
-                  : 'bg-black/[0.06] ring-1 ring-inset ring-black/[0.04]'
-              }`}
-            >
-              {SEARCH_ENGINES.map((engine) => {
-                const active = activeEngine === engine;
-                return (
-                  <button
-                    key={engine}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    disabled={!hasSearchWidget}
-                    onClick={() =>
-                      syncWidgetsByType('search', { searchEngine: engine })
-                    }
-                    className={`inline-flex h-[28px] items-center gap-1.5 rounded-[8px] px-3 text-[12.5px] font-medium transition-[background-color,box-shadow,color,transform] duration-150 ${
-                      hasSearchWidget
-                        ? 'cursor-pointer active:scale-[0.97]'
-                        : 'cursor-not-allowed opacity-50'
-                    } ${
-                      active
-                        ? isDark
-                          ? 'bg-white/[0.18] text-white shadow-[0_1px_3px_rgba(0,0,0,0.35),inset_0_0.5px_0_rgba(255,255,255,0.16)]'
-                          : 'bg-white text-[#1d1d1f] shadow-[0_1px_3px_rgba(0,0,0,0.12),0_0.5px_1px_rgba(0,0,0,0.06)]'
-                        : isDark
-                        ? 'text-white/62 hover:text-white/88'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-                    }`}
-                  >
-                    <EngineSvg engine={engine} className="h-[15px] w-[15px]" />
-                    <span>{SEARCH_ENGINE_LABELS[engine]}</span>
-                  </button>
-                );
-              })}
+      <div className="mx-auto mt-7 w-full max-w-[520px]">
+        <GroupedCard isDark={isDark}>
+          <GroupedRow label={t.searchEngine} isDark={isDark} stackOnMobile>
+            <div className={hasSearchWidget ? 'w-full sm:w-[264px]' : 'w-full sm:w-[264px] pointer-events-none opacity-50'}>
+              <MacSegmentedControl
+                value={activeEngine}
+                onChange={(engine) => syncWidgetsByType('search', { searchEngine: engine })}
+                dark={isDark}
+                shape="capsule"
+                options={SEARCH_ENGINES.map((engine) => ({
+                  id: engine,
+                  label: SEARCH_ENGINE_LABELS[engine],
+                  icon: <EngineSvg engine={engine} className="h-[13.5px] w-[13.5px] shrink-0" />,
+                }))}
+              />
             </div>
-          </div>
+          </GroupedRow>
 
-          <div
-            className={`h-px w-full ${
-              isDark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
-            }`}
-          />
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span
-              className={`text-[13.5px] font-medium ${
-                isDark ? 'text-white/86' : 'text-[#1d1d1f]'
-              }`}
-            >
-              {t.timeFormat}
-            </span>
-            <div className="w-[216px]">
+          <GroupedRow label={t.timeFormat} isDark={isDark} divided stackOnMobile>
+            <div className="w-full sm:w-[264px]">
               <MacSegmentedControl<'24' | '12'>
                 value={settings.timeFormat === 12 ? '12' : '24'}
                 onChange={(val) =>
                   updateSettings({ timeFormat: val === '12' ? 12 : 24 })
                 }
                 dark={isDark}
+                shape="capsule"
                 options={[
                   { id: '24', label: '24h' },
                   { id: '12', label: '12h' },
                 ]}
               />
             </div>
-          </div>
+          </GroupedRow>
 
-          <div
-            className={`h-px w-full ${
-              isDark ? 'bg-white/[0.08]' : 'bg-black/[0.06]'
-            }`}
-          />
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span
-              className={`text-[13.5px] font-medium ${
-                isDark ? 'text-white/86' : 'text-[#1d1d1f]'
-              }`}
-            >
-              {t.openLinks}
-            </span>
-            <div className="w-[216px]">
+          <GroupedRow label={t.openLinks} isDark={isDark} divided stackOnMobile>
+            <div className="w-full sm:w-[264px]">
               <MacSegmentedControl<'current' | 'newTab'>
                 value={settings.openCase}
                 onChange={(openCase) => updateSettings({ openCase })}
                 dark={isDark}
+                shape="capsule"
                 options={[
                   { id: 'current', label: t.currentTab },
                   { id: 'newTab', label: t.newTab },
                 ]}
               />
             </div>
-          </div>
-        </div>
+          </GroupedRow>
+        </GroupedCard>
       </div>
     </div>
   );
@@ -852,83 +916,60 @@ export const CompanionStep: React.FC<CommonStepProps> = ({ isDark }) => {
   };
 
   return (
-    <div className="flex min-h-full w-full flex-col px-6 py-4 sm:px-10">
-      <div className="my-auto w-full">
-        <div className="text-center">
-          <h2
-            style={{ fontFamily: MAC_SYSTEM_FONT }}
-            className={`text-[24px] font-semibold tracking-[-0.025em] sm:text-[27px] ${
-              isDark ? 'text-white/95' : 'text-[#1d1d1f]'
-            }`}
-          >
-            {t.onboardingCompanionTitle}
-          </h2>
-          <p
-            className={`mx-auto mt-1.5 max-w-[440px] text-balance text-[13.5px] leading-relaxed ${
-              isDark ? 'text-white/62' : 'text-[#6e6e73]'
-            }`}
-          >
-            {t.onboardingCompanionSubtitle}
-          </p>
-        </div>
+    <div className="flex min-h-full w-full flex-col px-6 pt-7 pb-5 sm:px-10">
+      <div className="flex flex-col items-center text-center">
+        <button
+          type="button"
+          onClick={handlePoke}
+          disabled={!petEnabled}
+          title={t.onboardingCompanionPokeHint}
+          aria-label={t.onboardingCompanionPokeHint}
+          className={`relative flex h-[76px] w-[76px] items-center justify-center rounded-full transition-[transform,opacity,filter] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 ${
+            petEnabled
+              ? 'cursor-pointer active:scale-95'
+              : 'cursor-not-allowed opacity-45 grayscale'
+          }`}
+          style={{
+            backgroundColor: isDark
+              ? 'rgba(255,255,255,0.06)'
+              : 'rgba(255,255,255,0.92)',
+            boxShadow: isDark
+              ? 'inset 0 0 0 1px rgba(255,255,255,0.10), 0 6px 18px rgba(0,0,0,0.28)'
+              : 'inset 0 0 0 1px rgba(0,0,0,0.07), 0 6px 16px rgba(15,23,42,0.08)',
+          }}
+        >
+          <div ref={botHostRef} className="h-[64px] w-[64px]" />
+        </button>
 
-      <div className="mx-auto mt-5 grid w-full max-w-[600px] grid-cols-1 items-center gap-5 sm:grid-cols-[190px_1fr]">
-        <div className="flex flex-col items-center gap-2">
-          <button
-            type="button"
-            onClick={handlePoke}
-            disabled={!petEnabled}
-            aria-label={t.onboardingCompanionPokeHint}
-            className={`relative flex h-[118px] w-[118px] items-center justify-center rounded-full transition-[transform,opacity,filter] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 ${
-              petEnabled
-                ? 'cursor-pointer active:scale-95'
-                : 'cursor-not-allowed opacity-45 grayscale'
-            }`}
-            style={{
-              backgroundColor: isDark
-                ? 'rgba(255,255,255,0.06)'
-                : 'rgba(0,0,0,0.035)',
-              boxShadow: isDark
-                ? `inset 0 0 0 1px rgba(255,255,255,0.1), 0 16px 36px ${petColor}22`
-                : `inset 0 0 0 1px rgba(0,0,0,0.06), 0 14px 30px ${petColor}26`,
-            }}
-          >
-            <div ref={botHostRef} className="h-[96px] w-[96px]" />
-          </button>
-          <span
-            className={`text-[11.5px] ${
-              isDark ? 'text-white/50' : 'text-[#86868b]'
-            }`}
-          >
-            {t.onboardingCompanionPokeHint}
-          </span>
-        </div>
+        <h2
+          style={{ fontFamily: MAC_SYSTEM_FONT }}
+          className={`mt-3.5 text-[25px] font-semibold tracking-[-0.025em] leading-[1.2] sm:text-[26px] ${
+            isDark ? 'text-white/95' : 'text-[#1d1d1f]'
+          }`}
+        >
+          {t.onboardingCompanionTitle}
+        </h2>
+        <p
+          className={`mx-auto mt-1.5 max-w-[440px] text-balance text-[13px] leading-[1.5] ${
+            isDark ? 'text-white/58' : 'text-[#6e6e73]'
+          }`}
+        >
+          {t.onboardingCompanionSubtitle}
+        </p>
+      </div>
 
-        <div className="space-y-3.5">
-          <div className="flex items-center justify-between gap-3">
-            <span
-              className={`text-[13px] font-medium ${
-                isDark ? 'text-white/86' : 'text-[#1d1d1f]'
-              }`}
-            >
-              {t.onboardingCompanionEnable}
-            </span>
+      <div className="mx-auto mt-7 w-full max-w-[520px]">
+        <GroupedCard isDark={isDark}>
+          <GroupedRow label={t.onboardingCompanionEnable} isDark={isDark}>
             <LiquidSwitch
               checked={petEnabled}
               onChange={(aiPetEnabled) => updateSettings({ aiPetEnabled })}
               dark={isDark}
               ariaLabel={t.onboardingCompanionEnable}
             />
-          </div>
+          </GroupedRow>
 
-          <div className="flex items-center justify-between gap-3">
-            <span
-              className={`text-[13px] font-medium ${
-                isDark ? 'text-white/86' : 'text-[#1d1d1f]'
-              }`}
-            >
-              {t.onboardingCompanionColor}
-            </span>
+          <GroupedRow label={t.onboardingCompanionColor} isDark={isDark} divided>
             <div className="flex items-center gap-2">
               {AI_PET_PRESET_COLORS.map((hex) => {
                 const active = petColor === hex;
@@ -940,28 +981,28 @@ export const CompanionStep: React.FC<CommonStepProps> = ({ isDark }) => {
                     aria-pressed={active}
                     onClick={() => updateSettings({ aiPetColor: hex })}
                     style={{ backgroundColor: hex }}
-                    className={`h-[22px] w-[22px] rounded-full transition-transform duration-150 cursor-pointer active:scale-90 ${
+                    className={`h-[20px] w-[20px] rounded-full transition-transform duration-150 cursor-pointer active:scale-90 ${
                       active
                         ? isDark
-                          ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#1c1d22]'
-                          : 'scale-110 ring-2 ring-[#1d1d1f]/75 ring-offset-2 ring-offset-white'
-                        : 'hover:scale-105'
+                          ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#26272c]'
+                          : 'scale-110 ring-2 ring-[#1d1d1f]/70 ring-offset-2 ring-offset-white'
+                        : 'ring-1 ring-inset ring-black/10 hover:scale-105'
                     }`}
                   />
                 );
               })}
             </div>
-          </div>
+          </GroupedRow>
 
-          <div className="flex items-center justify-between gap-3">
-            <label
-              htmlFor="onboarding-user-call-name"
-              className={`shrink-0 text-[13px] font-medium ${
-                isDark ? 'text-white/86' : 'text-[#1d1d1f]'
-              }`}
-            >
-              {t.onboardingCompanionCallName}
-            </label>
+          <GroupedRow
+            label={
+              <label htmlFor="onboarding-user-call-name" className="cursor-pointer">
+                {t.onboardingCompanionCallName}
+              </label>
+            }
+            isDark={isDark}
+            divided
+          >
             <input
               id="onboarding-user-call-name"
               type="text"
@@ -971,15 +1012,14 @@ export const CompanionStep: React.FC<CommonStepProps> = ({ isDark }) => {
                 updateSettings({ aiPetUserCallName: e.target.value })
               }
               placeholder={t.onboardingCompanionCallNamePlaceholder}
-              className={`w-[176px] rounded-[10px] px-3 py-1.5 text-[12.5px] outline-none transition ${
+              className={`w-[190px] rounded-full px-3.5 py-1.5 text-[12.5px] outline-none transition ${
                 isDark
                   ? 'bg-white/[0.08] text-white placeholder:text-white/36 ring-1 ring-inset ring-white/[0.11] focus:bg-white/[0.12] focus:ring-2 focus:ring-[#0a84ff]/75'
-                  : 'bg-black/[0.04] text-[#1d1d1f] placeholder:text-[#86868b] ring-1 ring-inset ring-black/[0.07] focus:bg-white focus:ring-2 focus:ring-[#007aff]/60'
+                  : 'bg-black/[0.04] text-[#1d1d1f] placeholder:text-[#86868b] ring-1 ring-inset ring-black/[0.06] focus:bg-white focus:ring-2 focus:ring-[#007aff]/60'
               }`}
             />
-          </div>
-        </div>
-      </div>
+          </GroupedRow>
+        </GroupedCard>
       </div>
     </div>
   );
@@ -994,61 +1034,44 @@ export const ReadyStep: React.FC<ReadyStepProps> = ({
   onQuickAction,
 }) => {
   const t = useT();
-  const checkRef = useRef<JellyHandle | null>(null);
-  const tipIconRefs = useRef<Array<JellyHandle | null>>([]);
   const aiShortcut = getAiAssistantShortcutLabel();
 
   const tips: Array<{
-    Icon: JellyIcon;
-    color: string;
+    Icon: React.FC<{ className?: string; strokeWidth?: number }>;
+    tint: string;
     title: string;
     desc: string;
     badge: string | null;
   }> = [
     {
-      Icon: JellySearch,
-      color: '#339CFF',
+      Icon: Search,
+      tint: isDark ? '#4da3ff' : '#007aff',
       title: t.onboardingTipSearchTitle,
       desc: t.onboardingTipSearchDesc,
       badge: '/',
     },
     {
-      Icon: JellySparkles,
-      color: '#977AFF',
+      Icon: Sparkles,
+      tint: isDark ? '#a78bfa' : '#5e5ce6',
       title: t.onboardingTipAiTitle,
       desc: t.onboardingTipAiDesc.replace('{shortcut}', aiShortcut),
       badge: aiShortcut,
     },
     {
-      Icon: JellyGroup,
-      color: '#22CA91',
+      Icon: Layers,
+      tint: isDark ? '#30d158' : '#28a745',
       title: t.onboardingTipStackTitle,
       desc: t.onboardingTipStackDesc,
       badge: null,
     },
     {
-      Icon: JellyWorkspace,
-      color: '#FF9500',
+      Icon: MousePointerClick,
+      tint: isDark ? '#ff9f0a' : '#f5820a',
       title: t.onboardingTipDesktopTitle,
       desc: t.onboardingTipDesktopDesc,
       badge: null,
     },
   ];
-
-  useEffect(() => {
-    if (prefersReducedMotion()) return;
-    const timers: number[] = [];
-    timers.push(window.setTimeout(() => checkRef.current?.play(), 160));
-    tips.forEach((_, idx) => {
-      timers.push(
-        window.setTimeout(() => tipIconRefs.current[idx]?.play(), 300 + idx * 90)
-      );
-    });
-    return () => {
-      timers.forEach((id) => window.clearTimeout(id));
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const quickLinks: Array<{
     action: OnboardingFinishAction;
@@ -1057,76 +1080,34 @@ export const ReadyStep: React.FC<ReadyStepProps> = ({
   }> = [
     { action: 'settings-account', label: t.onboardingQuickCloud, icon: Cloud },
     { action: 'bookmarks', label: t.onboardingQuickBookmarks, icon: Bookmark },
-    { action: 'settings-ai', label: t.onboardingQuickAi, icon: ExternalLink },
+    { action: 'settings-ai', label: t.onboardingQuickAi, icon: Sparkles },
   ];
 
   return (
-    <div className="flex min-h-full w-full flex-col px-6 py-4 sm:px-10">
-      <div className="my-auto w-full">
-        <div className="flex flex-col items-center text-center">
-        <button
-          type="button"
-          onClick={() => checkRef.current?.play()}
-          onPointerEnter={() => checkRef.current?.play()}
-          aria-label={t.onboardingReadyTitle}
-          className="relative flex h-[54px] w-[54px] items-center justify-center rounded-full cursor-pointer outline-none transition-transform duration-150 active:scale-95 focus-visible:ring-2 focus-visible:ring-[#22ca91]/60"
-        >
-          <JellyCheck
-            ref={checkRef}
-            size={50}
-            color={isDark ? '#30d158' : '#22ca91'}
-            speed={1}
-            trigger="manual"
-            sound="off"
-          />
-        </button>
-        <h2
-          style={{ fontFamily: MAC_SYSTEM_FONT }}
-          className={`mt-3 text-[24px] font-semibold tracking-[-0.025em] sm:text-[27px] ${
-            isDark ? 'text-white/95' : 'text-[#1d1d1f]'
-          }`}
-        >
-          {t.onboardingReadyTitle}
-        </h2>
-        <p
-          className={`mt-1 max-w-[420px] text-[13.5px] leading-relaxed ${
-            isDark ? 'text-white/62' : 'text-[#6e6e73]'
-          }`}
-        >
-          {t.onboardingReadySubtitle}
-        </p>
-      </div>
+    <div className="flex min-h-full w-full flex-col px-6 pt-7 pb-4 sm:px-10">
+      <StepHeroHeader
+        icon={<Check className="h-6 w-6" strokeWidth={2.6} />}
+        iconGradient="linear-gradient(180deg, #42dc6c 0%, #24b049 100%)"
+        title={t.onboardingReadyTitle}
+        subtitle={t.onboardingReadySubtitle}
+        isDark={isDark}
+      />
 
-      <div className="mx-auto mt-5 grid w-full max-w-[600px] grid-cols-1 gap-2.5 sm:grid-cols-2">
-        {tips.map((tip, idx) => {
-          const JellyTipIcon = tip.Icon;
+      <div className="mx-auto mt-5 w-full max-w-[460px] space-y-3.5">
+        {tips.map((tip) => {
+          const TipIcon = tip.Icon;
           return (
-            <div
-              key={tip.title}
-              onPointerEnter={() => tipIconRefs.current[idx]?.play()}
-              onClick={() => tipIconRefs.current[idx]?.play()}
-              className={`flex items-start gap-3 rounded-[16px] p-3.5 transition-colors cursor-default ${
-                isDark
-                  ? 'bg-white/[0.06] ring-1 ring-inset ring-white/[0.09] hover:bg-white/[0.085]'
-                  : 'bg-black/[0.03] ring-1 ring-inset ring-black/[0.05] hover:bg-black/[0.045]'
-              }`}
-            >
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center">
-                <JellyTipIcon
-                  ref={(handle) => {
-                    tipIconRefs.current[idx] = handle;
-                  }}
-                  size={26}
-                  color={tip.color}
-                  speed={1}
-                  trigger="manual"
-                  sound="off"
-                />
+            <div key={tip.title} className="flex items-start gap-3.5">
+              <span
+                style={{ color: tip.tint }}
+                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center"
+              >
+                <TipIcon className="h-[22px] w-[22px]" strokeWidth={1.85} />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center justify-between gap-2">
                   <span
-                    className={`truncate text-[13px] font-semibold ${
+                    className={`text-[13.5px] font-semibold leading-snug ${
                       isDark ? 'text-white/92' : 'text-[#1d1d1f]'
                     }`}
                   >
@@ -1134,10 +1115,10 @@ export const ReadyStep: React.FC<ReadyStepProps> = ({
                   </span>
                   {tip.badge && (
                     <kbd
-                      className={`shrink-0 rounded-[6px] px-1.5 py-[1px] text-[10.5px] font-semibold ${
+                      className={`shrink-0 rounded-[5px] px-1.5 py-[1px] text-[10.5px] font-medium ${
                         isDark
-                          ? 'bg-white/[0.12] text-white/80'
-                          : 'bg-black/[0.07] text-[#48484a]'
+                          ? 'bg-white/[0.10] text-white/70 ring-1 ring-inset ring-white/[0.08]'
+                          : 'bg-black/[0.05] text-[#48484a] ring-1 ring-inset ring-black/[0.06]'
                       }`}
                     >
                       {tip.badge}
@@ -1145,8 +1126,8 @@ export const ReadyStep: React.FC<ReadyStepProps> = ({
                   )}
                 </div>
                 <p
-                  className={`mt-0.5 text-[12px] leading-snug ${
-                    isDark ? 'text-white/58' : 'text-[#6e6e73]'
+                  className={`mt-0.5 text-[12.5px] leading-[1.45] ${
+                    isDark ? 'text-white/56' : 'text-[#6e6e73]'
                   }`}
                 >
                   {tip.desc}
@@ -1157,10 +1138,10 @@ export const ReadyStep: React.FC<ReadyStepProps> = ({
         })}
       </div>
 
-      <div className="mx-auto mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+      <div className="mx-auto mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 pt-1">
         <span
           className={`text-[11.5px] ${
-            isDark ? 'text-white/44' : 'text-[#86868b]'
+            isDark ? 'text-white/40' : 'text-[#86868b]'
           }`}
         >
           {t.onboardingQuickLinksLabel}
@@ -1172,18 +1153,15 @@ export const ReadyStep: React.FC<ReadyStepProps> = ({
               key={item.action}
               type="button"
               onClick={() => onQuickAction(item.action)}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
-                isDark
-                  ? 'text-[#64a8ff] hover:bg-[#0a84ff]/14'
-                  : 'text-[#0064dc] hover:bg-[#007aff]/[0.08]'
+              className={`inline-flex items-center gap-1 text-[12px] font-medium transition-colors cursor-pointer hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 rounded ${
+                isDark ? 'text-[#52a7ff]' : 'text-[#0066cc]'
               }`}
             >
-              <Icon className="h-3.5 w-3.5" strokeWidth={2} />
+              <Icon className="h-3 w-3" strokeWidth={2} />
               <span>{item.label}</span>
             </button>
           );
         })}
-      </div>
       </div>
     </div>
   );

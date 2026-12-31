@@ -1,3 +1,38 @@
+# macOS / iPadOS Setup Assistant 风格引导界面重构记录
+
+## 目标范围
+以基线提交 `35867cd` 为回退锚点，将新用户引导界面从偏 Web/SaaS 引导弹窗的布局重构为更克制的 macOS / iPadOS 原生 Setup Assistant 设计（保留全部 6 步流程、老用户迁移、云同步隔离及设置页重放入口，未新增依赖，未修改 `Modal.tsx`、`persistence.ts`、`stateCodec.ts` 与 `manifest.json`）。
+
+## 关键设计与改动
+- **框架与导航去噪（[OnboardingFlow.tsx](file:///e:/Web/TabOS/src/components/onboarding/OnboardingFlow.tsx)）**：
+  - 移除顶部「第 X 步，共 6 步」文字标签与右上角「跳过」按钮（保留 `sr-only` `aria-live="polite"` 进度朗读）；
+  - 移除底部 6 颗伸长条形圆点轮播指示器，以及主按钮上的右箭头与大面积彩色外阴影投影；
+  - 底部栏收敛为第 1 步左下「跳过」+ 右下「开始设置」，第 2~5 步左下「返回」+ 中间低调「跳过」+ 右下「继续」，终步左下「返回」+ 右下「开始使用 TabOS」；
+  - 卡片收敛至 `min(92vw, 700px) × min(86vh, 520px)`，`radius = 28px`，保持外阴影 / 纯模糊 / G3 底色 / G3 描边 / 内容层五层隔离；
+  - 遮罩拆分为底层轻量压暗层与独立 `blur(8px)` 透明度过渡层，外观与壁纸步骤自动退去全屏模糊，确保桌面实时预览清晰可见；
+  - 打开弹窗后静默预加载并 `decode()` 全部 `WALLPAPER_PRESETS`，解决切入第 3 步时缩略图短暂灰块占位问题；弹窗初始焦点落在 `<dialog tabIndex={-1}>` 上，消除第 1 步「开始设置」多余的初始蓝圈焦点环（仍保留全局 `Enter`/`←`/`→` 快捷键与 `Tab` 自然聚焦）。
+- **步骤锚定与控件统一（[OnboardingSteps.tsx](file:///e:/Web/TabOS/src/components/onboarding/OnboardingSteps.tsx)）**：
+  - 新增 `StepHeroHeader`（外阴影 + G3 渐变图标徽章 + 标题 + 副标题），第 2~6 步统一 `pt-7` 锚定顶部，消除翻页上下浮动；
+  - 新增 `GroupedCard`（外阴影 + G3 底色 + G3 描边 + 内容裁剪隔离）与 `GroupedRow`（内缩细分隔线），外观、壁纸模糊度、基础偏好、AI 伙伴全部收敛为统一的 Inset Grouped 分组卡片；
+  - 第 1 步移除开场四色径向光晕矩形背景，将 `HelloStep` 多语言静态手写 SVG 统一改为按各语种 `viewBox` 真实坐标对齐的苹果风连续渐变描边，减弱暂停按钮视觉存在感；
+  - 第 2 步与第 3 步选中环统一为 `getSelectionRingClass`（`ring-2 ring-offset-2`），`WallpaperThumb` 改为 `decoding="sync"`；
+  - 第 4 步「基础偏好」3 行全部统一复用 `MacSegmentedControl`（桌面端等宽 `sm:w-[264px]` 左缘对齐，移动端统一 `stackOnMobile` 堆叠排列消除单行折行参差）；
+  - 第 5 步移除机器人底座彩光外投影，收敛为克制的居中圆形底座 + 底部 Inset Grouped 3 行设置；
+  - 第 6 步移除 `madeofjelly` 卡通绿勾与 2×2 灰卡片网格，重构为绿色对勾徽章 + 苹果风单列 4 条宽松功能说明 + 低调文字快捷入口。
+
+- **全胶囊控件统一（macOS Tahoe / iPadOS 26）**：
+  - 在 [Modal.tsx](file:///e:/Web/TabOS/src/components/ui/Modal.tsx) 的 `MacSegmentedControl` 新增可选 `shape?: 'rounded' | 'capsule'` 参数（默认 `'rounded'`，确保设置页、日历、待办等既有页面零变化）；
+  - 在 [OnboardingSteps.tsx](file:///e:/Web/TabOS/src/components/onboarding/OnboardingSteps.tsx) 的全部 5 处分段控制器传入 `shape="capsule"`，并将 AI 伙伴步骤的称呼输入框统一改为 `rounded-full`。
+
+## 偏离与待复核
+- `MacSegmentedControl` 仅在引导页启用 `shape="capsule"`，其余既有弹窗维持原 `'rounded'` 形态避免视觉突变。
+
+## 验证结果
+- 首轮重构后已通过 `npm run build`、4 个测试文件 26 项单元测试及浏览器子智能体全 6 步（桌面浅色/深色 + 移动端 `375×812`）验收；
+- 已按真机验收发现修复：壁纸缩略图预加载与同步解码、移动端第 4 步第 3 行折行参差、桌面端第 4 步 3 行分段控制器等宽对齐、第 1 步初始焦点环与卡片高度比例收敛。
+
+---
+
 # iPadOS 风格新用户引导界面实现记录
 
 ## 目标范围

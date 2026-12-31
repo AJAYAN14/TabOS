@@ -13,9 +13,7 @@ import type {
   WeatherWidgetData,
   WidgetData,
 } from '../../types';
-import { createDefaultCalendars } from '../../engine/calendar';
 import { clampPosition, findFirstFreeSlot, rectsOverlap } from '../../engine/grid';
-import { createDefaultTodoLists } from '../../engine/todo';
 import {
   DOCK_MAX_LENGTH,
   createDefaultState,
@@ -557,11 +555,8 @@ let cachedFactoryDefaultChecksums: Set<string> | null = null;
 
 function getFactoryDefaultChecksums(): Set<string> {
   if (cachedFactoryDefaultChecksums) return cachedFactoryDefaultChecksums;
-  const zhDefault = createDefaultState();
-  const enDefault = createDefaultState();
-  enDefault.settings = { ...enDefault.settings, lang: 'en' };
-  enDefault.todoLists = createDefaultTodoLists('en');
-  enDefault.calendars = createDefaultCalendars('en');
+  const zhDefault = createDefaultState('zh-CN');
+  const enDefault = createDefaultState('en');
 
   const checksums = new Set<string>([
     computeStateChecksum(serializeStateForCloud(zhDefault)),

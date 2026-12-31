@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, ChevronLeft } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useViewportMode } from '../../hooks/useViewportMode';
 import { APPLE_SQUIRCLE_SMOOTHING, useSquircle } from '../../hooks/useSquircle';
 import { useT } from '../../i18n';
+import { WALLPAPER_PRESETS } from '../../data/presets';
 import { prefersReducedMotion, rubberBand } from '../../utils/spring';
 import {
   ONBOARDING_STEPS,
@@ -70,9 +71,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       clearIntroTimers();
       setIntroShouldAnimateReveal(animateReveal);
       setIntroPhase('revealed');
-      requestAnimationFrame(() => {
-        primaryBtnRef.current?.focus({ preventScroll: true });
-      });
     },
     [clearIntroTimers]
   );
@@ -84,16 +82,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       const revealTimer = window.setTimeout(() => {
         setIntroShouldAnimateReveal(true);
         setIntroPhase('revealed');
-        requestAnimationFrame(() => {
-          primaryBtnRef.current?.focus({ preventScroll: true });
-        });
       }, 290);
       introTimersRef.current.push(revealTimer);
     }, 220);
     introTimersRef.current.push(pauseTimer);
   }, [clearIntroTimers]);
 
-  const radiusPx = isMobile ? 0 : 30;
+  const radiusPx = isMobile ? 0 : 28;
   useSquircle(surfaceSquircleRef, {
     radius: radiusPx,
     smoothing: APPLE_SQUIRCLE_SMOOTHING,
@@ -106,7 +101,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     enabled: open && !isMobile,
     border: {
       width: 1,
-      color: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.78)',
+      color: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.72)',
     },
     syncKey: `${isDark ? 'd' : 'l'}-${isMobile ? 'm' : 'w'}`,
   });
@@ -131,27 +126,34 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     };
   }, [clearIntroTimers, open, registerModal, unregisterModal]);
 
+  useEffect(() => {
+    if (!open) return;
+    WALLPAPER_PRESETS.forEach((preset) => {
+      const img = new Image();
+      img.src = preset.src;
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {});
+      }
+    });
+  }, [open]);
+
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!open || !dialog) return;
     if (!dialog.open) {
       dialog.showModal();
     }
-    if (prefersReducedMotion()) {
-      requestAnimationFrame(() => {
-        primaryBtnRef.current?.focus({ preventScroll: true });
-      });
-    }
+    dialog.focus({ preventScroll: true });
     const cardEl = cardRef.current;
     const reduced = prefersReducedMotion();
     if (cardEl && !reduced) {
       cardEl.animate(
         [
-          { transform: 'translate3d(0, 18px, 0) scale(0.955)' },
+          { transform: 'translate3d(0, 14px, 0) scale(0.965)' },
           { transform: 'translate3d(0, 0, 0) scale(1)' },
         ],
         {
-          duration: 380,
+          duration: 360,
           easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           fill: 'both',
         }
@@ -160,7 +162,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     if (contentWrapperRef.current) {
       contentWrapperRef.current.animate(
         [{ opacity: 0 }, { opacity: 1 }],
-        { duration: reduced ? 160 : 260, easing: 'ease-out', fill: 'both' }
+        { duration: reduced ? 160 : 240, easing: 'ease-out', fill: 'both' }
       );
     }
     return () => {
@@ -177,7 +179,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       setClosing(true);
 
       const reduced = prefersReducedMotion();
-      const duration = reduced ? 160 : 240;
+      const duration = reduced ? 160 : 220;
       const cardEl = cardRef.current;
       const contentEl = contentWrapperRef.current;
 
@@ -185,7 +187,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         cardEl.animate(
           [
             { transform: 'translate3d(0, 0, 0) scale(1)' },
-            { transform: 'translate3d(0, 10px, 0) scale(0.96)' },
+            { transform: 'translate3d(0, 8px, 0) scale(0.97)' },
           ],
           {
             duration,
@@ -383,6 +385,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const currentStepId = ONBOARDING_STEPS[stepIndex];
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === ONBOARDING_STEPS.length - 1;
+  const isPreviewStep = currentStepId === 'appearance' || currentStepId === 'wallpaper';
   const progressText = t.onboardingStepProgress
     .replace('{current}', String(stepIndex + 1))
     .replace('{total}', String(ONBOARDING_STEPS.length));
@@ -396,7 +399,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   return (
     <dialog
       ref={dialogRef}
-      aria-label="TabOS Welcome"
+      tabIndex={-1}
+      aria-label="TabOS Setup Assistant"
       onCancel={(e) => {
         e.preventDefault();
         finishWithAction('none');
@@ -410,13 +414,26 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       >
         <div
           aria-hidden="true"
+          style={{
+            backgroundColor: isPreviewStep
+              ? isDark
+                ? 'rgba(0, 0, 0, 0.14)'
+                : 'rgba(15, 23, 42, 0.05)'
+              : isDark
+              ? 'rgba(8, 9, 12, 0.24)'
+              : 'rgba(15, 23, 42, 0.10)',
+            transition: 'background-color 280ms ease',
+          }}
+          className="pointer-events-none absolute inset-0"
+        />
+        <div
+          aria-hidden="true"
           data-theme={isDark ? 'dark' : 'light'}
           style={{
-            backdropFilter: 'blur(22px) saturate(145%)',
-            WebkitBackdropFilter: 'blur(22px) saturate(145%)',
-            backgroundColor: isDark
-              ? 'rgba(10, 11, 15, 0.44)'
-              : 'rgba(240, 243, 249, 0.36)',
+            backdropFilter: 'blur(8px) saturate(120%)',
+            WebkitBackdropFilter: 'blur(8px) saturate(120%)',
+            opacity: isPreviewStep ? 0 : 1,
+            transition: 'opacity 280ms ease',
           }}
           className="mac-modal-glass pointer-events-none absolute inset-0"
         />
@@ -425,8 +442,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           ref={cardRef}
           style={{
             borderRadius: `${radiusPx}px`,
-            width: isMobile ? '100vw' : 'min(92vw, 760px)',
-            height: isMobile ? '100dvh' : 'min(86vh, 576px)',
+            width: isMobile ? '100vw' : 'min(92vw, 700px)',
+            height: isMobile ? '100dvh' : 'min(86vh, 520px)',
           }}
           className="relative"
         >
@@ -436,8 +453,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               style={{
                 borderRadius: `${radiusPx}px`,
                 boxShadow: isDark
-                  ? '0 36px 96px rgba(0, 0, 0, 0.52), 0 10px 28px rgba(0, 0, 0, 0.30)'
-                  : '0 32px 84px rgba(15, 23, 42, 0.22), 0 8px 24px rgba(15, 23, 42, 0.08)',
+                  ? '0 40px 100px rgba(0, 0, 0, 0.56), 0 10px 28px rgba(0, 0, 0, 0.34), 0 0 0 0.5px rgba(255, 255, 255, 0.08)'
+                  : '0 36px 90px rgba(15, 23, 42, 0.22), 0 8px 24px rgba(15, 23, 42, 0.09), 0 0 0 0.5px rgba(15, 23, 42, 0.08)',
               }}
               className="pointer-events-none absolute inset-0"
             />
@@ -448,8 +465,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             data-theme={isDark ? 'dark' : 'light'}
             style={{
               borderRadius: `${radiusPx}px`,
-              backdropFilter: 'blur(28px) saturate(190%)',
-              WebkitBackdropFilter: 'blur(28px) saturate(190%)',
+              backdropFilter: 'blur(32px) saturate(185%)',
+              WebkitBackdropFilter: 'blur(32px) saturate(185%)',
               backgroundColor: 'transparent',
             }}
             className="mac-modal-glass pointer-events-none absolute inset-0"
@@ -461,8 +478,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             style={{
               borderRadius: `${radiusPx}px`,
               backgroundColor: isDark
-                ? 'rgba(28, 29, 34, 0.78)'
-                : 'rgba(255, 255, 255, 0.84)',
+                ? 'rgba(30, 31, 36, 0.84)'
+                : 'rgba(246, 246, 248, 0.88)',
               transition: 'background-color 220ms ease',
             }}
             className="pointer-events-none absolute inset-0"
@@ -480,7 +497,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
           {introPhase !== 'revealed' && (
             <HelloIntroStage
-              isDark={isDark}
               fading={introPhase === 'fading'}
               onDrawComplete={handleIntroDrawComplete}
               onSkip={() => revealIntroContent(true)}
@@ -492,44 +508,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             style={{ borderRadius: `${radiusPx}px` }}
             className="relative z-10 flex h-full w-full flex-col overflow-hidden"
           >
-            <header
-              style={
-                introPhase === 'revealed' && introShouldAnimateReveal
-                  ? { animationDelay: '0ms' }
-                  : undefined
-              }
-              className={`flex h-[52px] shrink-0 items-center justify-between px-5 sm:px-6 ${
-                introPhase === 'revealed'
-                  ? introShouldAnimateReveal
-                    ? 'onboarding-reveal-item'
-                    : ''
-                  : 'pointer-events-none opacity-0'
-              }`}
-            >
-              <span
-                aria-live="polite"
-                className={`text-[12px] font-medium tabular-nums ${
-                  isDark ? 'text-white/44' : 'text-[#86868b]'
-                }`}
-              >
-                {progressText}
-              </span>
-              {!isLast ? (
-                <button
-                  type="button"
-                  onClick={() => finishWithAction('none')}
-                  className={`rounded-full px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 ${
-                    isDark
-                      ? 'text-white/62 hover:bg-white/[0.08] hover:text-white/95'
-                      : 'text-[#48484a] hover:bg-black/[0.06] hover:text-[#1d1d1f]'
-                  }`}
-                >
-                  {t.onboardingSkip}
-                </button>
-              ) : (
-                <span className="w-10" />
-              )}
-            </header>
+            <span aria-live="polite" className="sr-only">
+              {progressText}
+            </span>
 
             <main
               onPointerDown={handleStagePointerDown}
@@ -569,7 +550,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   ? { animationDelay: '150ms' }
                   : undefined
               }
-              className={`flex h-[74px] shrink-0 items-center justify-between gap-3 px-5 sm:px-7 ${
+              className={`flex h-[68px] shrink-0 items-center justify-between gap-3 px-6 sm:px-8 ${
+                !isFirst
+                  ? isDark
+                    ? 'border-t border-white/[0.06]'
+                    : 'border-t border-black/[0.055]'
+                  : ''
+              } ${
                 introPhase === 'revealed'
                   ? introShouldAnimateReveal
                     ? 'onboarding-reveal-item'
@@ -577,69 +564,65 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   : 'pointer-events-none opacity-0'
               }`}
             >
-              <div className="flex w-[108px] items-center justify-start sm:w-[136px]">
-                {!isFirst && (
+              <div className="flex min-w-[84px] items-center justify-start">
+                {!isFirst ? (
                   <button
                     type="button"
                     onClick={handleBack}
                     disabled={transitioning}
-                    className={`inline-flex h-[38px] items-center gap-1 rounded-full px-3.5 text-[13.5px] font-medium transition-[background-color,transform] duration-100 active:scale-[0.97] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 ${
+                    className={`inline-flex h-[32px] items-center gap-0.5 rounded-full px-3 text-[13px] font-medium transition-[background-color,transform] duration-100 active:scale-[0.97] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 ${
                       isDark
-                        ? 'bg-white/[0.10] text-white/90 hover:bg-white/[0.16]'
-                        : 'bg-black/[0.06] text-[#1d1d1f] hover:bg-black/[0.10]'
+                        ? 'bg-white/[0.09] text-white/88 ring-1 ring-inset ring-white/[0.10] hover:bg-white/[0.14]'
+                        : 'bg-white text-[#1d1d1f] ring-1 ring-inset ring-black/[0.09] shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:bg-black/[0.03]'
                     }`}
                   >
-                    <ChevronLeft className="h-4 w-4 -ml-0.5" strokeWidth={2.2} />
+                    <ChevronLeft className="h-3.5 w-3.5 -ml-0.5" strokeWidth={2.2} />
                     <span>{t.onboardingBack}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => finishWithAction('none')}
+                    className={`rounded-full px-2.5 py-1 text-[13px] font-normal transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 ${
+                      isDark
+                        ? 'text-white/50 hover:text-white/86'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    }`}
+                  >
+                    {t.onboardingSkip}
                   </button>
                 )}
               </div>
 
-              <div
-                role="tablist"
-                aria-label={progressText}
-                className="flex items-center gap-1.5"
-              >
-                {ONBOARDING_STEPS.map((stepId, idx) => {
-                  const active = idx === stepIndex;
-                  return (
-                    <button
-                      key={stepId}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      aria-label={t.onboardingStepProgress
-                        .replace('{current}', String(idx + 1))
-                        .replace('{total}', String(ONBOARDING_STEPS.length))}
-                      onClick={() => navigateToStep(idx)}
-                      className={`h-[7px] rounded-full transition-[width,background-color] duration-240 ease-out cursor-pointer ${
-                        active
-                          ? isDark
-                            ? 'w-[22px] bg-[#0a84ff]'
-                            : 'w-[22px] bg-[#007aff]'
-                          : isDark
-                          ? 'w-[7px] bg-white/24 hover:bg-white/44'
-                          : 'w-[7px] bg-black/18 hover:bg-black/34'
-                      }`}
-                    />
-                  );
-                })}
+              <div className="flex flex-1 items-center justify-center">
+                {!isLast && !isFirst && (
+                  <button
+                    type="button"
+                    onClick={() => finishWithAction('none')}
+                    className={`rounded-full px-3 py-1 text-[12.5px] font-normal transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 ${
+                      isDark
+                        ? 'text-white/48 hover:text-white/82'
+                        : 'text-[#86868b] hover:text-[#1d1d1f]'
+                    }`}
+                  >
+                    {t.onboardingSkip}
+                  </button>
+                )}
               </div>
 
-              <div className="flex w-[124px] items-center justify-end sm:w-[156px]">
+              <div className="flex min-w-[84px] items-center justify-end">
                 <button
                   ref={primaryBtnRef}
                   type="button"
                   onClick={handlePrimary}
                   disabled={transitioning}
-                  className={`inline-flex h-[40px] items-center justify-center gap-1.5 rounded-full px-5 text-[14px] font-medium text-white transition-[background-color,transform] duration-100 active:scale-[0.97] disabled:opacity-60 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 focus-visible:ring-offset-2 ${
+                  className={`inline-flex h-[32px] items-center justify-center rounded-full px-5 text-[13px] font-medium text-white transition-[background-color,transform] duration-100 active:scale-[0.97] disabled:opacity-60 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/60 focus-visible:ring-offset-2 ${
                     isDark
-                      ? 'bg-[#0a84ff] hover:bg-[#2491ff] focus-visible:ring-offset-[#1c1d22] shadow-[0_6px_18px_rgba(10,132,255,0.34),inset_0_0.5px_0_rgba(255,255,255,0.3)]'
-                      : 'bg-[#007aff] hover:bg-[#006be0] focus-visible:ring-offset-white shadow-[0_6px_18px_rgba(0,122,255,0.28),inset_0_0.5px_0_rgba(255,255,255,0.3)]'
+                      ? 'bg-[#0a84ff] hover:bg-[#1f8eff] focus-visible:ring-offset-[#1e1f24] shadow-[0_1px_2px_rgba(0,0,0,0.28),inset_0_0.5px_0_rgba(255,255,255,0.28)]'
+                      : 'bg-[#007aff] hover:bg-[#006be0] focus-visible:ring-offset-[#f6f6f8] shadow-[0_1px_2px_rgba(0,0,0,0.12),inset_0_0.5px_0_rgba(255,255,255,0.26)]'
                   }`}
                 >
-                  <span>{primaryLabel}</span>
-                  {!isLast && <ArrowRight className="h-4 w-4" strokeWidth={2.2} />}
+                  {primaryLabel}
                 </button>
               </div>
             </footer>

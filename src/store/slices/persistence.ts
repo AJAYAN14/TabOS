@@ -18,6 +18,7 @@ import type {
   WidgetData,
   WorldClockSlot,
 } from '../../types';
+import type { SupportedLang } from '../../i18n/types';
 import { PRESET_SITE_CATEGORIES } from '../../data/presets';
 import {
   getDefaultWorldClockCities,
@@ -37,9 +38,9 @@ import {
 } from '../../engine/calendar';
 import { clampPosition } from '../../engine/grid';
 import {
-  DEFAULT_DOCK_ITEMS,
   DEFAULT_NOTES,
-  DEFAULT_SCREENS,
+  getDefaultDockItems,
+  getDefaultScreens,
 } from '../../data/defaultState';
 import {
   deleteImageFromDB,
@@ -371,7 +372,7 @@ export function uid(prefix = 'id'): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
 }
 
-export function createDefaultState(): PersistedState & {
+export function createDefaultState(lang: SupportedLang = 'zh-CN'): PersistedState & {
   todoLists: TodoList[];
   searchHistory: string[];
   usageStats: UsageStatsMap;
@@ -384,24 +385,26 @@ export function createDefaultState(): PersistedState & {
   libraryGroups: AppLibraryGroup[];
   noteFolders: NoteFolder[];
 } {
+  const defaultScreens = getDefaultScreens(lang);
+  const defaultDock = getDefaultDockItems(lang);
   return {
     version: CURRENT_SCHEMA_VERSION,
-    activeScreenId: DEFAULT_SCREENS[0].id,
-    screens: structuredClone(DEFAULT_SCREENS),
-    dock: structuredClone(DEFAULT_DOCK_ITEMS),
+    activeScreenId: defaultScreens[0].id,
+    screens: structuredClone(defaultScreens),
+    dock: structuredClone(defaultDock),
     todos: [],
     todosHistory: [],
-    todoLists: createDefaultTodoLists('zh-CN'),
+    todoLists: createDefaultTodoLists(lang),
     notes: structuredClone(DEFAULT_NOTES),
     noteFolders: [],
     habits: [],
-    calendars: createDefaultCalendars('zh-CN'),
+    calendars: createDefaultCalendars(lang),
     calendarEvents: [],
     calendarPrefs: { showHolidays: true, showReminders: true },
     searchHistory: [],
     usageStats: {},
     weatherCities: [],
-    worldClockCities: getDefaultWorldClockCities('zh-CN'),
+    worldClockCities: getDefaultWorldClockCities(lang),
     libraryItems: [],
     libraryGroups: [],
     settings: {
@@ -414,7 +417,7 @@ export function createDefaultState(): PersistedState & {
       clockWidgetFontColor: '#FFFFFF',
       timeFormat: 24,
       openCase: 'current',
-      lang: 'zh-CN',
+      lang,
       theme: 'auto',
       widgetStyle: 'solid',
       iconStyle: 'default',

@@ -13,7 +13,7 @@ import {
   resolveGridMove,
   resolveGridResize,
 } from './grid';
-import { DEFAULT_SCREENS } from '../data/defaultState';
+import { getDefaultScreens } from '../data/defaultState';
 import type { ScreenItem } from '../types';
 
 const makeBookmark = (id: string, x: number, y: number): ScreenItem => ({
@@ -176,25 +176,41 @@ describe('grid layout engine', () => {
     expect(findStackLimitCandidate([mismatched, fullStack], mismatched, 2, 0)).toBeNull();
   });
 
-  it('keeps every item in DEFAULT_SCREENS within grid bounds without overlaps', () => {
-    for (const screen of DEFAULT_SCREENS) {
-      for (const item of screen.layout) {
+  it.each(['zh-CN', 'en'] as const)(
+    'keeps every item in default screens (%s) within grid bounds without overlaps and fills all 12x6 cells',
+    (lang) => {
+      for (const screen of getDefaultScreens(lang)) {
+        let coveredCells = 0;
+        for (const item of screen.layout) {
+          expect(
+            isWithinBounds(item.position),
+            `[${lang}] ${screen.name} item "${item.id}" position ${JSON.stringify(item.position)} exceeds ${GRID_COLS}x${GRID_ROWS}`
+          ).toBe(true);
+          coveredCells += item.position.w * item.position.h;
+        }
+
+        for (let i = 0; i < screen.layout.length; i++) {
+          for (let j = i + 1; j < screen.layout.length; j++) {
+            const a = screen.layout[i];
+            const b = screen.layout[j];
+            expect(
+              rectsOverlap(a.position, b.position),
+              `[${lang}] ${screen.name} items "${a.id}" and "${b.id}" overlap`
+            ).toBe(false);
+          }
+        }
+
         expect(
-          isWithinBounds(item.position),
-          `${screen.name} item "${item.id}" position ${JSON.stringify(item.position)} exceeds ${GRID_COLS}x${GRID_ROWS}`
-        ).toBe(true);
+          coveredCells,
+          `[${lang}] ${screen.name} must fill all ${GRID_COLS * GRID_ROWS} cells`
+        ).toBe(GRID_COLS * GRID_ROWS);
       }
 
-      for (let i = 0; i < screen.layout.length; i++) {
-        for (let j = i + 1; j < screen.layout.length; j++) {
-          const a = screen.layout[i];
-          const b = screen.layout[j];
-          expect(
-            rectsOverlap(a.position, b.position),
-            `${screen.name} items "${a.id}" and "${b.id}" overlap`
-          ).toBe(false);
-        }
-      }
+      const firstScreen = getDefaultScreens(lang)[0];
+      const largeWeather = firstScreen.layout.find(
+        (item) => item.data.type === 'weather' && item.position.w === 4 && item.position.h === 4
+      );
+      expect(largeWeather, `[${lang}] Screen 1 must include a 4x4 weather widget`).toBeDefined();
     }
-  });
+  );
 });
