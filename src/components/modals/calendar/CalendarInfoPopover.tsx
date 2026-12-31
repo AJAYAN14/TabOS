@@ -5,6 +5,7 @@ import type { CalendarColorId, CalendarGroup } from '../../../types';
 import { CALENDAR_COLORS, resolveCalendarColorHex } from '../../../engine/calendar';
 import type { LocaleMessages } from '../../../i18n';
 import { MAC_SYSTEM_FONT } from '../../widgets/widgetTheme';
+import { GlassSurface } from '../../ui/GlassSurface';
 
 interface CalendarInfoPopoverProps {
   calendar: CalendarGroup | null;
@@ -87,12 +88,27 @@ export const CalendarInfoPopover: React.FC<CalendarInfoPopoverProps> = ({
         aria-label={t.calendarGetInfo}
         onMouseDown={(e) => e.stopPropagation()}
         style={{ width: '320px', fontFamily: MAC_SYSTEM_FONT }}
-        className={`rounded-[16px] border p-4 backdrop-blur-2xl select-none ${
-          systemDark
-            ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white shadow-[0_24px_60px_rgba(0,0,0,0.62)]'
-            : 'bg-white/98 border-black/[0.1] text-[#1c1c1e] shadow-[0_20px_48px_rgba(15,23,42,0.22)]'
-        }`}
+        className="select-none"
       >
+        <GlassSurface
+          theme={systemDark ? 'dark' : 'light'}
+          radius={16}
+          squircle
+          blurPx={24}
+          saturate={185}
+          surfaceBackground={
+            systemDark ? 'rgba(44, 44, 46, 0.94)' : 'rgba(255, 255, 255, 0.96)'
+          }
+          borderColor={
+            systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.10)'
+          }
+          shadow={
+            systemDark
+              ? '0 24px 60px rgba(0, 0, 0, 0.62)'
+              : '0 20px 48px rgba(15, 23, 42, 0.22)'
+          }
+          contentClassName={`p-4 ${systemDark ? 'text-white' : 'text-[#1c1c1e]'}`}
+        >
         <div className="mb-3 text-[14px] font-semibold">{t.calendarGetInfo}</div>
 
         <div className="space-y-3">
@@ -236,6 +252,7 @@ export const CalendarInfoPopover: React.FC<CalendarInfoPopoverProps> = ({
             </button>
           </div>
         </div>
+        </GlassSurface>
       </div>
     </div>,
     document.body

@@ -13,6 +13,7 @@ import {
 import type { AiConfigItem } from '../../../types';
 import type { AiUiMessage } from '../../../platform/aiSessions';
 import { saveAiDraft } from '../../../platform/aiSessions';
+import { GlassSurface } from '../../ui/GlassSurface';
 import type { useT } from '../../../i18n';
 import {
   stripUserAttachmentPlaceholders,
@@ -83,12 +84,27 @@ export const AiAssistantMenus: React.FC<AiAssistantMenusProps> = ({
               left: `${Math.max(12, Math.min(msgContextMenu.x, window.innerWidth - 180))}px`,
               top: `${Math.max(12, Math.min(msgContextMenu.y, window.innerHeight - 108))}px`,
             }}
-            className={`fixed z-[10140] min-w-[160px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
-              isDark
-                ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
-                : 'bg-[#f2f2f7]/95 border-black/[0.09] text-[#1c1c1e] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
-            }`}
+            className="fixed z-[10140] min-w-[160px] select-none"
           >
+            <GlassSurface
+              theme={isDark ? 'dark' : 'light'}
+              radius={14}
+              squircle
+              blurPx={24}
+              saturate={185}
+              surfaceBackground={
+                isDark ? 'rgba(44, 44, 46, 0.94)' : 'rgba(242, 242, 247, 0.94)'
+              }
+              borderColor={
+                isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.09)'
+              }
+              shadow={
+                isDark
+                  ? '0 18px 36px rgba(0, 0, 0, 0.52)'
+                  : '0 14px 32px rgba(15, 23, 42, 0.18)'
+              }
+              contentClassName={`p-1.5 ${isDark ? 'text-white/92' : 'text-[#1c1c1e]'}`}
+            >
             {msgContextMenu.canCopy && (
               <button
                 type="button"
@@ -131,6 +147,7 @@ export const AiAssistantMenus: React.FC<AiAssistantMenusProps> = ({
                 <span>{t.aiAssistantRegenerate}</span>
               </button>
             )}
+            </GlassSurface>
           </div>,
           document.body
         )}
@@ -144,12 +161,27 @@ export const AiAssistantMenus: React.FC<AiAssistantMenusProps> = ({
               left: `${Math.max(12, Math.min(composerContextMenu.x, window.innerWidth - 176))}px`,
               top: `${Math.max(12, Math.min(composerContextMenu.y, window.innerHeight - 216))}px`,
             }}
-            className={`fixed z-[10140] min-w-[156px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
-              isDark
-                ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
-                : 'bg-[#f2f2f7]/95 border-black/[0.09] text-[#1c1c1e] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
-            }`}
+            className="fixed z-[10140] min-w-[156px] select-none"
           >
+            <GlassSurface
+              theme={isDark ? 'dark' : 'light'}
+              radius={14}
+              squircle
+              blurPx={24}
+              saturate={185}
+              surfaceBackground={
+                isDark ? 'rgba(44, 44, 46, 0.94)' : 'rgba(242, 242, 247, 0.94)'
+              }
+              borderColor={
+                isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.09)'
+              }
+              shadow={
+                isDark
+                  ? '0 18px 36px rgba(0, 0, 0, 0.52)'
+                  : '0 14px 32px rgba(15, 23, 42, 0.18)'
+              }
+              contentClassName={`p-1.5 ${isDark ? 'text-white/92' : 'text-[#1c1c1e]'}`}
+            >
             <button
               type="button"
               role="menuitem"
@@ -274,6 +306,7 @@ export const AiAssistantMenus: React.FC<AiAssistantMenusProps> = ({
               <Trash2 className="h-3.5 w-3.5 opacity-85" />
               <span>{t.aiAssistantClearInput}</span>
             </button>
+            </GlassSurface>
           </div>,
           document.body
         )}
@@ -288,12 +321,27 @@ export const AiAssistantMenus: React.FC<AiAssistantMenusProps> = ({
               left: `${modelMenuAnchor.left}px`,
               bottom: `${modelMenuAnchor.bottom}px`,
             }}
-            className={`fixed z-[10140] w-[252px] max-w-[calc(100vw-24px)] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
-              isDark
-                ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
-                : 'bg-[#f2f2f7]/95 border-black/[0.09] text-[#1c1c1e] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
-            }`}
+            className="fixed z-[10140] w-[252px] max-w-[calc(100vw-24px)] select-none"
           >
+            <GlassSurface
+              theme={isDark ? 'dark' : 'light'}
+              radius={14}
+              squircle
+              blurPx={24}
+              saturate={185}
+              surfaceBackground={
+                isDark ? 'rgba(44, 44, 46, 0.94)' : 'rgba(242, 242, 247, 0.94)'
+              }
+              borderColor={
+                isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.09)'
+              }
+              shadow={
+                isDark
+                  ? '0 18px 36px rgba(0, 0, 0, 0.52)'
+                  : '0 14px 32px rgba(15, 23, 42, 0.18)'
+              }
+              contentClassName={`p-1.5 ${isDark ? 'text-white/92' : 'text-[#1c1c1e]'}`}
+            >
             <div className="max-h-[260px] overflow-y-auto space-y-0.5">
               {usableModelConfigs.map((cfg) => {
                 const isActive = cfg.id === (activeModelConfig?.id ?? activeConfigId);
@@ -346,6 +394,7 @@ export const AiAssistantMenus: React.FC<AiAssistantMenusProps> = ({
               <Settings className="h-3.5 w-3.5 opacity-75" />
               <span>{t.aiAssistantManageModels}</span>
             </button>
+            </GlassSurface>
           </div>,
           document.body
         )}

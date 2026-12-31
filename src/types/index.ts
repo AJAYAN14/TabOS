@@ -506,6 +506,21 @@ export interface ShortcutsWidgetData {
 export type CalculatorMode = 'calc' | 'unit' | 'currency';
 export type UnitCategory = 'length' | 'weight' | 'temp' | 'storage';
 export type CalculatorAngleUnit = 'deg' | 'rad';
+export type CalculatorToolId =
+  | 'currency'
+  | 'weight'
+  | 'area'
+  | 'length'
+  | 'volume'
+  | 'temp'
+  | 'speed'
+  | 'time'
+  | 'storage'
+  | 'radix'
+  | 'rmb'
+  | 'tax'
+  | 'mortgage'
+  | 'bmi';
 
 export interface CalculatorHistoryItem {
   id: string;
@@ -523,6 +538,7 @@ export interface CalculatorWidgetData {
   baseCurrency?: string;
   targetCurrency?: string;
   unitCategory?: UnitCategory;
+  activeTool?: CalculatorToolId;
   history?: CalculatorHistoryItem[];
 }
 
@@ -564,6 +580,7 @@ export interface ScreenTimeWidgetData {
 export interface SystemMonitorWidgetData {
   type: 'system-monitor';
   surfaceStyle?: 'glass' | 'solid';
+  compactStyle?: 'single' | 'grid';
 }
 
 export interface DownloadsWidgetData {

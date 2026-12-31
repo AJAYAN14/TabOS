@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import type { IconStyle } from '../../../types';
+import { useSquircle } from '../../../hooks/useSquircle';
 import { normalizeHexColor } from '../../widgets/widgetTheme';
 
 export interface SettingsStatusMsg {
@@ -53,6 +54,7 @@ export const SettingsIconBadge: React.FC<SettingsIconBadgeProps> = ({
   size = 'sm',
   className = '',
 }) => {
+  const radius = size === 'lg' ? 15 : size === 'md' ? 8 : 6.5;
   const dimClass =
     size === 'lg'
       ? 'h-[54px] w-[54px] rounded-[15px]'
@@ -63,19 +65,28 @@ export const SettingsIconBadge: React.FC<SettingsIconBadgeProps> = ({
     size === 'lg'
       ? '0 8px 18px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08)'
       : '0 1px 2px rgba(0,0,0,0.12)';
-  const combinedShadow = iconStyle.innerBorder
-    ? `${iconStyle.innerBorder}, ${shadow}`
-    : shadow;
+  const clipRef = useRef<HTMLSpanElement | null>(null);
+  useSquircle(clipRef, { radius, enabled: size !== 'sm' });
 
   return (
     <span
-      style={{
-        background: iconStyle.gradient,
-        boxShadow: combinedShadow,
-      }}
-      className={`inline-flex shrink-0 items-center justify-center ${dimClass} ${className}`}
+      style={{ boxShadow: shadow }}
+      className={`relative inline-flex shrink-0 ${dimClass} ${className}`}
     >
-      {icon}
+      <span
+        ref={clipRef}
+        style={{ background: iconStyle.gradient }}
+        className={`relative inline-flex h-full w-full items-center justify-center ${dimClass}`}
+      >
+        {icon}
+      </span>
+      {iconStyle.innerBorder && (
+        <span
+          aria-hidden="true"
+          style={{ boxShadow: iconStyle.innerBorder }}
+          className={`pointer-events-none absolute inset-0 ${dimClass}`}
+        />
+      )}
     </span>
   );
 };
@@ -94,33 +105,46 @@ export const SettingsPageHero: React.FC<SettingsPageHeroProps> = ({
   title,
   description,
   dark,
-}) => (
-  <section
-    className={`flex flex-col items-center justify-center rounded-[18px] px-6 py-5 text-center ${
-      dark
-        ? 'bg-white/[0.055] ring-1 ring-inset ring-white/[0.09] shadow-[0_1px_3px_rgba(0,0,0,0.2)]'
-        : 'bg-white ring-1 ring-inset ring-black/[0.045] shadow-[0_1px_3px_rgba(15,23,42,0.04)]'
-    }`}
-  >
-    <SettingsIconBadge icon={icon} iconStyle={iconStyle} size="lg" />
-    <h2
-      className={`mt-2.5 text-[18px] font-semibold tracking-[-0.02em] ${
-        dark ? 'text-white/95' : 'text-[#1c1c1e]'
+}) => {
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  useSquircle(surfaceRef, { radius: 18 });
+  return (
+    <section
+      className={`rounded-[18px] ${
+        dark
+          ? 'shadow-[0_1px_3px_rgba(0,0,0,0.2)]'
+          : 'shadow-[0_1px_3px_rgba(15,23,42,0.04)]'
       }`}
     >
-      {title}
-    </h2>
-    {description && (
-      <p
-        className={`mt-1 max-w-[420px] text-[12px] leading-relaxed ${
-          dark ? 'text-white/54' : 'text-[#6c6c70]'
+      <div
+        ref={surfaceRef}
+        className={`flex flex-col items-center justify-center rounded-[18px] px-6 py-5 text-center ${
+          dark
+            ? 'bg-white/[0.055] ring-1 ring-inset ring-white/[0.09]'
+            : 'bg-white ring-1 ring-inset ring-black/[0.045]'
         }`}
       >
-        {description}
-      </p>
-    )}
-  </section>
-);
+        <SettingsIconBadge icon={icon} iconStyle={iconStyle} size="lg" />
+        <h2
+          className={`mt-2.5 text-[18px] font-semibold tracking-[-0.02em] ${
+            dark ? 'text-white/95' : 'text-[#1c1c1e]'
+          }`}
+        >
+          {title}
+        </h2>
+        {description && (
+          <p
+            className={`mt-1 max-w-[420px] text-[12px] leading-relaxed ${
+              dark ? 'text-white/54' : 'text-[#6c6c70]'
+            }`}
+          >
+            {description}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+};
 
 export function getSettingsButtonClasses(isDark: boolean) {
   const primaryBtnClass = isDark
@@ -172,44 +196,57 @@ export const SettingsGroup: React.FC<SettingsGroupProps> = ({
   footer,
   dark,
   children,
-}) => (
-  <section className="min-w-0 space-y-1.5">
-    {(title || trailing) && (
-      <div className="flex min-w-0 items-center justify-between gap-2 px-2">
-        {title ? (
-          <h3
-            className={`truncate text-[12.5px] font-semibold tracking-[-0.008em] ${
-              dark ? 'text-white/78' : 'text-[#1c1c1e]/82'
-            }`}
-          >
-            {title}
-          </h3>
-        ) : (
-          <span />
-        )}
-        {trailing && <div className="shrink-0">{trailing}</div>}
-      </div>
-    )}
-    <div
-      className={`min-w-0 overflow-hidden rounded-[16px] ${
-        dark
-          ? 'bg-white/[0.055] ring-1 ring-inset ring-white/[0.09] shadow-[0_1px_2px_rgba(0,0,0,0.18)]'
-          : 'bg-white ring-1 ring-inset ring-black/[0.045] shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
-      }`}
-    >
-      {children}
-    </div>
-    {footer && (
+}) => {
+  const groupSurfaceRef = useRef<HTMLDivElement | null>(null);
+  useSquircle(groupSurfaceRef, { radius: 16 });
+  return (
+    <section className="min-w-0 space-y-1.5">
+      {(title || trailing) && (
+        <div className="flex min-w-0 items-center justify-between gap-2 px-2">
+          {title ? (
+            <h3
+              className={`truncate text-[12.5px] font-semibold tracking-[-0.008em] ${
+                dark ? 'text-white/78' : 'text-[#1c1c1e]/82'
+              }`}
+            >
+              {title}
+            </h3>
+          ) : (
+            <span />
+          )}
+          {trailing && <div className="shrink-0">{trailing}</div>}
+        </div>
+      )}
       <div
-        className={`px-2 pt-0.5 text-[11.5px] leading-relaxed break-words ${
-          dark ? 'text-white/46' : 'text-[#6c6c70]'
+        className={`min-w-0 rounded-[16px] ${
+          dark
+            ? 'shadow-[0_1px_2px_rgba(0,0,0,0.18)]'
+            : 'shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
         }`}
       >
-        {footer}
+        <div
+          ref={groupSurfaceRef}
+          className={`min-w-0 overflow-hidden rounded-[16px] ${
+            dark
+              ? 'bg-white/[0.055] ring-1 ring-inset ring-white/[0.09]'
+              : 'bg-white ring-1 ring-inset ring-black/[0.045]'
+          }`}
+        >
+          {children}
+        </div>
       </div>
-    )}
-  </section>
-);
+      {footer && (
+        <div
+          className={`px-2 pt-0.5 text-[11.5px] leading-relaxed break-words ${
+            dark ? 'text-white/46' : 'text-[#6c6c70]'
+          }`}
+        >
+          {footer}
+        </div>
+      )}
+    </section>
+  );
+};
 
 interface SettingsRowProps {
   label: string;

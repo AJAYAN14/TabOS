@@ -43,6 +43,7 @@ export const RenameGroupModal: React.FC<RenameGroupModalProps> = ({
       <GlassSurface
         theme={isDark ? 'dark' : 'light'}
         radius={26}
+        squircle
         blurPx={26}
         saturate={180}
         surfaceBackground={floatingModalBg}

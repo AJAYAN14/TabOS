@@ -619,6 +619,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
       data-widget-appearance-popover="true"
       theme={systemDark ? 'dark' : 'light'}
       radius={20}
+      squircle
       blurPx={26}
       saturate={185}
       surfaceBackground={surfaceBgColor}

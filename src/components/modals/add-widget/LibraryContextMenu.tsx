@@ -152,6 +152,7 @@ export const LibraryContextMenu: React.FC<LibraryContextMenuProps> = ({
       role="menu"
       theme={isDark ? 'dark' : 'light'}
       radius={14}
+      squircle
       blurPx={24}
       saturate={190}
       surfaceBackground={

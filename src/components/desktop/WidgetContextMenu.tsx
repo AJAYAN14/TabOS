@@ -211,6 +211,7 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
       data-widget-context-menu="true"
       theme={systemDark ? 'dark' : 'light'}
       radius={14}
+      squircle
       blurPx={24}
       saturate={190}
       surfaceBackground={

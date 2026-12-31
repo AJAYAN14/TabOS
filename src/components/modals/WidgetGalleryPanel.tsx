@@ -678,6 +678,7 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
           data-widget-gallery-panel="true"
           theme={systemDark ? 'dark' : 'light'}
           radius={26}
+          squircle
           blurPx={26}
           saturate={180}
           surfaceBackground={

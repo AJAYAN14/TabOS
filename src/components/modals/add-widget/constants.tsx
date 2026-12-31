@@ -315,6 +315,7 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
   ],
   'system-monitor': [
     { w: 2, h: 2, data: { type: 'system-monitor' } },
+    { w: 2, h: 2, data: { type: 'system-monitor', compactStyle: 'grid' } },
     { w: 4, h: 2, data: { type: 'system-monitor' } },
     { w: 4, h: 4, data: { type: 'system-monitor' } },
   ],

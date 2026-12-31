@@ -32,6 +32,7 @@ import {
 } from '../../../platform/weather';
 import { formatDailyLabel, formatHourlyLabel, WeatherIcon } from '../../widgets/WeatherWidget';
 import { MAC_SYSTEM_FONT } from '../../widgets/widgetTheme';
+import { useSquircle } from '../../../hooks/useSquircle';
 
 export type WeatherMetricPopoverKind =
   | 'conditions'
@@ -1710,6 +1711,16 @@ export const WeatherMetricPopover: React.FC<WeatherMetricPopoverProps> = ({
     };
   }, [kind, onClose]);
 
+  const g3BorderRef = useSquircle<HTMLDivElement>(null, {
+    radius: 18,
+    enabled: Boolean(kind && anchorRect),
+    border: { width: 1, color: 'rgba(255, 255, 255, 0.14)' },
+  });
+  const g3ContentClipRef = useSquircle<HTMLDivElement>(null, {
+    radius: 18,
+    enabled: Boolean(kind && anchorRect),
+  });
+
   if (!kind || !anchorRect || typeof document === 'undefined') return null;
 
   const vw = window.innerWidth;
@@ -1825,8 +1836,9 @@ export const WeatherMetricPopover: React.FC<WeatherMetricPopoverProps> = ({
         className="pointer-events-none absolute inset-0 rounded-[18px] bg-[#18202c]/86 backdrop-blur-2xl shadow-[0_22px_58px_rgba(0,0,0,0.48)]"
       />
       <div
+        ref={g3BorderRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[18px] ring-1 ring-inset ring-white/[0.14]"
+        className="pointer-events-none absolute inset-0 z-20"
       />
       {arrowSide === 'left' && (
         <span
@@ -1843,7 +1855,10 @@ export const WeatherMetricPopover: React.FC<WeatherMetricPopoverProps> = ({
         />
       )}
 
-      <div className="relative z-10 flex max-h-[calc(100vh-32px)] flex-col overflow-hidden rounded-[18px]">
+      <div
+        ref={g3ContentClipRef}
+        className="relative z-10 flex max-h-[calc(100vh-32px)] flex-col overflow-hidden rounded-[18px]"
+      >
         <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-3">
           <span className="w-6" aria-hidden="true" />
           <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-white/90">

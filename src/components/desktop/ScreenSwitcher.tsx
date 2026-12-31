@@ -346,6 +346,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
           data-screen-switcher-menu="true"
           theme={systemDark ? 'dark' : 'light'}
           radius={14}
+          squircle
           blurPx={24}
           saturate={190}
           surfaceBackground={

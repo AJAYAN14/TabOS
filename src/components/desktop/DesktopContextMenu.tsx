@@ -187,6 +187,7 @@ export const DesktopContextMenu: React.FC<DesktopContextMenuProps> = ({
       data-desktop-context-menu="true"
       theme={systemDark ? 'dark' : 'light'}
       radius={14}
+      squircle
       blurPx={24}
       saturate={190}
       surfaceBackground={

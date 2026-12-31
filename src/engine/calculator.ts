@@ -8,6 +8,13 @@ export interface UnitDefinition {
   fromBase: (base: number) => number;
 }
 
+export type ExtendedUnitCategory =
+  | UnitCategory
+  | 'area'
+  | 'volume'
+  | 'speed'
+  | 'time';
+
 export const UNIT_DEFINITIONS: Record<UnitCategory, UnitDefinition[]> = {
   length: [
     { id: 'm', labelZh: '米 (m)', labelEn: 'Meter (m)', toBase: (v) => v, fromBase: (b) => b },
@@ -37,14 +44,43 @@ export const UNIT_DEFINITIONS: Record<UnitCategory, UnitDefinition[]> = {
   ],
 };
 
+export const EXTENDED_UNIT_DEFINITIONS: Record<ExtendedUnitCategory, UnitDefinition[]> = {
+  ...UNIT_DEFINITIONS,
+  area: [
+    { id: 'm2', labelZh: '平方米 (m²)', labelEn: 'Square Meter (m²)', toBase: (v) => v, fromBase: (b) => b },
+    { id: 'km2', labelZh: '平方千米 (km²)', labelEn: 'Square Kilometer (km²)', toBase: (v) => v * 1_000_000, fromBase: (b) => b / 1_000_000 },
+    { id: 'mu', labelZh: '亩 (mu)', labelEn: 'Mu (mu)', toBase: (v) => v * (2000 / 3), fromBase: (b) => b / (2000 / 3) },
+    { id: 'ha', labelZh: '公顷 (ha)', labelEn: 'Hectare (ha)', toBase: (v) => v * 10_000, fromBase: (b) => b / 10_000 },
+    { id: 'ft2', labelZh: '平方英尺 (ft²)', labelEn: 'Square Foot (ft²)', toBase: (v) => v * 0.09290304, fromBase: (b) => b / 0.09290304 },
+  ],
+  volume: [
+    { id: 'L', labelZh: '升 (L)', labelEn: 'Liter (L)', toBase: (v) => v, fromBase: (b) => b },
+    { id: 'mL', labelZh: '毫升 (mL)', labelEn: 'Milliliter (mL)', toBase: (v) => v / 1000, fromBase: (b) => b * 1000 },
+    { id: 'm3', labelZh: '立方米 (m³)', labelEn: 'Cubic Meter (m³)', toBase: (v) => v * 1000, fromBase: (b) => b / 1000 },
+    { id: 'gal', labelZh: '美制加仑 (gal)', labelEn: 'US Gallon (gal)', toBase: (v) => v * 3.785411784, fromBase: (b) => b / 3.785411784 },
+  ],
+  speed: [
+    { id: 'kmh', labelZh: '千米/时 (km/h)', labelEn: 'km/h', toBase: (v) => v / 3.6, fromBase: (b) => b * 3.6 },
+    { id: 'ms', labelZh: '米/秒 (m/s)', labelEn: 'm/s', toBase: (v) => v, fromBase: (b) => b },
+    { id: 'mph', labelZh: '英里/时 (mph)', labelEn: 'mph', toBase: (v) => v * 0.44704, fromBase: (b) => b / 0.44704 },
+    { id: 'kn', labelZh: '节 (kn)', labelEn: 'Knot (kn)', toBase: (v) => v * 0.514444, fromBase: (b) => b / 0.514444 },
+  ],
+  time: [
+    { id: 'h', labelZh: '小时 (h)', labelEn: 'Hour (h)', toBase: (v) => v * 3600, fromBase: (b) => b / 3600 },
+    { id: 'min', labelZh: '分钟 (min)', labelEn: 'Minute (min)', toBase: (v) => v * 60, fromBase: (b) => b / 60 },
+    { id: 's', labelZh: '秒 (s)', labelEn: 'Second (s)', toBase: (v) => v, fromBase: (b) => b },
+    { id: 'd', labelZh: '天 (d)', labelEn: 'Day (d)', toBase: (v) => v * 86400, fromBase: (b) => b / 86400 },
+  ],
+};
+
 export function convertUnit(
   value: number,
-  category: UnitCategory,
+  category: ExtendedUnitCategory,
   fromId: string,
   toId: string
 ): number {
   if (!Number.isFinite(value)) return 0;
-  const defs = UNIT_DEFINITIONS[category];
+  const defs = EXTENDED_UNIT_DEFINITIONS[category];
   const fromDef = defs.find((d) => d.id === fromId) ?? defs[0];
   const toDef = defs.find((d) => d.id === toId) ?? defs[1] ?? defs[0];
   const base = fromDef.toBase(value);
@@ -55,20 +91,34 @@ type Token =
   | { type: 'num'; value: number }
   | { type: 'op'; value: '+' | '-' | '*' | '/' | '%' | '^' | 'neg' | '!' }
   | { type: 'func'; value: ScientificFunc }
+  | { type: 'comma' }
   | { type: 'lparen' }
   | { type: 'rparen' };
 
-type ScientificFunc =
+type UnaryFunc =
   | 'sin'
   | 'cos'
   | 'tan'
   | 'asin'
   | 'acos'
   | 'atan'
+  | 'sinh'
+  | 'cosh'
+  | 'tanh'
   | 'ln'
   | 'log'
   | 'sqrt'
+  | 'cbrt'
+  | 'exp'
+  | 'pow10'
+  | 'pow2'
   | 'abs';
+
+type BinaryFunc = 'yroot' | 'npr' | 'ncr';
+
+type ScientificFunc = UnaryFunc | BinaryFunc;
+
+const BINARY_FUNCTIONS = new Set<string>(['yroot', 'npr', 'ncr']);
 
 const FUNCTIONS = new Set<string>([
   'sin',
@@ -77,10 +127,20 @@ const FUNCTIONS = new Set<string>([
   'asin',
   'acos',
   'atan',
+  'sinh',
+  'cosh',
+  'tanh',
   'ln',
   'log',
   'sqrt',
+  'cbrt',
+  'exp',
+  'pow10',
+  'pow2',
   'abs',
+  'yroot',
+  'npr',
+  'ncr',
 ]);
 
 function factorial(n: number): number | null {
@@ -90,6 +150,26 @@ function factorial(n: number): number | null {
     res *= i;
   }
   return res;
+}
+
+function permutation(n: number, r: number): number | null {
+  if (!Number.isInteger(n) || !Number.isInteger(r) || n < 0 || r < 0 || r > n || n > 170) {
+    return null;
+  }
+  const top = factorial(n);
+  const bottom = factorial(n - r);
+  if (top === null || bottom === null || bottom === 0) return null;
+  return top / bottom;
+}
+
+function combination(n: number, r: number): number | null {
+  if (!Number.isInteger(n) || !Number.isInteger(r) || n < 0 || r < 0 || r > n || n > 170) {
+    return null;
+  }
+  const p = permutation(n, r);
+  const rf = factorial(r);
+  if (p === null || rf === null || rf === 0) return null;
+  return p / rf;
 }
 
 function shouldInsertImplicitMul(prev: Token | undefined, nextType: Token['type']): boolean {
@@ -104,6 +184,7 @@ function shouldInsertImplicitMul(prev: Token | undefined, nextType: Token['type'
 
 export interface EvaluateOptions {
   angleUnit?: CalculatorAngleUnit;
+  ans?: number;
 }
 
 /**
@@ -111,11 +192,13 @@ export interface EvaluateOptions {
  */
 export function evaluateExpression(expr: string, options?: EvaluateOptions): number | null {
   const angleUnit: CalculatorAngleUnit = options?.angleUnit ?? 'deg';
+  const ansVal = options?.ans ?? 0;
   const cleaned = expr
     .replace(/×/g, '*')
     .replace(/÷/g, '/')
     .replace(/−/g, '-')
     .replace(/π/g, 'pi')
+    .replace(/∛/g, 'cbrt')
     .replace(/√/g, 'sqrt')
     .replace(/\s+/g, '');
   if (!cleaned) return null;
@@ -166,7 +249,7 @@ export function evaluateExpression(expr: string, options?: EvaluateOptions): num
 
     if (/[a-zA-Z]/.test(ch)) {
       let ident = '';
-      while (i < cleaned.length && /[a-zA-Z]/.test(cleaned[i])) {
+      while (i < cleaned.length && /[a-zA-Z0-9]/.test(cleaned[i])) {
         ident += cleaned[i].toLowerCase();
         i += 1;
       }
@@ -184,6 +267,13 @@ export function evaluateExpression(expr: string, options?: EvaluateOptions): num
         tokens.push({ type: 'num', value: Math.E });
         continue;
       }
+      if (ident === 'ans') {
+        if (shouldInsertImplicitMul(prev, 'num')) {
+          tokens.push({ type: 'op', value: '*' });
+        }
+        tokens.push({ type: 'num', value: Number.isFinite(ansVal) ? ansVal : 0 });
+        continue;
+      }
       if (FUNCTIONS.has(ident)) {
         if (shouldInsertImplicitMul(prev, 'func')) {
           tokens.push({ type: 'op', value: '*' });
@@ -192,6 +282,12 @@ export function evaluateExpression(expr: string, options?: EvaluateOptions): num
         continue;
       }
       return null;
+    }
+
+    if (ch === ',') {
+      tokens.push({ type: 'comma' });
+      i += 1;
+      continue;
     }
 
     if (ch === '(') {
@@ -215,7 +311,10 @@ export function evaluateExpression(expr: string, options?: EvaluateOptions): num
       continue;
     }
 
-    if (ch === '-' && (!prev || prev.type === 'lparen' || (prev.type === 'op' && prev.value !== '!'))) {
+    if (
+      ch === '-' &&
+      (!prev || prev.type === 'lparen' || prev.type === 'comma' || (prev.type === 'op' && prev.value !== '!'))
+    ) {
       tokens.push({ type: 'op', value: 'neg' });
       i += 1;
       continue;
@@ -251,6 +350,11 @@ export function evaluateExpression(expr: string, options?: EvaluateOptions): num
       output.push(tok);
     } else if (tok.type === 'func') {
       ops.push(tok);
+    } else if (tok.type === 'comma') {
+      while (ops.length > 0 && ops[ops.length - 1].type !== 'lparen') {
+        output.push(ops.pop()!);
+      }
+      if (ops.length === 0) return null;
     } else if (tok.type === 'lparen') {
       ops.push(tok);
     } else if (tok.type === 'rparen') {
@@ -296,7 +400,7 @@ export function evaluateExpression(expr: string, options?: EvaluateOptions): num
 
   while (ops.length > 0) {
     const op = ops.pop()!;
-    if (op.type === 'lparen' || op.type === 'rparen') return null;
+    if (op.type === 'lparen' || op.type === 'rparen' || op.type === 'comma') return null;
     output.push(op);
   }
 
@@ -311,6 +415,32 @@ export function evaluateExpression(expr: string, options?: EvaluateOptions): num
     }
 
     if (item.type === 'func') {
+      if (BINARY_FUNCTIONS.has(item.value)) {
+        if (stack.length < 2) return null;
+        const b = stack.pop()!;
+        const a = stack.pop()!;
+        let res: number | null = null;
+        switch (item.value) {
+          case 'yroot':
+            if (b === 0) return null;
+            if (a < 0 && Number.isInteger(b) && Math.abs(b % 2) === 1) {
+              res = -Math.pow(-a, 1 / b);
+            } else {
+              res = Math.pow(a, 1 / b);
+            }
+            break;
+          case 'npr':
+            res = permutation(a, b);
+            break;
+          case 'ncr':
+            res = combination(a, b);
+            break;
+        }
+        if (res === null || !Number.isFinite(res)) return null;
+        stack.push(res);
+        continue;
+      }
+
       if (stack.length < 1) return null;
       const a = stack.pop()!;
       let res: number;
@@ -338,6 +468,15 @@ export function evaluateExpression(expr: string, options?: EvaluateOptions): num
         case 'atan':
           res = fromRad(Math.atan(a));
           break;
+        case 'sinh':
+          res = Math.sinh(a);
+          break;
+        case 'cosh':
+          res = Math.cosh(a);
+          break;
+        case 'tanh':
+          res = Math.tanh(a);
+          break;
         case 'ln':
           if (a <= 0) return null;
           res = Math.log(a);
@@ -350,9 +489,23 @@ export function evaluateExpression(expr: string, options?: EvaluateOptions): num
           if (a < 0) return null;
           res = Math.sqrt(a);
           break;
+        case 'cbrt':
+          res = Math.cbrt(a);
+          break;
+        case 'exp':
+          res = Math.exp(a);
+          break;
+        case 'pow10':
+          res = Math.pow(10, a);
+          break;
+        case 'pow2':
+          res = Math.pow(2, a);
+          break;
         case 'abs':
           res = Math.abs(a);
           break;
+        default:
+          return null;
       }
       if (!Number.isFinite(res)) return null;
       stack.push(res);
@@ -415,4 +568,341 @@ export function formatCalcNumber(num: number): string {
     return rounded.toExponential(4);
   }
   return String(rounded);
+}
+
+export type RadixBase = 2 | 8 | 10 | 16;
+
+export interface RadixConversionResult {
+  valid: boolean;
+  bin: string;
+  oct: string;
+  dec: string;
+  hex: string;
+}
+
+export function convertRadix(raw: string, fromBase: RadixBase): RadixConversionResult {
+  const cleaned = raw.trim().replace(/\s+/g, '');
+  if (!cleaned) {
+    return { valid: true, bin: '0', oct: '0', dec: '0', hex: '0' };
+  }
+  const patterns: Record<RadixBase, RegExp> = {
+    2: /^-?[01]+$/,
+    8: /^-?[0-7]+$/,
+    10: /^-?\d+$/,
+    16: /^-?[0-9a-fA-F]+$/,
+  };
+  if (!patterns[fromBase].test(cleaned)) {
+    return { valid: false, bin: '-', oct: '-', dec: '-', hex: '-' };
+  }
+  const parsed = Number.parseInt(cleaned, fromBase);
+  if (!Number.isSafeInteger(parsed)) {
+    return { valid: false, bin: '-', oct: '-', dec: '-', hex: '-' };
+  }
+  return {
+    valid: true,
+    bin: parsed.toString(2),
+    oct: parsed.toString(8),
+    dec: parsed.toString(10),
+    hex: parsed.toString(16).toUpperCase(),
+  };
+}
+
+export function numberToChineseRMB(amount: number): string {
+  if (!Number.isFinite(amount) || amount < 0 || amount >= 1e12) {
+    return '请输入有效金额';
+  }
+  const rounded = Math.round(amount * 100);
+  if (rounded === 0) return '零元整';
+
+  const digit = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
+  const radices = ['', '拾', '佰', '仟'];
+  const bigRadices = ['', '万', '亿'];
+
+  const intPart = Math.floor(rounded / 100);
+  const jiao = Math.floor((rounded % 100) / 10);
+  const fen = rounded % 10;
+
+  let intStr = '';
+  if (intPart > 0) {
+    const numStr = String(intPart);
+    let zeroCount = 0;
+    for (let i = 0; i < numStr.length; i += 1) {
+      const p = numStr.length - i - 1;
+      const q = Math.floor(p / 4);
+      const m = p % 4;
+      const d = Number(numStr[i]);
+      if (d === 0) {
+        zeroCount += 1;
+      } else {
+        if (zeroCount > 0) intStr += digit[0];
+        zeroCount = 0;
+        intStr += digit[d] + radices[m];
+      }
+      if (m === 0 && zeroCount < 4) {
+        intStr += bigRadices[q];
+      }
+    }
+    intStr += '元';
+  }
+
+  let fracStr = '';
+  if (jiao === 0 && fen === 0) {
+    fracStr = '整';
+  } else {
+    if (jiao > 0) fracStr += `${digit[jiao]}角`;
+    else if (intPart > 0 && fen > 0) fracStr += '零';
+    if (fen > 0) fracStr += `${digit[fen]}分`;
+  }
+
+  return intStr + fracStr;
+}
+
+export function numberToEnglishWords(
+  amount: number,
+  currencyUnit = 'Dollars',
+  subUnit = 'Cents'
+): string {
+  if (!Number.isFinite(amount) || amount < 0 || amount >= 1e12) {
+    return 'Please enter a valid amount';
+  }
+  const totalCents = Math.round(amount * 100);
+  if (totalCents === 0) return `Zero ${currencyUnit} Only`;
+
+  const ones = [
+    '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+    'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
+    'Seventeen', 'Eighteen', 'Nineteen',
+  ];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  const scales = ['', 'Thousand', 'Million', 'Billion'];
+
+  const chunkToWords = (n: number): string => {
+    const parts: string[] = [];
+    if (n >= 100) {
+      parts.push(`${ones[Math.floor(n / 100)]} Hundred`);
+      n %= 100;
+    }
+    if (n >= 20) {
+      const t = tens[Math.floor(n / 10)];
+      const o = ones[n % 10];
+      parts.push(o ? `${t}-${o}` : t);
+    } else if (n > 0) {
+      parts.push(ones[n]);
+    }
+    return parts.join(' ');
+  };
+
+  let intPart = Math.floor(totalCents / 100);
+  const cents = totalCents % 100;
+  const intParts: string[] = [];
+  let scaleIdx = 0;
+
+  while (intPart > 0) {
+    const chunk = intPart % 1000;
+    if (chunk > 0) {
+      const words = chunkToWords(chunk);
+      intParts.unshift(scales[scaleIdx] ? `${words} ${scales[scaleIdx]}` : words);
+    }
+    intPart = Math.floor(intPart / 1000);
+    scaleIdx += 1;
+  }
+
+  const intWords = intParts.length > 0 ? `${intParts.join(' ')} ${currencyUnit}` : `Zero ${currencyUnit}`;
+  if (cents === 0) return `${intWords} Only`;
+  return `${intWords} and ${chunkToWords(cents)} ${subUnit}`;
+}
+
+export type TaxRegion = 'CN' | 'HK' | 'US' | 'UK';
+
+export interface IncomeTaxResult {
+  taxable: number;
+  tax: number;
+  afterTax: number;
+}
+
+export function calculateIncomeTax(
+  monthlySalary: number,
+  socialInsurance: number,
+  specialDeduction: number
+): IncomeTaxResult {
+  const salary = Math.max(0, Number.isFinite(monthlySalary) ? monthlySalary : 0);
+  const insurance = Math.max(0, Number.isFinite(socialInsurance) ? socialInsurance : 0);
+  const deduction = Math.max(0, Number.isFinite(specialDeduction) ? specialDeduction : 0);
+  const taxable = Math.max(0, salary - 5000 - insurance - deduction);
+
+  let tax = 0;
+  if (taxable <= 3000) tax = taxable * 0.03;
+  else if (taxable <= 12000) tax = taxable * 0.1 - 210;
+  else if (taxable <= 25000) tax = taxable * 0.2 - 1410;
+  else if (taxable <= 35000) tax = taxable * 0.25 - 2660;
+  else if (taxable <= 55000) tax = taxable * 0.3 - 4410;
+  else if (taxable <= 80000) tax = taxable * 0.35 - 7160;
+  else tax = taxable * 0.45 - 15160;
+
+  return {
+    taxable: Number(taxable.toFixed(2)),
+    tax: Number(Math.max(0, tax).toFixed(2)),
+    afterTax: Number(Math.max(0, salary - insurance - tax).toFixed(2)),
+  };
+}
+
+function calcProgressiveTax(amount: number, brackets: Array<[number, number]>): number {
+  let remaining = Math.max(0, amount);
+  let prevCap = 0;
+  let total = 0;
+  for (const [cap, rate] of brackets) {
+    if (remaining <= 0) break;
+    const slice = Math.min(remaining, cap - prevCap);
+    total += slice * rate;
+    remaining -= slice;
+    prevCap = cap;
+  }
+  return total;
+}
+
+export function calculateRegionTax(
+  region: TaxRegion,
+  grossIncome: number,
+  deductionA: number,
+  deductionB: number
+): IncomeTaxResult {
+  if (region === 'CN') {
+    return calculateIncomeTax(grossIncome, deductionA, deductionB);
+  }
+  const gross = Math.max(0, Number.isFinite(grossIncome) ? grossIncome : 0);
+  const extraDeduction = Math.max(0, Number.isFinite(deductionA) ? deductionA : 0);
+
+  if (region === 'HK') {
+    // 香港年度薪俸税：标准扣除额 HK$132,000，累进税率与 15% 标准税率取较低者
+    const taxable = Math.max(0, gross - 132000 - extraDeduction);
+    const progressive = calcProgressiveTax(taxable, [
+      [50000, 0.02],
+      [100000, 0.06],
+      [150000, 0.1],
+      [200000, 0.14],
+      [Infinity, 0.17],
+    ]);
+    const standard = Math.max(0, gross - extraDeduction) * 0.15;
+    const tax = Math.min(progressive, standard);
+    return {
+      taxable: Number(taxable.toFixed(2)),
+      tax: Number(tax.toFixed(2)),
+      afterTax: Number(Math.max(0, gross - tax).toFixed(2)),
+    };
+  }
+
+  if (region === 'US') {
+    // 美国联邦年度税（单身标准扣除 $14,600，不含州税及 FICA）
+    const taxable = Math.max(0, gross - 14600 - extraDeduction);
+    const tax = calcProgressiveTax(taxable, [
+      [11600, 0.1],
+      [47150, 0.12],
+      [100525, 0.22],
+      [191950, 0.24],
+      [243725, 0.32],
+      [609350, 0.35],
+      [Infinity, 0.37],
+    ]);
+    return {
+      taxable: Number(taxable.toFixed(2)),
+      tax: Number(tax.toFixed(2)),
+      afterTax: Number(Math.max(0, gross - tax).toFixed(2)),
+    };
+  }
+
+  // 英国年度所得税（英格兰/威尔士基础免税额 £12,570，简易估算不含 NI）
+  const personalAllowance =
+    gross <= 100000 ? 12570 : Math.max(0, 12570 - (gross - 100000) / 2);
+  const taxable = Math.max(0, gross - personalAllowance - extraDeduction);
+  const tax = calcProgressiveTax(taxable, [
+    [37700, 0.2],
+    [112570, 0.4],
+    [Infinity, 0.45],
+  ]);
+  return {
+    taxable: Number(taxable.toFixed(2)),
+    tax: Number(tax.toFixed(2)),
+    afterTax: Number(Math.max(0, gross - tax).toFixed(2)),
+  };
+}
+
+export type MortgageRepayMode = 'equal_payment' | 'equal_principal';
+
+export interface MortgageResult {
+  monthlyPayment: number;
+  lastMonthPayment?: number;
+  totalInterest: number;
+  totalRepayment: number;
+}
+
+export function calculateMortgage(
+  principalWan: number,
+  years: number,
+  annualRatePct: number,
+  mode: MortgageRepayMode = 'equal_payment',
+  unitScale: 10000 | 1 = 10000
+): MortgageResult {
+  const principal = Math.max(0, Number.isFinite(principalWan) ? principalWan : 0) * unitScale;
+  const months = Math.max(1, Math.round((Number.isFinite(years) ? years : 1) * 12));
+  const monthlyRate = Math.max(0, Number.isFinite(annualRatePct) ? annualRatePct : 0) / 100 / 12;
+
+  if (principal === 0) {
+    return { monthlyPayment: 0, lastMonthPayment: 0, totalInterest: 0, totalRepayment: 0 };
+  }
+
+  if (mode === 'equal_principal') {
+    const monthlyPrincipal = principal / months;
+    const firstMonth = monthlyPrincipal + principal * monthlyRate;
+    const lastMonth = monthlyPrincipal + monthlyPrincipal * monthlyRate;
+    const totalInterest = ((months + 1) * principal * monthlyRate) / 2;
+    const totalRepayment = principal + totalInterest;
+    return {
+      monthlyPayment: Number(firstMonth.toFixed(2)),
+      lastMonthPayment: Number(lastMonth.toFixed(2)),
+      totalInterest: Number(totalInterest.toFixed(2)),
+      totalRepayment: Number(totalRepayment.toFixed(2)),
+    };
+  }
+
+  const monthlyPayment =
+    monthlyRate === 0
+      ? principal / months
+      : (principal * monthlyRate * Math.pow(1 + monthlyRate, months)) /
+        (Math.pow(1 + monthlyRate, months) - 1);
+  const totalRepayment = monthlyPayment * months;
+  const totalInterest = totalRepayment - principal;
+
+  return {
+    monthlyPayment: Number(monthlyPayment.toFixed(2)),
+    totalInterest: Number(totalInterest.toFixed(2)),
+    totalRepayment: Number(totalRepayment.toFixed(2)),
+  };
+}
+
+export type BMIStandard = 'cn' | 'who';
+
+export interface BMIResult {
+  value: number;
+  levelZh: '偏瘦' | '正常' | '超重' | '肥胖';
+  levelEn: 'Underweight' | 'Normal' | 'Overweight' | 'Obese';
+}
+
+export function calculateBMI(
+  heightCm: number,
+  weightKg: number,
+  standard: BMIStandard = 'cn'
+): BMIResult | null {
+  if (!Number.isFinite(heightCm) || !Number.isFinite(weightKg) || heightCm <= 0 || weightKg <= 0) {
+    return null;
+  }
+  const h = heightCm / 100;
+  const val = weightKg / (h * h);
+  if (!Number.isFinite(val)) return null;
+  const value = Number(val.toFixed(1));
+  const overweightAt = standard === 'who' ? 25 : 24;
+  const obeseAt = standard === 'who' ? 30 : 28;
+  if (value < 18.5) return { value, levelZh: '偏瘦', levelEn: 'Underweight' };
+  if (value < overweightAt) return { value, levelZh: '正常', levelEn: 'Normal' };
+  if (value < obeseAt) return { value, levelZh: '超重', levelEn: 'Overweight' };
+  return { value, levelZh: '肥胖', levelEn: 'Obese' };
 }

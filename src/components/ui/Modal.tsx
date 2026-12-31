@@ -3,6 +3,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
+import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import { GlassSurface } from './GlassSurface';
 
@@ -447,6 +448,10 @@ export const Modal: React.FC<ModalProps> = ({
     ) : null);
 
   const hasCustomSurface = Boolean(surfaceClassName);
+  const customSurfaceRef = useSquircle<HTMLDivElement>(null, {
+    radius: () => getViewportVminPx(3),
+    enabled: open && !fullscreen && hasCustomSurface,
+  });
   const surfaceContent = (
     <>
       {!hideHeader && (
@@ -525,21 +530,29 @@ export const Modal: React.FC<ModalProps> = ({
       >
         {hasCustomSurface ? (
           <div
-            data-theme={isDark ? 'dark' : 'light'}
             style={{
-              fontFamily: MAC_SYSTEM_FONT,
               boxShadow: fullscreen ? undefined : '0 24px 48px rgba(0, 0, 0, 0.32)',
             }}
-            className={`mac-modal-glass flex min-h-0 flex-1 flex-col overflow-hidden ${surfaceClassName} ${
+            className={`relative flex min-h-0 flex-1 flex-col ${
               fullscreen ? 'rounded-none' : 'rounded-[3vmin]'
             }`}
           >
-            {surfaceContent}
+            <div
+              ref={customSurfaceRef}
+              data-theme={isDark ? 'dark' : 'light'}
+              style={{ fontFamily: MAC_SYSTEM_FONT }}
+              className={`mac-modal-glass flex min-h-0 flex-1 flex-col overflow-hidden ${surfaceClassName} ${
+                fullscreen ? 'rounded-none' : 'rounded-[3vmin]'
+              }`}
+            >
+              {surfaceContent}
+            </div>
           </div>
         ) : (
           <GlassSurface
             theme={isDark ? 'dark' : 'light'}
             radius={fullscreen ? 0 : '3vmin'}
+            squircle={!fullscreen}
             blurPx={24}
             saturate={180}
             surfaceBackground={

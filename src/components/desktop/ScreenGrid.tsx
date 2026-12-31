@@ -50,6 +50,7 @@ interface DraggableItemProps {
   onEditWidget?: (screenId: string, item: ScreenItem) => void;
   onResizeItem?: (screenId: string, itemId: string, w: number, h: number) => boolean;
   onOpenWidgetMenu?: (screenId: string, item: ScreenItem, x: number, y: number) => void;
+  onOpenIconMenu?: (screenId: string, item: ScreenItem, x: number, y: number) => void;
 }
 
 const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
@@ -76,6 +77,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
   onEditWidget,
   onResizeItem,
   onOpenWidgetMenu,
+  onOpenIconMenu,
 }) => {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: item.id,
@@ -277,7 +279,11 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
             }
             e.preventDefault();
             e.stopPropagation();
-            onEnterEditMode();
+            if (onOpenIconMenu) {
+              onOpenIconMenu(screenId, item, e.clientX, e.clientY);
+            } else {
+              onEnterEditMode();
+            }
             return;
           }
           e.preventDefault();
@@ -459,6 +465,7 @@ interface ScreenGridProps {
   onEditWidget?: (screenId: string, item: ScreenItem) => void;
   onResizeItem?: (screenId: string, itemId: string, w: number, h: number) => boolean;
   onOpenWidgetMenu?: (screenId: string, item: ScreenItem, x: number, y: number) => void;
+  onOpenIconMenu?: (screenId: string, item: ScreenItem, x: number, y: number) => void;
   renderWidget: (item: ScreenItem, screenId: string) => React.ReactNode;
 }
 
@@ -478,6 +485,7 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
   onEditWidget,
   onResizeItem,
   onOpenWidgetMenu,
+  onOpenIconMenu,
   renderWidget,
 }) => {
   const { cellSize, gap, topInset, gridBottomOffset } = useGridMetrics();
@@ -616,6 +624,7 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
             onEditWidget={onEditWidget}
             onResizeItem={onResizeItem}
             onOpenWidgetMenu={onOpenWidgetMenu}
+            onOpenIconMenu={onOpenIconMenu}
           />
         ))}
       </div>

@@ -930,6 +930,14 @@ export function openLink(url: string, openCase: 'current' | 'newTab'): void {
     window.dispatchEvent(new CustomEvent('tabos:open-weather'));
     return;
   }
+  if (raw === 'tabos://app/calculator') {
+    window.dispatchEvent(new CustomEvent('tabos:open-calculator'));
+    return;
+  }
+  if (raw === 'tabos://app/translate') {
+    window.dispatchEvent(new CustomEvent('tabos:open-translate'));
+    return;
+  }
   const target = normalizeUrl(url);
   if (!target) return;
   if (openCase === 'newTab') {

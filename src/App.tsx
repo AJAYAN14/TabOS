@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { DndContext, DragOverlay } from '@dnd-kit/core';
 import { Calendar, Clock, CloudSun, Flame, Settings, Timer } from 'lucide-react';
 import { useAppStore } from './store/useAppStore';
+import { useToastStore } from './store/useToastStore';
 import { initSyncBridge } from './services/sync/storeBridge';
 import { useNextWallpaper } from './hooks/useNextWallpaper';
 import {
@@ -29,6 +30,7 @@ import {
   type GenieWindowId,
 } from './hooks/motion/useGenieWindowManager';
 import { DesktopContextMenu } from './components/desktop/DesktopContextMenu';
+import { IconContextMenu } from './components/desktop/IconContextMenu';
 import { WidgetContextMenu } from './components/desktop/WidgetContextMenu';
 import { AiPetCompanion, normalizeAiPetColor } from './components/desktop/AiPetCompanion';
 import { GrokBotDockIcon } from './components/modals/ai-assistant/GrokBotAvatar';
@@ -128,11 +130,17 @@ import { HistoryWidget } from './components/widgets/HistoryWidget';
 import { ScreenTimeWidget } from './components/widgets/ScreenTimeWidget';
 import { SystemMonitorWidget } from './components/widgets/SystemMonitorWidget';
 import { ShortcutsWidget } from './components/widgets/ShortcutsWidget';
-import { CalculatorWidget } from './components/widgets/CalculatorWidget';
+import {
+  AppleCalculatorIcon,
+  CalculatorWidget,
+} from './components/widgets/CalculatorWidget';
 import { RssWidget } from './components/widgets/RssWidget';
 import { BookmarkFolderWidget } from './components/widgets/BookmarkFolderWidget';
 import { DownloadsWidget } from './components/widgets/DownloadsWidget';
-import { TranslateWidget } from './components/widgets/TranslateWidget';
+import {
+  AppleTranslateIcon,
+  TranslateWidget,
+} from './components/widgets/TranslateWidget';
 import { MailWidget } from './components/widgets/MailWidget';
 import { AiAssistantWidget } from './components/widgets/AiAssistantWidget';
 import { WidgetStack } from './components/widgets/WidgetStack';
@@ -227,6 +235,11 @@ export const App: React.FC = () => {
   const [widgetGalleryOpen, setWidgetGalleryOpen] = useState(false);
   const [onboardingReplayOpen, setOnboardingReplayOpen] = useState(false);
   const [replaceWidgetTarget, setReplaceWidgetTarget] = useState<WidgetReplaceTarget | null>(null);
+  const [replaceBookmarkTarget, setReplaceBookmarkTarget] = useState<{
+    screenId: string;
+    itemId: string;
+    label: string;
+  } | null>(null);
   const prevEditModeRef = useRef(editMode);
   useEffect(() => {
     if (prevEditModeRef.current && !editMode) {
@@ -239,6 +252,12 @@ export const App: React.FC = () => {
   const [settingsPendingTab, setSettingsPendingTab] = useState<SettingsTab | null>(null);
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [widgetContextMenu, setWidgetContextMenu] = useState<{
+    screenId: string;
+    itemId: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [iconContextMenu, setIconContextMenu] = useState<{
     screenId: string;
     itemId: string;
     x: number;
@@ -272,6 +291,12 @@ export const App: React.FC = () => {
   const [activeShortcutsModal, setActiveShortcutsModal] = useState<WidgetTargetRef | null>(null);
   const [activeRssModal, setActiveRssModal] = useState<WidgetTargetRef | null>(null);
   const [activeTranslateModal, setActiveTranslateModal] = useState<WidgetTargetRef | null>(null);
+  const [translateAppOpen, setTranslateAppOpen] = useState(false);
+  const [standaloneTranslateData, setStandaloneTranslateData] = useState<TranslateWidgetData>({
+    type: 'translate',
+    sourceLang: 'auto',
+    targetLang: 'en',
+  });
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string>('');
   const [aiInitialDraftOnly, setAiInitialDraftOnly] = useState(false);
   const [aiInitialSessionId, setAiInitialSessionId] = useState<string>('');
@@ -455,25 +480,69 @@ export const App: React.FC = () => {
     [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]
   );
 
+  const openCalculator = useCallback(
+    (targetRef: WidgetTargetRef | null) => {
+      if (isGenieBusy()) return;
+      if (targetRef) {
+        setCalculatorAppOpen(false);
+        setActiveCalculatorModal(targetRef);
+      } else {
+        setActiveCalculatorModal(null);
+        setCalculatorAppOpen(true);
+      }
+      if (getGeniePhase('calculator') === 'minimized') {
+        restoreGenieWindow('calculator');
+        return;
+      }
+      openGenieWindow('calculator');
+    },
+    [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]
+  );
+
+  const openTranslate = useCallback(
+    (targetRef: WidgetTargetRef | null) => {
+      if (isGenieBusy()) return;
+      if (targetRef) {
+        setTranslateAppOpen(false);
+        setActiveTranslateModal(targetRef);
+      } else {
+        setActiveTranslateModal(null);
+        setTranslateAppOpen(true);
+      }
+      if (getGeniePhase('translate') === 'minimized') {
+        restoreGenieWindow('translate');
+        return;
+      }
+      openGenieWindow('translate');
+    },
+    [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]
+  );
+
   useEffect(() => {
     const handleOpenNotesApp = () => openNotepad(null);
     const handleOpenRemindersApp = () => openTodo(null);
     const handleOpenCalendarApp = () => openCalendar(null);
     const handleOpenWeatherApp = () => openWeather(null);
     const handleOpenClockApp = () => openClock(null);
+    const handleOpenCalculatorApp = () => openCalculator(null);
+    const handleOpenTranslateApp = () => openTranslate(null);
     window.addEventListener('tabos:open-notes', handleOpenNotesApp);
     window.addEventListener('tabos:open-reminders', handleOpenRemindersApp);
     window.addEventListener('tabos:open-calendar', handleOpenCalendarApp);
     window.addEventListener('tabos:open-weather', handleOpenWeatherApp);
     window.addEventListener('tabos:open-clock', handleOpenClockApp);
+    window.addEventListener('tabos:open-calculator', handleOpenCalculatorApp);
+    window.addEventListener('tabos:open-translate', handleOpenTranslateApp);
     return () => {
       window.removeEventListener('tabos:open-notes', handleOpenNotesApp);
       window.removeEventListener('tabos:open-reminders', handleOpenRemindersApp);
       window.removeEventListener('tabos:open-calendar', handleOpenCalendarApp);
       window.removeEventListener('tabos:open-weather', handleOpenWeatherApp);
       window.removeEventListener('tabos:open-clock', handleOpenClockApp);
+      window.removeEventListener('tabos:open-calculator', handleOpenCalculatorApp);
+      window.removeEventListener('tabos:open-translate', handleOpenTranslateApp);
     };
-  }, [openCalendar, openClock, openNotepad, openTodo, openWeather]);
+  }, [openCalculator, openCalendar, openClock, openNotepad, openTodo, openTranslate, openWeather]);
 
   const petColor = normalizeAiPetColor(settings.aiPetColor);
 
@@ -599,6 +668,16 @@ export const App: React.FC = () => {
             <Timer className="h-[52%] w-[52%]" strokeWidth={2.1} />
           </span>
         ),
+      },
+      calculator: {
+        label: t.calculatorWidget,
+        badgeIcon: <AppleCalculatorIcon className="h-full w-full" />,
+        fallbackIcon: <AppleCalculatorIcon className="h-full w-full rounded-[25.6%]" />,
+      },
+      translate: {
+        label: t.translateWidget,
+        badgeIcon: <AppleTranslateIcon className="h-full w-full" />,
+        fallbackIcon: <AppleTranslateIcon className="h-full w-full rounded-[25.6%]" />,
       },
       settings: {
         label: t.settings,
@@ -732,6 +811,7 @@ export const App: React.FC = () => {
         e.preventDefault();
         setContextMenuPos(null);
         setWidgetContextMenu(null);
+        setIconContextMenu(null);
         setDesktopSearchOrigin(resolveDesktopSearchTriggerRect());
         setDesktopSearchClosing(false);
         setDesktopSearchOpen(true);
@@ -753,6 +833,11 @@ export const App: React.FC = () => {
   ]);
 
   const [activeCalculatorModal, setActiveCalculatorModal] = useState<WidgetTargetRef | null>(null);
+  const [calculatorAppOpen, setCalculatorAppOpen] = useState(false);
+  const [standaloneCalculatorData, setStandaloneCalculatorData] = useState<CalculatorWidgetData>({
+    type: 'calculator',
+    mode: 'calc',
+  });
   const [activeBookmarkFolderModal, setActiveBookmarkFolderModal] =
     useState<WidgetTargetRef | null>(null);
   const [activeStackModal, setActiveStackModal] = useState<StackModalTarget | null>(null);
@@ -772,7 +857,7 @@ export const App: React.FC = () => {
   );
   const activeScreen = screens[activeIdx] ?? screens[0];
 
-  const isContextMenuOpen = Boolean(contextMenuPos || widgetContextMenu);
+  const isContextMenuOpen = Boolean(contextMenuPos || widgetContextMenu || iconContextMenu);
   const isDraggingRef = useRef(false);
 
   const {
@@ -1129,7 +1214,9 @@ export const App: React.FC = () => {
               heightCells={heightCells}
               onUpdate={patchSelf}
               onOpenModal={() => {
-                if (!editMode) setActiveCalculatorModal(targetRef);
+                if (!editMode) {
+                  openCalculator(targetRef);
+                }
               }}
             />
           );
@@ -1197,7 +1284,9 @@ export const App: React.FC = () => {
               heightCells={heightCells}
               onUpdate={patchSelf}
               onOpenModal={() => {
-                if (!editMode) setActiveTranslateModal(targetRef);
+                if (!editMode) {
+                  openTranslate(targetRef);
+                }
               }}
               onOpenAiSettings={() => {
                 if (!editMode) openSettings('ai');
@@ -1370,6 +1459,8 @@ export const App: React.FC = () => {
   const weatherGenie = getGenieWindowProps('weather');
   const habitsGenie = getGenieWindowProps('habits');
   const countdownGenie = getGenieWindowProps('countdown');
+  const calculatorGenie = getGenieWindowProps('calculator');
+  const translateGenie = getGenieWindowProps('translate');
   const settingsGenie = getGenieWindowProps('settings');
   const aiGenie = getGenieWindowProps('ai-assistant');
 
@@ -1396,17 +1487,28 @@ export const App: React.FC = () => {
       closeGenieWindow('countdown');
       setActiveCountdownModal(null);
     }
+    if (calculatorGenie.mounted && activeCalculatorModal && !liveCalculatorData) {
+      closeGenieWindow('calculator');
+      setActiveCalculatorModal(null);
+    }
+    if (translateGenie.mounted && activeTranslateModal && !liveTranslateData) {
+      closeGenieWindow('translate');
+      setActiveTranslateModal(null);
+    }
   }, [
+    activeCalculatorModal,
     activeCalendarModal,
     activeClockModal,
     activeCountdownModal,
     activeNotepadWidgetId,
     activeTodoModal,
     activeWeatherModal,
+    calculatorGenie.mounted,
     calendarGenie.mounted,
     clockGenie.mounted,
     closeGenieWindow,
     countdownGenie.mounted,
+    liveCalculatorData,
     liveCalendarData,
     liveClockData,
     liveCountdownData,
@@ -1452,6 +1554,25 @@ export const App: React.FC = () => {
           .map((other) => ({ id: other.id, label: getWidgetDisplayLabel(other) }))
       : [];
 
+  const activeIconContextScreen = iconContextMenu
+    ? screens.find((sc) => sc.id === iconContextMenu.screenId) ?? null
+    : null;
+  const activeIconContextItem = activeIconContextScreen
+    ? activeIconContextScreen.layout.find((i) => i.id === iconContextMenu!.itemId) ?? null
+    : null;
+  const iconFolderTargets =
+    activeIconContextScreen && activeIconContextItem
+      ? activeIconContextScreen.layout
+          .filter((other) => other.id !== activeIconContextItem.id && other.data.type === 'folder')
+          .map((other) => ({
+            id: other.id,
+            label:
+              other.data.type === 'folder' && other.data.title.trim()
+                ? other.data.title
+                : t.folderTitle,
+          }))
+      : [];
+
   const openWidgetEditor = useCallback((screenId: string, item: ScreenItem) => {
     const escapedId =
       typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
@@ -1486,7 +1607,18 @@ export const App: React.FC = () => {
     (screenId: string, item: ScreenItem, x: number, y: number) => {
       if (useAppStore.getState().openModalCount > 0 || isDraggingRef.current) return;
       setContextMenuPos(null);
+      setIconContextMenu(null);
       setWidgetContextMenu({ screenId, itemId: item.id, x, y });
+    },
+    []
+  );
+
+  const handleOpenIconMenu = useCallback(
+    (screenId: string, item: ScreenItem, x: number, y: number) => {
+      if (useAppStore.getState().openModalCount > 0 || isDraggingRef.current) return;
+      setContextMenuPos(null);
+      setWidgetContextMenu(null);
+      setIconContextMenu({ screenId, itemId: item.id, x, y });
     },
     []
   );
@@ -1519,6 +1651,7 @@ export const App: React.FC = () => {
       if (openModalCount > 0 || activeDrag) {
         setContextMenuPos(null);
         setWidgetContextMenu(null);
+        setIconContextMenu(null);
         return;
       }
       if (
@@ -1527,10 +1660,12 @@ export const App: React.FC = () => {
       ) {
         setContextMenuPos(null);
         setWidgetContextMenu(null);
+        setIconContextMenu(null);
         return;
       }
 
       setWidgetContextMenu(null);
+      setIconContextMenu(null);
       setContextMenuPos({ x: e.clientX, y: e.clientY });
     },
     [openModalCount, activeDrag]
@@ -1562,6 +1697,7 @@ export const App: React.FC = () => {
           if (editMode || openModalCount > 0 || widgetGalleryOpen) return;
           setContextMenuPos(null);
           setWidgetContextMenu(null);
+          setIconContextMenu(null);
           setDesktopSearchOrigin(originRect ?? resolveDesktopSearchTriggerRect());
           setDesktopSearchClosing(false);
           setDesktopSearchOpen(true);
@@ -1635,6 +1771,7 @@ export const App: React.FC = () => {
                       onDeleteScreen={handleDeleteScreenById}
                       onEditWidget={openWidgetEditor}
                       onOpenWidgetMenu={handleOpenWidgetMenu}
+                      onOpenIconMenu={handleOpenIconMenu}
                       renderWidget={renderWidget}
                     />
                   ) : (
@@ -1657,6 +1794,7 @@ export const App: React.FC = () => {
                       onEditWidget={openWidgetEditor}
                       onResizeItem={resizeScreenItem}
                       onOpenWidgetMenu={handleOpenWidgetMenu}
+                      onOpenIconMenu={handleOpenIconMenu}
                       renderWidget={renderWidget}
                     />
                   )}
@@ -1769,12 +1907,35 @@ export const App: React.FC = () => {
           open={addModalOpen}
           originRect={addModalOrigin.rect}
           originSource={addModalOrigin.source}
+          replaceBookmarkTarget={replaceBookmarkTarget}
+          onSelectReplaceBookmark={(nextBookmarkData) => {
+            if (!replaceBookmarkTarget) return;
+            const targetScreen = screens.find((sc) => sc.id === replaceBookmarkTarget.screenId);
+            if (targetScreen) {
+              commitGridLayout(
+                replaceBookmarkTarget.screenId,
+                targetScreen.layout.map((it) =>
+                  it.id === replaceBookmarkTarget.itemId
+                    ? { ...it, data: nextBookmarkData }
+                    : it
+                )
+              );
+              useToastStore.getState().showToast({
+                message: t.toastReplacedItem
+                  .replace('{from}', replaceBookmarkTarget.label)
+                  .replace('{to}', nextBookmarkData.title),
+                variant: 'success',
+              });
+            }
+            setReplaceBookmarkTarget(null);
+          }}
           onCoverDockOrigin={() => setAddModalHideDockIcon(true)}
           onExitStart={() => setAddModalClosing(true)}
           onClose={() => {
             setAddModalClosing(false);
             setAddModalHideDockIcon(false);
             setAddModalOpen(false);
+            setReplaceBookmarkTarget(null);
           }}
         />
       )}
@@ -2016,15 +2177,32 @@ export const App: React.FC = () => {
           onClose={() => setActiveRssModal(null)}
         />
       )}
-      {liveTranslateData && activeTranslateModal && (
-        <TranslateModal
-          open
-          data={liveTranslateData}
-          onUpdate={(patch) => updateWidgetTarget(activeTranslateModal, patch)}
-          onOpenAiSettings={() => openSettings('ai')}
-          onClose={() => setActiveTranslateModal(null)}
-        />
-      )}
+      {translateGenie.mounted &&
+        ((liveTranslateData && activeTranslateModal) || translateAppOpen) && (
+          <TranslateModal
+            open={translateGenie.open}
+            minimized={translateGenie.minimized}
+            onMinimizeWindow={translateGenie.onMinimizeWindow}
+            dialogElementRef={translateGenie.dialogElementRef}
+            backdropElementRef={translateGenie.backdropElementRef}
+            hiddenForGenie={translateGenie.hiddenForGenie}
+            skipEnterAnimation={translateGenie.skipEnterAnimation}
+            data={activeTranslateModal ? liveTranslateData : standaloneTranslateData}
+            onUpdate={(patch) => {
+              if (activeTranslateModal) {
+                updateWidgetTarget(activeTranslateModal, patch);
+              } else {
+                setStandaloneTranslateData((prev) => ({ ...prev, ...patch }));
+              }
+            }}
+            onOpenAiSettings={() => openSettings('ai')}
+            onClose={() => {
+              translateGenie.onClose();
+              setActiveTranslateModal(null);
+              setTranslateAppOpen(false);
+            }}
+          />
+        )}
       {aiGenie.mounted && (
         <AiAssistantModal
           open={aiGenie.open}
@@ -2058,14 +2236,31 @@ export const App: React.FC = () => {
           onClose={aiGenie.onClose}
         />
       )}
-      {liveCalculatorData && activeCalculatorModal && (
-        <CalculatorModal
-          open
-          data={liveCalculatorData}
-          onUpdate={(patch) => updateWidgetTarget(activeCalculatorModal, patch)}
-          onClose={() => setActiveCalculatorModal(null)}
-        />
-      )}
+      {calculatorGenie.mounted &&
+        ((liveCalculatorData && activeCalculatorModal) || calculatorAppOpen) && (
+          <CalculatorModal
+            open={calculatorGenie.open}
+            minimized={calculatorGenie.minimized}
+            onMinimizeWindow={calculatorGenie.onMinimizeWindow}
+            dialogElementRef={calculatorGenie.dialogElementRef}
+            backdropElementRef={calculatorGenie.backdropElementRef}
+            hiddenForGenie={calculatorGenie.hiddenForGenie}
+            skipEnterAnimation={calculatorGenie.skipEnterAnimation}
+            data={activeCalculatorModal ? liveCalculatorData : standaloneCalculatorData}
+            onUpdate={(patch) => {
+              if (activeCalculatorModal) {
+                updateWidgetTarget(activeCalculatorModal, patch);
+              } else {
+                setStandaloneCalculatorData((prev) => ({ ...prev, ...patch }));
+              }
+            }}
+            onClose={() => {
+              calculatorGenie.onClose();
+              setActiveCalculatorModal(null);
+              setCalculatorAppOpen(false);
+            }}
+          />
+        )}
       {liveBookmarkFolderData && activeBookmarkFolderModal && (
         <BookmarkFolderModal
           open
@@ -2222,6 +2417,87 @@ export const App: React.FC = () => {
         }}
       />
 
+      <IconContextMenu
+        open={!!iconContextMenu && !!activeIconContextItem && openModalCount === 0}
+        position={iconContextMenu ? { x: iconContextMenu.x, y: iconContextMenu.y } : null}
+        item={activeIconContextItem}
+        editMode={editMode}
+        folderTargets={iconFolderTargets}
+        onClose={() => setIconContextMenu(null)}
+        onEditBookmark={(targetItem) => {
+          if (iconContextMenu && targetItem.data.type === 'bookmark') {
+            const targetScreenId = iconContextMenu.screenId;
+            setIconContextMenu(null);
+            setEditingBookmark({
+              location: 'grid',
+              screenId: targetScreenId,
+              itemId: targetItem.id,
+              data: targetItem.data,
+            });
+          }
+        }}
+        onReplaceBookmark={(targetItem) => {
+          if (iconContextMenu && targetItem.data.type === 'bookmark') {
+            const targetScreenId = iconContextMenu.screenId;
+            const escapedId =
+              typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+                ? CSS.escape(targetItem.id)
+                : targetItem.id.replace(/["\\]/g, '\\$&');
+            const cardEl = document.querySelector<HTMLElement>(`[data-item-id="${escapedId}"]`);
+            const originRect = getUnscaledElementOriginRect(cardEl);
+            setIconContextMenu(null);
+            setReplaceBookmarkTarget({
+              screenId: targetScreenId,
+              itemId: targetItem.id,
+              label: targetItem.data.title || targetItem.data.url,
+            });
+            openAddLibraryModal(originRect, 'external');
+          }
+        }}
+        onMoveToFolder={(targetItem, folderId) => {
+          if (iconContextMenu && targetItem.data.type === 'bookmark') {
+            const targetScreenId = iconContextMenu.screenId;
+            setIconContextMenu(null);
+            mergeBookmarkIntoTarget(targetScreenId, targetItem.id, folderId);
+          }
+        }}
+        onCreateFolderWithBookmark={(targetItem) => {
+          if (iconContextMenu && targetItem.data.type === 'bookmark') {
+            const targetScreenId = iconContextMenu.screenId;
+            const targetScreen = screens.find((sc) => sc.id === targetScreenId);
+            setIconContextMenu(null);
+            if (!targetScreen) return;
+            const folderData: FolderData = {
+              type: 'folder',
+              title: t.defaultSelectedFolderTitle,
+              items: [
+                {
+                  id: `fbm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                  data: targetItem.data,
+                },
+              ],
+            };
+            commitGridLayout(
+              targetScreenId,
+              targetScreen.layout.map((it) =>
+                it.id === targetItem.id ? { ...it, data: folderData } : it
+              )
+            );
+          }
+        }}
+        onToggleEditMode={() => {
+          if (editMode) {
+            setWidgetGalleryOpen(false);
+          }
+          setEditMode(!editMode);
+        }}
+        onRemoveItem={(targetItem) => {
+          if (iconContextMenu) {
+            removeScreenItemWithUndo(iconContextMenu.screenId, targetItem.id);
+          }
+        }}
+      />
+
       <DesktopContextMenu
         open={!!contextMenuPos && openModalCount === 0}
         position={contextMenuPos}
@@ -2274,7 +2550,7 @@ export const App: React.FC = () => {
         <AiPetCompanion
           visible={!editMode && openModalCount === 0 && !widgetGalleryOpen && !desktopSearchOpen}
           isDark={systemDark}
-          interactionSuppressed={Boolean(activeDrag || contextMenuPos || widgetContextMenu)}
+          interactionSuppressed={Boolean(activeDrag || contextMenuPos || widgetContextMenu || iconContextMenu)}
           onOpenAssistant={openAiAssistant}
           onNextWallpaper={() => {
             void handleNextWallpaper();

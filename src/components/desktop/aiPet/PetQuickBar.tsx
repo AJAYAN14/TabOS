@@ -27,6 +27,7 @@ import {
 } from '../../../store/slices/persistence';
 import type { LocaleMessages } from '../../../i18n';
 import { LiquidSlider } from '../../ui/LiquidControls';
+import { GlassSurface } from '../../ui/GlassSurface';
 import type { PetContextualCareKind, PetFoodKind } from './petLife';
 import type {
   PetAmbientBurst,
@@ -58,9 +59,14 @@ export const PetDanmakuOverlay: React.FC<PetDanmakuOverlayProps> = ({
 }) => {
   if (items.length === 0) return null;
 
-  const surfaceCls = isDark
-    ? 'border-white/16 bg-[#1c1c1e]/82 text-white/92 hover:bg-[#2c2c2e]/90'
-    : 'border-white/75 bg-white/86 text-[#1c1c1e] hover:bg-white/96';
+  const glassBg = isDark
+    ? 'rgba(28, 28, 30, 0.80)'
+    : 'rgba(255, 255, 255, 0.84)';
+  const glassBorder = isDark
+    ? 'rgba(255, 255, 255, 0.16)'
+    : 'rgba(255, 255, 255, 0.75)';
+  const glassShadow = '0 10px 26px rgba(0, 0, 0, 0.18)';
+  const textCls = isDark ? 'text-white/92' : 'text-[#1c1c1e]';
 
   const chipCls = isDark
     ? 'bg-[#0a84ff]/24 text-[#64d2ff] ring-1 ring-inset ring-[#64d2ff]/28 hover:bg-[#0a84ff]/36'
@@ -81,28 +87,40 @@ export const PetDanmakuOverlay: React.FC<PetDanmakuOverlayProps> = ({
                 e.preventDefault();
                 e.stopPropagation();
               }}
-              className={`ai-pet-danmaku pointer-events-auto flex max-w-[276px] items-center gap-2 rounded-2xl border py-1.5 pr-2 pl-3 text-[12px] font-medium leading-[1.38] shadow-[0_10px_26px_rgba(0,0,0,0.18)] backdrop-blur-xl ${surfaceCls}`}
+              className="ai-pet-danmaku pointer-events-auto max-w-[276px]"
             >
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenAssistant(item.prompt);
-                }}
-                className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none"
+              <GlassSurface
+                theme={isDark ? 'dark' : 'light'}
+                radius={16}
+                squircle
+                blurPx={20}
+                saturate={180}
+                surfaceBackground={glassBg}
+                borderColor={glassBorder}
+                shadow={glassShadow}
+                contentClassName={`flex items-center gap-2 py-1.5 pr-2 pl-3 text-[12px] font-medium leading-[1.38] ${textCls}`}
               >
-                <span className="line-clamp-2">{item.text}</span>
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onInlineAction(item.id, action.kind);
-                }}
-                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap transition-[transform,background-color] duration-150 hover:scale-105 active:scale-95 cursor-pointer ${chipCls}`}
-              >
-                {action.label}
-              </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenAssistant(item.prompt);
+                  }}
+                  className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none"
+                >
+                  <span className="line-clamp-2">{item.text}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onInlineAction(item.id, action.kind);
+                  }}
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap transition-[transform,background-color] duration-150 hover:scale-105 active:scale-95 cursor-pointer ${chipCls}`}
+                >
+                  {action.label}
+                </button>
+              </GlassSurface>
             </div>
           );
         }
@@ -119,9 +137,21 @@ export const PetDanmakuOverlay: React.FC<PetDanmakuOverlayProps> = ({
               e.preventDefault();
               e.stopPropagation();
             }}
-            className={`ai-pet-danmaku pointer-events-auto max-w-[248px] rounded-2xl border px-3 py-1.5 text-left text-[12px] font-medium leading-[1.38] shadow-[0_10px_26px_rgba(0,0,0,0.18)] backdrop-blur-xl transition-transform duration-150 hover:scale-[1.03] active:scale-[0.98] cursor-pointer ${surfaceCls}`}
+            className="ai-pet-danmaku pointer-events-auto max-w-[248px] text-left transition-transform duration-150 hover:scale-[1.03] active:scale-[0.98] cursor-pointer"
           >
-            <span className="line-clamp-2">{item.text}</span>
+            <GlassSurface
+              theme={isDark ? 'dark' : 'light'}
+              radius={16}
+              squircle
+              blurPx={20}
+              saturate={180}
+              surfaceBackground={glassBg}
+              borderColor={glassBorder}
+              shadow={glassShadow}
+              contentClassName={`px-3 py-1.5 text-[12px] font-medium leading-[1.38] ${textCls}`}
+            >
+              <span className="line-clamp-2">{item.text}</span>
+            </GlassSurface>
           </button>
         );
       })}

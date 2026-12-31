@@ -22,6 +22,7 @@ import { buildBingThumbUrl, buildBingWallpaperUrl } from '../../platform/bing';
 import { useStoredImage } from '../../hooks/useStoredImage';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useAccountDisplay } from '../../hooks/useAccountDisplay';
+import { useSquircle } from '../../hooks/useSquircle';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { useT } from '../../i18n';
@@ -152,8 +153,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const savedScrollTopRef = useRef<number | null>(null);
   const wasMinimizedRef = useRef(false);
   const prevOpenRef = useRef(false);
+  const sidebarBorderRef = useRef<HTMLDivElement | null>(null);
   const initialTabRef = useRef(initialTab);
   initialTabRef.current = initialTab;
+
+  useSquircle(sidebarBorderRef, {
+    radius: 18,
+    enabled: open,
+    border: {
+      width: 1,
+      color: isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(0, 0, 0, 0.055)',
+    },
+  });
 
   const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
     open,
@@ -511,6 +522,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <GlassSurface
           theme={isDark ? 'dark' : 'light'}
           radius={fullscreen ? 0 : 26}
+          squircle={!fullscreen}
           blurPx={28}
           saturate={180}
           surfaceBackground={
@@ -573,9 +585,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="pointer-events-none absolute inset-0 z-20 rounded-[18px]"
                   style={{
                     boxShadow: isDark
-                      ? 'inset 0 0 0 1px rgba(255, 255, 255, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.14)'
-                      : 'inset 0 0 0 1px rgba(0, 0, 0, 0.055), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
+                      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.14)'
+                      : 'inset 0 1px 0 rgba(255, 255, 255, 0.92)',
                   }}
+                />
+                <div
+                  ref={sidebarBorderRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-20"
                 />
 
                 <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">

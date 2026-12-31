@@ -124,13 +124,11 @@ export async function getAuthoritativeUserSummary(
 }
 
 export function isCaptchaEnabledForCurrentEnv(): boolean {
-  const config = getSupabaseConfig();
-  return !isExtensionEnv() && Boolean(config.turnstileSiteKey);
+  return true;
 }
 
 export function needsExternalAuthWebFlow(): boolean {
-  const config = getSupabaseConfig();
-  return isExtensionEnv() && Boolean(config.turnstileSiteKey);
+  return false;
 }
 
 function getWebRedirectUrl(): string | undefined {
@@ -252,7 +250,6 @@ export async function signInWithEmail(params: {
   const { error } = await client.auth.signInWithPassword({
     email,
     password: params.password,
-    options: params.captchaToken ? { captchaToken: params.captchaToken } : undefined,
   });
 
   if (error) {
@@ -317,7 +314,6 @@ export async function signUpWithEmail(params: {
     password: params.password,
     options: {
       ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
-      ...(params.captchaToken ? { captchaToken: params.captchaToken } : {}),
     },
   });
 
@@ -377,7 +373,6 @@ export async function requestPasswordReset(params: {
   const redirectTo = getWebRedirectUrl();
   const { error } = await client.auth.resetPasswordForEmail(email, {
     ...(redirectTo ? { redirectTo } : {}),
-    ...(params.captchaToken ? { captchaToken: params.captchaToken } : {}),
   });
 
   setAuthCooldown('reset_password', RESEND_COOLDOWN_MS);
@@ -418,7 +413,6 @@ export async function resendVerificationEmail(
     email,
     options: {
       ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
-      ...(captchaToken ? { captchaToken } : {}),
     },
   });
 

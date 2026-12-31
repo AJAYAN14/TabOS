@@ -5,6 +5,7 @@ import { getDaysOffsetFromToday, parseCalendarDateKey } from '../../../engine/ca
 import type { LocaleMessages } from '../../../i18n';
 import { MacDatePicker, MacSelect, MacTimePicker } from '../../ui/MacPickers';
 import { MAC_RED, MAC_RED_DARK, MAC_SYSTEM_FONT } from '../../widgets/widgetTheme';
+import { GlassSurface } from '../../ui/GlassSurface';
 import type { ReminderDraftState } from './calendarModalUtils';
 
 interface CalendarReminderPopoverProps {
@@ -66,12 +67,27 @@ export const CalendarReminderPopover: React.FC<CalendarReminderPopoverProps> = (
         width: '304px',
         fontFamily: MAC_SYSTEM_FONT,
       }}
-      className={`fixed z-[10120] rounded-[16px] border p-3 backdrop-blur-2xl select-none ${
-        systemDark
-          ? 'bg-[#26262a]/96 border-white/[0.14] text-white shadow-[0_22px_50px_rgba(0,0,0,0.58)]'
-          : 'bg-white/98 border-black/[0.1] text-[#1c1c1e] shadow-[0_18px_44px_rgba(15,23,42,0.22)]'
-      }`}
+      className="fixed z-[10120] select-none"
     >
+      <GlassSurface
+        theme={systemDark ? 'dark' : 'light'}
+        radius={16}
+        squircle
+        blurPx={24}
+        saturate={185}
+        surfaceBackground={
+          systemDark ? 'rgba(38, 38, 42, 0.94)' : 'rgba(255, 255, 255, 0.96)'
+        }
+        borderColor={
+          systemDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.10)'
+        }
+        shadow={
+          systemDark
+            ? '0 22px 50px rgba(0, 0, 0, 0.58)'
+            : '0 18px 44px rgba(15, 23, 42, 0.22)'
+        }
+        contentClassName={`p-3 ${systemDark ? 'text-white' : 'text-[#1c1c1e]'}`}
+      >
       {onSwitchToEvent && (
         <div
           className={`relative mb-2.5 grid grid-cols-2 rounded-full p-[2px] ${
@@ -306,6 +322,7 @@ export const CalendarReminderPopover: React.FC<CalendarReminderPopoverProps> = (
           </button>
         </div>
       </form>
+      </GlassSurface>
     </div>,
     document.body
   );

@@ -5,6 +5,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  ArrowLeftRight,
   Download,
   ExternalLink,
   Globe,
@@ -53,6 +54,12 @@ interface AddWidgetModalProps {
   open: boolean;
   originRect?: OriginRect | null;
   originSource?: AppLibraryOriginSource;
+  replaceBookmarkTarget?: {
+    screenId: string;
+    itemId: string;
+    label: string;
+  } | null;
+  onSelectReplaceBookmark?: (data: BookmarkData) => void;
   onCoverDockOrigin?: () => void;
   onClose: () => void;
   onExitStart?: () => void;
@@ -62,6 +69,8 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
   open,
   originRect = null,
   originSource = 'external',
+  replaceBookmarkTarget = null,
+  onSelectReplaceBookmark,
   onCoverDockOrigin,
   onClose,
   onExitStart,
@@ -189,6 +198,31 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
     showToast,
     triggerPush,
   });
+
+  const isReplaceMode = Boolean(
+    replaceBookmarkTarget && onSelectReplaceBookmark
+  );
+  const handleEntryClick = useCallback(
+    (
+      entry: Parameters<typeof data.handleLaunchEntry>[0],
+      mode?: 'default' | 'newTab'
+    ) => {
+      if (isReplaceMode && onSelectReplaceBookmark) {
+        triggerPush(entry.entryId);
+        onSelectReplaceBookmark({ ...entry.data });
+        motion.requestClose();
+        return;
+      }
+      data.handleLaunchEntry(entry, mode);
+    },
+    [
+      data.handleLaunchEntry,
+      isReplaceMode,
+      motion.requestClose,
+      onSelectReplaceBookmark,
+      triggerPush,
+    ]
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -673,6 +707,26 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
           }}
           className="relative h-full w-full overflow-y-auto overflow-x-hidden px-5 pt-[84px] pb-14 sm:px-10 sm:pt-[92px]"
         >
+          {isReplaceMode && replaceBookmarkTarget && (
+            <div className="mx-auto mb-5 flex w-full max-w-[980px] justify-center">
+              <div
+                className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-[12.5px] font-medium shadow-sm ${
+                  isDark
+                    ? 'border-[#0a84ff]/35 bg-[#0a84ff]/20 text-[#d8ecff]'
+                    : 'border-[#007aff]/25 bg-white/80 text-[#0055cc]'
+                }`}
+                style={{
+                  backdropFilter: 'blur(16px) saturate(160%)',
+                  WebkitBackdropFilter: 'blur(16px) saturate(160%)',
+                }}
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {t.iconReplaceHint.replace('{name}', replaceBookmarkTarget.label)}
+                </span>
+              </div>
+            </div>
+          )}
           {data.trimmedLibraryQuery ? (
             <div
               onMouseDown={(e) => {
@@ -790,7 +844,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
                         isDark={isDark}
                         iconSize={desktopIconSize}
                         pushing={pushingKey === entry.entryId}
-                        onLaunch={(it) => data.handleLaunchEntry(it)}
+                        onLaunch={(it) => handleEntryClick(it)}
                         onContextMenuEntry={(it, pos) =>
                           setContextMenuState({
                             position: pos,
@@ -893,7 +947,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
                     pushingKey={pushingKey}
                     hiddenAsMorphOrigin={activeCategoryId === pod.id}
                     dimmed={isCategoryDimmingPods && activeCategoryId !== pod.id}
-                    onLaunchEntry={(it) => data.handleLaunchEntry(it)}
+                    onLaunchEntry={(it) => handleEntryClick(it)}
                     onContextMenuEntry={(it, pos) =>
                       setContextMenuState({
                         position: pos,
@@ -952,7 +1006,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
           }
           onAddPodFolderToDesktop={data.handleAddPodFolderToDesktop}
           onDeleteCustomGroup={data.handleDeleteCustomGroup}
-          onLaunchEntry={(it) => data.handleLaunchEntry(it)}
+          onLaunchEntry={(it) => handleEntryClick(it)}
           onContextMenuEntry={(it, pos) =>
             setContextMenuState({
               position: pos,
@@ -1105,7 +1159,7 @@ export const AddWidgetModal: React.FC<AddWidgetModalProps> = ({
         isDark={isDark}
         categoryOptions={data.categoryOptions}
         onClose={() => setContextMenuState(null)}
-        onOpenEntry={(entry, mode) => data.handleLaunchEntry(entry, mode)}
+        onOpenEntry={(entry, mode) => handleEntryClick(entry, mode)}
         onAddEntryToDesktop={data.handleAddEntryToDesktop}
         onPinEntryToDock={data.handlePinEntryToDock}
         onEditCustomEntry={openEditCustomEntryModal}

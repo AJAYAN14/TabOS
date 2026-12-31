@@ -38,6 +38,8 @@ import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal'
 import { MacDatePicker, MacSelect, MacTimePicker } from '../ui/MacPickers';
 import { ContextMenu, type ContextMenuEntry } from '../ui/ContextMenu';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
+import { useSquircle } from '../../hooks/useSquircle';
+import { GlassSurface } from '../ui/GlassSurface';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../hooks/motion/useGenieWindowManager';
 import { TodoListGlyph, TodoSmartGlyph } from '../widgets/TodoWidget';
@@ -1144,6 +1146,15 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     animateBackdropOpacity: false,
   });
 
+  const surfaceRef = useSquircle<HTMLDivElement>(null, {
+    radius: 20,
+    enabled: open && !fullscreen,
+  });
+  const listDialogSurfaceRef = useSquircle<HTMLFormElement>(null, {
+    radius: 16,
+    enabled: open && Boolean(listDialog),
+  });
+
   const {
     isDormantMinimized,
     hiddenForGenieRef,
@@ -1787,13 +1798,22 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     >
       <div
         ref={dialogRef}
-        data-theme={isDark ? 'dark' : 'light'}
-        className={`relative flex overflow-hidden shadow-[0_24px_68px_rgba(0,0,0,0.34)] will-change-transform ${shellClass} ${genieDialogClassName} ${
+        style={{
+          boxShadow: fullscreen ? undefined : '0 24px 68px rgba(0, 0, 0, 0.34)',
+        }}
+        className={`relative flex will-change-transform ${genieDialogClassName} ${
           fullscreen
             ? 'h-screen w-screen rounded-none'
             : `${MAC_APP_WINDOW_SIZE_CLASS} rounded-[20px]`
         }`}
       >
+        <div
+          ref={surfaceRef}
+          data-theme={isDark ? 'dark' : 'light'}
+          className={`relative flex h-full w-full min-h-0 flex-1 overflow-hidden ${shellClass} ${
+            fullscreen ? 'rounded-none' : 'rounded-[20px]'
+          }`}
+        >
         <MacWindowCornerControls
           positionClass="left-4 top-[24px]"
           variant={isDark ? 'dark' : 'light'}
@@ -3130,14 +3150,16 @@ export const TodoModal: React.FC<TodoModalProps> = ({
               if (e.target === e.currentTarget) setListDialog(null);
             }}
           >
-            <form
-              onSubmit={handleSaveListDialog}
-              className={`animate-fade w-full max-w-[360px] rounded-2xl border p-5 shadow-2xl space-y-4 ${
-                isDark
-                  ? 'border-white/12 bg-[#2c2c2e] text-white'
-                  : 'border-black/[0.08] bg-white text-[#1c1c1e]'
-              }`}
-            >
+            <div className="animate-fade w-full max-w-[360px] rounded-2xl shadow-2xl">
+              <form
+                ref={listDialogSurfaceRef}
+                onSubmit={handleSaveListDialog}
+                className={`w-full rounded-2xl border p-5 space-y-4 ${
+                  isDark
+                    ? 'border-white/12 bg-[#2c2c2e] text-white'
+                    : 'border-black/[0.08] bg-white text-[#1c1c1e]'
+                }`}
+              >
               <div className="flex items-center justify-between">
                 <h3 className="text-[15px] font-semibold">
                   {listDialog.mode === 'create' ? t.todoNewList : t.todoEditList}
@@ -3236,7 +3258,8 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                   {t.save}
                 </button>
               </div>
-            </form>
+              </form>
+            </div>
           </div>
         )}
 
@@ -3692,12 +3715,27 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                 left: `${Math.round(aiMenuRect.left)}px`,
                 top: `${Math.round(aiMenuRect.top)}px`,
               }}
-              className={`fixed z-[10140] w-[216px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
-                isDark
-                  ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white shadow-[0_18px_40px_rgba(0,0,0,0.55)]'
-                  : 'bg-white/98 border-black/[0.1] text-[#1c1c1e] shadow-[0_16px_36px_rgba(15,23,42,0.18)]'
-              }`}
+              className="fixed z-[10140] w-[216px] select-none"
             >
+              <GlassSurface
+                theme={isDark ? 'dark' : 'light'}
+                radius={14}
+                squircle
+                blurPx={24}
+                saturate={185}
+                surfaceBackground={
+                  isDark ? 'rgba(44, 44, 46, 0.94)' : 'rgba(255, 255, 255, 0.96)'
+                }
+                borderColor={
+                  isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.10)'
+                }
+                shadow={
+                  isDark
+                    ? '0 18px 40px rgba(0, 0, 0, 0.55)'
+                    : '0 16px 36px rgba(15, 23, 42, 0.18)'
+                }
+                contentClassName={`p-1.5 ${isDark ? 'text-white' : 'text-[#1c1c1e]'}`}
+              >
               {(() => {
                 const scopeHint =
                   nav.kind === 'list' && activeList
@@ -3749,9 +3787,11 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                   </button>
                 ));
               })()}
+              </GlassSurface>
             </div>,
             document.body
           )}
+        </div>
       </div>
     </div>
   );

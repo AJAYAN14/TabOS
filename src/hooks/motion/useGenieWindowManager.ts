@@ -17,6 +17,8 @@ export type GenieWindowId =
   | 'weather'
   | 'habits'
   | 'countdown'
+  | 'calculator'
+  | 'translate'
   | 'settings';
 
 export type GenieWindowPhase =
@@ -38,6 +40,8 @@ export const GENIE_WINDOW_IDS: readonly GenieWindowId[] = [
   'weather',
   'habits',
   'countdown',
+  'calculator',
+  'translate',
   'settings',
 ];
 
@@ -123,6 +127,8 @@ export function createInitialGenieWindows(): Record<GenieWindowId, GenieWindowEn
     weather: { ...CLOSED_GENIE_WINDOW_ENTRY },
     habits: { ...CLOSED_GENIE_WINDOW_ENTRY },
     countdown: { ...CLOSED_GENIE_WINDOW_ENTRY },
+    calculator: { ...CLOSED_GENIE_WINDOW_ENTRY },
+    translate: { ...CLOSED_GENIE_WINDOW_ENTRY },
     settings: { ...CLOSED_GENIE_WINDOW_ENTRY },
   };
 }
@@ -272,6 +278,8 @@ function createWindowRefMap(): Record<
     weather: { current: null },
     habits: { current: null },
     countdown: { current: null },
+    calculator: { current: null },
+    translate: { current: null },
     settings: { current: null },
   };
 }
@@ -809,6 +817,8 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
       weather: (el, before) => void minimizeWindowRef.current('weather', el, before),
       habits: (el, before) => void minimizeWindowRef.current('habits', el, before),
       countdown: (el, before) => void minimizeWindowRef.current('countdown', el, before),
+      calculator: (el, before) => void minimizeWindowRef.current('calculator', el, before),
+      translate: (el, before) => void minimizeWindowRef.current('translate', el, before),
       settings: (el, before) => void minimizeWindowRef.current('settings', el, before),
     };
   }
@@ -822,6 +832,8 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
       weather: () => closeWindowRef.current('weather'),
       habits: () => closeWindowRef.current('habits'),
       countdown: () => closeWindowRef.current('countdown'),
+      calculator: () => closeWindowRef.current('calculator'),
+      translate: () => closeWindowRef.current('translate'),
       settings: () => closeWindowRef.current('settings'),
     };
   }

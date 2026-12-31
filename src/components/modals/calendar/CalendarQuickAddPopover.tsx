@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { CalendarPlus, ListPlus, Sparkles } from 'lucide-react';
 import type { LocaleMessages } from '../../../i18n';
 import { MAC_SYSTEM_FONT } from '../../widgets/widgetTheme';
+import { GlassSurface } from '../../ui/GlassSurface';
 
 interface CalendarQuickAddPopoverProps {
   open: boolean;
@@ -75,12 +76,27 @@ export const CalendarQuickAddPopover: React.FC<CalendarQuickAddPopoverProps> = (
         width: `${panelW}px`,
         fontFamily: MAC_SYSTEM_FONT,
       }}
-      className={`fixed z-[10130] rounded-[16px] border p-3 backdrop-blur-2xl select-none ${
-        systemDark
-          ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white shadow-[0_20px_48px_rgba(0,0,0,0.58)]'
-          : 'bg-white/98 border-black/[0.1] text-[#1c1c1e] shadow-[0_18px_44px_rgba(15,23,42,0.2)]'
-      }`}
+      className="fixed z-[10130] select-none"
     >
+      <GlassSurface
+        theme={systemDark ? 'dark' : 'light'}
+        radius={16}
+        squircle
+        blurPx={24}
+        saturate={185}
+        surfaceBackground={
+          systemDark ? 'rgba(44, 44, 46, 0.94)' : 'rgba(255, 255, 255, 0.96)'
+        }
+        borderColor={
+          systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.10)'
+        }
+        shadow={
+          systemDark
+            ? '0 20px 48px rgba(0, 0, 0, 0.58)'
+            : '0 18px 44px rgba(15, 23, 42, 0.20)'
+        }
+        contentClassName={`p-3 ${systemDark ? 'text-white' : 'text-[#1c1c1e]'}`}
+      >
       <div className="grid grid-cols-2 gap-2 pb-3">
         <button
           type="button"
@@ -192,6 +208,7 @@ export const CalendarQuickAddPopover: React.FC<CalendarQuickAddPopoverProps> = (
           )}
         </form>
       </div>
+      </GlassSurface>
     </div>,
     document.body
   );

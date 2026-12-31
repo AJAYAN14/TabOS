@@ -29,11 +29,26 @@ import {
   translateWithAi,
   type TranslateErrorCode,
 } from '../../platform/translate';
-import { Modal } from '../ui/Modal';
+import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal';
 import { MacSelect } from '../ui/MacPickers';
+import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
+import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
+import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
+import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+
+const getTranslateModalRadius = () => getViewportVminPx(3);
 
 interface TranslateModalProps {
   open: boolean;
+  minimized?: boolean;
+  onMinimizeWindow?: (
+    el: HTMLDivElement | null,
+    onBeforeMinimize?: () => void
+  ) => void;
+  dialogElementRef?: React.RefObject<HTMLDivElement | null>;
+  backdropElementRef?: React.RefObject<HTMLDivElement | null>;
+  hiddenForGenie?: boolean;
+  skipEnterAnimation?: boolean;
   data: TranslateWidgetData | null;
   onUpdate: (patch: Partial<TranslateWidgetData>) => void;
   onOpenAiSettings: () => void;
@@ -47,6 +62,12 @@ const TARGET_LANGUAGES = TRANSLATE_LANGUAGES.filter(
 
 export const TranslateModal: React.FC<TranslateModalProps> = ({
   open,
+  minimized = false,
+  onMinimizeWindow,
+  dialogElementRef,
+  backdropElementRef,
+  hiddenForGenie = false,
+  skipEnterAnimation = false,
   data,
   onUpdate,
   onOpenAiSettings,
@@ -55,6 +76,8 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
   const aiSettings = useAppStore((s) => s.settings.ai);
+  const registerModal = useAppStore((s) => s.registerModal);
+  const unregisterModal = useAppStore((s) => s.unregisterModal);
   const systemDark = useSystemDark();
 
   const [sourceText, setSourceText] = useState('');
@@ -69,6 +92,48 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+
+  const surfaceRef = useSquircle<HTMLDivElement>(null, {
+    radius: getTranslateModalRadius,
+    enabled: open && !isFullscreen,
+  });
+
+  const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
+    open,
+    onClose,
+    fullscreen: isFullscreen,
+    skipEnterAnimation,
+    offsetDamp: 0.24,
+    initialScale: 0.92,
+    response: 0.28,
+    dampingRatio: 1.0,
+    exitDurationMs: 190,
+    animateBackdropOpacity: false,
+  });
+
+  const {
+    isDormantMinimized,
+    handleMinimizeClick,
+    genieBackdropClassName,
+    genieDialogClassName,
+  } = useGenieWindowBinding({
+    open,
+    minimized,
+    hiddenForGenie,
+    skipEnterAnimation,
+    dialogRef,
+    backdropRef,
+    dialogElementRef,
+    backdropElementRef,
+    onMinimizeWindow,
+    onClose,
+  });
+
+  useEffect(() => {
+    if (!open || minimized) return;
+    registerModal();
+    return () => unregisterModal();
+  }, [open, minimized, registerModal, unregisterModal]);
 
   useEffect(() => {
     if (!open) {
@@ -86,11 +151,9 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
     };
   }, []);
 
-  if (!open || !data) return null;
-
-  const sourceLang: TranslateLangCode = data.sourceLang ?? 'auto';
-  const targetLang: TranslateTargetLang = data.targetLang ?? 'en';
-  const historyList = useMemo(() => data.history ?? [], [data.history]);
+  const sourceLang: TranslateLangCode = data?.sourceLang ?? 'auto';
+  const targetLang: TranslateTargetLang = data?.targetLang ?? 'en';
+  const historyList = useMemo(() => data?.history ?? [], [data?.history]);
   const filteredHistory = useMemo(
     () => (historyFilter === 'favorites' ? historyList.filter((item) => item.favorite) : historyList),
     [historyFilter, historyList]
@@ -106,6 +169,8 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
       ) ?? null,
     [activeHistoryId, historyList, resultText, sourceText, targetLang]
   );
+
+  if ((!open && !minimized) || !data) return null;
   const aiReady = hasUsableAiConfig(aiSettings);
   const appleBlue = systemDark ? '#0a84ff' : '#007aff';
   const textPrimary = systemDark ? 'text-[#f2f2f7]' : 'text-[#1c1c1e]';
@@ -290,122 +355,78 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
     setSidebarOpen(next);
   };
 
+  const headerIconBtnClass = systemDark
+    ? 'text-white/70 hover:bg-white/[0.12] hover:text-white'
+    : 'text-[#5c5f66] hover:bg-black/[0.06] hover:text-[#1c1c1e]';
+
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      onFullscreenChange={handleFullscreenChange}
-      useAppWindowSize
-      bodyClassName="flex flex-1 min-h-0 flex-col p-0"
-      surfaceClassName={
-        systemDark
-          ? 'bg-[#1c1c1e] text-[#f2f2f7] ring-1 ring-inset ring-white/[0.12]'
-          : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.08]'
-      }
-      headerClassName={
-        systemDark
-          ? 'border-b border-white/[0.08] bg-[#1c1c1e]'
-          : 'border-b border-black/[0.06] bg-white'
-      }
-      headerLeftExtra={
-        <button
-          type="button"
-          onClick={() => setSidebarOpen((prev) => !prev)}
-          aria-label={t.translateToggleSidebar}
-          title={t.translateHistoryTitle}
-          className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition active:scale-[0.95] cursor-pointer ${
-            sidebarOpen
-              ? systemDark
-                ? 'bg-[#0a84ff]/22 text-[#0a84ff]'
-                : 'bg-[#007aff]/12 text-[#007aff]'
-              : pillBtnClass
-          }`}
-        >
-          <PanelLeft className="h-3.5 w-3.5" />
-        </button>
-      }
-      headerCenter={
-        <div
-          className={`grid w-[320px] sm:w-[380px] grid-cols-[1fr_auto_1fr] items-center gap-1 rounded-full p-1 ${
-            systemDark ? 'bg-[#2c2c2e]' : 'bg-[#f2f2f7]'
-          }`}
-        >
-          <MacSelect<TranslateLangCode>
-            value={sourceLang}
-            onChange={(next) => onUpdate({ sourceLang: next })}
-            options={TRANSLATE_LANGUAGES.map((opt) => ({
-              value: opt.code,
-              label: lang === 'zh-CN' || lang === 'zh-TW' ? opt.labelZh : opt.labelEn,
-            }))}
-            dark={systemDark}
-            size="none"
-            variant="plain"
-            className={`w-full rounded-full px-3 py-1 text-center text-[13px] font-medium ${
-              systemDark
-                ? 'bg-[#3a3a3c] text-white hover:bg-[#48484a]'
-                : 'bg-white text-[#1c1c1e] shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-white'
-            }`}
-          />
-          <button
-            type="button"
-            onClick={handleSwapLangs}
-            aria-label={t.translateSwapLangs}
-            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/40 cursor-pointer ${
-              swapRotated ? 'rotate-180' : ''
-            }`}
-            style={{ color: appleBlue }}
-          >
-            <ArrowLeftRight className="h-3.5 w-3.5" />
-          </button>
-          <MacSelect<TranslateTargetLang>
-            value={targetLang}
-            onChange={(next) => onUpdate({ targetLang: next })}
-            options={TARGET_LANGUAGES.map((opt) => ({
-              value: opt.code,
-              label: lang === 'zh-CN' || lang === 'zh-TW' ? opt.labelZh : opt.labelEn,
-            }))}
-            dark={systemDark}
-            size="none"
-            variant="plain"
-            className={`w-full rounded-full px-3 py-1 text-center text-[13px] font-semibold ${
-              systemDark
-                ? 'bg-[#3a3a3c] text-[#0a84ff] hover:bg-[#48484a]'
-                : 'bg-white text-[#007aff] shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-white'
-            }`}
-          />
-        </div>
-      }
-      headerRight={
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            onOpenAiSettings();
-          }}
-          className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium transition cursor-pointer ${pillBtnClass}`}
-        >
-          <Settings className="h-3.5 w-3.5" />
-          <span>{t.aiSettingsTab}</span>
-        </button>
-      }
+    <div
+      ref={backdropRef}
+      aria-hidden={isDormantMinimized || undefined}
+      inert={isDormantMinimized ? true : undefined}
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[8px] ${
+        isFullscreen ? 'p-0' : 'p-4'
+      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) requestClose();
+      }}
     >
-      <div className="flex flex-1 min-h-0 flex-row overflow-hidden">
-        <CollapsibleSidebar
-          open={sidebarOpen}
-          widthClass="w-[270px] sm:w-[290px]"
-          className={`${
-            sidebarOpen
-              ? systemDark
-                ? 'border-white/[0.08]'
-                : 'border-black/[0.06]'
-              : ''
-          } ${systemDark ? 'bg-[#242426]' : 'bg-[#f7f7f9]'}`}
+      <div
+        ref={dialogRef}
+        className={`flex will-change-transform ${genieDialogClassName} ${
+          isFullscreen
+            ? 'h-screen w-screen'
+            : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]`
+        }`}
+      >
+        <div
+          ref={surfaceRef}
+          data-theme={systemDark ? 'dark' : 'light'}
+          style={{ fontFamily: MAC_SYSTEM_FONT }}
+          className={`relative flex min-h-0 flex-1 overflow-hidden ${
+            systemDark
+              ? 'bg-[#1c1c1e] text-[#f2f2f7] ring-1 ring-inset ring-white/[0.12]'
+              : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.08]'
+          } ${isFullscreen ? 'rounded-none' : 'rounded-[3vmin]'}`}
         >
-            <div
-              className={`p-4 space-y-3 border-b ${
-                systemDark ? 'border-white/[0.07]' : 'border-black/[0.06]'
-              }`}
+          <MacWindowCornerControls
+            positionClass="left-3 top-[20px]"
+            variant={systemDark ? 'dark' : 'light'}
+            onClose={requestClose}
+            onMinimize={handleMinimizeClick}
+            onToggleFullscreen={() => handleFullscreenChange(!isFullscreen)}
+            fullscreen={isFullscreen}
+          />
+
+          <div className="flex flex-1 min-h-0 flex-row overflow-hidden">
+            <CollapsibleSidebar
+              open={sidebarOpen}
+              widthClass="w-[270px] sm:w-[290px]"
+              className={`${
+                sidebarOpen
+                  ? systemDark
+                    ? 'border-white/[0.08]'
+                    : 'border-black/[0.06]'
+                  : ''
+              } ${systemDark ? 'bg-[#242426]' : 'bg-[#f7f7f9]'}`}
             >
+              <header className="flex h-[52px] shrink-0 items-center justify-end px-3">
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(false)}
+                  aria-label={t.translateToggleSidebar}
+                  title={t.translateHistoryTitle}
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition cursor-pointer ${headerIconBtnClass}`}
+                >
+                  <PanelLeft className="h-[15px] w-[15px] stroke-[1.75]" />
+                </button>
+              </header>
+
+              <div
+                className={`px-4 pb-3 pt-1 space-y-3 border-b ${
+                  systemDark ? 'border-white/[0.07]' : 'border-black/[0.06]'
+                }`}
+              >
               <div className="flex items-center justify-between">
                 <span className={`text-[13px] font-semibold ${textPrimary}`}>
                   {t.translateHistoryTitle}
@@ -536,6 +557,88 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
 
         {/* 右侧主画布 */}
         <div className="flex flex-1 min-w-0 flex-col">
+          <header
+            className={`flex h-[52px] shrink-0 items-center justify-between gap-2 pr-4 ${
+              sidebarOpen ? 'pl-4' : 'pl-[84px]'
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              {!sidebarOpen && (
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(true)}
+                  aria-label={t.translateToggleSidebar}
+                  title={t.translateHistoryTitle}
+                  className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${headerIconBtnClass}`}
+                >
+                  <PanelLeft className="h-[15px] w-[15px] stroke-[1.75]" />
+                </button>
+              )}
+            </div>
+
+            <div
+              className={`grid w-[280px] sm:w-[360px] grid-cols-[1fr_auto_1fr] items-center gap-1 rounded-full p-1 ${
+                systemDark ? 'bg-[#2c2c2e]' : 'bg-[#f2f2f7]'
+              }`}
+            >
+              <MacSelect<TranslateLangCode>
+                value={sourceLang}
+                onChange={(next) => onUpdate({ sourceLang: next })}
+                options={TRANSLATE_LANGUAGES.map((opt) => ({
+                  value: opt.code,
+                  label: lang === 'zh-CN' || lang === 'zh-TW' ? opt.labelZh : opt.labelEn,
+                }))}
+                dark={systemDark}
+                size="none"
+                variant="plain"
+                className={`w-full rounded-full px-3 py-1 text-center text-[13px] font-medium ${
+                  systemDark
+                    ? 'bg-[#3a3a3c] text-white hover:bg-[#48484a]'
+                    : 'bg-white text-[#1c1c1e] shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-white'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={handleSwapLangs}
+                aria-label={t.translateSwapLangs}
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]/40 cursor-pointer ${
+                  swapRotated ? 'rotate-180' : ''
+                }`}
+                style={{ color: appleBlue }}
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+              </button>
+              <MacSelect<TranslateTargetLang>
+                value={targetLang}
+                onChange={(next) => onUpdate({ targetLang: next })}
+                options={TARGET_LANGUAGES.map((opt) => ({
+                  value: opt.code,
+                  label: lang === 'zh-CN' || lang === 'zh-TW' ? opt.labelZh : opt.labelEn,
+                }))}
+                dark={systemDark}
+                size="none"
+                variant="plain"
+                className={`w-full rounded-full px-3 py-1 text-center text-[13px] font-semibold ${
+                  systemDark
+                    ? 'bg-[#3a3a3c] text-[#0a84ff] hover:bg-[#48484a]'
+                    : 'bg-white text-[#007aff] shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-white'
+                }`}
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                requestClose();
+                onOpenAiSettings();
+              }}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium transition cursor-pointer ${pillBtnClass}`}
+            >
+              <Settings className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t.aiSettingsTab}</span>
+            </button>
+          </header>
+
         {!aiReady && (
           <div className="px-6 pt-4">
             <div
@@ -711,7 +814,9 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
           </div>
         </div>
         </div>
+          </div>
+        </div>
       </div>
-    </Modal>
+    </div>
   );
 };

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronRight } from 'lucide-react';
 import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../hooks/motion/useGenieWindowManager';
+import { GlassSurface } from './GlassSurface';
 
 export interface ContextMenuEntry {
   key: string;
@@ -70,9 +71,16 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     typeof window !== 'undefined' &&
     left + width + submenuWidth + 6 > window.innerWidth - 8;
 
-  const panelClass = isDark
-    ? 'border-white/[0.14] bg-[#2a2a2d]/98 text-white/92 shadow-[0_14px_38px_rgba(0,0,0,0.48)]'
-    : 'border-black/[0.1] bg-white/98 text-[#1c1c1e] shadow-[0_12px_32px_rgba(0,0,0,0.18)]';
+  const surfaceBg = isDark
+    ? 'rgba(42, 42, 45, 0.94)'
+    : 'rgba(255, 255, 255, 0.95)';
+  const surfaceBorder = isDark
+    ? 'rgba(255, 255, 255, 0.14)'
+    : 'rgba(0, 0, 0, 0.10)';
+  const surfaceShadow = isDark
+    ? '0 14px 38px rgba(0, 0, 0, 0.48)'
+    : '0 12px 32px rgba(0, 0, 0, 0.18)';
+  const panelTextClass = isDark ? 'text-white/92' : 'text-[#1c1c1e]';
 
   return createPortal(
     <div
@@ -86,10 +94,18 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
         onClose();
       }}
     >
-      <div
-        className={`fixed rounded-xl border p-1.5 backdrop-blur-md text-[12.5px] ${panelClass}`}
-        style={{ left, top, width }}
-      >
+      <div className="fixed" style={{ left, top, width }}>
+        <GlassSurface
+          theme={isDark ? 'dark' : 'light'}
+          radius={12}
+          squircle
+          blurPx={20}
+          saturate={180}
+          surfaceBackground={surfaceBg}
+          borderColor={surfaceBorder}
+          shadow={surfaceShadow}
+          contentClassName={`p-1.5 text-[12.5px] ${panelTextClass}`}
+        >
         {entries.map((entry) => {
           if (entry.separator) {
             return (
@@ -151,11 +167,22 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
               {subOpen && entry.submenu && (
                 <div
-                  className={`absolute top-0 z-10 rounded-xl border p-1.5 backdrop-blur-md ${panelClass} ${
+                  className={`absolute top-0 z-10 ${
                     subOnLeft ? 'right-full mr-1' : 'left-full ml-1'
                   }`}
                   style={{ width: submenuWidth }}
                 >
+                  <GlassSurface
+                    theme={isDark ? 'dark' : 'light'}
+                    radius={12}
+                    squircle
+                    blurPx={20}
+                    saturate={180}
+                    surfaceBackground={surfaceBg}
+                    borderColor={surfaceBorder}
+                    shadow={surfaceShadow}
+                    contentClassName={`p-1.5 text-[12.5px] ${panelTextClass}`}
+                  >
                   {entry.submenu.map((sub) =>
                     sub.separator ? (
                       <div
@@ -191,11 +218,13 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                       </button>
                     )
                   )}
+                  </GlassSurface>
                 </div>
               )}
             </div>
           );
         })}
+        </GlassSurface>
       </div>
     </div>,
     document.body

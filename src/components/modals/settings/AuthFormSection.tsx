@@ -16,7 +16,7 @@ import {
 } from '../../../services/supabase/authService';
 import type { AuthErrorCode } from '../../../services/supabase/types';
 import { useSyncStore } from '../../../store/useSyncStore';
-import { TurnstileWidget } from '../../auth/TurnstileWidget';
+import { ImageCaptchaWidget } from '../../auth/ImageCaptchaWidget';
 import { useT } from '../../../i18n';
 import { MacSegmentedControl } from '../../ui/Modal';
 import {
@@ -83,6 +83,7 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
   useEffect(() => {
     formOpenedAtRef.current = Date.now();
     setInlineNotice(null);
+    setCaptchaResetKey((k) => k + 1);
     const scope = mode === 'login' ? 'sign_in' : mode === 'signup' ? 'sign_up' : 'reset_password';
     setCooldownSec(getThrottleRemainingSec(scope));
   }, [mode]);
@@ -427,7 +428,7 @@ export const AuthFormSection: React.FC<AuthFormSectionProps> = ({ isDark, onStat
         </div>
 
         <div className={`${dividerClass} space-y-2.5 px-3.5 py-2.5`}>
-          <TurnstileWidget
+          <ImageCaptchaWidget
             isDark={isDark}
             resetKey={captchaResetKey}
             onTokenChange={setCaptchaToken}

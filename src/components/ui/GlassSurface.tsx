@@ -1,4 +1,9 @@
-import React, { forwardRef } from 'react';
+import React, { forwardRef, useRef } from 'react';
+import {
+  APPLE_SQUIRCLE_SMOOTHING,
+  getViewportVminPx,
+  useSquircle,
+} from '../../hooks/useSquircle';
 
 export interface GlassSurfaceProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
@@ -6,6 +11,10 @@ export interface GlassSurfaceProps
   theme?: 'dark' | 'light';
   /** 圆角值（数字按 px 处理，或传入 CSS 字符串如 '2.4vmin'）。 */
   radius?: number | string;
+  /** 是否在独立描边层与纯内容裁剪层启用 G3（Squircle）超椭圆圆角。 */
+  squircle?: boolean;
+  /** 可选自定义 G3 圆角像素计算器；未传时自动从 radius 解析。 */
+  squircleRadius?: number | ((width: number, height: number) => number);
   /** 毛玻璃模糊半径（px），建议保持在 16~28px 以兼顾清晰度与合成帧率。 */
   blurPx?: number;
   /** 饱和度百分比，默认 180。 */
@@ -38,19 +47,54 @@ function resolveRadius(radius: number | string | undefined): string | undefined 
   return typeof radius === 'number' ? `${radius}px` : radius;
 }
 
+function resolveSquircleRadius(
+  radius: number | string | undefined,
+  custom?: number | ((width: number, height: number) => number)
+): number | ((width: number, height: number) => number) | null {
+  if (custom !== undefined) return custom;
+  if (typeof radius === 'number') return radius > 0 ? radius : 0;
+  if (typeof radius === 'string') {
+    const trimmed = radius.trim();
+    const vminMatch = trimmed.match(/^([0-9.]+)vmin$/);
+    if (vminMatch) {
+      const value = parseFloat(vminMatch[1]);
+      if (Number.isFinite(value)) {
+        return () => getViewportVminPx(value);
+      }
+    }
+    const pxMatch = trimmed.match(/^([0-9.]+)px$/);
+    if (pxMatch) {
+      const value = parseFloat(pxMatch[1]);
+      if (Number.isFinite(value)) return value;
+    }
+  }
+  return null;
+}
+
+function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null): void {
+  if (!ref) return;
+  if (typeof ref === 'function') {
+    ref(value);
+  } else {
+    (ref as React.MutableRefObject<T | null>).current = value;
+  }
+}
+
 /**
  * 四层物理隔离毛玻璃容器：
  * 1. 外层容器仅负责定位、尺寸与 transform 位移缩放；
  * 2. 阴影层仅使用纯 box-shadow；
  * 3. 毛玻璃底壳层为独立无子级兄弟节点，使用纯 CSS border-radius 与 backdrop-filter；
- * 4. 描边层独立绘制内描边与高光；
- * 5. 内容层承载业务子元素并单独接收 opacity 动画。
+ * 4. 描边层与高光层独立绘制（启用 squircle 时描边层切换为 G3 SVG 描边）；
+ * 5. 内容层承载业务子元素并单独接收 opacity 动画（启用 squircle + clipContent 时走 G3 裁剪）。
  */
 export const GlassSurface = forwardRef<HTMLDivElement, GlassSurfaceProps>(
   (
     {
       theme = 'light',
       radius = 24,
+      squircle = false,
+      squircleRadius,
       blurPx = 24,
       saturate = 180,
       surfaceBackground,
@@ -74,8 +118,32 @@ export const GlassSurface = forwardRef<HTMLDivElement, GlassSurfaceProps>(
     const radiusStyle: React.CSSProperties = borderRadius ? { borderRadius } : {};
     const blurValue = `blur(${blurPx}px) saturate(${saturate}%)`;
 
+    const resolvedSquircleRadius = squircle
+      ? resolveSquircleRadius(radius, squircleRadius)
+      : null;
+    const isSquircleActive =
+      squircle &&
+      resolvedSquircleRadius !== null &&
+      (typeof resolvedSquircleRadius === 'function' || resolvedSquircleRadius > 0);
+
+    const g3BorderRef = useRef<HTMLDivElement | null>(null);
+    const g3ContentClipRef = useRef<HTMLDivElement | null>(null);
+
+    useSquircle(g3BorderRef, {
+      radius: resolvedSquircleRadius ?? 0,
+      smoothing: APPLE_SQUIRCLE_SMOOTHING,
+      enabled: isSquircleActive && Boolean(borderColor),
+      border: borderColor ? { width: 1, color: borderColor } : null,
+    });
+
+    useSquircle(g3ContentClipRef, {
+      radius: resolvedSquircleRadius ?? 0,
+      smoothing: APPLE_SQUIRCLE_SMOOTHING,
+      enabled: isSquircleActive && clipContent,
+    });
+
     const borderShadowParts: string[] = [];
-    if (borderColor) {
+    if (borderColor && !isSquircleActive) {
       borderShadowParts.push(`inset 0 0 0 1px ${borderColor}`);
     }
     if (innerHighlight) {
@@ -119,10 +187,21 @@ export const GlassSurface = forwardRef<HTMLDivElement, GlassSurfaceProps>(
           />
         )}
 
+        {isSquircleActive && borderColor && (
+          <div
+            ref={g3BorderRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20"
+          />
+        )}
+
         {overlay}
 
         <div
-          ref={contentRef}
+          ref={(node) => {
+            g3ContentClipRef.current = node;
+            assignRef(contentRef, node);
+          }}
           style={{
             ...(clipContent ? radiusStyle : undefined),
             ...contentStyle,

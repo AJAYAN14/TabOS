@@ -57,6 +57,7 @@ interface MetricRowItem {
 }
 
 const POLL_INTERVAL_MS = 2000;
+const SMALL_ROTATE_INTERVAL_MS = 4000;
 const TAB_SOFT_CAP = 40;
 
 const PREVIEW_STATS: MonitorStats = {
@@ -177,12 +178,14 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
   const isDark = surface.isDark;
   const isGlass = data?.surfaceStyle !== 'solid';
   const isSmall = widthCells <= 1 && heightCells <= 1;
+  const isSmallGrid = isSmall && data?.compactStyle === 'grid';
   const isLarge = heightCells >= 2;
   const inExtension = preview || isExtensionEnv();
 
   const [hasPerm, setHasPerm] = useState<boolean>(preview);
   const [checkedPerm, setCheckedPerm] = useState<boolean>(preview);
   const [stats, setStats] = useState<MonitorStats>(PREVIEW_STATS);
+  const [smallIndex, setSmallIndex] = useState<number>(0);
 
   const prevCpuUsageRef = useRef<SystemCpuUsageSnapshot[] | null>(null);
 
@@ -430,6 +433,72 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
     return list;
   }, [iconColor, isDark, isLarge, stats, t]);
 
+  const itemCount = items.length;
+  useEffect(() => {
+    if (!isSmall || isSmallGrid || itemCount <= 1 || (!preview && !hasPerm)) return;
+
+    let timerId: number | null = null;
+    let wakeDelayId: number | null = null;
+
+    const isInactive = () => document.hidden || (!preview && !isDesktopScreenAwake(screenId));
+
+    const clearWakeDelay = () => {
+      if (wakeDelayId !== null) {
+        window.clearTimeout(wakeDelayId);
+        wakeDelayId = null;
+      }
+    };
+
+    const startRotate = () => {
+      if (timerId !== null || isInactive()) return;
+      timerId = window.setInterval(() => {
+        if (!isInactive()) {
+          setSmallIndex((prev) => (prev + 1) % itemCount);
+        }
+      }, SMALL_ROTATE_INTERVAL_MS);
+    };
+
+    const stopRotate = () => {
+      clearWakeDelay();
+      if (timerId !== null) {
+        window.clearInterval(timerId);
+        timerId = null;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (isInactive()) {
+        stopRotate();
+      } else {
+        startRotate();
+      }
+    };
+
+    startRotate();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    const unsubScreen = preview
+      ? () => {}
+      : subscribeDesktopScreenAwake(screenId, (awake) => {
+          if (!awake || document.hidden) {
+            stopRotate();
+            return;
+          }
+          clearWakeDelay();
+          wakeDelayId = window.setTimeout(() => {
+            wakeDelayId = null;
+            if (!isInactive()) {
+              startRotate();
+            }
+          }, 420);
+        });
+
+    return () => {
+      stopRotate();
+      unsubScreen();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [hasPerm, isSmall, isSmallGrid, itemCount, preview, screenId]);
+
   const glassBackdropStyle: React.CSSProperties | null = isGlass
     ? isDark
       ? {
@@ -508,7 +577,43 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
   }
 
   if (isSmall) {
-    const cpuColor = getUsageColor(stats.cpuPercent, isDark);
+    if (isSmallGrid) {
+      return (
+        <div
+          className={`relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} select-none`}
+          style={shellStyle}
+        >
+          {glassLayer}
+          <div className="relative z-10 grid h-full w-full grid-cols-2 grid-rows-2 place-items-center gap-x-[4cqw] gap-y-[3cqh] p-[7.5cqh]">
+            {items.slice(0, 4).map((item) => (
+              <div
+                key={item.key}
+                className="flex min-w-0 flex-col items-center justify-center gap-[2.5cqh]"
+              >
+                <MetricRing
+                  percent={item.percent}
+                  color={item.color}
+                  trackColor={trackColor}
+                  sizeClass="h-[28cqh] w-[28cqh]"
+                  strokeWidth={7.5}
+                  icon={item.icon}
+                />
+                <span className="text-[8.5cqh] font-medium leading-none tracking-tight tabular-nums">
+                  {item.displayValue}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    const activeItem = items[smallIndex % items.length] ?? items[0];
+    const isPercent = activeItem.displayValue.endsWith('%');
+    const numericText = isPercent
+      ? activeItem.displayValue.slice(0, -1)
+      : activeItem.displayValue;
+    const smallLabel = activeItem.key === 'cpu' ? 'CPU' : activeItem.label;
     return (
       <div
         className={`relative h-full w-full overflow-hidden ${MAC_WIDGET_RADIUS_CLASS} select-none`}
@@ -518,23 +623,25 @@ export const SystemMonitorWidget: React.FC<SystemMonitorWidgetProps> = ({
         <div className="relative z-10 flex h-full w-full flex-col justify-between p-[12cqh]">
           <div className="flex items-start justify-between">
             <MetricRing
-              percent={stats.cpuPercent}
-              color={cpuColor}
+              percent={activeItem.percent}
+              color={activeItem.color}
               trackColor={trackColor}
               sizeClass="h-[38cqh] w-[38cqh]"
               strokeWidth={7}
-              icon={<Cpu className="h-full w-full" style={{ color: iconColor }} strokeWidth={2} />}
+              icon={activeItem.icon}
             />
             <span
               className="pt-[1.5cqh] text-[8.5cqh] font-medium leading-none tracking-wide"
-              style={{ color: subTextColor }}
+              style={{ color: subTextColor, transition: 'opacity 250ms ease' }}
             >
-              CPU
+              {smallLabel}
             </span>
           </div>
           <div className="flex items-baseline leading-none tracking-tight tabular-nums">
-            <span className="text-[24cqh] font-medium">{Math.round(stats.cpuPercent)}</span>
-            <span className="ml-[1cqh] text-[13cqh] font-normal opacity-75">%</span>
+            <span className="text-[24cqh] font-medium">{numericText}</span>
+            {isPercent && (
+              <span className="ml-[1cqh] text-[13cqh] font-normal opacity-75">%</span>
+            )}
           </div>
         </div>
       </div>

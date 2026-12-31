@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useSquircle } from '../../../hooks/useSquircle';
 import {
   ArrowUp,
   Check,
@@ -95,9 +96,13 @@ export const NotesAiPanel: React.FC<NotesAiPanelProps> = ({
     onRunCustom(trimmed);
   };
 
+  const panelShadowCls = systemDark
+    ? 'shadow-[0_18px_48px_rgba(0,0,0,0.5),0_2px_10px_rgba(0,0,0,0.3)]'
+    : 'shadow-[0_16px_42px_rgba(0,0,0,0.12),0_2px_10px_rgba(0,0,0,0.05)]';
+
   const panelCls = systemDark
-    ? 'bg-[#2c2c2e] text-white/92 ring-1 ring-inset ring-white/[0.11] shadow-[0_18px_48px_rgba(0,0,0,0.5),0_2px_10px_rgba(0,0,0,0.3)]'
-    : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.07] shadow-[0_16px_42px_rgba(0,0,0,0.12),0_2px_10px_rgba(0,0,0,0.05)]';
+    ? 'bg-[#2c2c2e] text-white/92 ring-1 ring-inset ring-white/[0.11]'
+    : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.07]';
 
   const inputWrapCls = systemDark
     ? 'bg-white/[0.06] ring-1 ring-inset ring-white/[0.08] focus-within:bg-white/[0.08] focus-within:ring-white/[0.22]'
@@ -126,10 +131,15 @@ export const NotesAiPanel: React.FC<NotesAiPanelProps> = ({
   const dividerCls = systemDark ? 'border-white/[0.07]' : 'border-black/[0.06]';
   const mutedTextCls = systemDark ? 'text-white/44' : 'text-[#8e8e93]';
   const hasOutput = busy || Boolean(resultText);
+  const panelSquircleRef = useSquircle<HTMLDivElement>(null, { radius: 20 });
 
   return (
     <div className="shrink-0 px-5 pb-4 pt-1.5">
-      <div className={`mx-auto w-full max-w-[548px] rounded-[20px] p-3 transition-all ${panelCls}`}>
+      <div className={`mx-auto w-full max-w-[548px] rounded-[20px] ${panelShadowCls}`}>
+      <div
+        ref={panelSquircleRef}
+        className={`w-full rounded-[20px] p-3 transition-all ${panelCls}`}
+      >
         {!aiReady ? (
           <div className="flex items-center justify-between gap-3 px-1 py-0.5 text-[12.5px]">
             <div className="flex min-w-0 items-center gap-2">
@@ -393,6 +403,7 @@ export const NotesAiPanel: React.FC<NotesAiPanelProps> = ({
             )}
           </div>
         )}
+      </div>
       </div>
     </div>
   );

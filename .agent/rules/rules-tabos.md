@@ -11,8 +11,13 @@ description: "TabOS 项目专用开发约束：React 19 + TypeScript + Vite + Ta
 
 ## 1. 开发前置规范与双端统一构建红线（最高执行级别）
 
-0. **开发前必读 `modern-web-guidance`**：
-   - 每一次开始前端功能开发、样式改造或交互修复之前，必须先阅读全局已安装的 `modern-web-guidance` Skill（`C:\Users\AJIAN14\.gemini\config\skills\modern-web-guidance\SKILL.md` 及对应专题指南），遵循现代 Web 标准与最佳实践后再动手编写代码。
+0. **开发前必调 Chrome 扩展与现代 Web 工具链（Skill / MCP / 插件）**：
+   - 每一次开始前端功能开发、样式改造、Chrome MV3 扩展改动、调试或发布准备之前，必须按任务类型优先调用以下已安装的工具与规范后再动手编码：
+     - **`modern-web-guidance` Skill**（`C:\Users\AJIAN14\.gemini\config\skills\modern-web-guidance\SKILL.md`）：凡涉及 HTML/CSS/客户端 JS、交互、无障碍、性能优化或现代 Web/内置 AI API，先检索对应专题指南。
+     - **`chrome-extensions` Skill**（`C:\Users\AJIAN14\.gemini\config\skills\chrome-extensions\SKILL.md`）：凡涉及 `public/manifest.json`、`chrome.*` API、Service Worker（`src/extension/background.ts`）、新标签页/扩展界面或 Chrome Web Store 上架准备，必须先遵循 Manifest V3 最佳实践。
+     - **`retrieving-developer-knowledge` Skill 与 `google-developer-knowledge` MCP Server**：涉及不确定的 `chrome.*` API 签名、Manifest 字段限额或 Chrome Web Store 政策时，优先调用 `search_documents` / `get_documents` / `answer_query` 检索最新官方文档（MCP 未连通时按 Skill 指南使用降级方式）。
+     - **`Chrome DevTools` 插件 Skill 与 `chrome-devtools` MCP Server**（已配置 `--categoryExtensions --autoConnect`）：需要浏览器实机测试、扩展重载、Service Worker/页面调试、无障碍审计（`a11y-debugging`）或内存泄漏排查（`memory-leak-debugging`）时优先调用（每个新浏览器会话需在 `chrome://inspect/#remote-debugging` 允许远程调试）。
+     - **`CHROMEWEBSTORE.md` 维护要求**：当创建或修改 Chrome 扩展权限、隐私数据处理或准备上架发布时，遵循 `chrome-extensions` Skill 规范创建并维护 `CHROMEWEBSTORE.md`（记录权限理由与隐私政策说明）。
 
 1. **双端统一构建必须时刻畅通**：
    - 本项目通过 `npm run build`（即 `tsc --noEmit && vite build && vite build --config vite.background.config.ts`）统一输出到 `dist/`；

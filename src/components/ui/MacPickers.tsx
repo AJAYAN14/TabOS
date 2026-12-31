@@ -14,7 +14,26 @@ import {
 } from '../../engine/calendar';
 import { prefersReducedMotion, sampleAnalyticSpring } from '../../utils/spring';
 import { GENIE_DISMISS_TRANSIENTS_EVENT } from '../../hooks/motion/useGenieWindowManager';
+import { APPLE_SQUIRCLE_SMOOTHING, useSquircle } from '../../hooks/useSquircle';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
+
+const PickerG3Border: React.FC<{ dark: boolean }> = ({ dark }) => {
+  const ref = useSquircle<HTMLDivElement>(null, {
+    radius: 12,
+    smoothing: APPLE_SQUIRCLE_SMOOTHING,
+    border: {
+      width: 1,
+      color: dark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.12)',
+    },
+  });
+  return (
+    <div
+      ref={ref}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-20"
+    />
+  );
+};
 
 const VIEWPORT_PAD = 8;
 const ANCHOR_GAP = 6;
@@ -323,10 +342,11 @@ function usePickerPopover(align: 'start' | 'center' = 'start') {
             backdropFilter: 'blur(24px) saturate(180%)',
             WebkitBackdropFilter: 'blur(24px) saturate(180%)',
             boxShadow: dark
-              ? 'inset 0 0 0 0.5px rgba(255,255,255,0.16), inset 0 0.5px 0 rgba(255,255,255,0.12)'
-              : 'inset 0 0 0 0.5px rgba(0,0,0,0.12), inset 0 0.5px 0 rgba(255,255,255,0.9)',
+              ? 'inset 0 0.5px 0 rgba(255,255,255,0.12)'
+              : 'inset 0 0.5px 0 rgba(255,255,255,0.9)',
           }}
         />
+        <PickerG3Border dark={dark} />
         <div className={`relative flex min-h-0 flex-1 flex-col ${opts.contentClassName ?? ''}`}>
           {content}
         </div>

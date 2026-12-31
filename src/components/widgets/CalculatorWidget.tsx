@@ -79,11 +79,11 @@ export const AppleCalculatorIcon: React.FC<{ className?: string }> = ({
 };
 
 const CALC_KEYS = [
-  ['C', '(', ')', '÷'],
+  ['AC', '%', '÷', '⌫'],
   ['7', '8', '9', '×'],
   ['4', '5', '6', '-'],
   ['1', '2', '3', '+'],
-  ['0', '.', '⌫', '='],
+  ['00', '0', '.', '='],
 ];
 
 export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
@@ -118,6 +118,14 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
   );
   const [isOfflineRate, setIsOfflineRate] = useState(true);
   const [swapRotated, setSwapRotated] = useState(false);
+  const [pressedKey, setPressedKey] = useState<string | null>(null);
+  const pressedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pressedTimerRef.current !== null) window.clearTimeout(pressedTimerRef.current);
+    };
+  }, []);
 
   const mode: CalculatorMode = data.mode ?? 'calc';
   const isDark = surface.isDark;
@@ -183,7 +191,11 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
 
   const pressKey = useCallback(
     (key: string) => {
-      if (key === 'C') {
+      setPressedKey(key);
+      if (pressedTimerRef.current !== null) window.clearTimeout(pressedTimerRef.current);
+      pressedTimerRef.current = window.setTimeout(() => setPressedKey(null), 110);
+
+      if (key === 'AC' || key === 'C') {
         setExpr('0');
         setSubExpr('');
         setEvaluated(false);
@@ -226,10 +238,10 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
         if (evaluated && !isOp && key !== '.') {
           setEvaluated(false);
           setSubExpr('');
-          return key;
+          return key === '00' ? '0' : key;
         }
         setEvaluated(false);
-        if (current === '0' && !isOp && key !== '.') return key;
+        if (current === '0' && !isOp && key !== '.') return key === '00' ? '0' : key;
         return current + key;
       });
     },
@@ -276,7 +288,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
     if (k === 'Escape' || k === 'Delete') {
       e.preventDefault();
       e.stopPropagation();
-      pressKey('C');
+      pressKey('AC');
     }
   };
 
@@ -309,11 +321,11 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
     : '0';
 
   const appleBlue = isDark ? MAC_BLUE_DARK : MAC_BLUE;
+  const accentRed = isDark ? '#ff453a' : '#ff3b30';
+  const opTextColor = isDark ? '#ff5e54' : '#ff3b30';
   const textPrimary = isDark ? 'text-white/95' : 'text-[#1c1c1e]';
-  const textSecondary = isDark ? 'text-white/55' : 'text-[#6c6c70]';
-  const cardBgClass = isDark
-    ? 'bg-white/[0.08] border border-white/[0.06]'
-    : 'bg-black/[0.045] border border-black/[0.04]';
+  const textSecondary = isDark ? 'text-white/60' : 'text-[#5c5f66]';
+  const cardBgClass = isDark ? 'bg-white/[0.08]' : 'bg-[#f4f4f6]';
   const latestHistory = data.history?.[0];
 
   if (is1x1) {
@@ -358,7 +370,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
         onKeyDown={handleWidgetKeyDown}
         onClick={handleOpen}
         style={surfaceStyle}
-        className={`h-full w-full overflow-hidden select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff9500]/55 ${
+        className={`h-full w-full overflow-hidden select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b30]/55 ${
           preview ? '' : 'cursor-pointer'
         } ${MAC_WIDGET_RADIUS_CLASS} ${textPrimary}`}
       >
@@ -414,7 +426,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
       onKeyDown={handleWidgetKeyDown}
       onClick={focusWidget}
       style={surfaceStyle}
-      className={`h-full w-full overflow-hidden select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff9500]/55 ${MAC_WIDGET_RADIUS_CLASS} ${textPrimary}`}
+      className={`h-full w-full overflow-hidden select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b30]/55 ${MAC_WIDGET_RADIUS_CLASS} ${textPrimary}`}
     >
       <div className="flex h-full w-full flex-col justify-between gap-[1.8cqh] p-[4.5cqh]">
         {/* 顶部栏：极简模式胶囊 + 展开窗口按钮 */}
@@ -442,13 +454,14 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
                   focusWidget();
                   switchMode(tab.id);
                 }}
-                className={`whitespace-nowrap rounded-full px-[3.2cqw] py-[0.9cqh] text-[4.1cqh] font-medium transition cursor-pointer ${
+                className={`whitespace-nowrap rounded-full px-[3.2cqw] py-[0.9cqh] text-[4.1cqh] font-medium transition motion-reduce:transition-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b30]/50 ${
                   mode === tab.id
-                    ? 'bg-[#ff9500] text-white shadow-xs'
+                    ? 'text-white'
                     : isDark
                     ? 'text-white/70 hover:text-white'
-                    : 'text-[#6c6c70] hover:text-[#1c1c1e]'
+                    : 'text-[#5c5f66] hover:text-[#1c1c1e]'
                 }`}
+                style={mode === tab.id ? { backgroundColor: accentRed } : undefined}
               >
                 {tab.label}
               </button>
@@ -494,30 +507,37 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
               </div>
             </div>
 
-            {/* 经典 4x5 按键网格 */}
+            {/* 统一 4x5 按键网格：浅底鲜红运算符，仅 = 实心鲜红无发光 */}
             <div className="grid min-h-0 flex-1 grid-cols-4 grid-rows-5 gap-[1.6cqh]">
               {CALC_KEYS.flat().map((key) => {
-                const isOrange = ['+', '-', '×', '÷', '='].includes(key);
-                const isUtility = ['C', '(', ')', '⌫'].includes(key);
+                const isEq = key === '=';
+                const isOp = ['AC', '%', '÷', '⌫', '×', '-', '+'].includes(key);
+                const isPressed = pressedKey === key;
                 return (
                   <button
                     key={key}
                     type="button"
+                    aria-label={key === '⌫' ? t.delete : key}
                     onClick={() => {
                       focusWidget();
                       pressKey(key);
                     }}
-                    className={`flex items-center justify-center rounded-full text-[5.6cqh] font-semibold transition active:scale-95 cursor-pointer ${
-                      isOrange
-                        ? 'bg-[#ff9500] text-white hover:brightness-105'
-                        : isUtility
-                        ? isDark
-                          ? 'bg-white/22 text-white hover:bg-white/28'
-                          : 'bg-black/[0.12] text-[#1c1c1e] hover:bg-black/[0.16]'
+                    className={`flex items-center justify-center rounded-[3.4cqh] text-[5.4cqh] font-semibold transition duration-100 motion-reduce:transition-none active:scale-95 cursor-pointer tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b30]/50 ${
+                      isPressed ? 'scale-95' : ''
+                    } ${
+                      isEq
+                        ? 'text-white hover:opacity-90'
                         : isDark
                         ? 'bg-white/11 text-white hover:bg-white/17'
-                        : 'bg-black/[0.055] text-[#1c1c1e] hover:bg-black/[0.09]'
+                        : 'bg-[#f4f4f6] text-[#1c1c1e] hover:bg-[#e9e9ed]'
                     }`}
+                    style={
+                      isEq
+                        ? { backgroundColor: accentRed }
+                        : isOp
+                        ? { color: opTextColor }
+                        : undefined
+                    }
                   >
                     {key === '⌫' ? <Delete className="h-[5.2cqh] w-[5.2cqh]" /> : key}
                   </button>
@@ -576,6 +596,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
                 />
                 <input
                   type="number"
+                  aria-label={t.calculatorModeUnit}
                   value={inputVal}
                   onChange={(e) => setInputVal(e.target.value)}
                   className="min-w-0 flex-1 bg-transparent text-right text-[8.5cqh] font-semibold tabular-nums outline-none"
@@ -589,7 +610,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
                   setFromUnit(toUnit);
                   setToUnit(fromUnit);
                 }}
-                className={`absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex h-[9.5cqh] w-[9.5cqh] items-center justify-center rounded-full shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] cursor-pointer ${
+                className={`absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex h-[9.5cqh] w-[9.5cqh] items-center justify-center rounded-full shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none cursor-pointer ${
                   swapRotated ? 'rotate-180' : ''
                 } ${isDark ? 'bg-[#2c2c2e] border border-white/15' : 'bg-white border border-black/10'}`}
                 style={{ color: appleBlue }}
@@ -649,6 +670,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
                 />
                 <input
                   type="number"
+                  aria-label={t.calculatorModeCurrency}
                   value={inputVal}
                   onChange={(e) => setInputVal(e.target.value)}
                   className="min-w-0 flex-1 bg-transparent text-right text-[8.5cqh] font-semibold tabular-nums outline-none"
@@ -663,7 +685,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
                   setTargetCur(baseCur);
                   if (!preview) onUpdate?.({ baseCurrency: targetCur, targetCurrency: baseCur });
                 }}
-                className={`absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex h-[9.5cqh] w-[9.5cqh] items-center justify-center rounded-full text-[#34c759] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] cursor-pointer ${
+                className={`absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex h-[9.5cqh] w-[9.5cqh] items-center justify-center rounded-full text-[#34c759] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none cursor-pointer ${
                   swapRotated ? 'rotate-180' : ''
                 } ${isDark ? 'bg-[#2c2c2e] border border-white/15' : 'bg-white border border-black/10'}`}
                 aria-label="Swap"
@@ -699,7 +721,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
               <span className={textSecondary}>
                 1 {baseCur} ≈ {formatCalcNumber(curRate)} {targetCur}
               </span>
-              {isOfflineRate && <span className="text-[#ff9500]">{t.calculatorOfflineRateTip}</span>}
+              {isOfflineRate && <span className="text-[#ff3b30]">{t.calculatorOfflineRateTip}</span>}
             </div>
           </div>
         )}

@@ -29,6 +29,7 @@ import {
 } from '../../../engine/calendar';
 import type { LocaleMessages } from '../../../i18n';
 import { MAC_SYSTEM_FONT } from '../../widgets/widgetTheme';
+import { GlassSurface } from '../../ui/GlassSurface';
 import type {
   CalendarContextMenuState,
   ClipboardEventPayload,
@@ -148,12 +149,27 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
         top: `${menuTop}px`,
         fontFamily: MAC_SYSTEM_FONT,
       }}
-      className={`fixed z-[10140] min-w-[192px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
-        systemDark
-          ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white/92 shadow-[0_18px_36px_rgba(0,0,0,0.52)]'
-          : 'bg-[#f2f2f7]/95 border-black/[0.09] text-[#1c1c1e] shadow-[0_14px_32px_rgba(15,23,42,0.18)]'
-      }`}
+      className="fixed z-[10140] min-w-[192px] select-none"
     >
+      <GlassSurface
+        theme={systemDark ? 'dark' : 'light'}
+        radius={14}
+        squircle
+        blurPx={24}
+        saturate={185}
+        surfaceBackground={
+          systemDark ? 'rgba(44, 44, 46, 0.94)' : 'rgba(242, 242, 247, 0.94)'
+        }
+        borderColor={
+          systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.09)'
+        }
+        shadow={
+          systemDark
+            ? '0 18px 36px rgba(0, 0, 0, 0.52)'
+            : '0 14px 32px rgba(15, 23, 42, 0.18)'
+        }
+        contentClassName={`p-1.5 ${systemDark ? 'text-white/92' : 'text-[#1c1c1e]'}`}
+      >
       {contextMenu.kind === 'date-cell' ? (
         <div className="space-y-0.5">
           <button
@@ -699,6 +715,7 @@ export const CalendarContextMenu: React.FC<CalendarContextMenuProps> = ({
             )}
         </div>
       )}
+      </GlassSurface>
     </div>,
     document.body
   );

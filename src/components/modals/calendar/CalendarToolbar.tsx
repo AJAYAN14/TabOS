@@ -5,6 +5,7 @@ import type { CalendarEvent } from '../../../types';
 import { parseCalendarDateKey } from '../../../engine/calendar';
 import type { LocaleMessages } from '../../../i18n';
 import type { CalendarViewMode } from './calendarModalUtils';
+import { GlassSurface } from '../../ui/GlassSurface';
 
 export interface CalendarSearchResultItem {
   key: string;
@@ -169,12 +170,27 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
           <div
             ref={aiMenuRef}
             style={{ left: `${Math.round(aiMenuRect.left)}px`, top: `${Math.round(aiMenuRect.top)}px` }}
-            className={`fixed z-[10140] w-[208px] rounded-[14px] border p-1.5 backdrop-blur-2xl select-none ${
-              systemDark
-                ? 'bg-[#2c2c2e]/96 border-white/[0.15] text-white shadow-[0_18px_40px_rgba(0,0,0,0.55)]'
-                : 'bg-white/98 border-black/[0.1] text-[#1c1c1e] shadow-[0_16px_36px_rgba(15,23,42,0.18)]'
-            }`}
+            className="fixed z-[10140] w-[208px] select-none"
           >
+            <GlassSurface
+              theme={systemDark ? 'dark' : 'light'}
+              radius={14}
+              squircle
+              blurPx={24}
+              saturate={185}
+              surfaceBackground={
+                systemDark ? 'rgba(44, 44, 46, 0.94)' : 'rgba(255, 255, 255, 0.96)'
+              }
+              borderColor={
+                systemDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.10)'
+              }
+              shadow={
+                systemDark
+                  ? '0 18px 40px rgba(0, 0, 0, 0.55)'
+                  : '0 16px 36px rgba(15, 23, 42, 0.18)'
+              }
+              contentClassName={`p-1.5 ${systemDark ? 'text-white' : 'text-[#1c1c1e]'}`}
+            >
             {[
               {
                 label: t.calendarAiCheckConflicts,
@@ -209,6 +225,7 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
                 <span className="truncate">{item.label}</span>
               </button>
             ))}
+            </GlassSurface>
           </div>,
           document.body
         )}

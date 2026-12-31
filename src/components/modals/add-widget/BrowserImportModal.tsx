@@ -310,6 +310,7 @@ export const BrowserImportModal: React.FC<BrowserImportModalProps> = ({
         ref={browserCardRef}
         theme={isDark ? 'dark' : 'light'}
         radius={26}
+        squircle
         blurPx={26}
         saturate={180}
         surfaceBackground={floatingModalBg}
