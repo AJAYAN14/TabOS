@@ -438,6 +438,7 @@ export function createDefaultState(): PersistedState & {
       aiPetPosition: null,
       aiPetName: '',
       aiPetUserCallName: '',
+      onboardingCompleted: false,
     },
   };
 }
@@ -860,6 +861,10 @@ export function migrateAndNormalizePersistedState(
         typeof migrated.settings?.todoAiAutoApproveSafe === 'boolean'
           ? migrated.settings.todoAiAutoApproveSafe
           : false,
+      onboardingCompleted:
+        typeof migrated.settings?.onboardingCompleted === 'boolean'
+          ? migrated.settings.onboardingCompleted
+          : true,
     },
   };
 }

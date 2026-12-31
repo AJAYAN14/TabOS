@@ -9,6 +9,7 @@ import {
   Palette,
   Search,
   Settings,
+  Sparkles,
   User,
   X,
 } from 'lucide-react';
@@ -95,6 +96,7 @@ interface SettingsModalProps {
   initialTab?: SettingsTab;
   pendingTab?: SettingsTab | null;
   onConsumePendingTab?: () => void;
+  onReplayOnboarding?: () => void;
   onClose: () => void;
 }
 
@@ -124,6 +126,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   initialTab,
   pendingTab = null,
   onConsumePendingTab,
+  onReplayOnboarding,
   onClose,
 }) => {
   const t = useT();
@@ -430,6 +433,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         tab: 'general',
         title: t.settingsDangerSection,
         keywords: `${t.settingsNavGeneral} ${t.resetDesktopLayout} ${t.resetAllData} reset factory clear 重置 清空 恢复默认`,
+      },
+      {
+        id: 'onboarding-guide',
+        tab: 'general',
+        title: t.onboardingReplayLabel,
+        keywords: `${t.settingsNavGeneral} ${t.onboardingReplayLabel} ${t.onboardingReplayDesc} onboarding welcome guide setup tour 引导 欢迎 向导 新手`,
       },
       {
         id: 'mail-config',
@@ -805,6 +814,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       })
                     )}
                   </nav>
+
+                  {import.meta.env.DEV && onReplayOnboarding && (
+                    <div
+                      className={`shrink-0 border-t px-2.5 py-2.5 ${
+                        isDark ? 'border-white/[0.08]' : 'border-black/[0.06]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={onReplayOnboarding}
+                        className={`flex h-[32px] w-full items-center gap-2.5 rounded-[10px] px-2 text-left text-[13px] transition-colors duration-100 cursor-pointer ${
+                          isDark
+                            ? 'text-white/84 hover:bg-white/[0.08] hover:text-white'
+                            : 'text-[#1d1d1f] hover:bg-black/[0.05]'
+                        }`}
+                      >
+                        <SettingsIconBadge
+                          icon={<Sparkles className="h-[13px] w-[13px] text-white" strokeWidth={2.1} />}
+                          iconStyle={SETTINGS_NAV_ICON_STYLES.appearance}
+                          size="sm"
+                        />
+                        <span className="min-w-0 flex-1 truncate">{t.onboardingReplayLabel}</span>
+                        <span
+                          className={`shrink-0 rounded-[5px] px-1.5 py-[1px] text-[9.5px] font-semibold tracking-[0.02em] ${
+                            isDark
+                              ? 'bg-[#0a84ff]/20 text-[#64d2ff]'
+                              : 'bg-[#007aff]/12 text-[#0064dc]'
+                          }`}
+                        >
+                          DEV
+                        </span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </aside>
             </div>
@@ -901,6 +944,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       live24h={live24h}
                       live12h={live12h}
                       onStatusMsg={handleStatusMsg}
+                      onReplayOnboarding={onReplayOnboarding}
                       onClose={onClose}
                     />
                   )}

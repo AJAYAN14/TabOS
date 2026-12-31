@@ -576,4 +576,24 @@ describe('stateCodec', () => {
       expect(restoredItem.data.dates?.[1].title).toBe('纪念日');
     }
   });
+
+  it('keeps onboardingCompleted local-only across cloud serialization and hydration', () => {
+    const local = createDefaultState();
+    local.settings.onboardingCompleted = true;
+
+    const cloud = serializeStateForCloud(local);
+    expect(cloud.settings.onboardingCompleted).toBeUndefined();
+
+    const remoteWithFalse = {
+      ...cloud,
+      settings: { ...cloud.settings, onboardingCompleted: false },
+    };
+    const hydrated = hydrateCloudStateForLocal(remoteWithFalse, local);
+    expect(hydrated?.settings.onboardingCompleted).toBe(true);
+
+    const localFresh = createDefaultState();
+    localFresh.settings.onboardingCompleted = false;
+    const hydratedFresh = hydrateCloudStateForLocal(cloud, localFresh);
+    expect(hydratedFresh?.settings.onboardingCompleted).toBe(false);
+  });
 });

@@ -5,6 +5,7 @@ import {
   AI_PET_MAX_SIZE,
   AI_PET_MIN_SIZE,
   CURRENT_SCHEMA_VERSION,
+  createDefaultState,
   migrateAndNormalizePersistedState,
   normalizePersistedState,
 } from '../slices/persistence';
@@ -162,5 +163,43 @@ describe('persistence migration pipeline', () => {
     expect(reMigrated!.screens[0].layout.find((i) => i.id === 'search-1')?.position).toEqual({ x: 0, y: 0, w: 4, h: 2 });
     expect(reMigrated!.screens[0].layout.find((i) => i.id === 'bm-1')?.position).toEqual({ x: 4, y: 2, w: 1, h: 1 });
     expect(reMigrated!.screens[0].layout.find((i) => i.id === 'cd-large')?.position).toEqual({ x: 8, y: 0, w: 4, h: 2 });
+  });
+
+  it('defaults onboardingCompleted to false for fresh installs and true for legacy saves', () => {
+    const fresh = createDefaultState();
+    expect(fresh.settings.onboardingCompleted).toBe(false);
+
+    const legacy = {
+      version: CURRENT_SCHEMA_VERSION,
+      activeScreenId: 's1',
+      screens: [
+        {
+          id: 's1',
+          name: 'Screen 1',
+          layout: [
+            {
+              id: 'clock-1',
+              position: { x: 0, y: 0, w: 2, h: 2 },
+              data: { type: 'clock', viewType: 'analog' },
+            },
+          ],
+        },
+      ],
+      settings: {},
+    };
+    const migratedLegacy = migrateAndNormalizePersistedState(legacy);
+    expect(migratedLegacy!.settings.onboardingCompleted).toBe(true);
+
+    const explicitFalse = migrateAndNormalizePersistedState({
+      ...legacy,
+      settings: { onboardingCompleted: false },
+    });
+    expect(explicitFalse!.settings.onboardingCompleted).toBe(false);
+
+    const malformed = migrateAndNormalizePersistedState({
+      ...legacy,
+      settings: { onboardingCompleted: 'nope' },
+    });
+    expect(malformed!.settings.onboardingCompleted).toBe(true);
   });
 });

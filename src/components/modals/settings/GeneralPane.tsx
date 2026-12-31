@@ -21,6 +21,7 @@ interface GeneralPaneProps {
   live24h: string;
   live12h: string;
   onStatusMsg: (msg: SettingsStatusMsg | null) => void;
+  onReplayOnboarding?: () => void;
   onClose: () => void;
 }
 
@@ -29,6 +30,7 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
   live24h,
   live12h,
   onStatusMsg,
+  onReplayOnboarding,
   onClose,
 }) => {
   const t = useT();
@@ -150,6 +152,23 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
             variant="bordered"
           />
         </SettingsRow>
+
+        {onReplayOnboarding && (
+          <SettingsRow
+            label={t.onboardingReplayLabel}
+            description={t.onboardingReplayDesc}
+            dark={isDark}
+            divided
+          >
+            <button
+              type="button"
+              onClick={onReplayOnboarding}
+              className={secondaryBtnClass}
+            >
+              {t.onboardingReplayBtn}
+            </button>
+          </SettingsRow>
+        )}
       </SettingsGroup>
 
       <SettingsGroup title={t.settingsBackupSection} dark={isDark}>

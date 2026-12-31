@@ -317,6 +317,42 @@
   src: url("/fonts/san-francisco/SanFranciscoText-HeavyItalic-14.otf") format("opentype");
 }
 
+@font-face {
+  font-family: "TabOS Hello Latin";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/onboarding/hello-latin.woff2") format("woff2");
+  unicode-range: U+61-63, U+65, U+67-6a, U+6c, U+6e-6f, U+72, U+75;
+}
+
+@font-face {
+  font-family: "TabOS Hello SC";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/onboarding/hello-zh.woff2") format("woff2");
+  unicode-range: U+4f60, U+597d;
+}
+
+@font-face {
+  font-family: "TabOS Hello JP";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/onboarding/hello-ja.woff2") format("woff2");
+  unicode-range: U+3053, U+3061, U+306b, U+306f, U+3093;
+}
+
+@font-face {
+  font-family: "TabOS Hello KR";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/onboarding/hello-ko.woff2") format("woff2");
+  unicode-range: U+1102, U+1109, U+110b, U+1112, U+1161, U+1166-1167, U+116d, U+11ab, U+11bc, U+b098, U+b09c, U+b0ad, U+b124, U+b128, U+b139, U+b140, U+b144, U+b155, U+b1e8, U+b1ec, U+b1fd, U+c0ac, U+c0b0, U+c0c1, U+c138, U+c13c, U+c14d, U+c154, U+c158, U+c169, U+c1fc, U+c200, U+c211, U+c544, U+c548, U+c559, U+c5d0, U+c5d4, U+c5e5, U+c5ec, U+c5f0, U+c601, U+c694, U+c698, U+c6a9, U+d558, U+d55c, U+d56d, U+d5e4, U+d5e8, U+d5f9, U+d600, U+d604, U+d615, U+d6a8, U+d6ac, U+d6bd;
+}
+
 :root {
   --font-color: #ffffff;
   --dock-icon-color: #6946ff;
@@ -1266,3 +1302,60 @@ body.tabos-dragging * {
 }
 
 .sls-arrow { display: block; }
+
+dialog.tabos-onboarding-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.tabos-onboarding-dialog::backdrop {
+  background: transparent;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .onboarding-hello-exit {
+    animation: onboardingHelloExit 280ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  .onboarding-greeting-fade {
+    animation: onboardingGreetingIn 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .onboarding-reveal-item {
+    animation: onboardingRevealUp 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes onboardingHelloExit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.96);
+  }
+}
+
+@keyframes onboardingRevealUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes onboardingGreetingIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}

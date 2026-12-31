@@ -103,6 +103,8 @@ import {
 } from './components/modals/WidgetGalleryPanel';
 import { BookmarkEditModal } from './components/modals/BookmarkEditModal';
 import { SettingsModal, type SettingsTab } from './components/modals/SettingsModal';
+import { OnboardingFlow } from './components/onboarding/OnboardingFlow';
+import type { OnboardingFinishAction } from './components/onboarding/onboardingMotion';
 import { TodoModal } from './components/modals/TodoModal';
 import { NotepadModal } from './components/modals/NotepadModal';
 import { HabitsModal } from './components/modals/HabitsModal';
@@ -168,6 +170,7 @@ export const App: React.FC = () => {
   const addScreen = useAppStore((s) => s.addScreen);
   const dock = useAppStore((s) => s.dock);
   const settings = useAppStore((s) => s.settings);
+  const updateSettings = useAppStore((s) => s.updateSettings);
   const editMode = useAppStore((s) => s.editMode);
   const setEditMode = useAppStore((s) => s.setEditMode);
   const systemDark = useSystemDark();
@@ -217,6 +220,7 @@ export const App: React.FC = () => {
     []
   );
   const [widgetGalleryOpen, setWidgetGalleryOpen] = useState(false);
+  const [onboardingReplayOpen, setOnboardingReplayOpen] = useState(false);
   const [replaceWidgetTarget, setReplaceWidgetTarget] = useState<WidgetReplaceTarget | null>(null);
   const prevEditModeRef = useRef(editMode);
   useEffect(() => {
@@ -1739,6 +1743,11 @@ export const App: React.FC = () => {
           initialTab={settingsInitialTab}
           pendingTab={settingsPendingTab}
           onConsumePendingTab={consumeSettingsPendingTab}
+          onReplayOnboarding={() => {
+            setSettingsPendingTab(null);
+            closeGenieWindow('settings');
+            setOnboardingReplayOpen(true);
+          }}
           onClose={() => {
             setSettingsPendingTab(null);
             settingsGenie.onClose();
@@ -2232,6 +2241,23 @@ export const App: React.FC = () => {
         onClose={() => {
           setDesktopSearchClosing(false);
           setDesktopSearchOpen(false);
+        }}
+      />
+
+      <OnboardingFlow
+        open={hydrated && (settings.onboardingCompleted === false || onboardingReplayOpen)}
+        onFinish={(action: OnboardingFinishAction) => {
+          setOnboardingReplayOpen(false);
+          if (settings.onboardingCompleted !== true) {
+            updateSettings({ onboardingCompleted: true });
+          }
+          if (action === 'settings-account') {
+            openSettings('account');
+          } else if (action === 'settings-ai') {
+            openSettings('ai');
+          } else if (action === 'bookmarks') {
+            openAddLibraryModal();
+          }
         }}
       />
 

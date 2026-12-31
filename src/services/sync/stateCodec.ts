@@ -447,6 +447,7 @@ export function serializeStateForCloud(source: PersistedState): PersistedState {
           }
         : undefined,
       aiPetPosition: null,
+      onboardingCompleted: undefined,
     },
   };
 }
@@ -517,6 +518,7 @@ export function hydrateCloudStateForLocal(
           })()
         : localState.settings.ai,
       aiPetPosition: localState.settings.aiPetPosition ?? null,
+      onboardingCompleted: localState.settings.onboardingCompleted ?? true,
     },
   };
 }

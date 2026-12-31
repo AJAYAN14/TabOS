@@ -861,6 +861,7 @@ export interface AppSettings {
   aiPetUserCallName?: string;
   calendarAiAutoApproveSafe?: boolean;
   todoAiAutoApproveSafe?: boolean;
+  onboardingCompleted?: boolean;
 }
 
 export interface UsageStatEntry {

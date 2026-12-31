@@ -1,3 +1,54 @@
+# iPadOS 风格新用户引导界面实现记录
+
+## 目标范围
+参考 iPadOS 新机 Setup Assistant 体验，构建 5 步沉浸式用户引导界面（Hello 欢迎 → 外观与语言 → 壁纸与质感 → AI 伙伴与偏好 → 准备就绪），实现与底层桌面的实时预览联动、老用户零打扰迁移、云同步本地隔离与「设置 → 通用」重放入口。
+
+## 后续迭代（设置入口、圆润字体与三段式开场）
+- **开发阶段快捷入口**：在 [SettingsModal.tsx](file:///e:/Web/TabOS/src/components/modals/SettingsModal.tsx) 左侧导航栏底部增加仅 `import.meta.env.DEV` 可见的「新用户引导（`DEV`）」入口，并在设置搜索索引补录 `onboarding-guide` 关键词。
+- **多语言圆体离线子集**：从 Google Fonts（SIL OFL 1.1）下载 4 款圆润自然开源圆体精简子集 WOFF2 至 `public/fonts/onboarding/`（合计约 18 KB）：`hello-latin.woff2`（`Nunito` 600）、`hello-zh.woff2`（`Huninn` 粉圆体）、`hello-ja.woff2`（`Zen Maru Gothic` 500）、`hello-ko.woff2`（`Jua`）。
+- **三段式开场动画重构**：对比 4 个开源项目后采用 MIT 协议的 `@ncdai/apple-hello-effect` 双笔圆润英文 `hello` 路径（零新增 `motion` 依赖，改用纯 CSS `pathLength="1"` + `stroke-dasharray / stroke-dashoffset` 驱动）。状态机为 `drawing → fading → revealed`：首次进入卡片绝对正中仅绘制渐变 `hello`（第 2 笔带 `opacity: 0` 防提前闪点），写完停顿 `440ms` 后柔和淡出消失，随后顶部栏、圆润多语言问候词、`TabOS` 标题、副标题及底部进度与「开始设置」按钮错峰上浮渐显；支持点击/`Enter`/`Space` 提前跳过开场，从第 2 步返回时不重播，且在 `prefers-reduced-motion` 下直接显示完整内容。
+- **连续渐变接缝修复**：自查发现 `HelloIntroStage` 的 `<linearGradient>` 默认采用 `objectBoundingBox`，会导致双路径 `h1` 与 `h2+ello` 各自重置渐变色在接缝处断层；已改为 `gradientUnits="userSpaceOnUse" x1="8" y1="120" x2="630" y2="80"` 让整词共享一条连续渐变。
+- **切换为 `@jyotirmoydas/apple-hello-effect`**：按用户明确指令放弃自研 `helloGlyphs.ts`，安装依赖 `motion` 与 `cn`（修改了 `package.json` 与 `package-lock.json`），直接引入 `@jyotirmoydas/apple-hello-effect`（[apple-hello-effect.tsx](file:///e:/Web/TabOS/src/components/onboarding/apple-hello-effect.tsx)，共导出 19 种语言组件）。因 `npx shadcn` 交互提示需创建多余的 `components.json`，改用 `npm install motion cn` + 落盘组件文件实现零工程配置污染。`HelloIntroStage` 接入了英语（`hello`）、简体中文（`你好`）、法语（`bonjour`）、德语（`hallo`）、印地语（`नमस्ते`）、阿拉伯语（`مرحبا`）6 枚预览胶囊。
+- **真机排查并修复 4 项动画问题**：
+  1. **清除遗留黄色调试描边**：移除 `apple-hello-effect.tsx` 中全部 4 处 `className="stroke-yellow-400"`（`AppleHelloHindiEffect`、`AppleHelloArabicEffect` 2 处、`AppleHelloBulgarianEffect`），统一跟随主题前景色。
+  2. **修复起笔发灰断墨**：为已启用的 6 个语言组件（`Hindi` / `English` / `Arabic` / `ChineseSimplified` / `French` / `German`）统一收敛每笔 `opacity` 过渡为 `{ duration: 0.04, delay: calc(...) }`。
+  3. **修复长语种（如 `bonjour`）被提前掐断**：调整 6 门语言的 `speed` 与充裕 `fallbackMs`（如 `en`: `0.5 / 2800ms`、`zh`: `0.25 / 3400ms`、`fr`: `0.24 / 3800ms`、`de`: `0.3 / 3100ms`、`hi`: `0.38 / 3000ms`、`ar`: `0.45 / 2600ms`），确保所有笔画完整写出后再淡出。
+  4. **对齐结束后圆体问候大字**：修复 `HelloStep` 的 `defaultIdx`，使 `en/zh/fr/de` 绘完淡出后优先显示同语种圆体问候大字。
+- **已知边界**：`HELLO_GREETINGS` 当前内置 8 语圆体轮播（不含印地语与阿拉伯语），因此 `مرحبا` 与 `नमस्ते` 手写绘完进入 revealed 状态后会回落显示默认的「你好」。
+- **最新验证结果（本轮修复后）**：
+  - `npm run build`（`tsc --noEmit && vite build && vite build --config vite.background.config.ts`）：退出码 0 零错误通过，Web 主包与 Chrome MV3 `background.js` 完整生成。
+  - 引导相关单元测试：`onboardingMotion.test.ts`（3/3）、`persistence.test.ts`（6/6）、`i18n.test.ts`（5/5）、`stateCodec.test.ts`（12/12）合计 4 个文件 / 26 项全部通过。
+  - 浏览器真机复测（浅色 + 深色模式）：`hello`、`你好`、`bonjour`、`مرحبا`、`नमस्ते` 均已逐项验证并抽检截图，笔画实心连贯无灰笔、`bonjour` 结尾完整写出、变音符/元音符无黄色残留、`hello`/`你好`/`bonjour` 绘完正确对应圆体大字，控制台无新增引导或动画运行时报错。
+- **中文「你好」动画逐帧排查与二次修复**：
+  1. **修复起笔隐形闪现**：`opacity: 0.04s` 在 `speed: 0.25` 下占短笔时长 `20%~27%`，实测 `path[1]`/`path[2]` 隐形画到 `17.6%~28.9%` 才突然闪现；已将 `AppleHelloChineseSimplifiedEffect` 全部 9 笔 `opacity` 改为 `duration: 0.001`，并补齐 `strokeLinejoin: "round"`。
+  2. **重算等速时间轴与拐角连续缓动**：原 9 笔未配置 `ease` 且速度相差 2.4 倍（`137` vs `327 px/u`），相连的 `#3→#4`、`#8→#9` 在拐角强制刹停。现按真实弧长统一排布为约 `260 px/u` 等速（基准 `8.87s`，`speed: 0.25` 下约 `2.22s`），独立笔用 `easeInOut`，相连拐点 `#3→#4` 与 `#8→#9` 用互补贝塞尔 `[0.35, 0, 1, 1]` → `[0, 0, 0.65, 1]` 实现零停顿顺滑衔接（保留原 9 条矢量路径不变）。
+  3. **修复淡出提前截断**：`.onboarding-hello-exit` CSS 动画时长为 `280ms`，原 `OnboardingFlow.tsx` 的 `revealTimer` 仅 `240ms` 提前卸载；已对齐至 `290ms`。
+  - **二次验证结果**：`npm run build` 零错误通过；浏览器高频采样（59 帧）确认全部 9 笔在起笔 `prog = 0.015~0.248` 时 `opacity` 均已为 `"1"`（零 `"0.001"` 闪现），`t = 2272ms` 完整绘完，`2489~2738ms` 完整淡出至透明后再切入 `revealed`，控制台无新增报错。
+- **改为「彩色英文开场 + 静态 `SF-Hello` 多语言矢量轮播」**：
+  - 按用户明确指令（选择本地 `D:\Chrome Downloads\SF-Hello-main\SF-Hello-main\SVG\`），从 8 个常用语种 SVG 提取生成 [helloStaticSvgs.ts](file:///e:/Web/TabOS/src/components/onboarding/helloStaticSvgs.ts)（外扩 `padding = 36` 防止圆头笔帽裁切，保留原始 `transform` 与统一 `strokeWidth = 60`）。
+  - 为 `AppleHelloEnglishEffect` 增加可选 `gradient` 属性，采用 `useId()` 生成唯一 ID 的 `gradientUnits="userSpaceOnUse"` 苹果风连续渐变（`#0A84FF → #7B61FF → #FF375F → #FF9F0A`），开场仅播放英文彩色渐变 `hello` 动画。
+  - `HelloStep` 改为静态轮播 8 语种手写 SVG（按 `width * 0.082` 等比保持统一视觉笔粗，自动适配 `currentColor`），移除底部 6 枚重播胶囊并清理 `OnboardingFlow.tsx` 中 `introGlyphId` / `replayIntroGlyph` 等冗余状态。
+  - **顶部光晕割裂修复**：用户截图反馈 `<header>` 下沿存在淡色矩形边界割裂，排查为 `HelloStep` 中局部 `-inset-x-12 -inset-y-8 blur-3xl` 光晕被 `<main>`（`overflow-y-auto overflow-x-hidden`）硬裁剪所致；已移除 `HelloStep` 局部光晕，并将 `HelloIntroStage` 的光晕改为铺满容器、无 `blur` 滤镜边界的无缝 `radial-gradient`。
+
+## 关键设计与取舍
+- **执行策略说明**：本轮同时携带 `/plan` 与 `/goal` 指令，产出 `onboarding_plan.md` 后按连续执行要求直接落地推荐方案 A（iPadOS 居中毛玻璃卡片流 + 5 步极简引导）；全部改动保持最小、可逆、零新增第三方依赖，且未触碰 `public/manifest.json` 与 Service Worker。
+- **老用户零打扰与云同步保护**：新增 `settings.onboardingCompleted?: boolean`。`createDefaultState()` 默认 `false`（全新安装与清空数据后触发），`migrateAndNormalizePersistedState()` 对缺少该字段的存量存档默认补齐 `true`；`stateCodec.ts` 序列化时置为 `undefined`，合并恢复时保留本地状态，避免跨设备覆盖重复弹窗。
+- **G3 超椭圆与毛玻璃物理分层**：严格将居中卡片拆分为外阴影层、纯毛玻璃底壳层（`mac-modal-glass`，首帧 `opacity: 1`）、无 `border` 的 G3 纯底色层（允许浅/深色切换时 React `backgroundColor` 实时过渡）、独立透明 G3 描边层以及独立内容裁剪层。
+- **无障碍与减弱动态效果**：采用原生 `<dialog>` + `showModal()` 并通过 `overscroll-behavior: contain` 阻断背景滚动链；Hello 轮播提供暂停/播放按钮（WCAG 2.2.2）；全部方向性弹簧动画均在 `prefers-reduced-motion` 下退化为短 `opacity` 淡入淡出。
+
+## 偏离与新增边界情况
+- **浅色模式下 G3 `border` 层冻结背景色缺陷修复**：首轮浏览器实测发现将 `backgroundColor` 与 `useSquircle({ border })` 写在同一节点时，切换浅色外观后底色层仍滞留深黑色。已拆分为“无 `border` 的纯底色 G3 层 + 独立透明 G3 描边层”，实测深浅切换瞬间通透锐利。
+- **移动端 Step 3 顶部标题裁剪修复**：原步骤容器使用 `h-full justify-center`，在 375×812 视口内容超出容器高度时导致顶部标题被推出可滚动区。已统一改为 `min-h-full` + 内层 `my-auto` 安全居中。
+- **壁纸缩略图高度对齐修复**：原 `WallpaperThumb` 在 `aspect-[16/10]` 内层配合 `p-[2px]` 和 `loading="lazy"` 出现行内错位。已改为外层锁死 `aspect-[16/10] shrink-0`、内层 `absolute inset-[2px]` 配合 `loading="eager"`，实测 10 张缩略图行内 `top` 与高度 0px 偏差。
+- **焦点与单字孤行优化**：打开后主动聚焦主按钮（`preventScroll: true`），避免默认落到「跳过」显示原生橙色焦点框；并微调 `onboardingAppearanceSubtitle` 与 2×2 能力卡描述消除单字孤行。
+
+## 最终验证结果
+- `npm run build`（`tsc --noEmit && vite build && vite build --config vite.background.config.ts`）：零错误通过，Web 与 Chrome MV3 双端构建产物完整。
+- 单元测试：41/42 个测试文件（501/509 项）通过；新增/修改的 `onboardingMotion.test.ts`（3/3）、`persistence.test.ts`（6/6）、`stateCodec.test.ts`（12/12）、`i18n.test.ts`（5/5）全部绿灯。唯一失败项为工作区既有的 `src/data/__tests__/bookmarkIcons.test.ts`（8 项预置 SVG/图标资产检查），与本轮改动无关。
+- 浏览器实测：已完成桌面端 1440×900 全 5 步、深浅外观与中英文切换、壁纸实时更换与模糊度调节、AI 伙伴互动与配色、完成后刷新不重弹、设置页重放不丢数据，以及移动端 375×812 无横向溢出与顶部完整可滚动复测。
+
+---
+
 # 桌面搜索（Spotlight）胶囊形变打开/关闭动画重构实现记录
 
 ## 目标范围
