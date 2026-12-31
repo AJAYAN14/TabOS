@@ -18,10 +18,10 @@ const QUICK_PROMPT_JELLY_CONFIG: Record<
   AiQuickPromptCategory,
   { component: JellyIcon; color: string }
 > = {
-  calendar: { component: JellyCalendar, color: '#FF602D' },
-  todo: { component: JellyPlan, color: '#977AFF' },
-  note: { component: JellyFile, color: '#339CFF' },
-  habit: { component: JellyActivity, color: '#22CA91' },
+  calendar: { component: JellyCalendar, color: '#FF9500' },
+  todo: { component: JellyPlan, color: '#AF52DE' },
+  note: { component: JellyFile, color: '#007AFF' },
+  habit: { component: JellyActivity, color: '#34C759' },
 };
 
 interface AiWelcomeViewProps {

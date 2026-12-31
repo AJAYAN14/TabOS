@@ -4,6 +4,7 @@ import type { IconStyle, ThemeMode } from '../../../types';
 import { useAppStore } from '../../../store/useAppStore';
 import { FONT_COLOR_SWATCHES } from '../../../data/presets';
 import { useT } from '../../../i18n';
+import { MacSegmentedControl } from '../../ui/Modal';
 import {
   ColorSwatches,
   IconStyleCard,
@@ -200,6 +201,20 @@ export const AppearancePane: React.FC<AppearancePaneProps> = ({ isDark }) => {
       </SettingsGroup>
 
       <SettingsGroup title={t.settingsAppearanceIconSection} dark={isDark}>
+        <SettingsRow label={t.iconLabelsLabel} dark={isDark}>
+          <div className="w-[180px]">
+            <MacSegmentedControl<'show' | 'hide'>
+              value={settings.showIconLabels !== false ? 'show' : 'hide'}
+              onChange={(val) => updateSettings({ showIconLabels: val === 'show' })}
+              dark={isDark}
+              shape="capsule"
+              options={[
+                { id: 'show', label: t.iconLabelsShow },
+                { id: 'hide', label: t.iconLabelsHide },
+              ]}
+            />
+          </div>
+        </SettingsRow>
         <SettingsRow label={t.fontColor} dark={isDark}>
           <ColorSwatches
             colors={FONT_COLOR_SWATCHES}

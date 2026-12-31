@@ -264,7 +264,7 @@ describe('petIdentity', () => {
       '嗨，阿明，我是团子'
     );
     expect(buildAssistantWelcomeTitle({ petName: 'Mochi', userCallName: '', t: en })).toBe(
-      'Hi, I am Mochi'
+      "Hi, I'm Mochi"
     );
   });
 });

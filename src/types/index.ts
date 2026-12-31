@@ -868,6 +868,7 @@ export interface AppSettings {
   theme: ThemeMode;
   widgetStyle?: WidgetStyle;
   iconStyle?: IconStyle;
+  showIconLabels?: boolean;
   changeLogChecked: boolean;
   ai?: AiSettings;
   mail?: MailSettings;

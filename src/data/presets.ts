@@ -256,6 +256,7 @@ export const PRESET_SITES: PresetSite[] = [
 
   // Lifestyle
   { title: '大众点评', url: 'https://www.dianping.com', background: '#FF6633', iconBg: '#ff6633', icon: './static/images/bookmarks/dianping.png', category: 'lifestyle' },
+  { title: '58同城', url: 'https://www.58.com', background: '#FF552E', iconBg: '#ff552e', icon: './static/images/bookmarks/58.svg', category: 'lifestyle' },
   { title: '下厨房', url: 'https://www.xiachufang.com', background: '#DD3915', iconBg: '#ffffff', icon: './static/images/bookmarks/xiachufang.png', category: 'lifestyle' },
   { title: 'Yummly', url: 'https://www.yummly.com', background: '#FF5E57', iconBg: '#e16120', icon: './static/images/bookmarks/yummly.svg', category: 'lifestyle' },
   { title: '贝壳找房', url: 'https://www.ke.com', background: '#3072F6', iconBg: '#3072f6', icon: './static/images/bookmarks/ke.png', category: 'lifestyle' },
@@ -354,14 +355,14 @@ export function getRandomBookmarkColor(): string {
 
 // Exact 8 habit colors from reference (gs)
 export const HABIT_COLORS = [
-  '#E88358',
-  '#E75757',
-  '#0ABDE3',
-  '#10AC84',
-  '#2E86DE',
-  '#8395A7',
-  '#EB3FFF',
-  '#633FFF',
+  '#FF9500',
+  '#FF3B30',
+  '#32ADE6',
+  '#34C759',
+  '#007AFF',
+  '#8E8E93',
+  '#FF2D55',
+  '#AF52DE',
 ];
 
 // Exact 63 habit icons from reference (vs)

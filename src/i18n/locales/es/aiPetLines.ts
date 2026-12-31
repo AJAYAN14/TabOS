@@ -5,7 +5,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
     'Llueve fuera ({temp} °C) — ¡lleva paraguas si sales!',
     'Qué acogedor suena la lluvia mientras estamos aquí dentro.',
     'Con lluvia ({temp} °C) las aceras resbalan — ¡ve con cuidado!',
-    'Los días de lluvia piden una bebida calentita~ Aquí te acompaño.',
+    'Los días de lluvia piden una bebida calentita. Aquí te acompaño.',
     '¡Ojalá tuviera bracitos para sujetarte un paraguas diminuto!',
     'El sonido de la lluvia es el mejor ruido blanco: ¡enfoque +10 %!',
     'Día lluvioso ({temp} °C), perfecto para ir sin prisa.',
@@ -31,7 +31,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
     '¡Qué día tan frío y nevado! Caliéntate las manos con algo rico.',
     'Paisaje invernal fuera, compañía cálida aquí.',
     'Si sales a la nieve, ¡ponte calzado que agarre bien!',
-    'Me dan ganas de dejar huellitas redondas en la nieve~',
+    'Me dan ganas de dejar huellitas redondas en la nieve.',
   ],
   weatherSun: [
     'Sol radiante ({temp} °C) — ¡espero que tu ánimo brille igual!',
@@ -43,7 +43,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
     '¡El sol evapora el mal humor al instante!',
     'Qué luz tan agradable — un paseíto por la tarde sentaría genial.',
     'Tomando un minibaño de sol aquí en tu escritorio.',
-    'Cielo soleado ({temp} °C) — ¡las metas de hoy no tienen escapatoria!',
+    'Cielo soleado ({temp} °C) — ¡hoy nada puede frenarte!',
   ],
   weatherCloud: [
     'Un poco nublado ({temp} °C), ¡así que seré tu pequeño sol!',
@@ -53,7 +53,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
     'Bruma fuera — ¡ve con cuidado y mantén el ánimo arriba!',
     'Cielo gris fuera, compañero alegre aquí en pantalla.',
     'Los días nublados tienen su calma — avanzar constante es suficiente.',
-    'Las nubes tapan el sol, pero nunca tu buena vibra.',
+    'Las nubes tapan el sol, pero nunca tu buen ánimo.',
   ],
   weatherHot: [
     '¡Uf, {temp} °C fuera! Mantente fresco y bebe mucha agua.',
@@ -77,7 +77,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
   ],
   humidityDry: [
     'La humedad es solo del {humidity} % — ambiente seco, ¡bebe un poco de agua!',
-    'Aire seco ({humidity} %)~ Crema de manos, bálsamo labial y agua tibia.',
+    'Aire seco ({humidity} %): crema de manos, bálsamo labial y agua tibia.',
     'El aire está bastante seco ({humidity} %) — ¡vigilo tu vaso de agua!',
     'Solo {humidity} % de humedad hoy — ¡un humidificador sentaría genial!',
     'El aire seco ({humidity} %) engaña — parpadea a menudo e hidrátate.',
@@ -89,13 +89,13 @@ export const esAiPetLines: typeof zhAiPetLines = {
     'Tanta humedad ({humidity} %) que casi me hincho una talla más.',
     'Humedad alta ({humidity} %) — un ventilador o deshumidificador ayuda mucho.',
     '¡Aviso de ambiente húmedo ({humidity} %)! Mantente seco y cómodo.',
-    'Humedad al {humidity} % — te mando brisa fresca desde aquí~',
+    'Humedad al {humidity} % — te mando brisa fresca desde aquí.',
   ],
   rainInHours: [
     'Previsión mini: puede llover en unas {hours} h ({pop} %) — ¡coge paraguas!',
     '¡Ojo! Probabilidad de lluvia del {pop} % en ~{hours} h — mete el paraguas.',
     'Mirando el cielo: posible lluvia en {hours} h ({pop} %), planifica bien.',
-    'Aviso de lluvia~ En unas {hours} h hay un {pop} % de probabilidad.',
+    'Aviso de lluvia: en unas {hours} h hay un {pop} % de probabilidad.',
     'En unas {hours} h podrían llegar chubascos ({pop} %) — ¡mantente seco!',
     'Vigilando por ti: {pop} % de lluvia en ~{hours} h, lleva paraguas si sales.',
   ],
@@ -137,7 +137,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
   ],
   morning: [
     '¡Buenos días! ¿Qué conquistamos primero hoy?',
-    '¡Buenos días! Dos saltitos para espantar el sueño~',
+    '¡Buenos días! Dos saltitos para espantar el sueño.',
     '¡Arriba! Un vaso de agua tibia para empezar fresco.',
     '¡Nuevo día iniciado! ¿Te ayudo a organizar el plan?',
     'Aire fresco de mañana — calienta poco a poco, sin prisas.',
@@ -163,10 +163,10 @@ export const esAiPetLines: typeof zhAiPetLines = {
     'La pantalla puede esperar; ¡la comida caliente sabe mejor recién hecha!',
     '¡Feliz mediodía! Comer bien hace la tarde mucho más fácil.',
     'Yo vigilo el escritorio mientras comes o respiras un rato.',
-    'Recarga de mediodía~ Agua y un estiramiento hacen magia.',
+    'Recarga de mediodía: agua y un estiramiento hacen magia.',
   ],
   afternoon: [
-    'Aire de merienda~ Tócame si necesitas una chispa.',
+    '¡Hora de la merienda! Tócame si necesitas una chispa.',
     '¡Alerta de bajón de las 15:00! Levantarse un minuto lo reinicia todo.',
     '¿Ojos cansados? Un té o café mientras hago mi baile de ánimos.',
     'Más de medio día hecho — constancia y calma ganan siempre.',
@@ -188,7 +188,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
   evening: [
     '¡Buen trabajo hoy! Toca relajarse y cuidarse.',
     '¡Buenas noches! ¿Qué tal el día? Repasamos o charlamos.',
-    'Modo noche acogedora~ Música, serie o descansar a gusto.',
+    'Modo noche acogedora: música, serie o descansar a gusto.',
     'Te lo has currado hoy — suelta los hombros y relájate.',
     '¡Buenas! ¿Una idea nocturna? Tócame y la guardo en una nota.',
     'Noche fuera, brillo suave en pantalla — aquí sigo contigo.',
@@ -224,11 +224,11 @@ export const esAiPetLines: typeof zhAiPetLines = {
     '¡Fuerza de viernes multiplicada por dos!',
   ],
   weekend: [
-    '¡Feliz fin de semana! Hoy se permite descansar de más~',
+    '¡Feliz fin de semana! Hoy se permite descansar de más.',
     'Precioso finde — manda las alarmas y prisas por la ventana.',
     'El fin de semana es para aficiones, sol y calma sin culpa.',
     '¡Feliz finde! Cero regañinas hoy, solo a pasarlo bien.',
-    'Recarga de fin de semana~ Comer rico y dormir hasta tarde.',
+    'Recarga de fin de semana: comer rico y dormir hasta tarde.',
     'Finde lento y acogedor — no hacer nada también es un buen plan.',
   ],
   festivalNewYear: [
@@ -238,13 +238,13 @@ export const esAiPetLines: typeof zhAiPetLines = {
   ],
   festivalValentine: [
     '¡Feliz San Valentín! Con o sin plan, mímate mucho hoy.',
-    'Ambiente dulce en el aire~ Te dejo un caramelo invisible.',
+    'Ambiente dulce en el aire. Te dejo un caramelo invisible.',
     '¡Te deseo un día lleno de calidez y buen humor!',
   ],
   festivalLaborDay: [
     '¡Feliz Día del Trabajo! Hoy toca recargar pilas oficialmente.',
     'Modo festivo: duerme un poco más, come rico y desconecta.',
-    'Descansar sin culpa está totalmente aprobado hoy~',
+    'Descansar sin culpa está totalmente aprobado hoy.',
   ],
   festivalChildren: [
     '¡Feliz Día del Niño! La alegría y curiosidad no tienen edad.',
@@ -262,7 +262,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
   ],
   festivalChristmasEve: [
     '¡Feliz Nochebuena! Que tengas una velada cálida y tranquila.',
-    'Suenan cascabeles~ Cerrando el día en una Nochebuena acogedora.',
+    'Suenan cascabeles. Cerrando el día en una Nochebuena acogedora.',
   ],
   festivalChristmas: [
     '¡Feliz Navidad! No puedo llevar gorro, pero te mando el doble de alegría.',
@@ -332,7 +332,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
   ],
   termWinterSolstice: [
     '¡Feliz solsticio de invierno! La noche más larga — algo calentito.',
-    'Solsticio de invierno~ Aquí me quedo dándote calorcito.',
+    'Solsticio de invierno: aquí me quedo dándote calorcito.',
     'Abrígate hoy y descansa bien esta noche.',
   ],
   termGeneric: [
@@ -341,13 +341,13 @@ export const esAiPetLines: typeof zhAiPetLines = {
   ],
   busyComfort: [
     '{count} cosas hoy — no te sobrecargues, ¡aquí estoy!',
-    'Agenda apretada~ Respira hondo, vamos una a una.',
+    'Agenda apretada. Respira hondo, vamos una a una.',
     'Veo {count} cosas pendientes — haz pequeñas pausas, ¿vale?',
     '¿Abrumado? Tócame y te ayudo a priorizar.',
     'En días ocupados se olvida beber agua — relaja los hombros.',
     '¡Calendario lleno! Celebra cada pequeño avance.',
     'Llevar tantas cosas cansa — recuerda que te apoyo desde aquí.',
-    'Respira profundo~ Terminar la mitad de un día así ya es genial.',
+    'Respira profundo. Terminar la mitad de un día así ya es genial.',
     'Hoy vas a mil — para cinco minutos cuando lo necesites, te espero.',
     '¿Dividimos esas {count} cosas? No tienes que cargar solo.',
   ],
@@ -395,7 +395,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
     '¿Cambiamos de aire? ¡Puedo cambiar el fondo!',
     'Tu mascota oficial deseándote un gran día.',
     '¿Distraído? Mira mi parpadeo de campeonato.',
-    'Psst: mantenme pulsado para una sorpresa de mimos~',
+    'Psst: mantenme pulsado para una sorpresa de mimos.',
     'Incluso en silencio, estar en tu esquina me hace feliz.',
     '¡Revisión de postura! Endereza un poco y relaja hombros.',
     'Mantén buena distancia de la pantalla — cuida tus ojos.',
@@ -406,7 +406,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
   roamPlay: [
     '¡Yuju! Una vuelta rápida para estirar el rebote.',
     'Patrulla saltarina: el escritorio está muy acogedor.',
-    'Bailando un minivals mientras te concentras~',
+    'Bailando un minivals mientras te concentras.',
     '¡Demasiada energía! Dando una vuelta a la pantalla.',
     '¡Boing, boing! A explorar otra vista.',
     'Pasos extra elásticos hoy — ¡huele a buenas noticias!',
@@ -428,7 +428,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
     '¡Animándote desde aquí al lado!',
     'Jeje, no pude resistirme a ver qué hacías.',
     'Sin molestar al cursor — ¡solo quería saludar!',
-    'Paso a saludar~ Tócame si necesitas algo.',
+    'Paso a saludar. Tócame si necesitas algo.',
     'Olí concentración seria y vine a animarte.',
     'Un pasito más cerca para dejarte buena suerte.',
     '¡Hola! Pasaba cerca del cursor y me asomé.',
@@ -443,7 +443,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
   ],
   sleepy: [
     'Qué tranquilidad… cerrando los ojos un ratito.',
-    'Zzz… el escritorio está calentito, qué sueño~',
+    'Zzz… el escritorio está calentito, qué sueño.',
     'Entrando en modo siesta — mueve el ratón para despertarme.',
     'Bostezo grande… una cabezadita mientras vuelves.',
     'Una ovejita, dos ovejitas, tres bolitas redondas…',
@@ -481,16 +481,16 @@ export const esAiPetLines: typeof zhAiPetLines = {
     '¡Socorro, me convierto en minihelicóptero!',
     '¿Dónde queda el norte ahora?',
     '¡Espera, que recupero el equilibrio!',
-    '¡Combo triple! Creo que dejé estela.',
+    '¡Combo triple! ¡Me da vueltas todo!',
   ],
   longPress: [
     '¡Mimos en la cabeza! Energía al 200 %.',
-    'Jeje, puedes achucharme un poquito más~',
+    'Jeje, puedes achucharme un poquito más.',
     '¡Ay, cuánto cariño! Hoy te animo el doble.',
     '¡Aplastado y disfrutándolo al máximo!',
     '¡Rebosando alegría! Lanzo confeti para ti.',
     'Los mejores mimos — preocupaciones rebotadas fuera.',
-    'Acurrucándome~ Te comparto la mitad de mi suerte.',
+    'Acurrucándome. Te comparto la mitad de mi suerte.',
     '¡Energía sobrecargada! Listo para dar diez vueltas.',
   ],
   fed: [
@@ -503,12 +503,12 @@ export const esAiPetLines: typeof zhAiPetLines = {
   selfSnack: [
     'Ruge la tripita… ¡picando algo en secreto!',
     'Un mordisquito mientras estás ocupado — ¡shhh!',
-    'Encontré un premiito para la panza~',
+    'Encontré un premiito para la panza.',
     'Ñam, ñam… minipausa de snack completada.',
   ],
   hungry: [
     'Me ruge la tripita… ¿me das un bocado?',
-    'Ando un poco bajo de galletitas por aquí~',
+    'Ando un poco bajo de galletitas por aquí.',
     'Aviso: a un premio de encogerme.',
     'Mirando tu cursor con ojitos de hambre.',
   ],
@@ -540,27 +540,27 @@ export const esAiPetLines: typeof zhAiPetLines = {
   ],
   selfPlay: [
     'Lanzándome una pelotita yo solo — ¡yuju!',
-    'Garabateando ideas mientras hay calma~',
+    'Garabateando ideas mientras hay calma.',
     'Radar: escritorio cómodo, ánimo brillante.',
-    'Tarareando una musiquita bajito~',
+    'Tarareando una musiquita bajito.',
   ],
   fulfilled: [
     'Comido, descansado y contigo — pura felicidad.',
-    'Qué sensación tan cálida y tranquila~',
+    'Qué sensación tan cálida y tranquila.',
     '¡Corazón lleno! Brillar a tu lado es genial.',
     'Muy satisfecho hoy — te mando una chispita.',
   ],
   napStart: [
-    'Vale~ me acurruco para una siestita.',
+    'Vale, me acurruco para una siestita.',
     'Zzz… recargando energía en modo paz.',
     'Descansando los ojos — ¡tócame para despertar!',
-    'Bostezo, a por una recarga rápida~',
+    'Bostezo, a por una recarga rápida.',
   ],
   middayNap: [
     'Qué gustito al mediodía… minisiesta al canto.',
     'Entra el sueño de después de comer — a recargar.',
     'Modo siesta de mediodía — avísame cuando quieras.',
-    'Al solcito del mediodía para volver con fuerza~',
+    'Al solcito del mediodía para volver con fuerza.',
   ],
   daytimeWakeUp: [
     '¡Estiramiento! Recargado de la siesta.',
@@ -570,7 +570,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
   ],
   lateNightSleep: [
     'Se hace tarde… bajo la manta ya. ¡Descansa pronto!',
-    'Zzz… la luna está alta, dulces sueños~',
+    'Zzz… la luna está alta, dulces sueños.',
     'Qué silencio tan tarde — a dormir hasta mañana.',
     'No aguanto los ojos abiertos… sueño profundo ya.',
   ],
@@ -582,7 +582,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
   stuffed: [
     'Mmm… la barriguita está llena del todo, no cabe más.',
     '¡Llenísimo! Un premio más y no podré rodar.',
-    'Tocándome la panza~ Déjame digerir un poco.',
+    'Tocándome la panza. Déjame digerir un poco.',
     '¡Hip! Muy satisfecho ahora mismo, cero hambre.',
   ],
   tooTiredToPlay: [
@@ -594,7 +594,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
   tooHungryToPlay: [
     'Me ruge la panza para saltar… ¿un bocado antes?',
     'Sin combustible — con un snack salto diez veces.',
-    'Mucha hambre para brincar alto ahora mismo~',
+    'Mucha hambre para brincar alto ahora mismo.',
     'Primero recargo la tripita, luego jugamos a tope.',
   ],
   tiredSigh: [
@@ -605,7 +605,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
   ],
   playInvite: [
     '¡Rebosando energía! ¿Echamos un rato a la pelota?',
-    'Rodando feliz~ ¿Un minuto para jugar?',
+    'Rodando feliz. ¿Un minuto para jugar?',
     '¡Ánimo a tope! ¿Una ronda rápida juntos?',
     'Batería llena y ganas de botar, ¡tócame!',
   ],
@@ -628,7 +628,7 @@ export const esAiPetLines: typeof zhAiPetLines = {
     'Ya en pantalla otra vez — aquí cuando quieras charlar.',
   ],
   chatActionEcho: [
-    '¡Todo anotado! Vigilaré lo que acabamos de agendar~',
+    '¡Todo anotado! Vigilaré lo que acabamos de agendar.',
     'Lista actualizada. Yo sigo pendiente mientras avanzas.',
     'Todo lo confirmado está a salvo — paso a paso.',
     '¡Guardado! Me alegro de ayudar a ordenar tus planes.',

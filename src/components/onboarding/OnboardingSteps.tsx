@@ -618,6 +618,22 @@ export const AppearanceStep: React.FC<CommonStepProps> = ({ isDark }) => {
               />
             </div>
           </GroupedRow>
+          <GroupedRow label={t.iconLabelsLabel} isDark={isDark} divided>
+            <div className="w-[216px]">
+              <MacSegmentedControl<'show' | 'hide'>
+                value={settings.showIconLabels !== false ? 'show' : 'hide'}
+                onChange={(val) =>
+                  updateSettings({ showIconLabels: val === 'show' })
+                }
+                dark={isDark}
+                shape="capsule"
+                options={[
+                  { id: 'show', label: t.iconLabelsShow },
+                  { id: 'hide', label: t.iconLabelsHide },
+                ]}
+              />
+            </div>
+          </GroupedRow>
         </GroupedCard>
       </div>
     </div>

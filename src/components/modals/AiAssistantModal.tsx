@@ -1,11 +1,13 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  MessageSquarePlus,
   PanelLeft,
   Settings,
-  Sparkles,
 } from 'lucide-react';
-import { Modal } from '../ui/Modal';
+import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal';
+import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
+import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
+import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
+import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import { useAppStore } from '../../store/useAppStore';
 import { useAccountDisplay } from '../../hooks/useAccountDisplay';
 import { useToastStore } from '../../store/useToastStore';
@@ -37,6 +39,8 @@ import { useAiAttachments } from './ai-assistant/useAiAttachments';
 import { useAiMenusAndClipboard } from './ai-assistant/useAiMenusAndClipboard';
 import { useAiSessionController } from './ai-assistant/useAiSessionController';
 import { useWelcomeBot } from './ai-assistant/useWelcomeBot';
+
+const getAiModalRadius = () => getViewportVminPx(3);
 
 interface AiAssistantModalProps {
   open: boolean;
@@ -122,6 +126,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   const notes = useAppStore((s) => s.notes);
   const noteFolders = useAppStore((s) => s.noteFolders);
   const accountDisplay = useAccountDisplay();
+  const registerModal = useAppStore((s) => s.registerModal);
+  const unregisterModal = useAppStore((s) => s.unregisterModal);
   const showToast = useToastStore((s) => s.showToast);
 
   const [messages, setMessages] = useState<AiUiMessage[]>([]);
@@ -245,6 +251,79 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   ]);
 
   const showSidebar = session.isFullscreen ? session.sidebarOpen : session.historyOpen;
+  const setFullscreen = session.setIsFullscreen;
+
+  const surfaceRef = useSquircle<HTMLDivElement>(null, {
+    radius: getAiModalRadius,
+    enabled: open && !session.isFullscreen,
+  });
+
+  const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
+    open,
+    onClose,
+    fullscreen: session.isFullscreen,
+    skipEnterAnimation,
+    offsetDamp: 0.24,
+    initialScale: 0.91,
+    response: 0.28,
+    dampingRatio: 1.0,
+    exitDurationMs: 190,
+    animateBackdropOpacity: false,
+  });
+
+  const {
+    isDormantMinimized,
+    hiddenForGenieRef,
+    handleMinimizeClick,
+    genieBackdropClassName,
+    genieDialogClassName,
+  } = useGenieWindowBinding({
+    open,
+    minimized,
+    hiddenForGenie,
+    skipEnterAnimation,
+    dialogRef,
+    backdropRef,
+    dialogElementRef,
+    backdropElementRef,
+    onMinimizeWindow,
+    onClose,
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    registerModal();
+    return () => unregisterModal();
+  }, [open, registerModal, unregisterModal]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !hiddenForGenieRef.current) {
+        requestClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, requestClose, hiddenForGenieRef]);
+
+  const handleToggleFullscreen = () => {
+    const next = !session.isFullscreen;
+    setFullscreen(next);
+    if (next) {
+      session.setSidebarOpen(true);
+    } else {
+      session.setHistoryOpen(false);
+    }
+  };
+
+  const handleToggleSidebar = () => {
+    if (session.isFullscreen) {
+      session.setSidebarOpen((v) => !v);
+    } else {
+      session.setHistoryOpen((v) => !v);
+    }
+  };
 
   const textPrimary = isDark ? 'text-[#f2f2f7]' : 'text-[#1c1c1e]';
   const textSecondary = isDark ? 'text-[#98989d]' : 'text-[#6c6c70]';
@@ -253,8 +332,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   const dividerClass = isDark ? 'divide-white/[0.07]' : 'divide-black/[0.06]';
   const hoverRowClass = isDark ? 'hover:bg-white/[0.05]' : 'hover:bg-[#f2f2f7]';
   const primaryBtnClass = isDark
-    ? 'bg-[#f2f2f7] text-[#1c1c1e] hover:opacity-90'
-    : 'bg-[#1c1c1e] text-white hover:bg-[#363638]';
+    ? 'bg-[#0A84FF] text-white hover:bg-[#1A8DFF]'
+    : 'bg-[#007AFF] text-white hover:bg-[#0070EA]';
   const iconBtnClass = isDark
     ? 'hover:bg-white/[0.08] text-white/70 hover:text-white'
     : 'hover:bg-black/[0.05] text-[#6c6c70] hover:text-[#1c1c1e]';
@@ -268,128 +347,152 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   }
   prevOpenRef.current = open;
 
+  if (!open && !minimized) return null;
+
   return (
-    <Modal
-      open={open}
-      minimized={minimized}
-      onClose={onClose}
-      onMinimizeWindow={onMinimizeWindow}
-      dialogElementRef={dialogElementRef}
-      backdropElementRef={backdropElementRef}
-      hiddenForGenie={hiddenForGenie}
-      skipEnterAnimation={skipEnterAnimation}
-      title={session.currentSessionTitle}
-      useAppWindowSize
-      allowFullscreen
-      onFullscreenChange={(fs) => {
-        session.setIsFullscreen(fs);
-        if (fs) {
-          session.setSidebarOpen(true);
-        } else {
-          session.setHistoryOpen(false);
-        }
+    <div
+      ref={backdropRef}
+      aria-hidden={isDormantMinimized || undefined}
+      inert={isDormantMinimized ? true : undefined}
+      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
+        session.isFullscreen ? 'p-0' : 'p-4'
+      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) requestClose();
       }}
-      surfaceClassName={
-        isDark
-          ? 'bg-[#1c1c1e] text-[#f2f2f7] ring-1 ring-inset ring-white/[0.09]'
-          : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.08]'
-      }
-      headerClassName={
-        isDark
-          ? 'border-b border-white/[0.08] bg-[#1c1c1e]'
-          : 'border-b border-black/[0.06] bg-white'
-      }
-      bodyClassName="!p-0 flex flex-col flex-1 min-h-0"
-      headerLeftExtra={
-        <button
-          type="button"
-          onClick={() =>
-            session.isFullscreen
-              ? session.setSidebarOpen((v) => !v)
-              : session.setHistoryOpen((v) => !v)
-          }
-          aria-label={t.aiAssistantHistory}
-          title={t.aiAssistantHistory}
-          className={`ml-1 flex h-7 w-7 items-center justify-center rounded-lg transition active:scale-95 cursor-pointer ${
-            showSidebar
-              ? isDark
-                ? 'bg-white/[0.1] text-white'
-                : 'bg-black/[0.06] text-[#1c1c1e]'
-              : iconBtnClass
-          }`}
-        >
-          <PanelLeft className="h-3.5 w-3.5" />
-        </button>
-      }
-      headerCenter={
-        <div
-          title={messages.length === 0 ? undefined : session.currentSessionTitle}
-          style={{ animationDelay: '40ms' }}
-          className={`ai-assistant-fade inline-flex min-w-0 items-center gap-1.5 ${
-            session.isFullscreen ? 'max-w-[520px]' : 'max-w-[240px] sm:max-w-[300px]'
-          }`}
-        >
-          {messages.length === 0 && (
-            <Sparkles className={`h-3.5 w-3.5 shrink-0 ${textSecondary}`} />
-          )}
-          <span
-            className={`truncate text-[13px] font-medium tracking-tight ${
-              messages.length === 0 ? textSecondary : textPrimary
-            }`}
-          >
-            {messages.length === 0 ? t.aiAssistantTitle : session.currentSessionTitle}
-          </span>
-        </div>
-      }
-      headerRight={
-        <div
-          style={{ animationDelay: '60ms' }}
-          className="ai-assistant-fade flex shrink-0 items-center gap-0.5 whitespace-nowrap"
-        >
-          <button
-            type="button"
-            onClick={session.handleNewChat}
-            title={t.aiAssistantNewChat}
-            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium transition active:scale-[0.97] cursor-pointer ${iconBtnClass}`}
-          >
-            <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden sm:inline">{t.aiAssistantNewChat}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenAiSettings}
-            title={t.aiSettingsTab}
-            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${iconBtnClass}`}
-          >
-            <Settings className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      }
     >
-      <div className={`relative flex flex-1 min-h-0 overflow-hidden ${isDark ? 'bg-[#1c1c1e]' : 'bg-white'}`}>
-        <AiAssistantSidebar
-          showSidebar={showSidebar}
-          isDark={isDark}
-          lang={lang}
-          t={t}
-          borderClass={borderClass}
-          textSecondary={textSecondary}
-          textSubtle={textSubtle}
-          iconBtnClass={iconBtnClass}
-          historyQuery={session.historyQuery}
-          onHistoryQueryChange={session.setHistoryQuery}
-          sessions={session.sessions}
-          filteredSessions={session.filteredSessions}
-          sessionId={session.sessionId}
-          onClearHistory={() => void session.handleClearHistory()}
-          onSelectSession={session.handleSelectSession}
-          onDeleteSession={(e, id) => void session.handleDeleteSession(e, id)}
-          onOpenAiSettings={onOpenAiSettings}
-        />
+      <div
+        ref={dialogRef}
+        className={`flex will-change-transform ${genieDialogClassName} ${
+          session.isFullscreen
+            ? 'h-screen w-screen'
+            : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]`
+        }`}
+      >
+        <div
+          ref={surfaceRef}
+          data-theme={isDark ? 'dark' : 'light'}
+          style={{ fontFamily: MAC_SYSTEM_FONT }}
+          className={`relative flex min-h-0 flex-1 overflow-hidden ${
+            isDark
+              ? 'bg-[#1e1e1e] text-[#f2f2f7] ring-1 ring-inset ring-white/[0.14]'
+              : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.08]'
+          } ${session.isFullscreen ? 'rounded-none' : 'rounded-[3vmin]'}`}
+        >
+          <MacWindowCornerControls
+            positionClass="left-3 top-[20px]"
+            variant={isDark ? 'dark' : 'light'}
+            onClose={requestClose}
+            onMinimize={handleMinimizeClick}
+            onToggleFullscreen={handleToggleFullscreen}
+            fullscreen={session.isFullscreen}
+          />
 
-        <div className="flex flex-1 min-w-0 flex-col">
-          <div className="flex-1 overflow-y-auto px-5 py-5">
+          <AiAssistantSidebar
+            showSidebar={showSidebar}
+            isDark={isDark}
+            lang={lang}
+            t={t}
+            borderClass={borderClass}
+            textSecondary={textSecondary}
+            textSubtle={textSubtle}
+            iconBtnClass={iconBtnClass}
+            historyQuery={session.historyQuery}
+            onHistoryQueryChange={session.setHistoryQuery}
+            sessions={session.sessions}
+            filteredSessions={session.filteredSessions}
+            sessionId={session.sessionId}
+            onToggleSidebar={handleToggleSidebar}
+            onClearHistory={() => void session.handleClearHistory()}
+            onSelectSession={session.handleSelectSession}
+            onDeleteSession={(e, id) => void session.handleDeleteSession(e, id)}
+            onOpenAiSettings={onOpenAiSettings}
+          />
+
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header
+              className={`grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4 ${
+                messages.length === 0
+                  ? 'border-b-0 bg-transparent'
+                  : isDark
+                  ? 'border-b border-white/[0.08] bg-[#1e1e1e]'
+                  : 'border-b border-black/[0.06] bg-white'
+              }`}
+            >
+              <div className={`flex items-center justify-start gap-1 ${showSidebar ? '' : 'pl-[68px]'}`}>
+                {!showSidebar && (
+                  <button
+                    type="button"
+                    onClick={handleToggleSidebar}
+                    aria-label={t.aiAssistantHistory}
+                    title={t.aiAssistantHistory}
+                    className={`flex h-7 w-7 items-center justify-center rounded-lg transition active:scale-95 cursor-pointer ${iconBtnClass}`}
+                  >
+                    <PanelLeft className="h-3.5 w-3.5" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={session.handleNewChat}
+                  aria-label={t.aiAssistantNewChat}
+                  title={t.aiAssistantNewChat}
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition active:scale-95 cursor-pointer ${
+                    isDark
+                      ? 'text-white hover:bg-white/[0.08]'
+                      : 'text-black hover:bg-black/[0.05]'
+                  }`}
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3.5 w-3.5"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-4-.99L3 20l.99-4.5A8.5 8.5 0 1 1 20 11.5Z" />
+                    <path d="M11.5 8v7" />
+                    <path d="M8 11.5h7" />
+                  </svg>
+                </button>
+              </div>
+
+              <div
+                title={messages.length === 0 ? undefined : session.currentSessionTitle}
+                style={{ animationDelay: '40ms' }}
+                className={`ai-assistant-fade inline-flex min-w-0 items-center ${
+                  session.isFullscreen ? 'max-w-[520px]' : 'max-w-[240px] sm:max-w-[300px]'
+                }`}
+              >
+                <span
+                  className={`truncate text-[13px] font-semibold tracking-[-0.015em] ${textPrimary}`}
+                >
+                  {messages.length === 0 ? t.aiAssistantTitle : session.currentSessionTitle}
+                </span>
+              </div>
+
+              <div
+                style={{ animationDelay: '60ms' }}
+                className="ai-assistant-fade flex shrink-0 items-center justify-end gap-0.5 whitespace-nowrap"
+              >
+                <button
+                  type="button"
+                  onClick={onOpenAiSettings}
+                  title={t.aiSettingsTab}
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${iconBtnClass}`}
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </header>
+
+            <div className="flex-1 overflow-y-auto px-5 pb-5 pt-2">
             <div className="mx-auto flex min-h-full w-full max-w-[1060px] flex-col">
               {messages.length === 0 ? (
                 <AiWelcomeView
@@ -541,6 +644,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           onOpenAiSettings={onOpenAiSettings}
         />
       )}
-    </Modal>
+        </div>
+      </div>
   );
 };

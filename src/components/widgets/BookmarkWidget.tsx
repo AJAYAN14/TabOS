@@ -48,6 +48,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
   const openCase = useAppStore((s) => s.settings.openCase);
   const fontColor = useAppStore((s) => s.settings.fontColor);
   const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
+  const showIconLabels = useAppStore((s) => s.settings.showIconLabels !== false);
   const setEditMode = useAppStore((s) => s.setEditMode);
   const recordUsage = useAppStore((s) => s.recordUsage);
   const [imgFailed, setImgFailed] = useState(false);
@@ -212,7 +213,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
         )}
       </div>
 
-      {!compact && (
+      {!compact && showIconLabels && (
         <span
           className="pointer-events-none w-full px-1 truncate text-center font-medium leading-[16px] h-[16px]"
           style={{

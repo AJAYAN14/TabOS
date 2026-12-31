@@ -1,6 +1,17 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  JellyActivity,
+  JellyCloud,
+  JellyKnowledge,
+  JellyMemory,
+  JellyMoon,
+  JellySparkles,
+  type JellyHandle,
+  type JellyIcon,
+} from 'madeofjelly';
+import { prefersReducedMotion } from '../../utils/spring';
 import type { HabitItem, HabitReminder, HabitTimeframe } from '../../types';
 import { HABIT_COLORS, HABIT_ICONS } from '../../data/presets';
 import { useAppStore, uid } from '../../store/useAppStore';
@@ -13,6 +24,7 @@ import {
   getHabitsSummaryStats,
   getHabitStreak,
   getRecentHabitDays,
+  inferHabitAppearance,
 } from '../../engine/habits';
 import { useT } from '../../i18n';
 import {
@@ -36,6 +48,29 @@ import {
 } from '../widgets/HabitsWidget';
 
 const getHabitModalRadius = () => getViewportVminPx(3);
+
+interface HabitTemplatePreset {
+  id: string;
+  titleZh: string;
+  titleEn: string;
+  timeframe: HabitTimeframe;
+  dayPeriod: number;
+  weekDays: number[];
+  monthDays: number[];
+  hours: number;
+  minutes: number;
+  jellyIcon: JellyIcon;
+  jellyColor: string;
+}
+
+const EMPTY_HABIT_TEMPLATES: readonly HabitTemplatePreset[] = [
+  { id: 'water', titleZh: '喝水 8 杯', titleEn: 'Drink 8 glasses', timeframe: 'day', dayPeriod: 1, weekDays: [0, 1, 2, 3, 4], monthDays: [1], hours: 9, minutes: 0, jellyIcon: JellyCloud, jellyColor: '#32ADE6' },
+  { id: 'read', titleZh: '阅读 30 分钟', titleEn: 'Read 30 mins', timeframe: 'day', dayPeriod: 1, weekDays: [0, 1, 2, 3, 4], monthDays: [1], hours: 21, minutes: 0, jellyIcon: JellyKnowledge, jellyColor: '#34C759' },
+  { id: 'run', titleZh: '运动 / 拉伸', titleEn: 'Workout / Stretch', timeframe: 'week', dayPeriod: 1, weekDays: [0, 2, 4, 6], monthDays: [1], hours: 19, minutes: 30, jellyIcon: JellyActivity, jellyColor: '#FF9500' },
+  { id: 'meditate', titleZh: '冥想呼吸', titleEn: 'Meditation', timeframe: 'day', dayPeriod: 1, weekDays: [0, 1, 2, 3, 4], monthDays: [1], hours: 8, minutes: 0, jellyIcon: JellySparkles, jellyColor: '#AF52DE' },
+  { id: 'sleep', titleZh: '23:30 前早睡', titleEn: 'Sleep by 23:30', timeframe: 'day', dayPeriod: 1, weekDays: [0, 1, 2, 3, 4], monthDays: [1], hours: 23, minutes: 0, jellyIcon: JellyMoon, jellyColor: '#5856D6' },
+  { id: 'vocab', titleZh: '背单词 20 个', titleEn: 'Learn 20 words', timeframe: 'week', dayPeriod: 1, weekDays: [0, 1, 2, 3, 4], monthDays: [1], hours: 12, minutes: 30, jellyIcon: JellyMemory, jellyColor: '#007AFF' },
+];
 
 interface HabitFormDraft {
   mode: 'create' | 'edit';
@@ -227,6 +262,8 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
   const [errors, setErrors] = useState<{ title?: string; schedule?: string }>({});
   const [notifDenied, setNotifDenied] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [emptyView, setEmptyView] = useState<'hero' | 'templates'>('hero');
+  const templateJellyRefs = useRef<Partial<Record<string, JellyHandle | null>>>({});
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
   const savedScrollTopRef = useRef<number | null>(null);
   const suppressDraftFadeRef = useRef(false);
@@ -300,6 +337,7 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
         setIconPickerOpen(false);
         setErrors({});
         setNotifDenied(false);
+        setEmptyView('hero');
       }
     }
     return () => unregisterModal();
@@ -346,6 +384,20 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
     };
   }, [open, contextMenu, iconPickerOpen, draft, requestClose, hiddenForGenieRef]);
 
+  useEffect(() => {
+    if (!open || habits.length > 0 || emptyView !== 'templates' || prefersReducedMotion()) {
+      return;
+    }
+    const timers = EMPTY_HABIT_TEMPLATES.map((tpl, idx) =>
+      window.setTimeout(() => {
+        templateJellyRefs.current[tpl.id]?.play();
+      }, 100 + idx * 75)
+    );
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [open, habits.length, emptyView]);
+
   const recent14 = useMemo(() => getRecentHabitDays(14, new Date(), lang), [lang]);
   const recent7 = useMemo(() => recent14.slice(7), [recent14]);
   const stats = useMemo(() => getHabitsSummaryStats(habits), [habits]);
@@ -390,6 +442,28 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
       weekDays: [0, 1, 2, 3, 4],
       monthDays: [1],
       reminders: [{ id: uid('rem'), hours: 9, minutes: 0 }],
+    });
+  };
+
+  const openCreateFromTemplate = (tpl: HabitTemplatePreset) => {
+    suppressDraftFadeRef.current = false;
+    requestNotificationPermission().then((granted) => {
+      setNotifDenied(!granted);
+    });
+    const title = isZh ? tpl.titleZh : tpl.titleEn;
+    const appearance = inferHabitAppearance(tpl.titleZh);
+    setErrors({});
+    setDraft({
+      mode: 'create',
+      title,
+      description: '',
+      icon: appearance.icon,
+      color: appearance.color,
+      timeframe: tpl.timeframe,
+      dayPeriod: tpl.dayPeriod,
+      weekDays: [...tpl.weekDays],
+      monthDays: [...tpl.monthDays],
+      reminders: [{ id: uid('rem'), hours: tpl.hours, minutes: tpl.minutes }],
     });
   };
 
@@ -494,15 +568,17 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
           style={{ fontFamily: MAC_SYSTEM_FONT }}
           className={`relative flex min-h-0 flex-1 flex-col overflow-hidden ${
             systemDark
-              ? 'bg-[#000000]/96 text-white ring-1 ring-inset ring-white/[0.12]'
-              : 'bg-[#f2f2f7]/96 text-[#1c1c1e] ring-1 ring-inset ring-black/[0.08]'
+              ? 'bg-[#1e1e1e] text-white/92 ring-1 ring-inset ring-white/[0.14]'
+              : 'bg-white text-[#1c1c1e] ring-1 ring-inset ring-black/[0.08]'
           } ${fullscreen ? 'rounded-none' : 'rounded-[3vmin]'}`}
         >
           <header
-            className={`grid grid-cols-[1fr_auto_1fr] items-center h-[52px] px-5 shrink-0 backdrop-blur-2xl border-b ${
-              systemDark
-                ? 'border-white/[0.08] bg-[#1c1c1e]/82'
-                : 'border-black/[0.06] bg-[#f2f2f7]/86'
+            className={`grid grid-cols-[1fr_auto_1fr] items-center h-[52px] px-5 shrink-0 ${
+              habits.length === 0
+                ? 'bg-transparent border-b-0'
+                : systemDark
+                ? 'border-b border-white/[0.08] bg-[#1e1e1e]/88 backdrop-blur-2xl'
+                : 'border-b border-black/[0.06] bg-white/90 backdrop-blur-2xl'
             }`}
           >
             <div className="flex items-center justify-start">
@@ -531,29 +607,216 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
             </div>
           </header>
 
-          <div ref={bodyScrollRef} className="flex-1 min-h-0 overflow-y-auto p-6">
+          <div
+            ref={bodyScrollRef}
+            className={`flex-1 min-h-0 overflow-y-auto ${
+              habits.length === 0 ? 'flex flex-col p-0' : 'p-6'
+            }`}
+          >
             {habits.length === 0 ? (
-              <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-4">
-                <div
-                  className={`flex h-14 w-14 items-center justify-center rounded-full ${fillSoft} ${textSecondary}`}
-                >
-                  <Plus className="h-6 w-6" />
+              emptyView === 'hero' ? (
+                <div className="relative flex flex-1 flex-col justify-between overflow-hidden px-7 pb-9 pt-4 sm:px-14 sm:pb-11 sm:pt-6">
+                  <div
+                    className={`pointer-events-none select-none absolute -right-14 top-1/2 -translate-y-1/2 ${
+                      systemDark ? 'opacity-35' : 'opacity-30'
+                    }`}
+                  >
+                    <HabitTripleRings
+                      todayPct={22}
+                      weekPct={24}
+                      streakPct={23}
+                      isDark={systemDark}
+                      size={fullscreen ? 380 : 340}
+                    />
+                  </div>
+
+                  <div className="relative z-10 my-auto max-w-[420px]">
+                    <h3 className="text-[28px] sm:text-[30px] font-semibold tracking-[-0.028em] leading-[1.32]">
+                      {isZh ? (
+                        <>
+                          好习惯不靠意志力，
+                          <br />
+                          靠每天一点点可见的节奏。
+                        </>
+                      ) : (
+                        <>
+                          Good habits aren’t willpower,
+                          <br />
+                          they’re a visible daily rhythm.
+                        </>
+                      )}
+                    </h3>
+
+                    <p
+                      className={`mt-3.5 max-w-[360px] text-[13px] leading-[1.7] ${textSecondary}`}
+                    >
+                      {isZh
+                        ? '现在还没有正在追踪的习惯。先创建一个极小的目标，或从常用模板里挑一个开始。'
+                        : 'No habits yet. Start with a tiny goal, or pick one from common templates.'}
+                    </p>
+
+                    <div className="mt-8 flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={openCreate}
+                        className={`rounded-full px-5 py-2.5 text-[13px] font-medium text-white transition active:scale-95 cursor-pointer ${
+                          systemDark
+                            ? 'bg-[#0a84ff] hover:bg-[#1a8dff]'
+                            : 'bg-[#007aff] hover:bg-[#0070ea]'
+                        }`}
+                      >
+                        {t.habitEmptyCreateFirst}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEmptyView('templates')}
+                        className={`rounded-full px-4 py-2.5 text-[13px] font-medium transition active:scale-95 cursor-pointer ${fillSoft} ${fillSoftHover}`}
+                      >
+                        {isZh ? '浏览常用模板' : 'Browse templates'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`relative z-10 mt-8 grid max-w-[460px] grid-cols-3 gap-6 border-t pt-6 ${borderCls}`}
+                  >
+                    <div>
+                      <div className="text-[12px] font-semibold">
+                        {isZh ? '每日三环' : 'Triple rings'}
+                      </div>
+                      <div className={`mt-0.5 text-[12px] ${textTertiary}`}>
+                        {isZh ? '一眼看清今日进度' : 'Daily progress at a glance'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[12px] font-semibold">
+                        {isZh ? '14 天热力' : '14-day grid'}
+                      </div>
+                      <div className={`mt-0.5 text-[12px] ${textTertiary}`}>
+                        {isZh ? '连续打卡不中断' : 'Keep your streak alive'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[12px] font-semibold">
+                        {isZh ? '多时段提醒' : 'Reminders'}
+                      </div>
+                      <div className={`mt-0.5 text-[12px] ${textTertiary}`}>
+                        {isZh ? '按天 / 周 / 月调度' : 'Daily, weekly or monthly'}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <p className={`text-sm ${textSecondary}`}>
-                  {t.habitEmptyList}
-                </p>
-                <button
-                  type="button"
-                  onClick={openCreate}
-                  className={`rounded-full px-5 py-2 text-[13px] font-medium text-white transition active:scale-95 cursor-pointer ${
-                    systemDark
-                      ? 'bg-[#0a84ff] hover:bg-[#0a84ff]'
-                      : 'bg-[#007aff] hover:bg-[#007aff]'
-                  }`}
-                >
-                  {t.newHabit}
-                </button>
-              </div>
+              ) : (
+                <div className="flex flex-1 flex-col justify-between px-7 pb-8 pt-2 sm:px-10 sm:pb-9">
+                  <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setEmptyView('hero')}
+                        className={`mb-2 inline-flex cursor-pointer items-center gap-1 text-xs font-medium hover:underline ${textSecondary}`}
+                      >
+                        {isZh ? '← 返回' : '← Back'}
+                      </button>
+                      <h3 className="text-[20px] font-semibold tracking-tight">
+                        {isZh ? '选一个常见习惯开始' : 'Pick a habit template'}
+                      </h3>
+                      <p className={`mt-1 text-xs ${textSecondary}`}>
+                        {isZh
+                          ? '点击任意模板即可带入默认频率与提醒时间，随时可微调。'
+                          : 'Click any preset to prefill schedule and reminder time.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={openCreate}
+                      className={`shrink-0 self-start rounded-full px-4 py-2 text-xs font-medium text-white transition active:scale-95 cursor-pointer sm:self-auto ${
+                        systemDark
+                          ? 'bg-[#0a84ff] hover:bg-[#1a8dff]'
+                          : 'bg-[#007aff] hover:bg-[#0070ea]'
+                      }`}
+                    >
+                      {isZh ? '+ 自定义新建' : '+ Custom habit'}
+                    </button>
+                  </div>
+
+                  <div className="my-auto grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3">
+                    {EMPTY_HABIT_TEMPLATES.map((tpl) => {
+                      const tplTitle = isZh ? tpl.titleZh : tpl.titleEn;
+                      const JellyComp = tpl.jellyIcon;
+                      const scheduleText = `${formatHabitScheduleLabel(
+                        {
+                          timeframe: tpl.timeframe,
+                          dayPeriod: tpl.dayPeriod,
+                          weekDays: tpl.weekDays,
+                          monthDays: tpl.monthDays,
+                        },
+                        lang
+                      )} · ${formatHabitReminderTime(
+                        { hours: tpl.hours, minutes: tpl.minutes },
+                        timeFormat
+                      )}`;
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => openCreateFromTemplate(tpl)}
+                          onMouseEnter={() => {
+                            if (!prefersReducedMotion()) {
+                              templateJellyRefs.current[tpl.id]?.play();
+                            }
+                          }}
+                          className={`flex cursor-pointer flex-col gap-3 rounded-[18px] p-4 text-left transition active:scale-[0.98] ${
+                            systemDark
+                              ? 'bg-white/[0.06] hover:bg-white/[0.10]'
+                              : 'bg-[#f5f5f7] hover:bg-[#ededf0]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span
+                              className="flex h-10 w-10 items-center justify-center rounded-full"
+                              style={{
+                                backgroundColor: hexToRgba(
+                                  tpl.jellyColor,
+                                  systemDark ? 0.2 : 0.12
+                                ),
+                              }}
+                            >
+                              <JellyComp
+                                ref={(el) => {
+                                  templateJellyRefs.current[tpl.id] = el;
+                                }}
+                                size={22}
+                                color={tpl.jellyColor}
+                                trigger="manual"
+                                sound="off"
+                              />
+                            </span>
+                            <span
+                              className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium text-white shadow-xs ${
+                                systemDark ? 'bg-[#0A84FF]' : 'bg-[#007AFF]'
+                              }`}
+                            >
+                              {isZh ? '+ 使用' : '+ Use'}
+                            </span>
+                          </div>
+                          <div>
+                            <div className="text-[14px] font-semibold">{tplTitle}</div>
+                            <div className={`mt-0.5 text-xs tabular-nums ${textTertiary}`}>
+                              {scheduleText}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className={`mt-6 border-t pt-5 text-xs ${borderCls} ${textTertiary}`}>
+                    {isZh
+                      ? '点击模板后将打开预填好的新建表单，确认保存即刻生成第一张习惯卡片。'
+                      : 'Selecting a template opens the prefilled form for quick review.'}
+                  </div>
+                </div>
+              )
             ) : (
               <div
                 className={`grid gap-6 items-stretch ${

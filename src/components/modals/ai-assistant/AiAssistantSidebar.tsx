@@ -1,5 +1,5 @@
 import React from 'react';
-import { History, MessageSquare, Search, Settings, Trash2 } from 'lucide-react';
+import { History, MessageSquare, PanelLeft, Search, Settings, Trash2 } from 'lucide-react';
 import type { AiChatSession } from '../../../platform/aiSessions';
 import type { useT } from '../../../i18n';
 import { CollapsibleSidebar } from '../../ui/CollapsibleSidebar';
@@ -18,6 +18,7 @@ interface AiAssistantSidebarProps {
   sessions: AiChatSession[];
   filteredSessions: AiChatSession[];
   sessionId: string;
+  onToggleSidebar: () => void;
   onClearHistory: () => void;
   onSelectSession: (sess: AiChatSession) => void;
   onDeleteSession: (e: React.MouseEvent, id: string) => void;
@@ -38,6 +39,7 @@ export const AiAssistantSidebar: React.FC<AiAssistantSidebarProps> = ({
   sessions,
   filteredSessions,
   sessionId,
+  onToggleSidebar,
   onClearHistory,
   onSelectSession,
   onDeleteSession,
@@ -47,9 +49,26 @@ export const AiAssistantSidebar: React.FC<AiAssistantSidebarProps> = ({
     <CollapsibleSidebar
       open={showSidebar}
       widthClass="w-[248px]"
-      className={`${borderClass} ${isDark ? 'bg-[#1c1c1f]' : 'bg-[#f2f2f7]'}`}
+      className={
+        isDark
+          ? 'border-white/[0.08] bg-[#262629]'
+          : 'border-black/[0.07] bg-[#f2f2f7]'
+      }
+      innerClassName="relative select-none"
     >
-        <div className="p-3 pb-2">
+        <header className="flex h-[52px] shrink-0 items-center justify-end px-3">
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            aria-label={t.aiAssistantHistory}
+            title={t.aiAssistantHistory}
+            className={`flex h-7 w-7 items-center justify-center rounded-lg transition active:scale-95 cursor-pointer ${iconBtnClass}`}
+          >
+            <PanelLeft className="h-3.5 w-3.5" />
+          </button>
+        </header>
+
+        <div className="px-3 pb-2">
           <div className="relative">
             <Search
               className={`pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${textSubtle}`}

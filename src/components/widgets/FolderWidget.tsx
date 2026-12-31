@@ -152,6 +152,7 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
 }) => {
   const fontColor = useAppStore((s) => s.settings.fontColor);
   const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
+  const showIconLabels = useAppStore((s) => s.settings.showIconLabels !== false);
   const appearance = getIconTileAppearance(iconStyle);
   const iconBoxRef = useRef<HTMLDivElement | null>(null);
   const folderSurfaceRef = useRef<HTMLDivElement | null>(null);
@@ -221,7 +222,7 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
         </div>
       </div>
 
-      {!compact && (
+      {!compact && showIconLabels && (
         <span
           className={`pointer-events-none w-full px-1 truncate text-center font-medium leading-[16px] h-[16px] ${labelVisibilityClass}`}
           style={{

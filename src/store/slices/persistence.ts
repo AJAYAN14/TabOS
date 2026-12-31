@@ -421,6 +421,7 @@ export function createDefaultState(lang: SupportedLang = 'zh-CN'): PersistedStat
       theme: 'auto',
       widgetStyle: 'solid',
       iconStyle: 'default',
+      showIconLabels: true,
       changeLogChecked: true,
       ai: {
         platform: 'openai',
@@ -830,6 +831,7 @@ export function migrateAndNormalizePersistedState(
           : 'auto',
       widgetStyle: 'solid',
       iconStyle: migrated.settings?.iconStyle === 'dark' ? 'dark' : 'default',
+      showIconLabels: migrated.settings?.showIconLabels !== false,
       background: (() => {
         const mergedBg = {
           ...defaultStateSnapshot.settings.background,

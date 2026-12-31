@@ -410,6 +410,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         keywords: `${t.settingsNavAppearance} ${t.iconStyleLabel} ${t.iconStyleDefault} ${t.iconStyleDark} icon style theme`,
       },
       {
+        id: 'icon-labels',
+        tab: 'appearance',
+        title: t.iconLabelsLabel,
+        keywords: `${t.settingsNavAppearance} ${t.iconLabelsLabel} ${t.iconLabelsShow} ${t.iconLabelsHide} icon label text show hide 图标 文字 有字 无字`,
+      },
+      {
         id: 'font-color',
         tab: 'appearance',
         title: t.fontColor,

@@ -7,6 +7,7 @@ import { useT } from '../../i18n';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { getMacWidgetRadiusPx, useSquircle } from '../../hooks/useSquircle';
+import { useAppStore } from '../../store/useAppStore';
 import { useToastStore } from '../../store/useToastStore';
 import { WidgetErrorBoundary } from '../ui/WidgetErrorBoundary';
 import { ScreenIdContext } from './app/useScreenPager';
@@ -33,6 +34,7 @@ interface DraggableItemProps {
   cellSize: number;
   gap: number;
   editMode: boolean;
+  showIconLabels: boolean;
   systemDark: boolean;
   isLayoutAnimating: boolean;
   isEditingTarget?: boolean;
@@ -60,6 +62,7 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
   cellSize,
   gap,
   editMode,
+  showIconLabels,
   systemDark,
   isLayoutAnimating,
   isEditingTarget = false,
@@ -380,7 +383,9 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
                 isSmallIcon
                   ? {
                       left: 'calc(50% - var(--icon-size, 56px) / 2 - 7px)',
-                      top: 'calc(50% - var(--icon-size, 56px) / 2 - (var(--icon-label-gap, 5px) + 16px) / 2 - 7px)',
+                      top: showIconLabels
+                        ? 'calc(50% - var(--icon-size, 56px) / 2 - (var(--icon-label-gap, 5px) + 16px) / 2 - 7px)'
+                        : 'calc(50% - var(--icon-size, 56px) / 2 - 7px)',
                     }
                   : undefined
               }
@@ -490,6 +495,7 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
 }) => {
   const { cellSize, gap, topInset, gridBottomOffset } = useGridMetrics();
   const systemDark = useSystemDark();
+  const showIconLabels = useAppStore((s) => s.settings.showIconLabels !== false);
   const t = useT();
 
   const { setNodeRef: setGridDropRef } = useDroppable({
@@ -607,6 +613,7 @@ export const ScreenGrid: React.FC<ScreenGridProps> = React.memo(({
             cellSize={cellSize}
             gap={gap}
             editMode={editMode}
+            showIconLabels={showIconLabels}
             systemDark={systemDark}
             isLayoutAnimating={hasPreviewLayout}
             isEditingTarget={editingItemId === item.id}

@@ -49,6 +49,7 @@ export const FolderModal: React.FC<FolderModalProps> = ({
   const modalRadius = getFolderModalRadiusPx(cellSize);
   const getTargetRadiusPx = useCallback(() => modalRadius, [modalRadius]);
   const editMode = useAppStore((s) => s.editMode);
+  const showIconLabels = useAppStore((s) => s.settings.showIconLabels !== false);
   const setEditMode = useAppStore((s) => s.setEditMode);
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
@@ -357,7 +358,9 @@ export const FolderModal: React.FC<FolderModalProps> = ({
                                   }}
                                   style={{
                                     right: 'calc(50% - var(--icon-size, 56px) / 2 - 7px)',
-                                    top: 'calc(50% - var(--icon-size, 56px) / 2 - (var(--icon-label-gap, 5px) + 16px) / 2 - 7px)',
+                                    top: showIconLabels
+                                      ? 'calc(50% - var(--icon-size, 56px) / 2 - (var(--icon-label-gap, 5px) + 16px) / 2 - 7px)'
+                                      : 'calc(50% - var(--icon-size, 56px) / 2 - 7px)',
                                   }}
                                   className="absolute z-30 flex h-[21px] w-[21px] items-center justify-center rounded-full bg-[#e5e5ea]/90 text-[#3a3a3c] backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.24)] transition hover:bg-white cursor-pointer"
                                   aria-label="Remove"

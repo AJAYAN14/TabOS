@@ -34,7 +34,7 @@ export const frWeather: typeof zhWeather = {
   weatherPrecipUnavailable: 'Pas de données minute par minute',
   weatherPrecipNoRain: 'Pas de pluie dans les 2 h',
   weatherPrecipLater: '+2 h',
-  weatherWindScaleUnit: 'Niv.',
+  weatherWindScaleUnit: 'Bft',
   weatherDetailSlotTitle: 'Module info 1×1',
   weatherSlotOverview: 'Aperçu',
   weatherSlotMetrics: 'Indicateurs',
@@ -193,6 +193,6 @@ export const frWeather: typeof zhWeather = {
   weatherAvgTodayHighMid: '. Max aujourd’hui : ',
   weatherAvgPrecipSummaryPrefix: 'Précipitations mensuelles moyennes : ',
   weatherAvgMonthlyTitle: 'Moyennes mensuelles',
-  weatherAvgMonthUnit: 'M',
+  weatherAvgMonthUnit: 'mois',
   weatherAvgSourcePrefix: 'Données climatiques historiques : Open-Meteo (',
 };
