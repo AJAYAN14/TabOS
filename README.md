@@ -1,5 +1,23 @@
 <div align="center">
 
+<p>
+  <strong>简体中文</strong>
+  &nbsp;·&nbsp;
+  <a href="./docs/README.zh-TW.md">繁體中文</a>
+  &nbsp;·&nbsp;
+  <a href="./docs/README.en.md">English</a>
+  &nbsp;·&nbsp;
+  <a href="./docs/README.ja.md">日本語</a>
+  &nbsp;·&nbsp;
+  <a href="./docs/README.ko.md">한국어</a>
+  &nbsp;·&nbsp;
+  <a href="./docs/README.fr.md">Français</a>
+  &nbsp;·&nbsp;
+  <a href="./docs/README.de.md">Deutsch</a>
+  &nbsp;·&nbsp;
+  <a href="./docs/README.es.md">Español</a>
+</p>
+
 # TabOS
 
 **以 macOS 为主、融合部分 iPadOS 交互体验的 Chrome 新标签页仪表盘**
