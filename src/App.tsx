@@ -51,6 +51,7 @@ import { useScreenPager } from './components/desktop/app/useScreenPager';
 import { useDesktopDnd } from './components/desktop/app/useDesktopDnd';
 import {
   getScreenItemLabel,
+  removeDockItemWithUndo,
   removeScreenItemWithUndo,
   removeScreenWithUndo,
   unstackWidgetWithUndo,
@@ -217,6 +218,8 @@ export const App: React.FC = () => {
   const commitGridLayout = useAppStore((s) => s.commitGridLayout);
   const mergeBookmarkIntoTarget = useAppStore((s) => s.mergeBookmarkIntoTarget);
   const moveScreenBookmarkToDockFolder = useAppStore((s) => s.moveScreenBookmarkToDockFolder);
+  const moveDockBookmarkToFolder = useAppStore((s) => s.moveDockBookmarkToFolder);
+  const createFolderWithDockBookmark = useAppStore((s) => s.createFolderWithDockBookmark);
   const updateBookmarkInFolder = useAppStore((s) => s.updateBookmarkInFolder);
   const mergeWidgetsIntoStack = useAppStore((s) => s.mergeWidgetsIntoStack);
   const mergeWidgetsIntoStackAcrossScreens = useAppStore(
@@ -267,6 +270,7 @@ export const App: React.FC = () => {
     screenId: string;
     itemId: string;
     label: string;
+    dockId?: string;
     folderLocation?: 'grid' | 'dock';
     folderId?: string;
     childId?: string;
@@ -288,12 +292,11 @@ export const App: React.FC = () => {
     x: number;
     y: number;
   } | null>(null);
-  const [iconContextMenu, setIconContextMenu] = useState<{
-    screenId: string;
-    itemId: string;
-    x: number;
-    y: number;
-  } | null>(null);
+  const [iconContextMenu, setIconContextMenu] = useState<
+    | { location: 'grid'; screenId: string; itemId: string; x: number; y: number }
+    | { location: 'dock'; dockId: string; x: number; y: number }
+    | null
+  >(null);
   const [activeTodoModal, setActiveTodoModal] = useState<WidgetTargetRef | null>(null);
   const [todoPendingTargetNonce, setTodoPendingTargetNonce] = useState(0);
   const [activeNotepadWidgetId, setActiveNotepadWidgetId] = useState<WidgetTargetRef | null>(null);
@@ -1668,17 +1671,37 @@ export const App: React.FC = () => {
           .map((other) => ({ id: other.id, label: getWidgetDisplayLabel(other) }))
       : [];
 
-  const activeIconContextScreen = iconContextMenu
-    ? screens.find((sc) => sc.id === iconContextMenu.screenId) ?? null
-    : null;
-  const activeIconContextItem = activeIconContextScreen
-    ? activeIconContextScreen.layout.find((i) => i.id === iconContextMenu!.itemId) ?? null
-    : null;
+  const activeIconContextScreen =
+    iconContextMenu?.location === 'grid'
+      ? screens.find((sc) => sc.id === iconContextMenu.screenId) ?? null
+      : null;
+  const activeIconContextDockItem =
+    iconContextMenu?.location === 'dock'
+      ? dock.find((d) => d.id === iconContextMenu.dockId) ?? null
+      : null;
+  const activeIconContextItem: ScreenItem | null =
+    iconContextMenu?.location === 'dock'
+      ? activeIconContextDockItem
+        ? {
+            id: activeIconContextDockItem.id,
+            position: { x: 0, y: 0, w: 1, h: 1 },
+            data: activeIconContextDockItem.data,
+          }
+        : null
+      : activeIconContextScreen && iconContextMenu?.location === 'grid'
+      ? activeIconContextScreen.layout.find((i) => i.id === iconContextMenu.itemId) ?? null
+      : null;
+  const folderListScreen =
+    iconContextMenu?.location === 'grid' ? activeIconContextScreen : activeScreen;
   const iconFolderTargets =
-    activeIconContextScreen && activeIconContextItem
+    activeIconContextItem
       ? [
-          ...activeIconContextScreen.layout
-            .filter((other) => other.id !== activeIconContextItem.id && other.data.type === 'folder')
+          ...(folderListScreen?.layout ?? [])
+            .filter(
+              (other) =>
+                (iconContextMenu?.location !== 'grid' || other.id !== activeIconContextItem.id) &&
+                other.data.type === 'folder'
+            )
             .map((other) => ({
               id: other.id,
               location: 'grid' as const,
@@ -1688,7 +1711,11 @@ export const App: React.FC = () => {
                   : t.folderTitle,
             })),
           ...dock
-            .filter((d) => d.data.type === 'folder')
+            .filter(
+              (d) =>
+                d.data.type === 'folder' &&
+                (iconContextMenu?.location !== 'dock' || d.id !== iconContextMenu.dockId)
+            )
             .map((d) => ({
               id: d.id,
               location: 'dock' as const,
@@ -1745,7 +1772,17 @@ export const App: React.FC = () => {
       if (useAppStore.getState().openModalCount > 0 || isDraggingRef.current) return;
       setContextMenuPos(null);
       setWidgetContextMenu(null);
-      setIconContextMenu({ screenId, itemId: item.id, x, y });
+      setIconContextMenu({ location: 'grid', screenId, itemId: item.id, x, y });
+    },
+    []
+  );
+
+  const handleOpenDockIconMenu = useCallback(
+    (dockId: string, x: number, y: number) => {
+      if (useAppStore.getState().openModalCount > 0 || isDraggingRef.current) return;
+      setContextMenuPos(null);
+      setWidgetContextMenu(null);
+      setIconContextMenu({ location: 'dock', dockId, x, y });
     },
     []
   );
@@ -1958,6 +1995,7 @@ export const App: React.FC = () => {
               setEditingBookmark({ location: 'dock', dockId, data: found.data });
             }
           }}
+          onOpenItemMenu={handleOpenDockIconMenu}
           onOpenAddModal={openAddLibraryModal}
           onOpenSettings={() => openSettings()}
         />
@@ -2037,6 +2075,17 @@ export const App: React.FC = () => {
           replaceBookmarkTarget={replaceBookmarkTarget}
           onSelectReplaceBookmark={(nextBookmarkData) => {
             if (!replaceBookmarkTarget) return;
+            if (replaceBookmarkTarget.dockId) {
+              updateDockBookmark(replaceBookmarkTarget.dockId, nextBookmarkData);
+              useToastStore.getState().showToast({
+                message: t.toastReplacedItem
+                  .replace('{from}', replaceBookmarkTarget.label)
+                  .replace('{to}', nextBookmarkData.title),
+                variant: 'success',
+              });
+              setReplaceBookmarkTarget(null);
+              return;
+            }
             if (
               replaceBookmarkTarget.folderLocation &&
               replaceBookmarkTarget.folderId &&
@@ -2585,6 +2634,16 @@ export const App: React.FC = () => {
         onClose={() => setIconContextMenu(null)}
         onEditBookmark={(targetItem) => {
           if (iconContextMenu && targetItem.data.type === 'bookmark') {
+            if (iconContextMenu.location === 'dock') {
+              const targetDockId = iconContextMenu.dockId;
+              setIconContextMenu(null);
+              setEditingBookmark({
+                location: 'dock',
+                dockId: targetDockId,
+                data: targetItem.data,
+              });
+              return;
+            }
             const targetScreenId = iconContextMenu.screenId;
             setIconContextMenu(null);
             setEditingBookmark({
@@ -2597,6 +2656,26 @@ export const App: React.FC = () => {
         }}
         onReplaceBookmark={(targetItem) => {
           if (iconContextMenu && targetItem.data.type === 'bookmark') {
+            if (iconContextMenu.location === 'dock') {
+              const targetDockId = iconContextMenu.dockId;
+              const escapedId =
+                typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+                  ? CSS.escape(targetDockId)
+                  : targetDockId.replace(/["\\]/g, '\\$&');
+              const cardEl = document.querySelector<HTMLElement>(
+                `[data-dock-item-id="${escapedId}"]`
+              );
+              const originRect = getUnscaledElementOriginRect(cardEl);
+              setIconContextMenu(null);
+              setReplaceBookmarkTarget({
+                screenId: activeScreenId,
+                itemId: targetDockId,
+                dockId: targetDockId,
+                label: targetItem.data.title || targetItem.data.url,
+              });
+              openAddLibraryModal(originRect, 'external');
+              return;
+            }
             const targetScreenId = iconContextMenu.screenId;
             const escapedId =
               typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
@@ -2615,6 +2694,16 @@ export const App: React.FC = () => {
         }}
         onMoveToFolder={(targetItem, folderId, location) => {
           if (iconContextMenu && targetItem.data.type === 'bookmark') {
+            if (iconContextMenu.location === 'dock') {
+              const targetDockId = iconContextMenu.dockId;
+              setIconContextMenu(null);
+              moveDockBookmarkToFolder(
+                targetDockId,
+                folderId,
+                location === 'dock' ? 'dock' : 'grid'
+              );
+              return;
+            }
             const targetScreenId = iconContextMenu.screenId;
             setIconContextMenu(null);
             if (location === 'dock') {
@@ -2626,6 +2715,12 @@ export const App: React.FC = () => {
         }}
         onCreateFolderWithBookmark={(targetItem) => {
           if (iconContextMenu && targetItem.data.type === 'bookmark') {
+            if (iconContextMenu.location === 'dock') {
+              const targetDockId = iconContextMenu.dockId;
+              setIconContextMenu(null);
+              createFolderWithDockBookmark(targetDockId, t.defaultSelectedFolderTitle);
+              return;
+            }
             const targetScreenId = iconContextMenu.screenId;
             const targetScreen = screens.find((sc) => sc.id === targetScreenId);
             setIconContextMenu(null);
@@ -2655,9 +2750,12 @@ export const App: React.FC = () => {
           setEditMode(!editMode);
         }}
         onRemoveItem={(targetItem) => {
-          if (iconContextMenu) {
-            removeScreenItemWithUndo(iconContextMenu.screenId, targetItem.id);
+          if (!iconContextMenu) return;
+          if (iconContextMenu.location === 'dock') {
+            removeDockItemWithUndo(iconContextMenu.dockId);
+            return;
           }
+          removeScreenItemWithUndo(iconContextMenu.screenId, targetItem.id);
         }}
       />
 

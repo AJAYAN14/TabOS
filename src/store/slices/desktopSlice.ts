@@ -904,6 +904,72 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
         };
       }),
 
+    moveDockBookmarkToFolder: (dockId, folderId, targetLocation) =>
+      commit((s) => {
+        if (targetLocation === 'dock' && dockId === folderId) return {};
+        const dragged = s.dock.find((d) => d.id === dockId);
+        if (!dragged || dragged.data.type !== 'bookmark') return {};
+        const bmData = dragged.data;
+
+        if (targetLocation === 'dock') {
+          const target = s.dock.find((d) => d.id === folderId);
+          if (!target || target.data.type !== 'folder') return {};
+          return {
+            dock: s.dock
+              .filter((d) => d.id !== dockId)
+              .map((d) =>
+                d.id === folderId && d.data.type === 'folder'
+                  ? {
+                      ...d,
+                      data: {
+                        ...d.data,
+                        items: [...d.data.items, { id: uid('fbm'), data: bmData }],
+                      },
+                    }
+                  : d
+              ),
+          };
+        }
+
+        const hasTarget = s.screens.some((sc) =>
+          sc.layout.some((it) => it.id === folderId && it.data.type === 'folder')
+        );
+        if (!hasTarget) return {};
+        return {
+          dock: s.dock.filter((d) => d.id !== dockId),
+          screens: s.screens.map((sc) => ({
+            ...sc,
+            layout: sc.layout.map((it) =>
+              it.id === folderId && it.data.type === 'folder'
+                ? {
+                    ...it,
+                    data: {
+                      ...it.data,
+                      items: [...it.data.items, { id: uid('fbm'), data: bmData }],
+                    },
+                  }
+                : it
+            ),
+          })),
+        };
+      }),
+
+    createFolderWithDockBookmark: (dockId, title) =>
+      commit((s) => {
+        const target = s.dock.find((d) => d.id === dockId);
+        if (!target || target.data.type !== 'bookmark') return {};
+        const folderData: FolderData = {
+          type: 'folder',
+          title,
+          items: [{ id: uid('fbm'), data: target.data }],
+        };
+        return {
+          dock: s.dock.map((d) =>
+            d.id === dockId ? { ...d, data: folderData } : d
+          ),
+        };
+      }),
+
     updateDockBookmark: (dockId, patch) =>
       commit((s) => ({
         dock: s.dock.map((d) =>

@@ -195,4 +195,7 @@ export const frWeather: typeof zhWeather = {
   weatherAvgMonthlyTitle: 'Moyennes mensuelles',
   weatherAvgMonthUnit: 'mois',
   weatherAvgSourcePrefix: 'Données climatiques historiques : Open-Meteo (',
+  weatherRefreshAll: 'Tout actualiser',
+  weatherMoveUp: 'Monter',
+  weatherMoveDown: 'Descendre',
 };

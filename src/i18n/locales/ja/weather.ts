@@ -195,4 +195,7 @@ export const jaWeather: typeof zhWeather = {
   weatherAvgMonthlyTitle: '月間平均',
   weatherAvgMonthUnit: '月',
   weatherAvgSourcePrefix: '過去の気候データ：Open-Meteo（',
+  weatherRefreshAll: 'すべて更新',
+  weatherMoveUp: '上へ移動',
+  weatherMoveDown: '下へ移動',
 };

@@ -17,6 +17,7 @@ import { BookmarkEditModal } from './BookmarkEditModal';
 import { IconContextMenu } from '../desktop/IconContextMenu';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import { removeBookmarkFromFolderWithUndo } from '../../utils/undoableDesktop';
+import { DesktopIconHoverTooltipContext } from '../../utils/desktopItemLabel';
 
 const FOLDER_COLS = 4;
 const FOLDER_ROWS = 3;
@@ -349,12 +350,20 @@ export const FolderModal: React.FC<FolderModalProps> = ({
                                 draggingId === child.id ? 'opacity-40' : ''
                               } ${editMode ? 'edit-jiggle-bookmark' : ''}`}
                             >
-                              <BookmarkWidget
-                                data={child.data}
-                                editMode={editMode}
-                                titleColor="#ffffff"
-                                onEdit={() => setEditingChild({ id: child.id, data: child.data })}
-                              />
+                              <DesktopIconHoverTooltipContext.Provider
+                                value={
+                                  !showIconLabels && !editMode && !draggingId
+                                    ? child.data.title?.trim() || undefined
+                                    : undefined
+                                }
+                              >
+                                <BookmarkWidget
+                                  data={child.data}
+                                  editMode={editMode}
+                                  titleColor="#ffffff"
+                                  onEdit={() => setEditingChild({ id: child.id, data: child.data })}
+                                />
+                              </DesktopIconHoverTooltipContext.Provider>
 
                               {editMode && (
                                 <button

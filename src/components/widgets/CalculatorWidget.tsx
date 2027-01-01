@@ -189,7 +189,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
     (key: string) => {
       setPressedKey(key);
       if (pressedTimerRef.current !== null) window.clearTimeout(pressedTimerRef.current);
-      pressedTimerRef.current = window.setTimeout(() => setPressedKey(null), 110);
+      pressedTimerRef.current = window.setTimeout(() => setPressedKey(null), 180);
 
       if (key === 'AC' || key === 'C') {
         setExpr('0');
@@ -426,8 +426,8 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
                       focusWidget();
                       pressKey(key);
                     }}
-                    className={`flex items-center justify-center rounded-[3.4cqh] text-[5.4cqh] font-semibold transition duration-100 motion-reduce:transition-none active:scale-95 cursor-pointer tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b30]/50 ${
-                      isPressed ? 'scale-95' : ''
+                    className={`flex items-center justify-center text-[5.4cqh] font-semibold transition-[border-radius,transform,background-color,color,opacity] duration-240 ease-[cubic-bezier(0.34,1.35,0.64,1)] motion-reduce:transition-none hover:rounded-[3.4cqh] focus-visible:rounded-[3.4cqh] active:rounded-[3.4cqh] active:scale-95 cursor-pointer tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b30]/50 ${
+                      isPressed ? 'rounded-[3.4cqh] scale-95' : 'rounded-[8cqh]'
                     } ${
                       isEq
                         ? 'text-white hover:opacity-90'

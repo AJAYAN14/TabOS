@@ -110,6 +110,12 @@ export interface DesktopSlice {
     itemId: string,
     dockFolderId: string
   ) => void;
+  moveDockBookmarkToFolder: (
+    dockId: string,
+    folderId: string,
+    targetLocation: 'grid' | 'dock'
+  ) => void;
+  createFolderWithDockBookmark: (dockId: string, title: string) => void;
   updateDockBookmark: (dockId: string, patch: Partial<BookmarkData>) => void;
   removeDockItem: (dockId: string) => void;
   reorderDock: (fromId: string, toId: string) => void;

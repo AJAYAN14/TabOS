@@ -375,7 +375,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
   const flashPressedKey = useCallback((key: string) => {
     setPressedKey(key);
     if (pressedTimerRef.current !== null) window.clearTimeout(pressedTimerRef.current);
-    pressedTimerRef.current = window.setTimeout(() => setPressedKey(null), 110);
+    pressedTimerRef.current = window.setTimeout(() => setPressedKey(null), 180);
   }, []);
 
   const pressKey = useCallback(
@@ -847,8 +847,8 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
             type="button"
             aria-label={key === '⌫' ? t.delete : key}
             onClick={() => pressConvKey(key)}
-            className={`flex h-[48px] sm:h-[52px] items-center justify-center rounded-2xl text-[18px] font-semibold transition duration-100 motion-reduce:transition-none active:scale-95 cursor-pointer tabular-nums ${focusRingClass} ${
-              isPressed ? 'scale-95' : ''
+            className={`flex h-[48px] sm:h-[52px] items-center justify-center text-[18px] font-semibold transition-[border-radius,transform,background-color,color,opacity] duration-240 ease-[cubic-bezier(0.34,1.35,0.64,1)] motion-reduce:transition-none hover:rounded-2xl focus-visible:rounded-2xl active:rounded-2xl active:scale-95 cursor-pointer tabular-nums ${focusRingClass} ${
+              isPressed ? 'rounded-2xl scale-95' : 'rounded-[24px] sm:rounded-[26px]'
             } ${
               isEq
                 ? 'text-white hover:opacity-92'
@@ -1949,13 +1949,16 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                       {currentSciPageKeys.flat().map((key) => {
                         const isSecond = key === '2nd';
                         const isAngle = key === 'ANGLE';
+                        const isPressed = pressedKey === key;
                         const label = isAngle ? angleUnit.toUpperCase() : key;
                         return (
                           <button
                             key={key}
                             type="button"
                             onClick={() => pressKey(key)}
-                            className={`flex flex-col items-center justify-center rounded-2xl text-[13.5px] font-medium transition active:scale-95 cursor-pointer ${
+                            className={`flex flex-col items-center justify-center text-[13.5px] font-medium transition-[border-radius,transform,background-color,color,opacity] duration-240 ease-[cubic-bezier(0.34,1.35,0.64,1)] motion-reduce:transition-none hover:rounded-2xl focus-visible:rounded-2xl active:rounded-2xl active:scale-95 cursor-pointer ${
+                              isPressed ? 'rounded-2xl scale-95' : 'rounded-[36px]'
+                            } ${
                               isSecond && sciPage === 1
                                 ? 'text-white shadow-xs'
                                 : isAngle
@@ -2001,8 +2004,8 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                         type="button"
                         aria-label={key === '⌫' ? t.delete : key}
                         onClick={() => pressKey(key)}
-                        className={`flex items-center justify-center rounded-2xl text-[18px] font-semibold transition duration-100 motion-reduce:transition-none active:scale-95 cursor-pointer tabular-nums ${focusRingClass} ${
-                          isPressed ? 'scale-95' : ''
+                        className={`flex items-center justify-center text-[18px] font-semibold transition-[border-radius,transform,background-color,color,opacity] duration-240 ease-[cubic-bezier(0.34,1.35,0.64,1)] motion-reduce:transition-none hover:rounded-2xl focus-visible:rounded-2xl active:rounded-2xl active:scale-95 cursor-pointer tabular-nums ${focusRingClass} ${
+                          isPressed ? 'rounded-2xl scale-95' : 'rounded-[36px]'
                         } ${
                           isEq
                             ? 'text-white hover:opacity-92'

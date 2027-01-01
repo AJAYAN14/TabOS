@@ -257,6 +257,7 @@ interface DockProps {
   onSetEditMode: (active: boolean) => void;
   onOpenFolder: (folderId: string, originRect?: OriginRect | null) => void;
   onEditBookmark?: (dockId: string) => void;
+  onOpenItemMenu?: (dockId: string, x: number, y: number) => void;
   onOpenAddModal: (originRect?: OriginRect | null, source?: 'dock') => void;
   onOpenSettings: () => void;
 }
@@ -273,6 +274,7 @@ interface DraggableDockTileProps {
   onSetEditMode: (active: boolean) => void;
   onOpenFolder: (id: string, originRect?: OriginRect | null) => void;
   onEditBookmark?: (id: string) => void;
+  onOpenItemMenu?: (id: string, x: number, y: number) => void;
   onRemove: (id: string) => void;
   onRegisterSlot: (key: string, el: HTMLElement | null) => void;
   onRegisterContent: (key: string, el: HTMLElement | null) => void;
@@ -298,6 +300,7 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
   onSetEditMode,
   onOpenFolder,
   onEditBookmark,
+  onOpenItemMenu,
   onRemove,
   onRegisterSlot,
   onRegisterContent,
@@ -345,6 +348,10 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (onOpenItemMenu) {
+      onOpenItemMenu(item.id, e.clientX, e.clientY);
+      return;
+    }
     onSetEditMode(true);
   };
 
@@ -353,6 +360,7 @@ const DraggableDockTile: React.FC<DraggableDockTileProps> = ({
   return (
     <div
       ref={setRef}
+      data-dock-item-id={item.id}
       style={dragStyle}
       {...attributes}
       {...listeners}
@@ -498,6 +506,7 @@ export const Dock: React.FC<DockProps> = ({
   onSetEditMode,
   onOpenFolder,
   onEditBookmark,
+  onOpenItemMenu,
   onOpenAddModal,
   onOpenSettings,
 }) => {
@@ -1525,6 +1534,7 @@ export const Dock: React.FC<DockProps> = ({
                       onSetEditMode={onSetEditMode}
                       onOpenFolder={onOpenFolder}
                       onEditBookmark={onEditBookmark}
+                      onOpenItemMenu={onOpenItemMenu}
                       onRemove={removeDockItemWithUndo}
                       onRegisterSlot={registerMagnifySlot}
                       onRegisterContent={registerMagnifyContent}

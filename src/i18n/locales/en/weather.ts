@@ -195,4 +195,7 @@ export const enWeather: typeof zhWeather = {
   weatherAvgMonthlyTitle: 'Monthly Averages',
   weatherAvgMonthUnit: ' mo',
   weatherAvgSourcePrefix: 'Historical climate data: Open-Meteo (',
+  weatherRefreshAll: 'Refresh All',
+  weatherMoveUp: 'Move Up',
+  weatherMoveDown: 'Move Down',
 };

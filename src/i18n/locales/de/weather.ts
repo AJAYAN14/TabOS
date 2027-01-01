@@ -195,4 +195,7 @@ export const deWeather: typeof zhWeather = {
   weatherAvgMonthlyTitle: 'Monatsdurchschnitt',
   weatherAvgMonthUnit: 'Mon.',
   weatherAvgSourcePrefix: 'Historische Klimadaten: Open-Meteo (',
+  weatherRefreshAll: 'Alle aktualisieren',
+  weatherMoveUp: 'Nach oben',
+  weatherMoveDown: 'Nach unten',
 };

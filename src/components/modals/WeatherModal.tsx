@@ -1,7 +1,10 @@
 import type { SupportedLang } from '../../i18n/types';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Calendar,
   Check,
   ChevronLeft,
@@ -16,12 +19,14 @@ import {
   PanelLeft,
   Plus,
   RefreshCw,
+  RotateCw,
   Search,
   SlidersHorizontal,
   Sun,
   Sunrise,
   Sunset,
   Thermometer,
+  Trash2,
   TrendingUp,
   Wind,
   X,
@@ -30,6 +35,7 @@ import type { SavedWeatherCity, WeatherSnapshot, WeatherWidgetData } from '../..
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { CollapsibleSidebar } from '../ui/CollapsibleSidebar';
+import { GlassSurface } from '../ui/GlassSurface';
 import {
   buildHourlyTimeline,
   computePressureTrend,
@@ -80,6 +86,24 @@ type ActivePlaceTarget =
       adm2?: string;
       coord?: string;
     };
+
+type SidebarCityContextMenuState = {
+  x: number;
+  y: number;
+  target: ActivePlaceTarget;
+  city?: SavedWeatherCity;
+  isSaved: boolean;
+};
+
+type WeatherCityMenuItem = {
+  key: string;
+  label?: string;
+  icon?: React.ReactNode;
+  disabled?: boolean;
+  danger?: boolean;
+  separator?: boolean;
+  onClick?: () => void;
+};
 
 interface WeatherModalProps {
   open: boolean;
@@ -146,6 +170,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
   const addWeatherCity = useAppStore((s) => s.addWeatherCity);
   const removeWeatherCity = useAppStore((s) => s.removeWeatherCity);
   const updateWeatherCityCache = useAppStore((s) => s.updateWeatherCityCache);
+  const reorderWeatherCities = useAppStore((s) => s.reorderWeatherCities);
 
   const [fullscreen, setFullscreen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -163,6 +188,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
 
   const [apiPopoverOpen, setApiPopoverOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [cityContextMenu, setCityContextMenu] = useState<SidebarCityContextMenuState | null>(null);
   const [activePopover, setActivePopover] = useState<{
     kind: WeatherMetricPopoverKind;
     anchorRect: DOMRect;
@@ -229,6 +255,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
       searchSeqRef.current += 1;
       setApiPopoverOpen(false);
       setMoreMenuOpen(false);
+      setCityContextMenu(null);
       setActivePopover(null);
       setCityQuery('');
       setCityResults([]);
@@ -259,6 +286,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
         setErrorMsg(null);
         setApiPopoverOpen(false);
         setMoreMenuOpen(false);
+        setCityContextMenu(null);
         setActivePopover(null);
         setStageScrolled(false);
         setHostDraft(data.apiHost ?? '');
@@ -360,7 +388,9 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
         return;
       }
       if (e.key !== 'Escape') return;
-      if (activePopover) {
+      if (cityContextMenu) {
+        setCityContextMenu(null);
+      } else if (activePopover) {
         setActivePopover(null);
       } else if (apiPopoverOpen) {
         setApiPopoverOpen(false);
@@ -378,6 +408,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [
     isVisible,
+    cityContextMenu,
     activePopover,
     apiPopoverOpen,
     moreMenuOpen,
@@ -724,41 +755,46 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
     });
   };
 
-  const handleApplyToWidget = () => {
-    if (activeTarget.kind === 'auto') {
+  const handleApplyTargetToWidget = (target: ActivePlaceTarget) => {
+    const targetSnap = resolveSnapshotForTarget(target);
+    if (target.kind === 'auto') {
       onUpdate({
         locationMode: 'auto',
         customLocationId: undefined,
         customLocationName: undefined,
-        ...(snapshot ? { cached: snapshot } : {}),
+        ...(targetSnap ? { cached: targetSnap } : {}),
       });
-      if (!snapshot) {
+      if (!targetSnap) {
         void fetchTargetWeather({ kind: 'auto' }, { force: true });
       }
       return;
     }
 
-    if (!isSavedCity) {
+    const alreadySaved = weatherCities.some((c) => c.locationId === target.locationId);
+    if (!alreadySaved) {
       addWeatherCity({
-        locationId: activeTarget.locationId,
-        name: activeTarget.name,
-        adm1: activeTarget.adm1,
-        adm2: activeTarget.adm2,
-        coord: snapshot?.coord ?? activeTarget.coord,
-        cached: snapshot,
+        locationId: target.locationId,
+        name: target.name,
+        adm1: target.adm1,
+        adm2: target.adm2,
+        coord: targetSnap?.coord ?? target.coord,
+        cached: targetSnap,
       });
     }
 
     onUpdate({
       locationMode: 'custom',
-      customLocationId: activeTarget.locationId,
-      customLocationName: activeTarget.name,
-      ...(snapshot ? { cached: snapshot } : {}),
+      customLocationId: target.locationId,
+      customLocationName: target.name,
+      ...(targetSnap ? { cached: targetSnap } : {}),
     });
   };
 
-  const handleRemoveSavedCity = (e: React.MouseEvent, item: SavedWeatherCity) => {
-    e.stopPropagation();
+  const handleApplyToWidget = () => {
+    handleApplyTargetToWidget(activeTarget);
+  };
+
+  const removeSavedCityItem = (item: SavedWeatherCity) => {
     removeWeatherCity(item.id);
     if (activeTarget.kind === 'city' && activeTarget.locationId === item.locationId) {
       if (
@@ -776,6 +812,154 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
       }
     }
   };
+
+  const handleRemoveSavedCity = (e: React.MouseEvent, item: SavedWeatherCity) => {
+    e.stopPropagation();
+    removeSavedCityItem(item);
+  };
+
+  const handleRefreshAllCities = () => {
+    void fetchTargetWeather(
+      { kind: 'auto' },
+      { force: true, silent: activeKey !== 'auto' }
+    );
+    for (const { city } of sidebarCities) {
+      const target: ActivePlaceTarget = {
+        kind: 'city',
+        locationId: city.locationId,
+        name: city.name,
+        adm1: city.adm1,
+        adm2: city.adm2,
+        coord: city.coord,
+      };
+      void fetchTargetWeather(target, {
+        force: true,
+        silent: activeKey !== getTargetKey(target),
+      });
+    }
+  };
+
+  const handleOpenCityContextMenu = (
+    e: React.MouseEvent,
+    target: ActivePlaceTarget,
+    city?: SavedWeatherCity,
+    isSaved = false
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setApiPopoverOpen(false);
+    setMoreMenuOpen(false);
+    setActivePopover(null);
+    setCityContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      target,
+      city,
+      isSaved,
+    });
+  };
+
+  const cityContextMenuEntries: WeatherCityMenuItem[] = cityContextMenu
+    ? (() => {
+        const { target, city, isSaved } = cityContextMenu;
+        const bound = isTargetBoundToWidget(target);
+        const targetKey = getTargetKey(target);
+        const isRefreshingTarget = refreshingKey === targetKey;
+        const entries: WeatherCityMenuItem[] = [
+          {
+            key: 'bind-widget',
+            label: bound ? t.weatherWidgetBound : t.weatherApplyToWidget,
+            icon: bound ? (
+              <Check className="h-3.5 w-3.5 shrink-0 text-[#64d2ff]" />
+            ) : (
+              <Navigation className="h-3.5 w-3.5 shrink-0 opacity-85" />
+            ),
+            disabled: bound,
+            onClick: () => handleApplyTargetToWidget(target),
+          },
+          {
+            key: 'refresh-one',
+            label: t.weatherRefresh,
+            icon: (
+              <RefreshCw
+                className={`h-3.5 w-3.5 shrink-0 opacity-85 ${
+                  isRefreshingTarget ? 'animate-spin' : ''
+                }`}
+              />
+            ),
+            disabled: isRefreshingTarget,
+            onClick: () => {
+              void fetchTargetWeather(target, { force: true });
+            },
+          },
+          {
+            key: 'refresh-all',
+            label: t.weatherRefreshAll,
+            icon: <RotateCw className="h-3.5 w-3.5 shrink-0 opacity-85" />,
+            onClick: handleRefreshAllCities,
+          },
+        ];
+
+        if (target.kind === 'city' && !isSaved) {
+          entries.push({
+            key: 'add-city',
+            label: t.weatherAddCity,
+            icon: <Plus className="h-3.5 w-3.5 shrink-0 opacity-85" />,
+            onClick: () => {
+              const targetSnap = resolveSnapshotForTarget(target);
+              addWeatherCity({
+                locationId: target.locationId,
+                name: target.name,
+                adm1: target.adm1,
+                adm2: target.adm2,
+                coord: targetSnap?.coord ?? target.coord,
+                cached: targetSnap,
+              });
+            },
+          });
+        }
+
+        if (city && isSaved) {
+          const savedIdx = weatherCities.findIndex((c) => c.id === city.id);
+          const prevCity = savedIdx > 0 ? weatherCities[savedIdx - 1] : null;
+          const nextCity =
+            savedIdx >= 0 && savedIdx < weatherCities.length - 1
+              ? weatherCities[savedIdx + 1]
+              : null;
+          entries.push(
+            { key: 'sep-move', separator: true },
+            {
+              key: 'move-up',
+              label: t.weatherMoveUp,
+              icon: <ArrowUp className="h-3.5 w-3.5 shrink-0 opacity-85" />,
+              disabled: !prevCity,
+              onClick: () => {
+                if (prevCity) reorderWeatherCities(city.id, prevCity.id);
+              },
+            },
+            {
+              key: 'move-down',
+              label: t.weatherMoveDown,
+              icon: <ArrowDown className="h-3.5 w-3.5 shrink-0 opacity-85" />,
+              disabled: !nextCity,
+              onClick: () => {
+                if (nextCity) reorderWeatherCities(city.id, nextCity.id);
+              },
+            },
+            { key: 'sep-remove', separator: true },
+            {
+              key: 'remove',
+              label: t.weatherRemoveCity,
+              icon: <Trash2 className="h-3.5 w-3.5 shrink-0" />,
+              danger: true,
+              onClick: () => removeSavedCityItem(city),
+            }
+          );
+        }
+
+        return entries;
+      })()
+    : [];
 
   const handleSaveApiConfig = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1017,10 +1201,28 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
             open={sidebarOpen}
             widthClass={sidebarWidthExpanded}
             innerWidthClass={sidebarInnerWidth}
-            className={`relative z-20 ${sidebarOpen ? 'border-white/[0.12]' : 'border-transparent'}`}
-            innerClassName="bg-[#081220]/34 backdrop-blur-2xl select-none"
+            className={`relative z-20 ${
+              sidebarOpen
+                ? theme.isNight
+                  ? 'border-white/[0.12]'
+                  : 'border-white/[0.20]'
+                : 'border-transparent'
+            }`}
+            innerClassName={`relative ${
+              theme.isNight
+                ? 'bg-[#0a1426]/20 backdrop-brightness-[0.98] shadow-[inset_-1px_0_0_rgba(255,255,255,0.14),inset_0_1px_0_rgba(255,255,255,0.12)]'
+                : 'bg-white/[0.10] backdrop-brightness-[1.06] shadow-[inset_-1px_0_0_rgba(255,255,255,0.26),inset_0_1px_0_rgba(255,255,255,0.22)]'
+            } backdrop-blur-2xl backdrop-saturate-[180%] select-none`}
           >
-              <header className="flex h-[50px] shrink-0 items-center justify-end px-3">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 opacity-[0.045] mix-blend-overlay"
+                style={{
+                  backgroundImage:
+                    "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E\")",
+                }}
+              />
+              <header className="relative z-10 flex h-[50px] shrink-0 items-center justify-end px-3">
                 <button
                   type="button"
                   onClick={() => setSidebarOpen(false)}
@@ -1033,7 +1235,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
               </header>
 
               {/* 胶囊搜索框 */}
-              <div className="px-3 pb-2.5">
+              <div className="relative z-10 px-3 pb-2.5">
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -1069,7 +1271,12 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
               </div>
 
               {/* 搜索候选列表 或 已存城市卡片列表（顶部补足 pt-1，卡片使用独立内描边防裁切） */}
-              <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-1 pb-3 space-y-2">
+              <div
+                onScroll={() => {
+                  if (cityContextMenu) setCityContextMenu(null);
+                }}
+                className="relative z-10 flex-1 min-h-0 overflow-y-auto px-3 pt-1 pb-3 space-y-2"
+              >
                 {cityQuery.trim() ? (
                   <div className="space-y-1">
                     {searching && (
@@ -1128,6 +1335,9 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
                       role="button"
                       tabIndex={0}
                       onClick={() => setActiveTarget({ kind: 'auto' })}
+                      onContextMenu={(e) =>
+                        handleOpenCityContextMenu(e, { kind: 'auto' })
+                      }
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
@@ -1145,7 +1355,11 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
                           : 'opacity-86 hover:opacity-100'
                       }`}
                     >
-                      <div className="pointer-events-none absolute inset-0 bg-black/[0.14]" />
+                      <div
+                        className={`pointer-events-none absolute inset-0 ${
+                          autoTheme.isNight ? 'bg-black/[0.10]' : 'bg-black/[0.04]'
+                        }`}
+                      />
                       <div
                         aria-hidden="true"
                         className={`pointer-events-none absolute inset-0 z-20 rounded-[13px] transition-opacity ${
@@ -1220,6 +1434,21 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
                               coord: city.coord,
                             })
                           }
+                          onContextMenu={(e) =>
+                            handleOpenCityContextMenu(
+                              e,
+                              {
+                                kind: 'city',
+                                locationId: city.locationId,
+                                name: city.name,
+                                adm1: city.adm1,
+                                adm2: city.adm2,
+                                coord: city.coord,
+                              },
+                              city,
+                              isSaved
+                            )
+                          }
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();
@@ -1244,7 +1473,11 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
                               : 'opacity-86 hover:opacity-100'
                           }`}
                         >
-                          <div className="pointer-events-none absolute inset-0 bg-black/[0.14]" />
+                          <div
+                            className={`pointer-events-none absolute inset-0 ${
+                              cityTheme.isNight ? 'bg-black/[0.10]' : 'bg-black/[0.04]'
+                            }`}
+                          />
                           <div
                             aria-hidden="true"
                             className={`pointer-events-none absolute inset-0 z-20 rounded-[13px] transition-opacity ${
@@ -1611,7 +1844,8 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
 
                           <div
                             ref={hourlyScrollRef}
-                            className="flex items-center gap-3 overflow-x-auto pb-0.5 pr-2 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                            style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                            className="flex items-center gap-3 overflow-x-auto pb-0.5 pr-2 scroll-smooth [&::-webkit-scrollbar]:hidden"
                           >
                             {hourlyTimeline.map((entry, idx) => {
                               if (entry.kind === 'sun') {
@@ -2288,6 +2522,88 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
           onClose={() => setActivePopover(null)}
         />
       )}
+
+      {cityContextMenu &&
+        createPortal(
+          (() => {
+            const menuWidth = 176;
+            const estHeight = Math.min(360, cityContextMenuEntries.length * 31 + 14);
+            const left =
+              typeof window !== 'undefined'
+                ? Math.max(8, Math.min(cityContextMenu.x, window.innerWidth - menuWidth - 8))
+                : cityContextMenu.x;
+            const top =
+              typeof window !== 'undefined'
+                ? Math.max(8, Math.min(cityContextMenu.y, window.innerHeight - estHeight - 8))
+                : cityContextMenu.y;
+
+            return (
+              <div
+                className="fixed inset-0 z-[10040]"
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget) setCityContextMenu(null);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setCityContextMenu(null);
+                }}
+              >
+                <div
+                  className="fixed"
+                  style={{ left, top, width: menuWidth, fontFamily: MAC_SYSTEM_FONT }}
+                >
+                  <GlassSurface
+                    theme="light"
+                    radius={14}
+                    squircle
+                    blurPx={32}
+                    saturate={200}
+                    surfaceBackground="rgba(255, 255, 255, 0.16)"
+                    borderColor="rgba(255, 255, 255, 0.28)"
+                    innerHighlight="inset 0 1px 0 rgba(255, 255, 255, 0.34)"
+                    shadow="0 16px 40px rgba(0, 0, 0, 0.22)"
+                    contentClassName="p-1.5 text-[12.5px] text-white"
+                  >
+                    <div role="menu" className="space-y-0.5">
+                      {cityContextMenuEntries.map((entry) =>
+                        entry.separator ? (
+                          <div
+                            key={entry.key}
+                            role="separator"
+                            className="my-1 mx-1.5 h-px bg-white/[0.20]"
+                          />
+                        ) : (
+                          <button
+                            key={entry.key}
+                            type="button"
+                            role="menuitem"
+                            disabled={entry.disabled}
+                            onClick={() => {
+                              if (entry.disabled) return;
+                              entry.onClick?.();
+                              setCityContextMenu(null);
+                            }}
+                            className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-[7px] text-left font-medium transition-colors ${
+                              entry.disabled
+                                ? 'text-white/45 cursor-default'
+                                : entry.danger
+                                ? 'text-[#ff7b72] hover:bg-[#ff453a]/22 cursor-pointer'
+                                : 'text-white hover:bg-white/[0.22] cursor-pointer'
+                            }`}
+                          >
+                            {entry.icon}
+                            <span className="truncate">{entry.label}</span>
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </GlassSurface>
+                </div>
+              </div>
+            );
+          })(),
+          document.body
+        )}
     </div>
   );
 };

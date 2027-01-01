@@ -193,4 +193,7 @@ export const zhWeather = {
   weatherAvgMonthlyTitle: '月均',
   weatherAvgMonthUnit: '月',
   weatherAvgSourcePrefix: '历史气象数据来源：Open-Meteo (',
+  weatherRefreshAll: '刷新全部',
+  weatherMoveUp: '上移',
+  weatherMoveDown: '下移',
 };

@@ -195,4 +195,7 @@ export const koWeather: typeof zhWeather = {
   weatherAvgMonthlyTitle: '월별 평균',
   weatherAvgMonthUnit: '월',
   weatherAvgSourcePrefix: '과거 기후 데이터: Open-Meteo (',
+  weatherRefreshAll: '모두 새로고침',
+  weatherMoveUp: '위로 이동',
+  weatherMoveDown: '아래로 이동',
 };
