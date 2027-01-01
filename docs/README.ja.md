@@ -18,14 +18,10 @@
   <a href="./README.es.md">Español</a>
 </p>
 
-# TabOS
-
-**macOS をベースに iPadOS の操作感を取り入れた Chrome 新しいタブ用ダッシュボード**
-
-ローカルファースト · デスクトップ連携 AI アシスタント内蔵 · Chrome MV3 拡張機能 / 静的 Web アプリ両対応
+<img src="./assets/banner.svg" alt="TabOS Banner" width="100%" />
 
 <p>
-  <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-111111?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-0f172a?style=flat-square" />
   <img alt="React" src="https://img.shields.io/badge/React-19-20232a?style=flat-square" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.7-3178c6?style=flat-square" />
   <img alt="Vite" src="https://img.shields.io/badge/Vite-6-646cff?style=flat-square" />
@@ -34,131 +30,153 @@
 </p>
 
 <p>
-  <a href="https://github.com/AJAYAN14/TabOS/releases/latest">最新版をダウンロード</a>
-  &nbsp;·&nbsp;
+  <a href="https://github.com/AJAYAN14/TabOS/releases/latest"><strong>最新版をダウンロード</strong></a>
+  &nbsp;|&nbsp;
+  <a href="#スクリーンショット">スクリーンショット</a>
+  &nbsp;|&nbsp;
+  <a href="#grok-bot-ai-アシスタント">AI アシスタント</a>
+  &nbsp;|&nbsp;
   <a href="#インストール">インストール</a>
-  &nbsp;·&nbsp;
-  <a href="#主な機能">主な機能</a>
-  &nbsp;·&nbsp;
-  <a href="#ローカル開発とビルド">ローカル開発</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/AJAYAN14/TabOS/issues">Issue</a>
+  &nbsp;|&nbsp;
+  <a href="#詳細情報">詳細</a>
 </p>
 
 </div>
 
 ---
 
-## 概要
+> [!IMPORTANT]
+> **TabOS** は **macOS** のデスクトップ体験を主軸に **iPadOS** の要素を融合させた Chrome 新しいタブ用ダッシュボードです。**Grok Bot** をイメージした AI アシスタントを内蔵し、アプリの大部分の機能を自然言語から直接操作できます。
 
-**TabOS** は、**macOS** のデスクトップ体験を主軸に据えながら、**iPadOS** の軽快な操作感を融合させた Chrome 新しいタブ用ダッシュボードです。
+## スクリーンショット
 
-- **macOS らしい体験**：ウィンドウ風のアプリモーダル、信号ボタン（閉じる・最小化・最大化）、ジニーエフェクト付きの最小化、折りたたみ可能なサイドバー、Dock、コンテキストメニュー、ショートカットキー、すりガラス風のレイヤー表現。
-- **iPadOS の要素を融合**：自動整列・衝突回避つきの複数ページグリッド、フォルダ整理、左右プレビュー編集対応のスマートスタックウィジェット、モバイル向けフロー表示、G3 スクワークル角丸。
+実際の動作画面です（左端に常駐する赤い **Grok Bot** AI ペット、Dock、各種ウィジェット、スクワークル角丸カード）：
 
-> TabOS は **ローカルファースト** 設計です。データは基本的にブラウザのローカル領域に保存され、独自のクラウドアカウントは不要です。本拡張機能は Chrome ウェブストアでは公開せず、GitHub Releases でのみ配布しています。
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./assets/preview-workspace.png" alt="TabOS ワークスペース画面" width="100%" />
+      <br />
+      <sub><b>ワークスペース画面</b>：RSS ニュース · システム監視リング · 習慣 · リマインダー · カレンダー · 世界時計 · タイマー</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./assets/preview-daily.png" alt="TabOS デイリー画面" width="100%" />
+      <br />
+      <sub><b>デイリー画面</b>：Web 検索 · 天気（現在/時間別/5日間） · メモ · フリップ時計 · 集中タイマー · フォルダ</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
-## 主な機能
+## 設計思想
 
-### 1. AI アシスタント（デスクトップ連携型エージェント）
+| 項目 | 方向性 | 実装内容 |
+| :--- | :--- | :--- |
+| **macOS 主軸** | デスクトップらしい秩序 | ウィンドウ風モーダル、信号ボタン、ジニーエフェクト付き最小化、折りたたみサイドバー、常駐 Dock、右クリックメニュー、ショートカット、すりガラス表現 |
+| **iPadOS の融合** | 軽快なグリッド操作 | 衝突回避つき複数ページグリッド、フォルダ整理、左右プレビュー編集対応スマートスタック、モバイル表示、G3 スクワークル角丸 |
+| **ローカルファースト** | データは端末に保存 | `chrome.storage.local`（拡張機能）、`localStorage`（Web）、`IndexedDB`（画像・GIF）、JSON バックアップ対応 |
 
-単なるチャット画面にとどまらず、デスクトップの状態を参照しながら各種ツールを操作できます。
+---
 
-| 項目 | 内容 |
+## Grok Bot AI アシスタント
+
+TabOS には **Grok Bot をイメージした AI アシスタント＆デスクトップペット** が搭載されています。単なるチャットではなく、**アプリの主要機能のほとんどを駆動できる制御ハブ**です。
+
+```mermaid
+flowchart LR
+    A["自然言語の入力<br/>テキスト / 画像添付"] --> B["Grok Bot AI アシスタント<br/>マルチモデル切替"]
+    B --> C["デスクトップ状態を参照<br/>ブックマーク · カレンダー · To-Do<br/>メモ · 習慣 · 天気 · メール"]
+    C --> D["編集可能な確認カード<br/>Action Cards"]
+    D --> E{"ユーザー確認"}
+    E -- "実行" --> F["主要機能を直接操作<br/>画面へ即時反映"]
+    F --> G["ワンクリックで元に戻す<br/>Undo"]
+    E -- "編集 / キャンセル" --> D
+```
+
+### 操作できる主な機能
+
+| 機能領域 | 内容 |
 | :--- | :--- |
-| **マルチモデル対応** | DeepSeek、Doubao、GLM、Kimi、Mimo、Qwen、Claude、OpenAI、Gemini、カスタム互換 API に対応。複数設定を保存して会話中に切り替え可能 |
-| **マルチモーダル・添付** | テキスト・画像ファイルの添付に対応し、モデルの画像認識能力に応じて添付可否を自動制御 |
-| **コンテキスト参照** | ブックマーク、カレンダー、To-Do、習慣、メモ、時計、電卓、カウントダウン、天気、RSS、スクリーンタイム、メールアカウント状態を参照可能 |
-| **確認カード（Action Cards）** | AI が提案する操作は編集可能なカードとして表示され、実行後は **ワンクリックで元に戻す（Undo）** ことが可能 |
-| **連携ツール** | **カレンダー予定**、**To-Do リスト（一括操作対応）**、**Markdown メモ**、**時計・カウントダウン**、**電卓**、**ブックマーク（タイトル・アイコン自動取得）**、**Gmail / Outlook メール** |
-| **快適なセッション管理** | 折りたたみ履歴サイドバー（検索・自動タイトル・最大 10 件保存）、下書き自動保存、状況に応じたクイックプロンプト、最小化中のバックグラウンド継続 |
+| **マルチモデル** | DeepSeek / Doubao / GLM / Kimi / Mimo / Qwen / Claude / OpenAI / Gemini / カスタム互換 API を保存・切替 |
+| **カレンダー** | 予定の参照・操作（外部カレンダー購読とも連携） |
+| **To-Do リスト** | 作成・編集・一括操作、対象リストへの即時アクセス |
+| **Markdown メモ** | 検索・作成・編集、対象メモウィンドウのオープン |
+| **時計・タイマー** | カウントダウンや世界時計の状態操作 |
+| **電卓** | 内蔵電卓コマンドとの直接連携 |
+| **ブックマーク** | 追加・編集、サイトタイトルとアイコンの自動取得 |
+| **Gmail / Outlook** | OAuth 連携によるメール操作カードと添付送信 |
+| **デスクトップペット** | 物理挙動、感情状態マシン、`PetQuickBar` からの AI 起動・壁紙切替 |
 
-### 2. AI デスクトップペット
-
-画面上に常駐するインタラクティブなコンパニオン（`AiPetCompanion`）です。
-
-- カラー、サイズ、ペット名、ユーザーへの呼び方を自由にカスタマイズ可能；
-- 物理挙動、感情ステートマシン、周囲のインタラクション演出を搭載；
-- クイックバー（`PetQuickBar`）から AI アシスタントの起動や壁紙切り替えが可能。
-
-### 3. デスクトップ・内蔵ユーティリティ
-
-| カテゴリ | 主な機能 |
-| :--- | :--- |
-| **ワークスペース** | 複数スクリーン対応グリッド、Dock、フォルダ、グローバル検索、右クリックメニュー、ショートカット設定 |
-| **ウィジェット** | スマートスタック編集、時計・天気・カレンダー・To-Do・カウントダウン・RSS ウィジェット |
-| **内蔵アプリ** | **カレンダー**（外部購読対応）、**リマインダー風 To-Do**、**習慣トラッカー**、**カウントダウン**、**Markdown メモ**、**電卓**、**翻訳**、**天気**、**RSS リーダー**、**世界時計** |
-| **メール・設定** | **Gmail / Outlook** OAuth 連携と添付対応メールカード。アカウント・外観・壁紙・AI・メール・ショートカット別の設定画面 |
-| **壁紙・季節演出** | Bing / Unsplash / ローカル画像の自動切り替えと、年末年始・春節・元宵・バレンタイン・端午・中秋・ハロウィン・クリスマスの Canvas 演出 |
-| **ローカル保存・バックアップ** | 拡張機能は `chrome.storage.local`、Web 版は `localStorage`、画像・GIF は `IndexedDB` に保存。JSON 形式のインポート / エクスポートに対応 |
+> [!TIP]
+> 最小化しても現在の会話とリクエストはバックグラウンドで保持されます。履歴検索・自動タイトル（最大10件）・下書き保存にも対応しています。
 
 ---
 
 ## インストール
 
-**Google Chrome**、**Microsoft Edge**、**Brave**、**Vivaldi**、**Opera** などの Chromium 系ブラウザに対応しています。
+```mermaid
+flowchart LR
+    A["build.bat<br/>テスト · ビルド · 圧縮"] --> B["TabOS-extension.zip<br/>GitHub Releases"]
+    B --> C["ワンクリック実行<br/>TabOS-Install.bat"]
+    C --> D["自動ダウンロード・展開<br/>%LOCALAPPDATA%\\BrowserExtensions\\TabOS"]
+    D --> E["パスをコピーして<br/>拡張機能ページを表示"]
+```
 
 ### 方法 1：ワンクリックインストーラー（推奨・Git / Node.js 不要）
 
-1. [TabOS-Install.bat](../TabOS-Install.bat)（英語）または [TabOS-一键安装.bat](../TabOS-一键安装.bat)（簡体字中国語）をダウンロードします。
-2. スクリプトをダブルクリックします。ローカルにビルド済みファイルがない場合、GitHub Releases から最新の `TabOS-extension.zip` を自動ダウンロードし、次のフォルダに展開します。
-   ```text
-   %LOCALAPPDATA%\BrowserExtensions\TabOS
-   ```
-3. フォルダパスがクリップボードにコピーされ、ブラウザの拡張機能ページが自動で開きます。
-4. 初回のみ以下を行ってください。
-   - 右上の **デベロッパー モード** をオンにする
-   - **パッケージ化されていない拡張機能を読み込む** をクリック
-   - `Ctrl + V` でパスを貼り付けて **フォルダーの選択** をクリック
-
-> 更新時はもう一度スクリプトを実行し、拡張機能ページで再読み込みボタンを押すだけです。
+1. [TabOS-Install.bat](../TabOS-Install.bat)（英語）または [TabOS-一键安装.bat](../TabOS-一键安装.bat)（簡体字）をダウンロードしてダブルクリックします。
+2. 最新の `TabOS-extension.zip` が自動ダウンロード・展開され、拡張機能ページが開きます。
+3. 初回のみ **デベロッパー モード** をオン → **パッケージ化されていない拡張機能を読み込む** → `Ctrl + V` で貼り付けて **フォルダーの選択** をクリックします。
 
 ### 方法 2：手動インストール
 
-1. [Releases ページ](https://github.com/AJAYAN14/TabOS/releases/latest) から **`TabOS-extension.zip`** をダウンロードします。
-2. 固定のフォルダに展開します（直下に `manifest.json` がある状態にします）。
-3. `chrome://extensions`（または `edge://extensions`）を開き、**デベロッパー モード** をオンにして **パッケージ化されていない拡張機能を読み込む** から展開先を選択します。
+1. [Releases](https://github.com/AJAYAN14/TabOS/releases/latest) から **`TabOS-extension.zip`** をダウンロードし、直下に `manifest.json` がある状態で展開します。
+2. `chrome://extensions` で **デベロッパー モード** をオンにし、**パッケージ化されていない拡張機能を読み込む** からフォルダを選択します。
+
+> [!NOTE]
+> Chrome ウェブストアには公開せず GitHub Releases でのみ配布しています。更新時はスクリプトを再実行して再読み込みしてください。
 
 ---
 
-## ローカル開発とビルド
+## 詳細情報
+
+<details>
+<summary><strong>ローカル開発・テスト・ビルド</strong></summary>
+
+<br />
 
 ```bash
-# 依存関係をインストール
 npm install
-
-# 開発サーバー起動（Web モード）
 npm run dev
-
-# ユニットテスト実行（Vitest）
 npm test
-
-# 型チェックと本番ビルド（dist/ に出力）
 npm run build
 ```
 
-Windows 環境では `build.bat` を実行するだけで、テスト・ビルド・`TabOS-extension.zip` の生成まで一括で行えます。
+Windows では `build.bat` でテスト・ビルド・`TabOS-extension.zip` の生成を一括実行できます。
 
----
+</details>
 
-## 技術スタック
+<details>
+<summary><strong>技術スタック</strong></summary>
 
-| 分類 | 採用技術 |
+<br />
+
+| 分類 | 技術 |
 | :--- | :--- |
 | フレームワーク | React 19 + TypeScript 5.7 |
-| ビルドツール | Vite 6（UI / MV3 Service Worker のデュアル構成） |
-| スタイル・アニメーション | Tailwind CSS v4 · Motion · `@cornerkit/core` |
-| 状態管理・DnD | Zustand · `@dnd-kit/core` |
+| ビルド | Vite 6（UI / MV3 Service Worker デュアル構成） |
+| スタイル・演出 | Tailwind CSS v4 · Motion · `@cornerkit/core` |
+| 状態・DnD | Zustand · `@dnd-kit/core` |
 | アイコン・テスト | `lucide-react` · Vitest |
+
+</details>
 
 ---
 
 ## リリースと免責事項
 
-- 最新バージョン：**`v1.2.0`**
-- 固定アーカイブ名：**`TabOS-extension.zip`**
-- 最新版直リンク：`https://github.com/AJAYAN14/TabOS/releases/latest/download/TabOS-extension.zip`
-- 本プロジェクトのコードおよびドキュメントはすべて **Antigravity** の **Gemini** モデルによって作成されています。
-- 本プロジェクトは Apple Inc. とは一切関係ありません。macOS・iPadOS は UI および操作体験のインスピレーションとして言及しています。
+- **最新版**：`v1.2.0`
+- **固定アーカイブ**：`TabOS-extension.zip`（`https://github.com/AJAYAN14/TabOS/releases/latest/download/TabOS-extension.zip`）
+- **開発体制**：本プロジェクトのコードとドキュメントはすべて **Antigravity** の **Gemini** モデルによって作成されています。
+- **商標について**：Apple Inc. および xAI とは無関係です。macOS・iPadOS・Grok Bot はデザインおよびイメージの着想元として言及しています。

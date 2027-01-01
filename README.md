@@ -18,14 +18,10 @@
   <a href="./docs/README.es.md">Español</a>
 </p>
 
-# TabOS
-
-**以 macOS 为主、融合部分 iPadOS 交互体验的 Chrome 新标签页仪表盘**
-
-离线本地优先 · 内置可联动桌面的 AI 助手 · 双端统一输出（Chrome MV3 扩展 / 静态 Web 应用）
+<img src="./docs/assets/banner.svg" alt="TabOS Banner" width="100%" />
 
 <p>
-  <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-111111?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-0f172a?style=flat-square" />
   <img alt="React" src="https://img.shields.io/badge/React-19-20232a?style=flat-square" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.7-3178c6?style=flat-square" />
   <img alt="Vite" src="https://img.shields.io/badge/Vite-6-646cff?style=flat-square" />
@@ -34,65 +30,86 @@
 </p>
 
 <p>
-  <a href="https://github.com/AJAYAN14/TabOS/releases/latest">下载最新版本</a>
-  &nbsp;·&nbsp;
+  <a href="https://github.com/AJAYAN14/TabOS/releases/latest"><strong>下载最新版</strong></a>
+  &nbsp;|&nbsp;
+  <a href="#界面预览">界面预览</a>
+  &nbsp;|&nbsp;
+  <a href="#grok-bot-ai-助手">AI 助手</a>
+  &nbsp;|&nbsp;
   <a href="#安装使用">快速安装</a>
-  &nbsp;·&nbsp;
-  <a href="#核心功能详解">功能详解</a>
-  &nbsp;·&nbsp;
+  &nbsp;|&nbsp;
   <a href="#本地开发与构建">本地开发</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/AJAYAN14/TabOS/issues">问题反馈</a>
 </p>
 
 </div>
 
 ---
 
-## 项目定位
+> [!IMPORTANT]
+> **TabOS** 是一款以 **macOS** 桌面体验为主、融合部分 **iPadOS** 交互细节的浏览器新标签页仪表盘，并内置了以 **Grok Bot** 形象呈现的桌面级 **AI 助手**——它不只是聊天框，而是能直接驱动本项目绝大部分功能的控制中枢。
 
-**TabOS** 是一款主要以 **macOS** 桌面体验为核心，同时融合了部分 **iPadOS** 交互特点的浏览器新标签页仪表盘。
+## 界面预览
 
-- **macOS 为主**：采用窗口化应用弹窗、左上角交通灯控制按钮、窗口最小化与神奇效果（Genie）、可折叠侧边栏、Dock 栏、桌面右键菜单、全局快捷键以及毛玻璃分层材质。
-- **融合 iPadOS 交互**：主屏幕多屏网格支持自由拖拽与碰撞避让、应用文件夹收纳、智能叠放小组件（Widget Stack）与同尺寸双栏预览编辑、移动端流式视图，以及 G3 超椭圆圆角（Squircle）。
+以下为真实运行截图（含左侧停靠的 **Grok Bot** 形象 AI 宠物、Dock 栏、多种桌面小组件与超椭圆卡片）：
 
-> 本项目默认采用 **离线本地优先** 架构，业务数据保存在本地浏览器存储中；扩展仅通过 GitHub Releases 分发，不上架 Chrome Web Store。
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/assets/preview-workspace.png" alt="TabOS 效率工作台" width="100%" />
+      <br />
+      <sub><b>效率工作台</b>：V2EX 热议 RSS · 系统圆环监控 · 习惯打卡 · 提醒事项 · 农历日历 · 世界时钟 · 倒计时</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/assets/preview-daily.png" alt="TabOS 日常信息屏" width="100%" />
+      <br />
+      <sub><b>日常信息屏</b>：全网检索 · 实时/逐小时/五日天气 · 备忘录 · 翻页风格时钟 · 专注倒计时 · 书签文件夹</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
-## 核心功能详解
+## 核心定位
 
-### 1. AI 助手（深度联动桌面的智能代理）
+| 维度 | 设计取向 | 实际体现 |
+| :--- | :--- | :--- |
+| **macOS 为主** | 桌面级秩序与窗口体验 | 窗口化应用弹窗、红黄绿交通灯控制、最小化与神奇效果（Genie）、可折叠侧边栏、常驻 Dock、桌面右键菜单、自定义全局快捷键、分层毛玻璃材质 |
+| **融合 iPadOS** | 轻快触控感与空间效率 | 多屏网格自由拖拽与碰撞避让、文件夹收纳、智能叠放小组件（Widget Stack）双栏等比例预览编辑、移动端流式视图、G3 超椭圆圆角（Squircle） |
+| **离线本地优先** | 数据掌控在本地 | 扩展端 `chrome.storage.local`、Web 端 `localStorage`、媒体与动图 `IndexedDB`；支持 JSON 导入/导出备份 |
 
-TabOS 的 AI 助手不是普通的网页聊天框，而是直接读取桌面上下文并操作本地工具的智能中枢：
+---
 
-| 能力维度 | 具体实现 |
+## Grok Bot AI 助手
+
+TabOS 内置了 **Grok Bot 形象的 AI 助手与桌面宠物**：它常驻在桌面上，既能互动陪伴、自定义外观与称呼，更是能直接调用本地工具、**驱动项目绝大部分核心功能** 的智能代理。
+
+```mermaid
+flowchart LR
+    A["用户自然语言输入<br/>文本 / 图片附件"] --> B["Grok Bot AI 助手<br/>多模型路由与切换"]
+    B --> C["读取桌面实时上下文<br/>书签 · 日历 · 待办 · 便签<br/>习惯 · 天气 · 邮箱状态"]
+    C --> D["生成可编辑的操作卡片<br/>Action Cards"]
+    D --> E{"用户确认"}
+    E -- "确认执行" --> F["驱动桌面绝大部分功能<br/>自动写入并更新界面"]
+    F --> G["支持一键撤销<br/>Undo"]
+    E -- "微调 / 取消" --> D
+```
+
+### 它能驱动什么
+
+| 功能域 | 可执行的联动能力 |
 | :--- | :--- |
-| **多模型平台接入** | 内置 DeepSeek、豆包、GLM、Kimi、Mimo、通义千问、Claude、OpenAI、Gemini 以及自定义兼容接口；支持保存多套配置并在对话内一键切换 |
-| **多模态与附件** | 支持文本附件与图片附件上传，图片入口随当前模型的视觉能力设置自动联动 |
-| **上下文感知** | 对话时可读取当前桌面的书签、日历、待办、习惯、便签、时钟、计算器、倒数日、天气、RSS、屏幕使用时间与邮箱账户状态 |
-| **可视化操作卡片（Action Cards）** | AI 提出的操作会以可编辑的确认卡片呈现，确认前可微调参数，执行后支持 **一键撤销（Undo）** |
-| **可联动的功能域** | 支持直接操作 **日历日程**、**待办清单（含批量操作）**、**Markdown 便签**、**时钟/倒数日**、**计算器**、**书签（自动抓取标题与图标）** 以及 **Gmail / Outlook 邮件** |
-| **会话与窗口体验** | 可折叠历史边栏（搜索、自动标题、最多保留 10 个会话）、草稿自动保存、基于桌面数据的动态快捷提问、窗口最小化后保留后台请求状态 |
+| **多模型切换** | 内置 DeepSeek、豆包、GLM、Kimi、Mimo、通义千问、Claude、OpenAI、Gemini 与自定义兼容接口；可配置多套模型并在对话中一键切换 |
+| **日历与日程** | 查询与操作日程事件，配合外部日历订阅实时感知安排 |
+| **待办与清单** | 创建、修改、批量管理待办事项，支持直达对应提醒清单 |
+| **Markdown 便签** | 检索、新建、编辑便签，并支持直接打开目标笔记窗口 |
+| **时钟与倒数日** | 管理倒计时、世界时钟与专注时间状态 |
+| **计算器** | 直接联动内置计算器状态与命令 |
+| **书签管理** | 添加/修改桌面书签，并可自动抓取站点标题与图标元数据 |
+| **Gmail / Outlook 邮件** | 通过 OAuth 接入邮箱后，支持邮件操作卡片与附件上传 |
+| **桌面宠物互动** | 独立物理循环、情绪状态机与快捷操作条（`PetQuickBar`），可直接唤起 AI 对话或切换壁纸 |
 
-### 2. AI 桌面宠物
-
-桌面内置可交互的 **AI 宠物伴侣**（`AiPetCompanion`）：
-
-- 支持自定义颜色、尺寸、宠物名称以及对用户的称呼；
-- 内置独立物理循环、情绪状态机与环境互动特效；
-- 提供快捷操作条（`PetQuickBar`），可直接唤起 AI 助手（携带初始提示或草稿）或切换壁纸。
-
-### 3. 桌面系统与实用工具矩阵
-
-| 分类 | 模块与亮点 |
-| :--- | :--- |
-| **桌面与导航** | 多屏网格拖拽与碰撞避让、Dock 栏、应用文件夹、全局搜索浮层、自定义右键菜单、键盘快捷键自定义 |
-| **小组件与叠放** | 支持智能叠放小组件（Widget Stack）、同尺寸左右双栏编辑预览，以及时钟、天气、日历、待办、倒数日、RSS 等多种小组件 |
-| **内置应用弹窗** | **日历**（支持外部日历订阅）、**待办事项**（提醒事项风格配色与图标）、**习惯打卡**、**倒数日**、**Markdown 便签**、**计算器**、**翻译**、**天气**、**RSS 订阅**、**世界时钟** |
-| **邮件与账户** | 支持 **Gmail / Outlook** OAuth 接入、邮件操作卡片及附件处理；设置内提供账户、外观、壁纸、AI、邮件与快捷键分区 |
-| **壁纸与节日彩蛋** | 支持 Bing / Unsplash / 本地自定义壁纸与智能轮换；内置新年、春节、元宵、情人节、龙舟、中秋、万圣节、圣诞节 8 套 Canvas 动态节日彩蛋 |
-| **离线存储与备份** | 扩展环境使用 `chrome.storage.local`，Web 环境使用 `localStorage`；自定义图片与动态媒体使用 `IndexedDB` 缓存；支持 JSON 导入导出备份 |
+> [!TIP]
+> 窗口最小化后仍会在后台保留当前会话与请求进度；侧边栏支持历史搜索、自动生成会话标题（最多保留 10 条）与草稿自动保存。
 
 ---
 
@@ -100,37 +117,55 @@ TabOS 的 AI 助手不是普通的网页聊天框，而是直接读取桌面上�
 
 支持 **Google Chrome**、**Microsoft Edge**、**Brave**、**Vivaldi**、**Opera** 等 Chromium 内核浏览器。
 
+```mermaid
+flowchart LR
+    A["build.bat<br/>测试 · 构建 · 打包"] --> B["TabOS-extension.zip<br/>GitHub Releases"]
+    B --> C["用户双击运行<br/>TabOS-一键安装.bat"]
+    C --> D["自动下载并解压至<br/>%LOCALAPPDATA%\\BrowserExtensions\\TabOS"]
+    D --> E["自动复制路径并打开<br/>浏览器扩展管理页"]
+```
+
 ### 方式一：一键安装脚本（推荐，无需 Git / Node.js）
 
 1. 从本仓库下载 [TabOS-一键安装.bat](./TabOS-一键安装.bat)（中文版）或 [TabOS-Install.bat](./TabOS-Install.bat)（英文版）。
-2. 双击运行脚本。若本地未检测到构建产物，脚本会自动从 GitHub Releases 下载最新的 `TabOS-extension.zip` 并解压部署到固定目录：
+2. 双击运行脚本，它会自动从 GitHub Releases 下载最新的 `TabOS-extension.zip` 并解压部署到固定目录：
    ```text
    %LOCALAPPDATA%\BrowserExtensions\TabOS
    ```
-3. 脚本会自动将扩展路径复制到剪贴板，并打开对应浏览器的扩展管理页。
-4. 首次安装只需在扩展管理页中：
-   - 开启右上角 **开发者模式**
-   - 点击 **加载已解压的扩展程序**
-   - 按 `Ctrl + V` 粘贴路径并点击 **选择文件夹**
+3. 脚本会将路径自动复制到剪贴板并打开扩展管理页。
+4. 首次安装只需：开启右上角 **开发者模式** → 点击 **加载已解压的扩展程序** → `Ctrl + V` 粘贴路径并点击 **选择文件夹**。
 
-> 后续更新版本时，重新双击运行安装脚本，并在浏览器扩展页点击刷新即可。
+### 方式二：手动下载安装
 
-### 方式二：手动下载解压安装
+1. 前往 [Releases 页面](https://github.com/AJAYAN14/TabOS/releases/latest) 下载 **`TabOS-extension.zip`**。
+2. 解压至固定目录（根层级直接包含 `manifest.json`）。
+3. 在 `chrome://extensions`（或 `edge://extensions`）中开启 **开发者模式**，点击 **加载已解压的扩展程序** 并选择该目录。
 
-1. 前往 [Releases 页面](https://github.com/AJAYAN14/TabOS/releases/latest) 下载附件 **`TabOS-extension.zip`**。
-2. 将压缩包解压到固定目录（解压后根层级直接包含 `manifest.json`）。
-3. 打开浏览器扩展管理页（如 `chrome://extensions` 或 `edge://extensions`），开启 **开发者模式**，点击 **加载已解压的扩展程序** 并选择解压目录。
+> [!NOTE]
+> 本项目不上架 Chrome Web Store，仅通过 GitHub Releases 分发。以后更新版本只需重新运行安装脚本并在扩展页点击刷新即可。
 
 ---
 
-## 本地开发与构建
+## 更多细节（点击展开）
 
-### 环境要求
+<details>
+<summary><strong>全部内置工具与桌面特性清单</strong></summary>
 
-- Node.js 18+
-- npm
+<br />
 
-### 常用命令
+- **桌面与导航**：多屏网格拖拽与碰撞避让、Dock 栏、应用文件夹、全局搜索浮层、自定义右键菜单、键盘快捷键自定义
+- **小组件与叠放**：智能叠放小组件（Widget Stack）双栏预览编辑；V2EX 热议 RSS、系统圆环监控、习惯打卡圆环、提醒事项、农历日历、世界时钟、翻页时钟、百度检索框、实时天气、备忘录、倒计时
+- **内置应用弹窗**：日历（外部订阅）、提醒事项风格待办、习惯打卡、倒数日、Markdown 便签、计算器、翻译、天气、RSS 阅读器、世界时钟
+- **壁纸与节日彩蛋**：Bing / Unsplash / 本地自定义壁纸轮换；新年、春节、元宵、情人节、龙舟、中秋、万圣节、圣诞节 8 套 Canvas 动态特效
+
+</details>
+
+<details>
+<summary><strong>本地开发、测试与打包命令</strong></summary>
+
+<br />
+
+环境要求：Node.js 18+、npm。
 
 ```bash
 # 安装依赖
@@ -146,15 +181,14 @@ npm test
 npm run build
 ```
 
-Windows 环境下也可直接双击运行根目录的 `build.bat`，它会自动依次执行：
+Windows 下双击运行根目录的 `build.bat`，即可依次执行单元测试、`npm run build`，并自动将 `dist/` 打包为根目录下的 **`TabOS-extension.zip`**。
 
-1. `npm test` 单元测试
-2. `npm run build` 类型检查与构建
-3. 将 `dist/` 完整打包为根目录的 `TabOS-extension.zip`
+</details>
 
----
+<details>
+<summary><strong>技术栈与目录结构</strong></summary>
 
-## 技术栈
+<br />
 
 | 类别 | 选型 |
 | :--- | :--- |
@@ -162,43 +196,37 @@ Windows 环境下也可直接双击运行根目录的 `build.bat`，它会自动
 | 构建工具 | Vite 6（双配置输出页面与 MV3 Background Service Worker） |
 | 样式与动效 | Tailwind CSS v4 · Motion · `@cornerkit/core`（Squircle 超椭圆） |
 | 状态与拖拽 | Zustand · `@dnd-kit/core` |
-| 图标 | `lucide-react` |
-| 扩展标准 | Chrome Manifest V3 |
-| 测试框架 | Vitest |
-
----
-
-## 目录结构
+| 图标与测试 | `lucide-react` · Vitest |
 
 ```text
 TabOS/
 ├── public/                 # manifest.json、字体、图标、静态资源与本地化文件
 ├── src/
 │   ├── components/
-│   │   ├── desktop/        # 桌面网格、Dock、AI 宠物、节日彩蛋与右键菜单
+│   │   ├── desktop/        # 桌面网格、Dock、Grok Bot 宠物、节日彩蛋与右键菜单
 │   │   ├── modals/         # AI 助手（含 Action Cards）、日历、待办、便签、设置等窗口
 │   │   ├── ui/             # 窗口容器、GlassSurface 毛玻璃基元、Tooltip 等通用组件
 │   │   └── widgets/        # 桌面小组件与叠放视图
-│   ├── data/               # 预设数据与默认配置
 │   ├── engine/             # 网格碰撞、AI 工具链、Markdown、节日特效等核心纯逻辑
 │   ├── extension/          # Chrome MV3 Background Service Worker
 │   ├── hooks/              # 窗口动效、Squircle、媒体读取、网格尺寸等 Hooks
-│   ├── i18n/               # 简体中文界面文案
-│   ├── platform/           # Web / 扩展适配、AI 平台配置、Gmail/Outlook 邮件与存储封装
+│   ├── i18n/               # 8 语言本地化文案
+│   ├── platform/           # Web / 扩展适配、AI 平台配置、Gmail/Outlook 邮件与存储
 │   ├── store/              # Zustand 全局状态与持久化切片
 │   └── types/              # TypeScript 类型定义
+├── docs/                   # 多语言 README 与 SVG 头图/真实截图资源
 ├── build.bat               # Windows 一键测试、构建与打包脚本
 ├── TabOS-一键安装.bat       # Windows 一键安装脚本（中文版）
 └── TabOS-Install.bat       # Windows 一键安装脚本（英文版）
 ```
 
+</details>
+
 ---
 
 ## 发布与声明
 
-- 最新版本：**`v1.2.0`**
-- 固定扩展包附件名：**`TabOS-extension.zip`**
-- 最新版固定下载地址：
-  `https://github.com/AJAYAN14/TabOS/releases/latest/download/TabOS-extension.zip`
-- 本项目全部代码与文档均由 **Antigravity（反重力）** 中的 **Gemini** 模型编写完成。
-- 本项目与 Apple 公司无任何关联，macOS、iPadOS 等仅作为界面与交互设计灵感来源提及。
+- **最新版本**：`v1.2.0`
+- **固定发布包**：`TabOS-extension.zip`（`https://github.com/AJAYAN14/TabOS/releases/latest/download/TabOS-extension.zip`）
+- **开发说明**：本项目全部代码与文档均由 **Antigravity（反重力）** 中的 **Gemini** 模型编写完成。
+- **商标声明**：本项目与 Apple 公司及 xAI 无任何关联，macOS、iPadOS 与 Grok Bot 仅作为界面与形象灵感来源提及。

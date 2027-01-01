@@ -18,14 +18,10 @@
   <a href="./README.es.md">Español</a>
 </p>
 
-# TabOS
-
-**Ein macOS-orientiertes Neuer-Tab-Dashboard für Chrome mit iPadOS-Elementen**
-
-Local-first · Integrierter Desktop-KI-Assistent · Dual-Build (Chrome-MV3-Erweiterung & statische Web-App)
+<img src="./assets/banner.svg" alt="TabOS Banner" width="100%" />
 
 <p>
-  <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-111111?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-0f172a?style=flat-square" />
   <img alt="React" src="https://img.shields.io/badge/React-19-20232a?style=flat-square" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.7-3178c6?style=flat-square" />
   <img alt="Vite" src="https://img.shields.io/badge/Vite-6-646cff?style=flat-square" />
@@ -34,131 +30,149 @@ Local-first · Integrierter Desktop-KI-Assistent · Dual-Build (Chrome-MV3-Erwei
 </p>
 
 <p>
-  <a href="https://github.com/AJAYAN14/TabOS/releases/latest">Neueste Version laden</a>
-  &nbsp;·&nbsp;
+  <a href="https://github.com/AJAYAN14/TabOS/releases/latest"><strong>Herunterladen</strong></a>
+  &nbsp;|&nbsp;
+  <a href="#vorschau">Vorschau</a>
+  &nbsp;|&nbsp;
+  <a href="#grok-bot-ki-assistent">KI-Assistent</a>
+  &nbsp;|&nbsp;
   <a href="#installation">Installation</a>
-  &nbsp;·&nbsp;
-  <a href="#hauptfunktionen">Funktionen</a>
-  &nbsp;·&nbsp;
-  <a href="#lokale-entwicklung">Entwicklung</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/AJAYAN14/TabOS/issues">Fehler melden</a>
+  &nbsp;|&nbsp;
+  <a href="#weitere-details">Details</a>
 </p>
 
 </div>
 
 ---
 
-## Überblick
+> [!IMPORTANT]
+> **TabOS** ist ein Neuer-Tab-Dashboard für Chrome mit **macOS** als Leitbild und gezielten **iPadOS**-Elementen. Der integrierte **KI-Assistent im Grok-Bot-Stil** kann den Großteil aller Funktionen direkt über natürliche Sprache steuern.
 
-**TabOS** ist ein Neuer-Tab-Dashboard für den Browser, das sich vor allem am Desktop-Erlebnis von **macOS** orientiert und gezielt Bedienkonzepte aus **iPadOS** einbezieht.
+## Vorschau
 
-- **macOS als Leitbild**: App-Fenster mit Ampel-Steuerung, Minimieren mit Genie-Effekt, einklappbare Seitenleiste, Dock, Kontextmenüs, anpassbare Tastenkürzel und geschichtete Milchglas-Oberflächen.
-- **Inspiration aus iPadOS**: Mehrseitiges Raster mit Kollisionsvermeidung, Ordner, intelligente Widget-Stapel mit nebeneinanderliegender Vorschau, mobile Ansicht und G3-Squircle-Ecken.
+Echte Screenshots von TabOS (mit dem roten **Grok Bot** links am Rand, Dock, Live-Widgets und Squircle-Karten):
 
-> TabOS arbeitet nach dem **Local-first**-Prinzip: Ihre Daten bleiben lokal im Browser gespeichert, ein Cloud-Konto ist nicht erforderlich. Die Erweiterung wird ausschließlich über GitHub Releases verteilt und nicht im Chrome Web Store angeboten.
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./assets/preview-workspace.png" alt="TabOS Workspace-Ansicht" width="100%" />
+      <br />
+      <sub><b>Arbeitsbereich</b>: RSS-Feed · System-Ringe · Gewohnheiten · Erinnerungen · Kalender · Weltuhr · Timer</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./assets/preview-daily.png" alt="TabOS Tagesansicht" width="100%" />
+      <br />
+      <sub><b>Tagesansicht</b>: Websuche · Wetter (live/stündlich/5 Tage) · Notizen · Uhr · Fokus-Timer · Ordner</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
-## Hauptfunktionen
+## Leitprinzipien
 
-### 1. KI-Assistent (Desktop-vernetzter Agent)
+| Dimension | Fokus | Umsetzung |
+| :--- | :--- | :--- |
+| **macOS-orientiert** | Desktop-Struktur & Fenster | App-Fenster, Ampel-Tasten, Genie-Effekt, einklappbare Seitenleiste, Dock, Kontextmenüs, Kurzbefehle, Milchglas-Ebenen |
+| **iPadOS-Elemente** | Flexible Raster-Bedienung | Mehrseitiges Raster mit Kollisionsschutz, Ordner, Smart-Stacks mit Vorschau-Editor, mobile Ansicht, G3-Squircle-Ecken |
+| **Local-first** | Daten bleiben lokal | `chrome.storage.local` (Erweiterung), `localStorage` (Web), `IndexedDB` (Medien/GIFs), JSON-Backup |
 
-Kein gewöhnlicher Chat, sondern ein Assistent, der den Arbeitsbereich versteht und lokale Werkzeuge bedienen kann:
+---
 
-| Bereich | Beschreibung |
+## Grok Bot KI-Assistent
+
+TabOS enthält einen **KI-Assistenten und Desktop-Begleiter im Grok-Bot-Stil**, der als Steuerzentrale für den Großteil der integrierten Funktionen dient.
+
+```mermaid
+flowchart LR
+    A["Natürliche Sprache<br/>Text / Bildanhänge"] --> B["Grok Bot KI-Assistent<br/>Multi-Modell"]
+    B --> C["Liest Workspace-Kontext<br/>Lesezeichen · Kalender · Aufgaben<br/>Notizen · Wetter · Mail"]
+    C --> D["Bearbeitbare Aktionskarten<br/>Action Cards"]
+    D --> E{"Bestätigung"}
+    E -- "Ausführen" --> F["Steuert TabOS-Funktionen<br/>Sofortige Aktualisierung"]
+    F --> G["Ein-Klick-Rückgängig<br/>Undo"]
+    E -- "Ändern / Abbrechen" --> D
+```
+
+### Steuerbare Bereiche
+
+| Bereich | Funktionen |
 | :--- | :--- |
-| **Mehrere Anbieter** | Vorlagen für DeepSeek, Doubao, GLM, Kimi, Mimo, Qwen, Claude, OpenAI, Gemini und eigene kompatible Endpunkte mit schnellem Profilwechsel |
-| **Multimodal & Anhänge** | Text- und Bildanhänge; Bild-Upload richtet sich automatisch nach der Vision-Unterstützung des Modells |
-| **Workspace-Kontext** | Greift auf Lesezeichen, Kalender, Aufgaben, Gewohnheiten, Notizen, Uhren, Rechner, Countdowns, Wetter, RSS, Bildschirmzeit und Mail-Konten zu |
-| **Bearbeitbare Aktionskarten** | Vorgeschlagene Aktionen erscheinen vor der Ausführung als bearbeitbare Bestätigungskarten mit **Ein-Klick-Rückgängig (Undo)** |
-| **Unterstützte Tools** | **Kalender**, **Aufgabenlisten (inkl. Stapelaktionen)**, **Markdown-Notizen**, **Uhr / Countdowns**, **Rechner**, **Lesezeichen (auto Metadaten)** und **Gmail / Outlook** |
-| **Sitzungen & Fenster** | Einklappbare Verlaufsleiste (Suche, Auto-Titel, bis zu 10 Sitzungen), Entwurfsspeicherung, dynamische Schnellfragen und Hintergrundfortsetzung beim Minimieren |
+| **Multi-Modell** | DeepSeek, Doubao, GLM, Kimi, Mimo, Qwen, Claude, OpenAI, Gemini und eigene kompatible APIs |
+| **Kalender & Aufgaben** | Termine verwalten (inkl. Abo-Feeds), Aufgaben erstellen & im Stapel bearbeiten |
+| **Notizen / Uhr / Rechner** | Markdown-Notizen, Timer/Weltuhr und direkte Rechner-Steuerung |
+| **Lesezeichen & Mail** | Automatische Metadaten für Lesezeichen, **Gmail / Outlook** OAuth mit Aktionskarten |
+| **Desktop-Begleiter** | Eigene Physik-Schleife, Stimmungen und `PetQuickBar`-Schnellzugriffe |
 
-### 2. KI-Desktop-Begleiter
-
-Ein interaktiver Begleiter (`AiPetCompanion`) auf dem Startbildschirm:
-
-- Farbe, Größe, Name und Anrede frei einstellbar;
-- Eigene Physik-Schleife, Stimmungszustände und Umgebungseffekte;
-- Schnellleiste (`PetQuickBar`) für den KI-Assistenten und Hintergrundwechsel.
-
-### 3. Arbeitsbereich & integrierte Werkzeuge
-
-| Kategorie | Highlights |
-| :--- | :--- |
-| **Arbeitsbereich** | Mehrseitiges Raster, Dock, Ordner, globale Suche, Kontextmenüs und Tastenkürzel |
-| **Widgets & Stapel** | Intelligente Stapel mit Side-by-Side-Editor sowie Uhr, Wetter, Kalender, Aufgaben, Countdown und RSS |
-| **Integrierte Apps** | **Kalender** (mit Abo-Feeds), **Erinnerungen-ähnliche Aufgaben**, **Gewohnheiten**, **Countdowns**, **Markdown-Notizen**, **Rechner**, **Übersetzer**, **Wetter**, **RSS-Reader**, **Weltuhr** |
-| **E-Mail & Einstellungen** | **Gmail / Outlook** OAuth mit Aktionskarten und Anhängen; Bereiche für Konto, Darstellung, Hintergrund, KI, Mail und Kurzbefehle |
-| **Hintergründe & Effekte** | Automatischer Wechsel (Bing / Unsplash / lokal) sowie 8 saisonale Canvas-Animationen |
-| **Speicher & Backups** | `chrome.storage.local` (Erweiterung), `localStorage` (Web), `IndexedDB` (Bilder/GIFs) und JSON-Import/Export |
+> [!TIP]
+> Beim Minimieren bleiben Sitzung und laufende Anfragen erhalten. Die Seitenleiste bietet Suche, Auto-Titel (bis 10 Sitzungen) und Entwurfsspeicherung.
 
 ---
 
 ## Installation
 
-Unterstützt **Google Chrome**, **Microsoft Edge**, **Brave**, **Vivaldi**, **Opera** und weitere Chromium-Browser.
+```mermaid
+flowchart LR
+    A["build.bat<br/>Test · Build · Pack"] --> B["TabOS-extension.zip<br/>GitHub Releases"]
+    B --> C["Ein-Klick-Skript<br/>TabOS-Install.bat"]
+    C --> D["Download & Entpacken nach<br/>%LOCALAPPDATA%\\BrowserExtensions\\TabOS"]
+    D --> E["Pfad kopieren &<br/>Erweiterungsseite öffnen"]
+```
 
-### Option 1: Ein-Klick-Installer (Empfohlen — ohne Git oder Node.js)
+### Option 1: Ein-Klick-Installer (Empfohlen — ohne Git / Node.js)
 
-1. Laden Sie [TabOS-Install.bat](../TabOS-Install.bat) (Englisch) oder [TabOS-一键安装.bat](../TabOS-一键安装.bat) (Vereinfachtes Chinesisch) herunter.
-2. Starten Sie das Skript per Doppelklick. Falls kein lokaler Build vorhanden ist, lädt es automatisch die neueste `TabOS-extension.zip` von GitHub Releases nach:
-   ```text
-   %LOCALAPPDATA%\BrowserExtensions\TabOS
-   ```
-3. Der Pfad wird in die Zwischenablage kopiert und die Erweiterungsseite im Browser geöffnet.
-4. Bei der Ersteinrichtung:
-   - Oben rechts den **Entwicklermodus** aktivieren
-   - Auf **Entpackte Erweiterung laden** klicken
-   - Mit `Strg + V` den Pfad einfügen und **Ordner auswählen** klicken
-
-> Für Updates einfach das Skript erneut ausführen und die Erweiterung im Browser neu laden.
+1. Laden Sie [TabOS-Install.bat](../TabOS-Install.bat) (Englisch) oder [TabOS-一键安装.bat](../TabOS-一键安装.bat) (Chinesisch) herunter und starten Sie es.
+2. `TabOS-extension.zip` wird automatisch heruntergeladen, entpackt und die Erweiterungsseite geöffnet.
+3. **Entwicklermodus** aktivieren → **Entpackte Erweiterung laden** → mit `Strg + V` einfügen → **Ordner auswählen**.
 
 ### Option 2: Manuelle Installation
 
-1. Laden Sie **`TabOS-extension.zip`** von der [Releases-Seite](https://github.com/AJAYAN14/TabOS/releases/latest) herunter.
-2. Entpacken Sie das Archiv in einen festen Ordner (`manifest.json` liegt direkt im Hauptverzeichnis).
-3. Öffnen Sie `chrome://extensions` (oder `edge://extensions`), aktivieren Sie den **Entwicklermodus**, klicken Sie auf **Entpackte Erweiterung laden** und wählen Sie den Ordner aus.
+1. Laden Sie **`TabOS-extension.zip`** unter [Releases](https://github.com/AJAYAN14/TabOS/releases/latest) herunter und entpacken Sie es (`manifest.json` im Hauptordner).
+2. Öffnen Sie `chrome://extensions`, aktivieren Sie den **Entwicklermodus**, klicken Sie auf **Entpackte Erweiterung laden** und wählen Sie den Ordner.
+
+> [!NOTE]
+> Die Erweiterung wird nur über GitHub Releases verteilt (kein Chrome Web Store). Für Updates einfach das Skript erneut ausführen.
 
 ---
 
-## Lokale Entwicklung
+## Weitere Details
+
+<details>
+<summary><strong>Lokale Entwicklung, Tests & Build</strong></summary>
+
+<br />
 
 ```bash
-# Abhängigkeiten installieren
 npm install
-
-# Web-Entwicklungsserver starten
 npm run dev
-
-# Unit-Tests ausführen (Vitest)
 npm test
-
-# Typprüfung und Build (Ausgabe in dist/)
 npm run build
 ```
 
-Unter Windows führt `build.bat` Tests, Build und das Packen von `TabOS-extension.zip` automatisch nacheinander aus.
+Unter Windows übernimmt `build.bat` Tests, Build und das Packen von `TabOS-extension.zip` automatisch.
 
----
+</details>
 
-## Tech-Stack
+<details>
+<summary><strong>Tech-Stack</strong></summary>
+
+<br />
 
 | Bereich | Technologien |
 | :--- | :--- |
 | Frontend | React 19 + TypeScript 5.7 |
-| Build | Vite 6 (Dual-Config für UI und MV3 Service Worker) |
+| Build | Vite 6 (UI & MV3 Service Worker) |
 | Styling & Motion | Tailwind CSS v4 · Motion · `@cornerkit/core` |
 | State & DnD | Zustand · `@dnd-kit/core` |
 | Icons & Tests | `lucide-react` · Vitest |
+
+</details>
 
 ---
 
 ## Release & Hinweis
 
-- Aktuelle Version: **`v1.2.0`**
-- Festes Release-Archiv: **`TabOS-extension.zip`**
-- Direkter Download: `https://github.com/AJAYAN14/TabOS/releases/latest/download/TabOS-extension.zip`
-- Der gesamte Code und die Dokumentation wurden von **Gemini**-Modellen in **Antigravity** erstellt.
-- TabOS steht in keiner Verbindung zu Apple Inc.; macOS und iPadOS werden ausschließlich als Design-Inspiration erwähnt.
+- **Aktuelle Version**: `v1.2.0`
+- **Archivname**: `TabOS-extension.zip` (`https://github.com/AJAYAN14/TabOS/releases/latest/download/TabOS-extension.zip`)
+- **KI-Entwicklung**: Code und Dokumentation wurden vollständig von **Gemini**-Modellen in **Antigravity** erstellt.
+- **Markenhinweis**: Keine Verbindung zu Apple Inc. oder xAI; macOS, iPadOS und Grok Bot dienen ausschließlich als Inspiration.

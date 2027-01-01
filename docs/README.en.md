@@ -18,14 +18,10 @@
   <a href="./README.es.md">Español</a>
 </p>
 
-# TabOS
-
-**A macOS-first Chrome New Tab dashboard blended with iPadOS interactions**
-
-Local-first · Built-in desktop-aware AI assistant · Dual target (Chrome MV3 extension & static web app)
+<img src="./assets/banner.svg" alt="TabOS Banner" width="100%" />
 
 <p>
-  <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-111111?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-0f172a?style=flat-square" />
   <img alt="React" src="https://img.shields.io/badge/React-19-20232a?style=flat-square" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.7-3178c6?style=flat-square" />
   <img alt="Vite" src="https://img.shields.io/badge/Vite-6-646cff?style=flat-square" />
@@ -34,131 +30,156 @@ Local-first · Built-in desktop-aware AI assistant · Dual target (Chrome MV3 ex
 </p>
 
 <p>
-  <a href="https://github.com/AJAYAN14/TabOS/releases/latest">Download Latest</a>
-  &nbsp;·&nbsp;
+  <a href="https://github.com/AJAYAN14/TabOS/releases/latest"><strong>Download Latest</strong></a>
+  &nbsp;|&nbsp;
+  <a href="#screenshots">Screenshots</a>
+  &nbsp;|&nbsp;
+  <a href="#grok-bot-ai-assistant">AI Assistant</a>
+  &nbsp;|&nbsp;
   <a href="#installation">Installation</a>
-  &nbsp;·&nbsp;
-  <a href="#key-features">Features</a>
-  &nbsp;·&nbsp;
-  <a href="#local-development">Development</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/AJAYAN14/TabOS/issues">Issues</a>
+  &nbsp;|&nbsp;
+  <a href="#more-details">Development</a>
 </p>
 
 </div>
 
 ---
 
-## Overview
+> [!IMPORTANT]
+> **TabOS** is a browser New Tab dashboard built primarily around the **macOS** desktop experience with **iPadOS** touches, featuring a **Grok Bot-inspired AI assistant** that can drive most of the project's built-in features directly from natural language.
 
-**TabOS** is a browser New Tab dashboard modeled primarily after the **macOS** desktop experience, with thoughtful touches borrowed from **iPadOS**.
+## Screenshots
 
-- **macOS at its core**: Windowed app modals, traffic-light controls, minimize animations with the Genie effect, collapsible sidebars, a persistent Dock, native-feeling context menus, customizable keyboard shortcuts, and layered frosted-glass surfaces.
-- **Touches of iPadOS**: Multi-page Home Screen grid with collision-aware drag and drop, app folders, Smart Stack widgets with a side-by-side preview editor, responsive mobile flow, and G3 squircle corners.
+Real screenshots captured from TabOS (note the red **Grok Bot** AI pet docked on the left, the Dock, live widgets, and squircle cards):
 
-> TabOS is **local-first** by default. Your data lives in your browser storage without requiring a private cloud account. The extension is distributed exclusively through GitHub Releases and is not listed on the Chrome Web Store.
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./assets/preview-workspace.png" alt="TabOS Workspace Screen" width="100%" />
+      <br />
+      <sub><b>Workspace Screen</b>: RSS Feed · System Rings · Habits · Reminders · Lunar Calendar · World Clock · Countdown</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./assets/preview-daily.png" alt="TabOS Daily Dashboard" width="100%" />
+      <br />
+      <sub><b>Daily Screen</b>: Web Search · Live/Hourly/5-Day Weather · Notes · Flip Clock · Focus Timer · Bookmark Folders</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
-## Key Features
+## Design Philosophy
 
-### 1. AI Assistant (Desktop-Aware Agent)
+| Dimension | Focus | How it shows up |
+| :--- | :--- | :--- |
+| **macOS-first** | Desktop order & windowing | Windowed app modals, traffic-light controls, minimize with Genie effect, collapsible sidebars, persistent Dock, custom context menus, global shortcuts, layered frosted glass |
+| **iPadOS touches** | Fluid grid & space efficiency | Multi-page collision-aware drag-and-drop grid, folders, Smart Widget Stacks with side-by-side preview editing, responsive mobile flow, G3 squircle corners |
+| **Local-first** | Private by default | `chrome.storage.local` (extension), `localStorage` (web), `IndexedDB` (media & GIFs), plus JSON import/export backups |
 
-Rather than a plain chat window, the built-in AI assistant reads your workspace context and acts directly on local tools through interactive confirmation cards:
+---
 
-| Area | Details |
+## Grok Bot AI Assistant
+
+TabOS ships with a **Grok Bot-inspired AI assistant and desktop pet**. It lives on your screen as an interactive companion and serves as the command hub capable of **driving most core features across the app**.
+
+```mermaid
+flowchart LR
+    A["Natural language input<br/>Text / Image attachments"] --> B["Grok Bot AI Assistant<br/>Multi-model routing"]
+    B --> C["Reads live workspace context<br/>Bookmarks · Calendar · To-Dos · Notes<br/>Habits · Weather · Mail status"]
+    C --> D["Editable Action Cards<br/>Preview & tweak"]
+    D --> E{"User approval"}
+    E -- "Confirm" --> F["Drives core TabOS features<br/>Updates workspace live"]
+    F --> G["One-click Undo"]
+    E -- "Edit / Cancel" --> D
+```
+
+### What It Can Drive
+
+| Domain | Capabilities |
 | :--- | :--- |
-| **Multi-provider models** | Built-in presets for DeepSeek, Doubao, GLM, Kimi, Mimo, Qwen, Claude, OpenAI, Gemini, and custom OpenAI-compatible endpoints; save multiple profiles and switch mid-conversation |
-| **Multimodal & attachments** | Supports text and image attachments, with image upload availability matched to each model's vision capability |
-| **Workspace context** | Can inspect bookmarks, calendar events, to-dos, habits, notes, clocks, calculator state, countdowns, weather, RSS feeds, screen time, and connected mail accounts |
-| **Editable Action Cards** | Proposed tool actions appear as editable confirmation cards before execution and support **one-click Undo** afterward |
-| **Supported tool domains** | **Calendar events**, **To-Do lists (with batch actions)**, **Markdown notes**, **Clocks & countdowns**, **Calculator**, **Bookmarks (with auto-fetched metadata)**, and **Gmail / Outlook mail** |
-| **Session & window flow** | Collapsible history sidebar (search, auto-titles, up to 10 sessions), draft persistence, context-aware quick prompts, and background request continuity when minimized |
+| **Multi-provider models** | Presets for DeepSeek, Doubao, GLM, Kimi, Mimo, Qwen, Claude, OpenAI, Gemini, and custom compatible endpoints with mid-chat switching |
+| **Calendar & events** | Read and manage schedule events alongside external calendar subscriptions |
+| **To-Dos & lists** | Create, edit, and batch-manage reminders with direct links to lists |
+| **Markdown notes** | Search, create, and update notes with quick-open links |
+| **Clocks & countdowns** | Control focus timers, countdowns, and world clocks |
+| **Calculator** | Interact directly with the built-in calculator state and commands |
+| **Bookmarks** | Create or update bookmarks with automatic title and favicon fetching |
+| **Gmail / Outlook mail** | OAuth mail connection with interactive mail action cards and attachments |
+| **Desktop pet** | Independent physics loop, emotion state machine, and `PetQuickBar` shortcuts to open AI chat or cycle wallpapers |
 
-### 2. AI Desktop Pet
-
-An interactive desktop companion (`AiPetCompanion`) that stays on your New Tab screen:
-
-- Customizable color, size, pet name, and how it addresses you;
-- Independent physics loop, emotion state machine, and ambient interactions;
-- Quick action bar (`PetQuickBar`) to launch the AI assistant or cycle wallpapers.
-
-### 3. Desktop Workspace & Built-in Utilities
-
-| Category | Highlights |
-| :--- | :--- |
-| **Workspace & navigation** | Multi-screen grid with collision resolution, Dock, folders, global search overlay, custom context menus, and configurable shortcuts |
-| **Widgets & stacks** | Smart Widget Stacks with side-by-side preview editing, plus clock, weather, calendar, to-do, countdown, and RSS widgets |
-| **Built-in apps** | **Calendar** (with feed subscriptions), **Reminders-style To-Do**, **Habits**, **Countdowns**, **Markdown Notes**, **Calculator**, **Translator**, **Weather**, **RSS Reader**, and **World Clock** |
-| **Mail & settings** | **Gmail / Outlook** OAuth integration with mail action cards and attachments; dedicated settings panes for account, appearance, wallpaper, AI, mail, and shortcuts |
-| **Wallpapers & seasonal effects** | Bing, Unsplash, and local wallpaper rotation; 8 Canvas-based seasonal effects (New Year, Lunar New Year, Lantern Festival, Valentine's Day, Dragon Boat, Mid-Autumn, Halloween, Christmas) |
-| **Local storage & backups** | Uses `chrome.storage.local` in extensions and `localStorage` on the web, with `IndexedDB` for images/GIFs and JSON import/export backups |
+> [!TIP]
+> Minimizing the AI window preserves your active conversation and in-flight requests in the background. The sidebar offers history search, auto-titles (up to 10 sessions), and draft persistence.
 
 ---
 
 ## Installation
 
-Supports **Google Chrome**, **Microsoft Edge**, **Brave**, **Vivaldi**, **Opera**, and other Chromium-based browsers.
+Works on **Google Chrome**, **Microsoft Edge**, **Brave**, **Vivaldi**, **Opera**, and other Chromium-based browsers.
 
-### Option 1: One-click installer (Recommended — no Git or Node.js required)
+```mermaid
+flowchart LR
+    A["build.bat<br/>Test · Build · Pack"] --> B["TabOS-extension.zip<br/>GitHub Releases"]
+    B --> C["Run installer script<br/>TabOS-Install.bat"]
+    C --> D["Auto-downloads & extracts to<br/>%LOCALAPPDATA%\\BrowserExtensions\\TabOS"]
+    D --> E["Copies path & opens<br/>Browser Extensions page"]
+```
+
+### Option 1: One-click installer (Recommended — no Git or Node.js)
 
 1. Download [TabOS-Install.bat](../TabOS-Install.bat) (English) or [TabOS-一键安装.bat](../TabOS-一键安装.bat) (Simplified Chinese).
-2. Double-click the script. If no local build is found, it automatically downloads the latest `TabOS-extension.zip` from GitHub Releases and extracts it to a stable folder:
-   ```text
-   %LOCALAPPDATA%\BrowserExtensions\TabOS
-   ```
-3. The script copies the path to your clipboard and opens your browser's Extensions page.
-4. On first-time setup:
-   - Turn on **Developer mode** (top-right corner)
-   - Click **Load unpacked**
-   - Press `Ctrl + V` to paste the path, then click **Select Folder**
-
-> To update later, simply re-run the installer script and click Refresh on the Extensions page.
+2. Double-click the script. It automatically fetches the latest `TabOS-extension.zip` from GitHub Releases and extracts it to `%LOCALAPPDATA%\BrowserExtensions\TabOS`.
+3. The path is copied to your clipboard and your browser's Extensions page opens. Turn on **Developer mode**, click **Load unpacked**, press `Ctrl + V`, and click **Select Folder**.
 
 ### Option 2: Manual install
 
-1. Download **`TabOS-extension.zip`** from the [Releases page](https://github.com/AJAYAN14/TabOS/releases/latest).
-2. Extract it to a permanent folder (so `manifest.json` sits directly at the folder root).
-3. Open `chrome://extensions` (or `edge://extensions`), enable **Developer mode**, click **Load unpacked**, and select the extracted folder.
+1. Download **`TabOS-extension.zip`** from [Releases](https://github.com/AJAYAN14/TabOS/releases/latest).
+2. Extract it to a permanent folder (`manifest.json` sits at the root).
+3. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select that folder.
+
+> [!NOTE]
+> TabOS is distributed only through GitHub Releases and is not listed on the Chrome Web Store. To update later, re-run the installer script and refresh the extension.
 
 ---
 
-## Local Development
+## More Details
+
+<details>
+<summary><strong>Local Development, Tests & Packaging</strong></summary>
+
+<br />
 
 ```bash
-# Install dependencies
 npm install
-
-# Start the web dev server
 npm run dev
-
-# Run unit tests (Vitest)
 npm test
-
-# Type-check and build both Web and MV3 extension outputs (into dist/)
 npm run build
 ```
 
-On Windows, running `build.bat` automatically runs tests, builds the project, and packages `dist/` into `TabOS-extension.zip`.
+On Windows, run `build.bat` to execute tests, build both targets, and package `dist/` into `TabOS-extension.zip`.
 
----
+</details>
 
-## Tech Stack
+<details>
+<summary><strong>Tech Stack</strong></summary>
+
+<br />
 
 | Layer | Stack |
 | :--- | :--- |
 | Framework | React 19 + TypeScript 5.7 |
-| Build | Vite 6 (dual config for UI and MV3 Service Worker) |
+| Build | Vite 6 (dual config for UI & MV3 Service Worker) |
 | Styling & motion | Tailwind CSS v4 · Motion · `@cornerkit/core` |
 | State & DnD | Zustand · `@dnd-kit/core` |
-| Icons & testing | `lucide-react` · Vitest |
+| Icons & tests | `lucide-react` · Vitest |
+
+</details>
 
 ---
 
 ## Release & Disclaimer
 
-- Latest release: **`v1.2.0`**
-- Fixed release archive: **`TabOS-extension.zip`**
-- Direct latest URL: `https://github.com/AJAYAN14/TabOS/releases/latest/download/TabOS-extension.zip`
-- The entire codebase and documentation were written by **Gemini** models inside **Antigravity**.
-- TabOS is not affiliated with Apple Inc.; macOS and iPadOS are referenced strictly as UI and interaction design inspiration.
+- **Latest release**: `v1.2.0`
+- **Fixed archive**: `TabOS-extension.zip` (`https://github.com/AJAYAN14/TabOS/releases/latest/download/TabOS-extension.zip`)
+- **Built with AI**: The entire codebase and documentation were written by **Gemini** models inside **Antigravity**.
+- **Trademarks**: TabOS is not affiliated with Apple Inc. or xAI; macOS, iPadOS, and Grok Bot are referenced solely as design inspiration.

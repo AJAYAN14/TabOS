@@ -18,14 +18,10 @@
   <strong>Español</strong>
 </p>
 
-# TabOS
-
-**Un panel de Nueva pestaña para Chrome centrado en macOS con toques de iPadOS**
-
-Local-first · Asistente de IA integrado con el escritorio · Doble destino (extensión Chrome MV3 y web estática)
+<img src="./assets/banner.svg" alt="TabOS Banner" width="100%" />
 
 <p>
-  <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-111111?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-0f172a?style=flat-square" />
   <img alt="React" src="https://img.shields.io/badge/React-19-20232a?style=flat-square" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.7-3178c6?style=flat-square" />
   <img alt="Vite" src="https://img.shields.io/badge/Vite-6-646cff?style=flat-square" />
@@ -34,131 +30,149 @@ Local-first · Asistente de IA integrado con el escritorio · Doble destino (ext
 </p>
 
 <p>
-  <a href="https://github.com/AJAYAN14/TabOS/releases/latest">Descargar última versión</a>
-  &nbsp;·&nbsp;
+  <a href="https://github.com/AJAYAN14/TabOS/releases/latest"><strong>Descargar</strong></a>
+  &nbsp;|&nbsp;
+  <a href="#capturas">Capturas</a>
+  &nbsp;|&nbsp;
+  <a href="#asistente-ia-grok-bot">Asistente IA</a>
+  &nbsp;|&nbsp;
   <a href="#instalación">Instalación</a>
-  &nbsp;·&nbsp;
-  <a href="#funciones-principales">Funciones</a>
-  &nbsp;·&nbsp;
-  <a href="#desarrollo-local">Desarrollo</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/AJAYAN14/TabOS/issues">Reportar problema</a>
+  &nbsp;|&nbsp;
+  <a href="#más-detalles">Detalles</a>
 </p>
 
 </div>
 
 ---
 
-## Descripción general
+> [!IMPORTANT]
+> **TabOS** es un panel de Nueva pestaña para Chrome centrado en **macOS** con toques de **iPadOS**. Incluye un **asistente de IA inspirado en Grok Bot** capaz de controlar la gran mayoría de funciones del proyecto mediante lenguaje natural.
 
-**TabOS** es un panel de Nueva pestaña inspirado principalmente en la experiencia de escritorio de **macOS**, combinada con interacciones seleccionadas de **iPadOS**.
+## Capturas
 
-- **Enfoque macOS**: ventanas modales de escritorio, controles de semáforo, minimizado con efecto Aladino (Genie), barra lateral plegable, Dock persistente, menús contextuales, atajos configurables y superficies de vidrio esmerilado.
-- **Toques de iPadOS**: cuadrícula multipágina con detección de colisiones, carpetas de apps, pilas inteligentes de widgets con vista previa paralela, flujo móvil y esquinas Squircle G3.
+Capturas reales de TabOS (con la mascota **Grok Bot** roja a la izquierda, Dock, widgets activos y tarjetas Squircle):
 
-> TabOS sigue el enfoque **local-first**: tus datos se almacenan localmente en el navegador sin necesitar una cuenta en la nube. La extensión se distribuye exclusivamente a través de GitHub Releases y no está publicada en Chrome Web Store.
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./assets/preview-workspace.png" alt="Pantalla de espacio de trabajo de TabOS" width="100%" />
+      <br />
+      <sub><b>Espacio de trabajo</b>: RSS · Monitores del sistema · Hábitos · Recordatorios · Calendario · Reloj mundial · Temporizador</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./assets/preview-daily.png" alt="Pantalla diaria de TabOS" width="100%" />
+      <br />
+      <sub><b>Pantalla diaria</b>: Búsqueda web · Clima (actual/horas/5 días) · Notas · Reloj · Temporizador · Carpetas</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
-## Funciones principales
+## Filosofía de diseño
 
-### 1. Asistente de IA (conectado al escritorio)
+| Eje | Enfoque | Detalles |
+| :--- | :--- | :--- |
+| **macOS primero** | Orden y ventanas | Modales en ventanas, controles de semáforo, efecto Aladino, barra lateral plegable, Dock, menús contextuales, atajos y vidrio esmerilado |
+| **Toques de iPadOS** | Cuadrícula ágil | Cuadrícula multipágina con colisiones, carpetas, pilas inteligentes lado a lado, vista móvil y esquinas Squircle G3 |
+| **Local-first** | Datos en tu equipo | `chrome.storage.local` (extensión), `localStorage` (web), `IndexedDB` (medios/GIF) y copias JSON |
 
-Más que un simple chat, el asistente de IA lee el contexto de tu espacio de trabajo y actúa sobre las herramientas locales:
+---
 
-| Área | Detalles |
+## Asistente IA Grok Bot
+
+TabOS integra un **asistente de IA y mascota de escritorio inspirados en Grok Bot**, diseñado como **centro de control para operar la mayor parte de la aplicación**.
+
+```mermaid
+flowchart LR
+    A["Lenguaje natural<br/>Texto / Imágenes"] --> B["Asistente IA Grok Bot<br/>Múltiples modelos"]
+    B --> C["Lee contexto local<br/>Marcadores · Calendario · Tareas<br/>Notas · Clima · Correo"]
+    C --> D["Tarjetas editables<br/>Action Cards"]
+    D --> E{"Confirmación"}
+    E -- "Ejecutar" --> F["Opera funciones de TabOS<br/>Actualización en vivo"]
+    F --> G["Deshacer en 1 clic<br/>Undo"]
+    E -- "Editar / Cancelar" --> D
+```
+
+### Qué puede controlar
+
+| Área | Capacidades |
 | :--- | :--- |
-| **Varios proveedores** | Perfiles integrados para DeepSeek, Doubao, GLM, Kimi, Mimo, Qwen, Claude, OpenAI, Gemini y APIs compatibles personalizadas, con cambio rápido |
-| **Multimodal y adjuntos** | Adjuntos de texto e imagen, ajustados automáticamente según la capacidad de visión del modelo |
-| **Contexto del escritorio** | Consulta marcadores, calendario, tareas, hábitos, notas, relojes, calculadora, cuentas atrás, clima, RSS, tiempo de uso y cuentas de correo |
-| **Tarjetas de acción editables** | Cada acción sugerida se muestra como una tarjeta modificable antes de confirmar, con opción de **Deshacer en un clic (Undo)** |
-| **Herramientas compatibles** | **Calendario**, **Tareas (con lotes)**, **Notas Markdown**, **Reloj / Cuentas atrás**, **Calculadora**, **Marcadores (metadatos automáticos)** y **Gmail / Outlook** |
-| **Sesiones y ventanas** | Historial plegable (búsqueda, títulos automáticos, hasta 10 sesiones), guardado de borradores, sugerencias dinámicas y continuidad en segundo plano |
+| **Múltiples modelos** | DeepSeek, Doubao, GLM, Kimi, Mimo, Qwen, Claude, OpenAI, Gemini y APIs compatibles personalizadas |
+| **Calendario y Tareas** | Gestión de eventos (con suscripciones) y tareas en lote |
+| **Notas / Reloj / Calculadora** | Notas Markdown, temporizadores/reloj mundial y comandos de calculadora |
+| **Marcadores y Correo** | Metadatos automáticos para marcadores, **Gmail / Outlook** OAuth con tarjetas de acción |
+| **Mascota de escritorio** | Físicas propias, estados de ánimo y barra rápida `PetQuickBar` |
 
-### 2. Mascota de IA de escritorio
-
-Un compañero interactivo (`AiPetCompanion`) en tu nueva pestaña:
-
-- Color, tamaño, nombre y forma de llamarte personalizables;
-- Bucle de físicas propio, estados de ánimo y efectos ambientales;
-- Barra rápida (`PetQuickBar`) para abrir el asistente o cambiar el fondo de pantalla.
-
-### 3. Escritorio y utilidades integradas
-
-| Categoría | Destacados |
-| :--- | :--- |
-| **Espacio de trabajo** | Cuadrícula multipágina, Dock, carpetas, búsqueda global, menús contextuales y atajos |
-| **Widgets y pilas** | Pilas inteligentes con editor en paralelo y widgets de reloj, clima, calendario, tareas, cuenta atrás y RSS |
-| **Aplicaciones integradas** | **Calendario** (con suscripciones), **Tareas estilo Recordatorios**, **Hábitos**, **Cuentas atrás**, **Notas Markdown**, **Calculadora**, **Traductor**, **Clima**, **Lector RSS**, **Reloj mundial** |
-| **Correo y ajustes** | OAuth para **Gmail / Outlook** con tarjetas de acción y adjuntos; paneles de cuenta, apariencia, fondo, IA, correo y atajos |
-| **Fondos y efectos** | Rotación Bing / Unsplash / local y 8 animaciones Canvas de temporada |
-| **Almacenamiento y copias** | `chrome.storage.local` (extensión), `localStorage` (web), `IndexedDB` (imágenes/GIF) e importación/exportación JSON |
+> [!TIP]
+> Al minimizar se conservan la sesión y las peticiones en curso. El historial ofrece búsqueda, títulos automáticos (hasta 10 sesiones) y borradores.
 
 ---
 
 ## Instalación
 
-Compatible con **Google Chrome**, **Microsoft Edge**, **Brave**, **Vivaldi**, **Opera** y otros navegadores basados en Chromium.
+```mermaid
+flowchart LR
+    A["build.bat<br/>Test · Build · Pack"] --> B["TabOS-extension.zip<br/>GitHub Releases"]
+    B --> C["Script en un clic<br/>TabOS-Install.bat"]
+    C --> D["Descarga y extrae en<br/>%LOCALAPPDATA%\\BrowserExtensions\\TabOS"]
+    D --> E["Copia la ruta y abre<br/>extensiones del navegador"]
+```
 
 ### Opción 1: Instalador en un clic (Recomendado — sin Git ni Node.js)
 
-1. Descarga [TabOS-Install.bat](../TabOS-Install.bat) (inglés) o [TabOS-一键安装.bat](../TabOS-一键安装.bat) (chino simplificado).
-2. Haz doble clic en el script. Si no detecta archivos locales, descarga automáticamente `TabOS-extension.zip` desde GitHub Releases y lo extrae en:
-   ```text
-   %LOCALAPPDATA%\BrowserExtensions\TabOS
-   ```
-3. La ruta se copia al portapapeles y se abre la página de extensiones del navegador.
-4. En la primera instalación:
-   - Activa el **Modo de desarrollador** (esquina superior derecha)
-   - Pulsa **Cargar descomprimida**
-   - Pega la ruta con `Ctrl + V` y pulsa **Seleccionar carpeta**
-
-> Para actualizar más adelante, vuelve a ejecutar el script y recarga la extensión en el navegador.
+1. Descarga [TabOS-Install.bat](../TabOS-Install.bat) (inglés) o [TabOS-一键安装.bat](../TabOS-一键安装.bat) (chino simplificado) y ejecútalo.
+2. Descargará y extraerá `TabOS-extension.zip` automáticamente, y abrirá la página de extensiones.
+3. Activa el **Modo de desarrollador** → **Cargar descomprimida** → pega con `Ctrl + V` → **Seleccionar carpeta**.
 
 ### Opción 2: Instalación manual
 
-1. Descarga **`TabOS-extension.zip`** desde la [página de Releases](https://github.com/AJAYAN14/TabOS/releases/latest).
-2. Extráelo en una carpeta fija (`manifest.json` debe quedar en la raíz).
-3. Abre `chrome://extensions` (o `edge://extensions`), activa el **Modo de desarrollador**, pulsa **Cargar descomprimida** y elige la carpeta extraída.
+1. Descarga **`TabOS-extension.zip`** desde [Releases](https://github.com/AJAYAN14/TabOS/releases/latest) y extráelo (`manifest.json` en la raíz).
+2. Abre `chrome://extensions`, activa el **Modo de desarrollador**, pulsa **Cargar descomprimida** y elige la carpeta.
+
+> [!NOTE]
+> Se distribuye únicamente en GitHub Releases (no en Chrome Web Store). Para actualizar, vuelve a ejecutar el script.
 
 ---
 
-## Desarrollo local
+## Más detalles
+
+<details>
+<summary><strong>Desarrollo local, pruebas y compilación</strong></summary>
+
+<br />
 
 ```bash
-# Instalar dependencias
 npm install
-
-# Iniciar servidor de desarrollo (web)
 npm run dev
-
-# Ejecutar pruebas unitarias (Vitest)
 npm test
-
-# Comprobar tipos y compilar (salida en dist/)
 npm run build
 ```
 
-En Windows, `build.bat` ejecuta pruebas, compilación y empaquetado de `TabOS-extension.zip` en un solo paso.
+En Windows, `build.bat` ejecuta pruebas, compilación y genera `TabOS-extension.zip`.
 
----
+</details>
 
-## Stack técnico
+<details>
+<summary><strong>Stack técnico</strong></summary>
+
+<br />
 
 | Capa | Tecnologías |
 | :--- | :--- |
 | Frontend | React 19 + TypeScript 5.7 |
-| Build | Vite 6 (doble configuración para UI y Service Worker MV3) |
+| Build | Vite 6 (UI y Service Worker MV3) |
 | Estilos y animación | Tailwind CSS v4 · Motion · `@cornerkit/core` |
 | Estado y arrastre | Zustand · `@dnd-kit/core` |
 | Iconos y pruebas | `lucide-react` · Vitest |
+
+</details>
 
 ---
 
 ## Versión y aviso
 
-- Última versión: **`v1.2.0`**
-- Archivo oficial: **`TabOS-extension.zip`**
-- Enlace directo: `https://github.com/AJAYAN14/TabOS/releases/latest/download/TabOS-extension.zip`
-- Todo el código y la documentación han sido escritos por modelos **Gemini** dentro de **Antigravity**.
-- TabOS no tiene afiliación con Apple Inc.; macOS e iPadOS se mencionan únicamente como inspiración de diseño e interacción.
+- **Última versión**: `v1.2.0`
+- **Archivo oficial**: `TabOS-extension.zip` (`https://github.com/AJAYAN14/TabOS/releases/latest/download/TabOS-extension.zip`)
+- **Desarrollo con IA**: Todo el código y la documentación fueron escritos por modelos **Gemini** en **Antigravity**.
+- **Marcas**: Sin afiliación con Apple Inc. ni xAI; macOS, iPadOS y Grok Bot se mencionan solo como inspiración.
