@@ -85,6 +85,7 @@ export async function fetchMailApi(
       (isIdempotent &&
         (response.status === 502 || response.status === 503 || response.status === 504));
     if (shouldRetryStatus && attempt < MAX_RETRY_ATTEMPTS) {
+      response.body?.cancel().catch(() => {});
       const retryAfterRaw = response.headers.get('Retry-After');
       const retryAfterSec = retryAfterRaw ? Number(retryAfterRaw) : NaN;
       const delayMs =

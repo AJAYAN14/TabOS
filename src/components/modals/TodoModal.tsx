@@ -350,6 +350,7 @@ const TodoRow: React.FC<TodoRowProps> = ({
               onChange={(e) => setTitleDraft(e.target.value)}
               onBlur={commitTitle}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') {
                   e.currentTarget.blur();
                 } else if (e.key === 'Tab') {
@@ -375,6 +376,7 @@ const TodoRow: React.FC<TodoRowProps> = ({
               onChange={(e) => setNotesDraft(e.target.value)}
               onBlur={commitNotes}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') e.currentTarget.blur();
               }}
               placeholder={t.todoNotesPlaceholder}
@@ -674,6 +676,7 @@ const TodoInspectorPopover: React.FC<TodoInspectorPopoverProps> = ({
             onChange={(e) => setTitleDraft(e.target.value)}
             onBlur={commitTitle}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === 'Enter') e.currentTarget.blur();
             }}
             className="w-full bg-transparent text-[14.5px] font-semibold outline-none"
@@ -684,6 +687,7 @@ const TodoInspectorPopover: React.FC<TodoInspectorPopoverProps> = ({
             onChange={(e) => setNotesDraft(e.target.value)}
             onBlur={commitNotes}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === 'Enter') e.currentTarget.blur();
             }}
             placeholder={t.todoNotesPlaceholder}
@@ -1780,6 +1784,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
           }
         }}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
           if (e.key === 'Enter') {
             e.preventDefault();
             handleCreateSubtask(parentId, true);
@@ -2584,6 +2589,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                         }
                       }}
                       onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                         if (e.key === 'Enter' && e.shiftKey) {
                           e.preventDefault();
                           const trimmed = inlineTitle.trim();
@@ -2628,6 +2634,7 @@ export const TodoModal: React.FC<TodoModalProps> = ({
                       value={inlineNotes}
                       onChange={(e) => setInlineNotes(e.target.value)}
                       onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                         if (e.key === 'Enter') {
                           e.preventDefault();
                           handleCreateInline(true);

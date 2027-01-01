@@ -21,6 +21,14 @@ export default defineConfig({
       input: {
         index: 'index.html',
       },
+      output: {
+        manualChunks: {
+          'vendor-motion': ['motion'],
+          'vendor-dnd': ['@dnd-kit/core'],
+          'vendor-supabase': ['@supabase/supabase-js'],
+          'vendor-icons': ['lucide-react'],
+        },
+      },
     },
   },
 });

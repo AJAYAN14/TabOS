@@ -343,6 +343,7 @@ export const CalendarSidebar: React.FC<CalendarSidebarProps> = ({
                               onChange={(e) => onChangeRenameValue(e.target.value)}
                               onBlur={onCommitCalendarRename}
                               onKeyDown={(e) => {
+                                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                 if (e.key === 'Enter') {
                                   e.preventDefault();
                                   onCommitCalendarRename();

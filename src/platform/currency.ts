@@ -1,4 +1,5 @@
 import { loadAuxData, saveAuxData } from './storage';
+import { fetchWithTimeout } from './fetchUtils';
 
 export interface CurrencyOption {
   code: string;
@@ -109,6 +110,8 @@ export function formatRateUpdateDate(
     : `Rates updated ${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
+const inFlightRequests = new Map<string, Promise<CachedRates>>();
+
 export async function fetchCurrencyRates(base = 'USD', forceRefresh = false): Promise<CachedRates> {
   const upperBase = base.toUpperCase();
   const cachedMem = memoryCache.get(upperBase);
@@ -141,44 +144,60 @@ export async function fetchCurrencyRates(base = 'USD', forceRefresh = false): Pr
     }
   }
 
-  try {
-    const res = await fetch(`https://open.er-api.com/v6/latest/${encodeURIComponent(upperBase)}`);
-    if (!res.ok) throw new Error('HTTP error');
-    const json = (await res.json()) as {
-      result?: string;
-      rates?: Record<string, number>;
-      time_last_update_utc?: string;
-    };
-    if (json?.result === 'success' && json.rates && typeof json.rates === 'object') {
-      const entry: CachedRates = {
-        base: upperBase,
-        rates: json.rates,
-        fetchedAt: Date.now(),
-        timeLastUpdateUtc: json.time_last_update_utc,
-        isOfflineFallback: false,
-        isPersistedCache: false,
+  const existing = inFlightRequests.get(upperBase);
+  if (existing) return existing;
+
+  const task = (async (): Promise<CachedRates> => {
+    try {
+      const res = await fetchWithTimeout(
+        `https://open.er-api.com/v6/latest/${encodeURIComponent(upperBase)}`,
+        { credentials: 'omit' },
+        10_000
+      );
+      if (!res.ok) throw new Error('HTTP error');
+      const json = (await res.json()) as {
+        result?: string;
+        rates?: Record<string, number>;
+        time_last_update_utc?: string;
       };
-      memoryCache.set(upperBase, entry);
-      void writePersistedEntry(upperBase, entry);
-      return entry;
+      if (json?.result === 'success' && json.rates && typeof json.rates === 'object') {
+        const entry: CachedRates = {
+          base: upperBase,
+          rates: json.rates,
+          fetchedAt: Date.now(),
+          timeLastUpdateUtc: json.time_last_update_utc,
+          isOfflineFallback: false,
+          isPersistedCache: false,
+        };
+        memoryCache.set(upperBase, entry);
+        void writePersistedEntry(upperBase, entry);
+        return entry;
+      }
+    } catch {
+      // 断网或请求受限时优先回退上次持久化成功缓存，其次降级到离线基准表
     }
-  } catch {
-    // 断网或请求受限时优先回退上次持久化成功缓存，其次降级到离线基准表
-  }
 
-  if (persistedEntry) {
-    const staleEntry: CachedRates = { ...persistedEntry, isPersistedCache: true };
-    memoryCache.set(upperBase, staleEntry);
-    return staleEntry;
-  }
+    if (persistedEntry) {
+      const staleEntry: CachedRates = { ...persistedEntry, isPersistedCache: true };
+      memoryCache.set(upperBase, staleEntry);
+      return staleEntry;
+    }
 
-  const fallback: CachedRates = {
-    base: upperBase,
-    rates: getFallbackRates(upperBase),
-    fetchedAt: Date.now(),
-    isOfflineFallback: true,
-    isPersistedCache: false,
-  };
-  memoryCache.set(upperBase, fallback);
-  return fallback;
+    const fallback: CachedRates = {
+      base: upperBase,
+      rates: getFallbackRates(upperBase),
+      fetchedAt: Date.now(),
+      isOfflineFallback: true,
+      isPersistedCache: false,
+    };
+    memoryCache.set(upperBase, fallback);
+    return fallback;
+  })();
+
+  inFlightRequests.set(upperBase, task);
+  try {
+    return await task;
+  } finally {
+    inFlightRequests.delete(upperBase);
+  }
 }

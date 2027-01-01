@@ -189,7 +189,6 @@ export function resolveWidgetDisplayLabel(target: ScreenItem, t: LocaleMessages)
     habits: t.habitsWidget,
     countdown: t.countdownWidget,
     weather: t.weatherWidget,
-    shortcuts: t.shortcutsWidget,
     calculator: t.calculatorWidget,
     rss: t.rssWidget,
     history: t.historyWidget,

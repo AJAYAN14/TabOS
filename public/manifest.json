@@ -21,7 +21,6 @@
     "scripting",
     "unlimitedStorage",
     "alarms",
-    "search",
     "identity"
   ],
   "optional_permissions": [

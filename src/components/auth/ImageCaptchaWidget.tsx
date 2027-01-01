@@ -492,6 +492,7 @@ export const ImageCaptchaWidget: React.FC<ImageCaptchaWidgetProps> = ({
                 setMathInput(e.target.value.replace(/[^\d]/g, ''));
               }}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   e.stopPropagation();

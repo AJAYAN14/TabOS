@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Check,
   ChevronRight,
+  ExternalLink,
   Folder,
   FolderInput,
   FolderOutput,
@@ -13,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { ScreenItem } from '../../types';
+import { openMultipleLinks } from '../../platform/browser';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacMenuMotion } from '../../hooks/useMacMenuMotion';
@@ -314,6 +316,36 @@ export const IconContextMenu: React.FC<IconContextMenuProps> = ({
             </button>
           )}
 
+          <hr aria-hidden="true" className={`my-1 h-px border-0 ${dividerClass}`} />
+        </>
+      )}
+
+      {isFolder && item.data.type === 'folder' && item.data.items.length > 0 && (
+        <>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() =>
+              runAction(() => {
+                if (item.data.type === 'folder') {
+                  openMultipleLinks(item.data.items.map((child) => child.data.url));
+                }
+              })
+            }
+            className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors focus:outline-none cursor-pointer ${itemHoverClass}`}
+          >
+            <span className="flex items-center gap-2.5 truncate">
+              <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-80" />
+              <span className="truncate">{t.folderOpenAll}</span>
+            </span>
+            <span
+              className={`shrink-0 text-[11px] tabular-nums ${
+                systemDark ? 'text-white/45' : 'text-black/40'
+              }`}
+            >
+              {item.data.items.length}
+            </span>
+          </button>
           <hr aria-hidden="true" className={`my-1 h-px border-0 ${dividerClass}`} />
         </>
       )}

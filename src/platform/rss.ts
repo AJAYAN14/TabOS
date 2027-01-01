@@ -5,6 +5,7 @@ import {
   isSafeHttpLikeUrl,
   requestHostOriginPermission,
 } from './browser';
+import { fetchWithTimeout, readResponseTextWithLimit } from './fetchUtils';
 
 export interface PresetRssFeed {
   id: string;
@@ -130,11 +131,11 @@ export async function fetchRssFeed(
   }
 
   try {
-    const res = await fetch(feedUrl);
+    const res = await fetchWithTimeout(feedUrl, { credentials: 'omit' }, 10_000);
     if (!res.ok) {
       return { items: [], error: 'fetch_failed' };
     }
-    const text = await res.text();
+    const text = await readResponseTextWithLimit(res, 2 * 1024 * 1024);
 
     if (text.trim().startsWith('{') || text.trim().startsWith('[')) {
       const parsed = JSON.parse(text) as unknown;

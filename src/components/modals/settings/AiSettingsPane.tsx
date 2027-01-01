@@ -894,6 +894,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
               onChange={(e) => setPetNameDraft(sanitizeDraftName(e.target.value))}
               onBlur={commitPetName}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   commitPetName();
@@ -926,6 +927,7 @@ export const AiSettingsPane: React.FC<AiSettingsPaneProps> = ({ isDark, onStatus
               onChange={(e) => setUserCallNameDraft(sanitizeDraftName(e.target.value))}
               onBlur={commitUserCallName}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   commitUserCallName();

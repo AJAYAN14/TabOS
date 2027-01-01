@@ -53,10 +53,11 @@ describe('built-in bookmark SVG assets', () => {
       /\bfill="#fff(?:fff)?"/i.test(m[1])
     );
     if (hasWhiteRect) {
+      const contentWithoutClipPaths = content.replace(/<clipPath\b[\s\S]*?<\/clipPath>/gi, '');
       const hasOuterBoxMaskPath = new RegExp(
         `\\bd="(?:M0\\s+0|M${vw}\\s+0H0v${vh}h${vw}|[^"]*V0H0v${vh}h${vw})`,
         'i'
-      ).test(content);
+      ).test(contentWithoutClipPaths);
       expect(
         hasOuterBoxMaskPath,
         `${fileName} must not stack a full-canvas cutout path on top of a white <rect>`
@@ -102,7 +103,11 @@ describe('PRESET_SITES icon hygiene', () => {
   });
 
   it('assigns a local icon to every preset site', () => {
-    const missing = PRESET_SITES.filter((s) => !s.icon?.startsWith('./static/images/bookmarks/'));
+    const missing = PRESET_SITES.filter(
+      (s) =>
+        !s.icon?.startsWith('./static/images/bookmarks/') &&
+        !(s.url.startsWith('tabos://app/') && s.icon?.startsWith('./static/svg/widgets/'))
+    );
     expect(missing.map((s) => `${s.category}:${s.title}`)).toEqual([]);
   });
 

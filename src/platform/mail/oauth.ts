@@ -174,7 +174,8 @@ async function exchangeToken(
   const payload = (await response.json().catch(() => ({}))) as TokenEndpointResponse;
   if (!response.ok || !payload.access_token) {
     const detail = payload.error_description || payload.error || `HTTP ${response.status}`;
-    throw new MailServiceError('OAUTH_FAILED', detail, {
+    const isInvalidGrant = payload.error === 'invalid_grant';
+    throw new MailServiceError(isInvalidGrant ? 'TOKEN_EXPIRED' : 'OAUTH_FAILED', detail, {
       provider,
       status: response.status,
     });
@@ -503,6 +504,7 @@ export async function getValidMailAccessToken(
       ...existing,
       accessToken: refreshed.access_token ?? '',
       refreshToken: refreshed.refresh_token ?? existing.refreshToken,
+      scope: refreshed.scope ?? existing.scope,
       expiresAt: Date.now() + expiresInSec * 1000,
       updatedAt: Date.now(),
     };

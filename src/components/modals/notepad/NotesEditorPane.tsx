@@ -670,7 +670,7 @@ export const NotesEditorPane: React.FC<NotesEditorPaneProps> = ({
     }
 
     if (!activeNote) {
-      el.innerHTML = '';
+      el.replaceChildren();
       loadedNoteRef.current = null;
       lastCommittedNoteIdRef.current = null;
       lastCommittedHtmlRef.current = null;

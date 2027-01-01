@@ -1,5 +1,6 @@
 import type { BingPhotoMeta } from '../types';
 import { isExtensionEnv } from './browser';
+import { fetchWithTimeout } from './fetchUtils';
 import { loadAuxData, saveAuxData } from './storage';
 import { getTargetWallpaperWidth, preloadImageUrl } from './unsplash';
 
@@ -231,7 +232,7 @@ async function fetchBingPage(
 ): Promise<BingApiImage[]> {
   // Intentionally omit `mkt` so Bing automatically adapts to the user's network region
   const endpoint = `${fetchBase}/HPImageArchive.aspx?format=js&idx=${idx}&n=${count}&uhd=1`;
-  const res = await fetch(endpoint, { credentials: 'omit' });
+  const res = await fetchWithTimeout(endpoint, { credentials: 'omit' }, 8_000);
   if (!res.ok) {
     throw new Error(`Bing API ${res.status}`);
   }

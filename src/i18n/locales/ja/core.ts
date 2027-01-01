@@ -45,6 +45,7 @@ export const jaCore: typeof zhCore = {
   addToDock: 'Dock に追加',
   removeFromDock: 'Dock から削除',
   folderTitle: 'フォルダ',
+  folderOpenAll: 'すべて開く',
   searchPlaceholder: '検索...',
   searchEngine: '検索エンジン',
   catWeb: 'ウェブ',

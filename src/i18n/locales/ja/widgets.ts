@@ -1,4 +1,4 @@
-import type { zhWidgets } from '../zh/widgets';
+﻿import type { zhWidgets } from '../zh/widgets';
 
 export const jaWidgets: typeof zhWidgets = {
   clockWidget: '時計',
@@ -47,14 +47,6 @@ export const jaWidgets: typeof zhWidgets = {
   widgetRemove: 'ウィジェットを削除',
   widgetAppearanceAuto: '自動',
   widgetAppearanceTinted: 'ティント',
-  shortcutsWidget: 'ショートカット',
-  shortcutsTitle: 'ショートカット設定',
-  shortcutsAddGroup: 'アクションを追加',
-  shortcutsActionOpenUrls: 'URL を開く',
-  shortcutsActionToggleTheme: 'テーマを切り替え',
-  shortcutsActionOpenSettings: '設定を開く',
-  shortcutsUrlsPlaceholder: '1行に1つの URL を入力（例：https://github.com）',
-  shortcutsExecuted: 'ショートカットを実行しました',
   calculatorWidget: '計算機',
   calculatorModeCalc: '計算',
   calculatorModeUnit: '単位',
@@ -222,9 +214,6 @@ export const jaWidgets: typeof zhWidgets = {
   widgetJustNow: 'たった今',
   widgetYesterday: '昨日',
   widgetAttachmentCount: '{count}件の添付',
-  widgetShortcutWorkspace: 'ワークスペース',
-  widgetShortcutAppearance: '外観モード',
-  widgetShortcutSettings: 'システム設定',
   widgetPreviewHabit1Title: '朝の水分補給',
   widgetPreviewHabit1Desc: '起床後に白湯を 500ml',
   widgetPreviewHabit2Title: '読書 30 分',

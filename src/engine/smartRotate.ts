@@ -141,7 +141,6 @@ const SLOT_PRIORS: Record<SmartRotateTimeBucket, Partial<Record<WidgetType, numb
   day: {
     todo: 24,
     calendar: 22,
-    shortcuts: 16,
     countdown: 14,
     ai: 12,
     translate: 12,
@@ -180,7 +179,6 @@ const WEEKEND_ADJUSTMENTS: Partial<Record<SmartRotateTimeBucket, Partial<Record<
     history: 6,
     todo: -8,
     calendar: -4,
-    shortcuts: -4,
   },
   evening: {
     rss: 6,

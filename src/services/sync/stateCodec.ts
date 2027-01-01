@@ -28,12 +28,12 @@ export type TombstoneCollection =
   | 'screens'
   | 'screenItems'
   | 'folderItems'
-  | 'shortcutItems'
   | 'dock'
   | 'todos'
   | 'todosHistory'
   | 'todoLists'
   | 'notes'
+  | 'noteFolders'
   | 'habits'
   | 'calendars'
   | 'calendarEvents'
@@ -51,7 +51,6 @@ const TOMBSTONE_COLLECTIONS: readonly TombstoneCollection[] = [
   'screens',
   'screenItems',
   'folderItems',
-  'shortcutItems',
   'dock',
   'todos',
   'todosHistory',
@@ -388,12 +387,21 @@ export function extractPersistedState(source: PersistedState): PersistedState {
     todosHistory: source.todosHistory,
     todoLists: source.todoLists,
     notes: source.notes,
+    ...(source.noteFolders && source.noteFolders.length > 0
+      ? { noteFolders: source.noteFolders }
+      : {}),
     habits: source.habits,
     calendars: source.calendars,
     calendarEvents: source.calendarEvents,
     calendarPrefs: source.calendarPrefs,
     searchHistory: source.searchHistory,
+    ...(source.usageStats && Object.keys(source.usageStats).length > 0
+      ? { usageStats: source.usageStats }
+      : {}),
     weatherCities: source.weatherCities,
+    ...(source.worldClockCities && source.worldClockCities.length > 0
+      ? { worldClockCities: source.worldClockCities }
+      : {}),
     ...(source.libraryItems && source.libraryItems.length > 0
       ? { libraryItems: source.libraryItems }
       : {}),
@@ -465,7 +473,7 @@ export function hydrateCloudStateForLocal(
   const localAiKeyMap = new Map<string, string>();
   for (const cfg of localState.settings.ai?.configs ?? []) {
     if (cfg.apiKey) {
-      localAiKeyMap.set(cfg.id, cfg.apiKey);
+      localAiKeyMap.set(`${cfg.id}::${cfg.platform}::${cfg.baseUrl}`, cfg.apiKey);
     }
   }
   const localUnsplashKey = localState.settings.background.unsplashAccessKey ?? '';
@@ -502,7 +510,8 @@ export function hydrateCloudStateForLocal(
             const restoredConfigs = Array.isArray(normalized.settings.ai.configs)
               ? normalized.settings.ai.configs.map((cfg) => ({
                   ...cfg,
-                  apiKey: localAiKeyMap.get(cfg.id) ?? '',
+                  apiKey:
+                    localAiKeyMap.get(`${cfg.id}::${cfg.platform}::${cfg.baseUrl}`) ?? '',
                 }))
               : undefined;
             const activeCfg = restoredConfigs?.find(
@@ -661,28 +670,11 @@ export function mergeTombstones(
 
 function collectNestedWidgetIds(
   data: WidgetData,
-  folderItems: Set<string>,
-  shortcutItems: Set<string>
+  folderItems: Set<string>
 ): void {
   if (data.type === 'folder') {
     for (const sub of data.items) {
       folderItems.add(sub.id);
-    }
-    return;
-  }
-  if (data.type === 'shortcuts') {
-    for (const act of data.items) {
-      shortcutItems.add(act.id);
-    }
-    return;
-  }
-  if (data.type === 'stack') {
-    for (const child of data.items) {
-      if (child.type === 'shortcuts') {
-        for (const act of child.items) {
-          shortcutItems.add(act.id);
-        }
-      }
     }
   }
 }
@@ -691,29 +683,28 @@ function collectStateIds(state: PersistedState): Record<TombstoneCollection, Set
   const screens = new Set<string>();
   const screenItems = new Set<string>();
   const folderItems = new Set<string>();
-  const shortcutItems = new Set<string>();
   for (const sc of state.screens) {
     screens.add(sc.id);
     for (const it of sc.layout) {
       screenItems.add(it.id);
-      collectNestedWidgetIds(it.data, folderItems, shortcutItems);
+      collectNestedWidgetIds(it.data, folderItems);
     }
   }
   const dock = new Set<string>();
   for (const d of state.dock) {
     dock.add(d.id);
-    collectNestedWidgetIds(d.data, folderItems, shortcutItems);
+    collectNestedWidgetIds(d.data, folderItems);
   }
   return {
     screens,
     screenItems,
     folderItems,
-    shortcutItems,
     dock,
     todos: new Set(state.todos.map((it) => it.id)),
     todosHistory: new Set(state.todosHistory.map((it) => it.id)),
     todoLists: new Set((state.todoLists ?? []).map((it) => it.id)),
     notes: new Set(state.notes.map((it) => it.id)),
+    noteFolders: new Set((state.noteFolders ?? []).map((it) => it.id)),
     habits: new Set(state.habits.map((it) => it.id)),
     calendars: new Set((state.calendars ?? []).map((it) => it.id)),
     calendarEvents: new Set((state.calendarEvents ?? []).map((it) => it.id)),
@@ -837,25 +828,6 @@ function sanitizeIncomingWidgetWithTombstones(
   if (data.type === 'folder') {
     return normalizeFolderDataWithTombstones(data, tombstones.folderItems);
   }
-  if (data.type === 'shortcuts') {
-    return {
-      ...data,
-      items: data.items.filter((act) => !tombstones.shortcutItems?.[act.id]),
-    };
-  }
-  if (data.type === 'stack') {
-    return {
-      ...data,
-      items: data.items.map((child) =>
-        child.type === 'shortcuts'
-          ? {
-              ...child,
-              items: child.items.filter((act) => !tombstones.shortcutItems?.[act.id]),
-            }
-          : child
-      ),
-    };
-  }
   return data;
 }
 
@@ -873,12 +845,6 @@ function mergeSameIdWidgetData(
     if (mergedItems.length === 0) return null;
     if (mergedItems.length === 1) return { ...mergedItems[0].data };
     return { ...remoteData, items: mergedItems };
-  }
-  if (remoteData.type === 'shortcuts' && localData.type === 'shortcuts') {
-    return {
-      ...remoteData,
-      items: mergeById(remoteData.items, localData.items, tombstones.shortcutItems),
-    };
   }
   if (remoteData.type === 'calculator' && localData.type === 'calculator') {
     if (!remoteData.history?.length && !localData.history?.length) return remoteData;

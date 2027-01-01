@@ -49,7 +49,6 @@ export function getScreenItemLabel(item: ScreenItem): string | null {
     mail: t.mailWidget,
     ai: t.aiWidget,
     rss: t.rssWidget,
-    shortcuts: t.shortcutsWidget,
     'screen-time': t.screenTimeWidget,
     'system-monitor': t.systemMonitorWidget,
     history: t.historyWidget,

@@ -483,7 +483,7 @@ export function getSolarTermForDate(year: number, monthIndex: number, day: numbe
       SOLAR_TERM_BASE_UTC +
       TROPICAL_YEAR_MS * (year - 1900) +
       SOLAR_TERM_OFFSETS[idx] * 60_000;
-    const termDate = new Date(utcMs);
+    const termDate = new Date(utcMs + 8 * 3600_000);
     if (termDate.getUTCDate() === day) {
       return SOLAR_TERMS[idx];
     }
@@ -535,7 +535,7 @@ export function getLunarDateInfo(date: Date): LunarDateInfo {
   let offsetDays = Math.floor((Date.UTC(year, monthIndex, day) - LUNAR_BASE_UTC) / MS_PER_DAY);
 
   let lunarYear = 1900;
-  for (; lunarYear < 2101 && offsetDays > 0; lunarYear += 1) {
+  for (; lunarYear < 2100 && offsetDays > 0; lunarYear += 1) {
     const daysInYear = getLunarYearDays(lunarYear);
     if (offsetDays < daysInYear) break;
     offsetDays -= daysInYear;

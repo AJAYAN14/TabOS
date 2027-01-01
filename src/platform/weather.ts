@@ -9,6 +9,7 @@ import type {
   WeatherWidgetData,
 } from '../types';
 import { isZhLang, type SupportedLang } from '../i18n/types';
+import { fetchWithTimeout } from './fetchUtils';
 
 export const WEATHER_CACHE_TTL_MS = 10 * 60 * 1000;
 const CLIMATE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -58,7 +59,7 @@ async function fetchClimateAverages(
   )}&start_date=${startYear}-01-01&end_date=${endYear}-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto`;
 
   try {
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url, { credentials: 'omit' }, 10_000);
     if (!res.ok) return existing ?? undefined;
     const data = (await res.json()) as OpenMeteoArchiveResponse;
     const times = data.daily?.time;
@@ -286,7 +287,16 @@ function formatCoord(lon?: string | number, lat?: string | number): string | und
 }
 
 function normalizeHost(raw: string): string {
-  return raw.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  const cleaned = raw.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  if (!cleaned) return '';
+  if (/[@?#\\]/.test(cleaned) || cleaned.includes('/')) return '';
+  try {
+    const parsed = new URL(`https://${cleaned}`);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return '';
+    return parsed.port ? `${parsed.hostname}:${parsed.port}` : parsed.hostname;
+  } catch {
+    return '';
+  }
 }
 
 export function resolveWeatherCredentials(override?: WeatherCredentials): {
@@ -378,7 +388,7 @@ async function lookupCityByCoord(
 ): Promise<{ id: string; name: string; coord: string } | null> {
   try {
     const geoUrl = `https://${apiHost}/geo/v2/city/lookup?location=${encodeURIComponent(coord)}&key=${encodeURIComponent(apiKey)}`;
-    const geoRes = await fetch(geoUrl);
+    const geoRes = await fetchWithTimeout(geoUrl, { credentials: 'omit' }, 10_000);
     if (!geoRes.ok) return null;
     const geoData = (await geoRes.json()) as QWeatherGeoResponse;
     const first = geoData.code === '200' ? geoData.location?.[0] : undefined;
@@ -415,7 +425,7 @@ async function fetchAirNow(
 > {
   try {
     const url = `https://${apiHost}/v7/air/now?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url, { credentials: 'omit' }, 10_000);
     if (!res.ok) return undefined;
     const data = (await res.json()) as QWeatherAirNowResponse;
     if (data.code !== '200' || !data.now?.aqi) return undefined;
@@ -448,7 +458,7 @@ export async function searchWeatherCities(
     throw new Error('MISSING_CONFIG');
   }
   const url = `https://${apiHost}/geo/v2/city/lookup?location=${encodeURIComponent(trimmed)}&key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url);
+  const res = await fetchWithTimeout(url, { credentials: 'omit' }, 10_000);
   if (!res.ok) {
     throw new Error(`Geo API ${res.status}`);
   }
@@ -466,7 +476,7 @@ async function fetchDailyForecast(
 ): Promise<QWeatherDailyResponse> {
   const sevenDayUrl = `https://${apiHost}/v7/weather/7d?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
   try {
-    const res7 = await fetch(sevenDayUrl);
+    const res7 = await fetchWithTimeout(sevenDayUrl, { credentials: 'omit' }, 10_000);
     if (res7.ok) {
       const data7 = (await res7.json()) as QWeatherDailyResponse;
       if (data7.code === '200' && Array.isArray(data7.daily) && data7.daily.length > 0) {
@@ -478,7 +488,7 @@ async function fetchDailyForecast(
   }
 
   const threeDayUrl = `https://${apiHost}/v7/weather/3d?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
-  const res3 = await fetch(threeDayUrl);
+  const res3 = await fetchWithTimeout(threeDayUrl, { credentials: 'omit' }, 10_000);
   if (!res3.ok) {
     throw new Error(`Weather daily API ${res3.status}`);
   }
@@ -492,7 +502,7 @@ async function fetchHourlyForecast(
 ): Promise<WeatherHourlyItem[]> {
   try {
     const url = `https://${apiHost}/v7/weather/24h?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url, { credentials: 'omit' }, 10_000);
     if (!res.ok) return [];
     const data = (await res.json()) as QWeather24HResponse;
     if (data.code !== '200' || !Array.isArray(data.hourly)) return [];
@@ -523,7 +533,7 @@ async function fetchWeatherWarnings(
 ): Promise<{ items: WeatherAlertItem[]; fxLink?: string } | undefined> {
   try {
     const url = `https://${apiHost}/v7/warning/now?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url, { credentials: 'omit' }, 10_000);
     if (!res.ok) return undefined;
     const data = (await res.json()) as QWeatherWarningResponse;
     if (data.code !== '200' || !Array.isArray(data.warning) || data.warning.length === 0) {
@@ -599,7 +609,7 @@ async function fetchMinutelyForecast(
   if (!coord) return undefined;
   try {
     const url = `https://${apiHost}/v7/minutely/5m?location=${encodeURIComponent(coord)}&key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url, { credentials: 'omit' }, 10_000);
     if (!res.ok) return undefined;
     const data = (await res.json()) as QWeatherMinutelyResponse;
     if (data.code !== '200' || !Array.isArray(data.minutely) || data.minutely.length === 0) {
@@ -626,7 +636,7 @@ async function resolveCityCoordById(
 ): Promise<string | undefined> {
   try {
     const geoUrl = `https://${apiHost}/geo/v2/city/lookup?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(geoUrl);
+    const res = await fetchWithTimeout(geoUrl, { credentials: 'omit' }, 10_000);
     if (!res.ok) return undefined;
     const data = (await res.json()) as QWeatherGeoResponse;
     const first = data.code === '200' ? data.location?.[0] : undefined;
@@ -701,7 +711,7 @@ export async function fetchWeatherSnapshot(
   const nowUrl = `https://${apiHost}/v7/weather/now?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
 
   const [nowRes, dailyData, hourly, minutely, airNow, alerts, climateAverages] = await Promise.all([
-    fetch(nowUrl),
+    fetchWithTimeout(nowUrl, { credentials: 'omit' }, 10_000),
     fetchDailyForecast(apiHost, apiKey, locationId),
     fetchHourlyForecast(apiHost, apiKey, locationId),
     fetchMinutelyForecast(apiHost, apiKey, locationCoord),

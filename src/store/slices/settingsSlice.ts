@@ -30,6 +30,7 @@ import {
 import type { CommitFn, SettingsSlice, StoreGet, StoreSet } from './types';
 
 let hydratePromise: Promise<void> | null = null;
+let auxHydrated = false;
 
 export function createSettingsSlice(
   set: StoreSet,
@@ -43,7 +44,28 @@ export function createSettingsSlice(
     openModalCount: 0,
 
     hydrate: async () => {
-      if (get().hydrated) return;
+      if (get().hydrated) {
+        if (!auxHydrated) {
+          auxHydrated = true;
+          const [, legacyWorldClockCities] = await Promise.all([
+            hydrateSmartRotateStorage(),
+            loadAuxData<WorldClockSlot[]>(WORLD_CLOCK_STORAGE_KEY),
+          ]);
+          const currentCities = get().worldClockCities;
+          if (
+            (!Array.isArray(currentCities) || currentCities.length === 0) &&
+            Array.isArray(legacyWorldClockCities) &&
+            legacyWorldClockCities.length > 0
+          ) {
+            const migratedCities = normalizeWorldClockCities(legacyWorldClockCities);
+            if (migratedCities.length > 0) {
+              set({ worldClockCities: migratedCities });
+            }
+          }
+          pruneOrphanStackRuntime(collectActiveStackIds(get().screens));
+        }
+        return;
+      }
       if (!hydratePromise) {
         hydratePromise = Promise.all([
           loadPersistedState<PersistedState>(),
@@ -59,6 +81,7 @@ export function createSettingsSlice(
                 normalized.worldClockCities = migratedCities;
               }
             }
+            auxHydrated = true;
             set({ ...normalized, hydrated: true });
             pruneOrphanStackRuntime(collectActiveStackIds(normalized.screens));
           })
@@ -149,11 +172,13 @@ export function createSettingsSlice(
           todosHistory: s.todosHistory,
           todoLists: s.todoLists,
           notes: s.notes,
+          noteFolders: s.noteFolders,
           habits: s.habits,
           calendars: s.calendars,
           calendarEvents: s.calendarEvents,
           calendarPrefs: s.calendarPrefs,
           searchHistory: s.searchHistory,
+          usageStats: s.usageStats,
           weatherCities: s.weatherCities,
           worldClockCities: s.worldClockCities,
           libraryItems: s.libraryItems,

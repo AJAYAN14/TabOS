@@ -45,6 +45,7 @@ export const deCore: typeof zhCore = {
   addToDock: 'Im Dock behalten',
   removeFromDock: 'Aus dem Dock entfernen',
   folderTitle: 'Ordner',
+  folderOpenAll: 'Alle öffnen',
   searchPlaceholder: 'Suchen…',
   searchEngine: 'Suchmaschine',
   catWeb: 'Web',

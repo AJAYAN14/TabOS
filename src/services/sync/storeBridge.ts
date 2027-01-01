@@ -217,13 +217,17 @@ function applyStateSnapshotToStore(nextState: PersistedState, shouldPersist: boo
       todosHistory: nextState.todosHistory,
       todoLists: nextState.todoLists ?? useAppStore.getState().todoLists,
       notes: nextState.notes,
+      noteFolders: nextState.noteFolders ?? useAppStore.getState().noteFolders,
       habits: nextState.habits,
       calendars: nextState.calendars ?? useAppStore.getState().calendars,
       calendarEvents: nextState.calendarEvents ?? useAppStore.getState().calendarEvents,
       calendarPrefs: nextState.calendarPrefs ?? useAppStore.getState().calendarPrefs,
       searchHistory: nextState.searchHistory ?? useAppStore.getState().searchHistory,
+      usageStats: nextState.usageStats ?? useAppStore.getState().usageStats,
       weatherCities: nextState.weatherCities ?? useAppStore.getState().weatherCities,
       worldClockCities: nextState.worldClockCities ?? useAppStore.getState().worldClockCities,
+      libraryItems: nextState.libraryItems ?? useAppStore.getState().libraryItems,
+      libraryGroups: nextState.libraryGroups ?? useAppStore.getState().libraryGroups,
       settings: nextState.settings,
     });
     if (shouldPersist) {
@@ -387,11 +391,15 @@ export async function initSyncBridge(): Promise<void> {
         state.todosHistory !== prevState.todosHistory ||
         state.todoLists !== prevState.todoLists ||
         state.notes !== prevState.notes ||
+        state.noteFolders !== prevState.noteFolders ||
         state.habits !== prevState.habits ||
         state.calendars !== prevState.calendars ||
         state.calendarEvents !== prevState.calendarEvents ||
         state.calendarPrefs !== prevState.calendarPrefs ||
         state.weatherCities !== prevState.weatherCities ||
+        state.worldClockCities !== prevState.worldClockCities ||
+        state.libraryItems !== prevState.libraryItems ||
+        state.libraryGroups !== prevState.libraryGroups ||
         state.settings !== prevState.settings
       ) {
         engine.scheduleUpload();
@@ -539,7 +547,10 @@ export async function initSyncBridge(): Promise<void> {
       boundUserId = null;
       engine.stop();
     }
-  })();
+  })().catch((err) => {
+    initPromise = null;
+    console.error('[TabOS] initSyncBridge failed:', err);
+  });
 
   return initPromise;
 }

@@ -311,12 +311,18 @@ export function useGlobalDesktopEffects(options: GlobalDesktopEffectsOptions = {
   useEffect(() => {
     if (isExtensionEnv()) return;
     const fired = firedRemindersRef.current;
+    let lastDayKey = '';
     const timer = setInterval(() => {
       const now = new Date();
       const todayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+      if (lastDayKey && lastDayKey !== todayKey) {
+        fired.clear();
+      }
+      lastDayKey = todayKey;
       const nowMs = now.getTime();
+      const currentHabits = useAppStore.getState().habits;
 
-      for (const h of habits) {
+      for (const h of currentHabits) {
         if (!h.reminders?.length || !isHabitScheduledToday(h, now)) continue;
         for (const r of h.reminders) {
           const target = new Date(now);
@@ -332,5 +338,5 @@ export function useGlobalDesktopEffects(options: GlobalDesktopEffectsOptions = {
       }
     }, 30_000);
     return () => clearInterval(timer);
-  }, [habits]);
+  }, []);
 }

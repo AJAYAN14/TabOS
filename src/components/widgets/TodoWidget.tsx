@@ -622,6 +622,7 @@ export const TodoWidget: React.FC<TodoWidgetProps> = ({
                 if (!quickText.trim()) setQuickOpen(false);
               }}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter' && e.shiftKey) {
                   e.preventDefault();
                   e.stopPropagation();

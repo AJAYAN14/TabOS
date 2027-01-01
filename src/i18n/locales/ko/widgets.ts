@@ -1,4 +1,4 @@
-import type { zhWidgets } from '../zh/widgets';
+﻿import type { zhWidgets } from '../zh/widgets';
 
 export const koWidgets: typeof zhWidgets = {
   clockWidget: '시계',
@@ -47,14 +47,6 @@ export const koWidgets: typeof zhWidgets = {
   widgetRemove: '위젯 제거',
   widgetAppearanceAuto: '자동',
   widgetAppearanceTinted: '틴트',
-  shortcutsWidget: '단축어',
-  shortcutsTitle: '단축어 설정',
-  shortcutsAddGroup: '동작 추가',
-  shortcutsActionOpenUrls: 'URL 열기',
-  shortcutsActionToggleTheme: '테마 전환',
-  shortcutsActionOpenSettings: '설정 열기',
-  shortcutsUrlsPlaceholder: '한 줄에 하나씩 URL 입력, 예: https://github.com',
-  shortcutsExecuted: '단축어 실행됨',
   calculatorWidget: '계산기',
   calculatorModeCalc: '계산',
   calculatorModeUnit: '단위',
@@ -222,9 +214,6 @@ export const koWidgets: typeof zhWidgets = {
   widgetJustNow: '방금 전',
   widgetYesterday: '어제',
   widgetAttachmentCount: '첨부 {count}개',
-  widgetShortcutWorkspace: '작업 공간',
-  widgetShortcutAppearance: '화면 스타일',
-  widgetShortcutSettings: '시스템 설정',
   widgetPreviewHabit1Title: '아침 물 마시기',
   widgetPreviewHabit1Desc: '기상 후 따뜻한 물 500ml',
   widgetPreviewHabit2Title: '독서 30분',

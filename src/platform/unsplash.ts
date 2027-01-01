@@ -1,5 +1,6 @@
 import type { UnsplashPhotoMeta } from '../types';
 import { loadAuxData, saveAuxData } from './storage';
+import { fetchWithTimeout } from './fetchUtils';
 
 const UNSPLASH_API_BASE = 'https://api.unsplash.com';
 export const UNSPLASH_POOL_CACHE_KEY = 'tabos_unsplash_pool_v1';
@@ -252,12 +253,16 @@ export async function fetchUnsplashPool(options: {
 
     let res: Response;
     try {
-      res = await fetch(endpoint, {
-        headers: {
-          Authorization: `Client-ID ${accessKey}`,
-          'Accept-Version': 'v1',
+      res = await fetchWithTimeout(
+        endpoint,
+        {
+          headers: {
+            Authorization: `Client-ID ${accessKey}`,
+            'Accept-Version': 'v1',
+          },
         },
-      });
+        10_000
+      );
     } catch (err) {
       throw new UnsplashApiError(
         'NETWORK_ERROR',
@@ -288,12 +293,16 @@ export async function fetchUnsplashPool(options: {
     // Search pagination may reach empty end; fall back to page 1 once when refreshing
     if (photos.length === 0 && query && nextPage > 1) {
       const fallbackEndpoint = `${UNSPLASH_API_BASE}/search/photos?query=${encodeURIComponent(query)}&orientation=landscape&content_filter=high&per_page=${UNSPLASH_FETCH_COUNT}&page=1`;
-      const retryRes = await fetch(fallbackEndpoint, {
-        headers: {
-          Authorization: `Client-ID ${accessKey}`,
-          'Accept-Version': 'v1',
+      const retryRes = await fetchWithTimeout(
+        fallbackEndpoint,
+        {
+          headers: {
+            Authorization: `Client-ID ${accessKey}`,
+            'Accept-Version': 'v1',
+          },
         },
-      });
+        10_000
+      );
       if (retryRes.ok) {
         const retryPayload = (await retryRes.json()) as UnsplashSearchResponse;
         photos = mapApiPhotos(retryPayload.results ?? []);
@@ -388,16 +397,26 @@ export async function triggerUnsplashDownload(
 ): Promise<void> {
   if (!downloadLocation || !photoId) return;
   if (reportedDownloadIds.has(photoId)) return;
+  try {
+    const parsed = new URL(downloadLocation);
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'api.unsplash.com') return;
+  } catch {
+    return;
+  }
   const key = resolveUnsplashAccessKey(accessKeyOverride);
   if (!key) return;
   reportedDownloadIds.add(photoId);
   try {
-    await fetch(downloadLocation, {
-      headers: {
-        Authorization: `Client-ID ${key}`,
-        'Accept-Version': 'v1',
+    await fetchWithTimeout(
+      downloadLocation,
+      {
+        headers: {
+          Authorization: `Client-ID ${key}`,
+          'Accept-Version': 'v1',
+        },
       },
-    });
+      6_000
+    );
   } catch {
     // non-blocking telemetry requirement
   }

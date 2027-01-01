@@ -1123,10 +1123,44 @@ export async function unsubscribeMailTargets(
           });
           continue;
         }
+        let parsedUnsub: URL;
+        try {
+          parsedUnsub = new URL(target.httpsUrl);
+        } catch {
+          results.push({
+            key,
+            ok: false,
+            method: 'one_click',
+            fallbackOpenUrl: target.httpsUrl,
+            error: 'Invalid unsubscribe URL',
+          });
+          continue;
+        }
+        const unsubHost = parsedUnsub.hostname.toLowerCase();
+        const isLocalOrPrivateHost =
+          unsubHost === 'localhost' ||
+          unsubHost === '127.0.0.1' ||
+          unsubHost === '::1' ||
+          unsubHost === '[::1]' ||
+          /^10\./.test(unsubHost) ||
+          /^192\.168\./.test(unsubHost) ||
+          /^172\.(1[6-9]|2\d|3[0-1])\./.test(unsubHost) ||
+          /^169\.254\./.test(unsubHost);
+        if (parsedUnsub.protocol !== 'https:' || isLocalOrPrivateHost) {
+          results.push({
+            key,
+            ok: false,
+            method: 'one_click',
+            fallbackOpenUrl: target.httpsUrl,
+            error: 'Blocked unsafe unsubscribe target',
+          });
+          continue;
+        }
         const response = await fetchMailApi(
           target.httpsUrl,
           {
             method: 'POST',
+            credentials: 'omit',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: 'List-Unsubscribe=One-Click',
           },

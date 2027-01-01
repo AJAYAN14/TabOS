@@ -187,6 +187,49 @@ export interface EvaluateOptions {
   ans?: number;
 }
 
+const DIGIT_TO_SUPERSCRIPT: Record<string, string> = {
+  '0': '⁰',
+  '1': '¹',
+  '2': '²',
+  '3': '³',
+  '4': '⁴',
+  '5': '⁵',
+  '6': '⁶',
+  '7': '⁷',
+  '8': '⁸',
+  '9': '⁹',
+  '-': '⁻',
+};
+
+const SUPERSCRIPT_TO_ASCII: Record<string, string> = {
+  '⁰': '0',
+  '¹': '1',
+  '²': '2',
+  '³': '3',
+  '⁴': '4',
+  '⁵': '5',
+  '⁶': '6',
+  '⁷': '7',
+  '⁸': '8',
+  '⁹': '9',
+  '⁻': '-',
+};
+
+/**
+ * 将幂运算 `^` 后的纯整数指数（含可选负号）格式化为 Unicode 上标字符。
+ * 指数后紧跟小数点或 `^` 时保留原样；`commitTrailing` 为 `false` 时，末尾仍在输入中的指数也保留原样。
+ */
+export function formatPowerDisplay(expr: string, commitTrailing = true): string {
+  const pattern = commitTrailing ? /\^(-?\d+)(?![0-9.^])/g : /\^(-?\d+)(?![0-9.^]|$)/g;
+  return expr.replace(pattern, (_match, exp: string) => {
+    let out = '';
+    for (const ch of exp) {
+      out += DIGIT_TO_SUPERSCRIPT[ch] ?? ch;
+    }
+    return out;
+  });
+}
+
 /**
  * 安全四则与科学表达式求值（调度场算法，无 eval/Function）。
  */
@@ -194,6 +237,13 @@ export function evaluateExpression(expr: string, options?: EvaluateOptions): num
   const angleUnit: CalculatorAngleUnit = options?.angleUnit ?? 'deg';
   const ansVal = options?.ans ?? 0;
   const cleaned = expr
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+/g, (sup) => {
+      let raw = '';
+      for (const ch of sup) {
+        raw += SUPERSCRIPT_TO_ASCII[ch] ?? ch;
+      }
+      return `^(${raw})`;
+    })
     .replace(/×/g, '*')
     .replace(/÷/g, '/')
     .replace(/−/g, '-')
@@ -375,6 +425,11 @@ export function evaluateExpression(expr: string, options?: EvaluateOptions): num
           output.push(ops.pop()!);
         }
         output.push(tok);
+        continue;
+      }
+
+      if (tok.value === 'neg') {
+        ops.push(tok);
         continue;
       }
 

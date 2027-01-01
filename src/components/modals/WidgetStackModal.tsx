@@ -1221,7 +1221,6 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         habits: t.habitsWidget,
         countdown: t.countdownWidget,
         weather: t.weatherWidget,
-        shortcuts: t.shortcutsWidget,
         calculator: t.calculatorWidget,
         rss: t.rssWidget,
         translate: t.translateWidget,

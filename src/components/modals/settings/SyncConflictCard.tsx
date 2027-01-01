@@ -55,6 +55,8 @@ export const SyncConflictCard: React.FC<SyncConflictCardProps> = ({ conflict, is
     setResolving(strategy);
     try {
       await resolvePendingSyncConflict(strategy);
+    } catch (err) {
+      console.error('[TabOS] Failed to resolve sync conflict:', err);
     } finally {
       setResolving(null);
     }

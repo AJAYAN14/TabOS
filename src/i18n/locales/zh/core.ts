@@ -43,6 +43,7 @@ export const zhCore = {
   addToDock: '固定到 Dock',
   removeFromDock: '移出 Dock',
   folderTitle: '文件夹名称',
+  folderOpenAll: '全部打开',
   searchPlaceholder: '搜索...',
   searchEngine: '搜索引擎',
   catWeb: '网页',

@@ -554,7 +554,7 @@ export class TabosSyncEngine {
       } else if (meta && meta.lastSyncedChecksum && meta.lastSyncedRevision > 0) {
         const localMatchesBase = localChecksum === meta.lastSyncedChecksum;
         const remoteMatchesBase =
-          remote.checksum === meta.lastSyncedChecksum ||
+          remote.checksum === meta.lastSyncedChecksum &&
           remote.revision === meta.lastSyncedRevision;
 
         if (localMatchesBase && !remoteMatchesBase) {

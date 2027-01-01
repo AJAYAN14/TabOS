@@ -45,6 +45,7 @@ export const enCore: typeof zhCore = {
   addToDock: 'Pin to Dock',
   removeFromDock: 'Remove from Dock',
   folderTitle: 'Folder',
+  folderOpenAll: 'Open All',
   searchPlaceholder: 'Search…',
   searchEngine: 'Search Engine',
   catWeb: 'Web',

@@ -1,4 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
@@ -324,6 +325,7 @@ export const Modal: React.FC<ModalProps> = ({
   appearance = 'auto',
 }) => {
   const t = useT();
+  const titleId = useId();
   const systemDark = useSystemDark();
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
@@ -481,6 +483,7 @@ export const Modal: React.FC<ModalProps> = ({
             {headerCenter ??
               (title ? (
                 <h2
+                  id={titleId}
                   className={`truncate text-[13.5px] font-semibold tracking-tight ${
                     isDark ? 'text-white/92' : 'text-[#1c1c1e]'
                   }`}
@@ -497,26 +500,36 @@ export const Modal: React.FC<ModalProps> = ({
     </>
   );
 
-  return (
+  return createPortal(
     <div
-      ref={backdropRef}
       data-theme={isDark ? 'dark' : 'light'}
       aria-hidden={isDormantMinimized || undefined}
       inert={isDormantMinimized ? true : undefined}
-      className={`mac-modal-glass fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c1e]/34 backdrop-blur-[10px] ${
+      className={`fixed inset-0 z-[10000] flex items-center justify-center ${
         fullscreen ? 'p-0' : 'p-4'
       } ${isClosing || hiddenForGenie ? 'pointer-events-none' : ''} ${
-        isDormantMinimized
-          ? 'pointer-events-none opacity-0 invisible ![backdrop-filter:none] ![-webkit-backdrop-filter:none]'
-          : ''
+        isDormantMinimized ? 'pointer-events-none opacity-0 invisible' : ''
       }`}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) requestClose();
-      }}
     >
       <div
+        ref={backdropRef}
+        aria-hidden="true"
+        data-theme={isDark ? 'dark' : 'light'}
+        className={`mac-modal-glass fixed inset-0 bg-[#1c1c1e]/34 backdrop-blur-[10px] ${
+          isDormantMinimized
+            ? 'pointer-events-none opacity-0 invisible ![backdrop-filter:none] ![-webkit-backdrop-filter:none]'
+            : ''
+        }`}
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) requestClose();
+        }}
+      />
+      <div
         ref={dialogRef}
-        className={`flex flex-col will-change-transform ${
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={!hideHeader && !headerCenter && title ? titleId : undefined}
+        className={`relative z-10 flex flex-col will-change-transform ${
           hiddenForGenie || isDormantMinimized
             ? 'opacity-0 invisible pointer-events-none'
             : ''
@@ -577,6 +590,7 @@ export const Modal: React.FC<ModalProps> = ({
           </GlassSurface>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -45,6 +45,7 @@ export const esCore: typeof zhCore = {
   addToDock: 'Fijar en el Dock',
   removeFromDock: 'Quitar del Dock',
   folderTitle: 'Carpeta',
+  folderOpenAll: 'Abrir todo',
   searchPlaceholder: 'Buscar...',
   searchEngine: 'Buscador',
   catWeb: 'Web',

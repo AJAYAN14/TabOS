@@ -168,6 +168,7 @@ export const CalendarQuickAddPopover: React.FC<CalendarQuickAddPopoverProps> = (
             value={quickText}
             onChange={(e) => setQuickText(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === 'Enter' && e.shiftKey && onAskAiParse) {
                 e.preventDefault();
                 const trimmed = quickText.trim();

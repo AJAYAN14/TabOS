@@ -45,6 +45,7 @@ export const koCore: typeof zhCore = {
   addToDock: 'Dock에 고정',
   removeFromDock: 'Dock에서 제거',
   folderTitle: '폴더',
+  folderOpenAll: '모두 열기',
   searchPlaceholder: '검색...',
   searchEngine: '검색 엔진',
   catWeb: '웹',

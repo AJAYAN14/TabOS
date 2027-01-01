@@ -11,7 +11,6 @@ export type WidgetType =
   | 'countdown'
   | 'weather'
   | 'calendar'
-  | 'shortcuts'
   | 'calculator'
   | 'rss'
   | 'history'
@@ -484,25 +483,6 @@ export interface CalendarWidgetData {
   viewType?: CalendarWidgetViewType;
 }
 
-export type ShortcutActionType =
-  | 'open_urls'
-  | 'toggle_theme'
-  | 'open_settings';
-
-export interface ShortcutActionItem {
-  id: string;
-  label: string;
-  color: string;
-  actionType: ShortcutActionType;
-  urls?: string[];
-}
-
-export interface ShortcutsWidgetData {
-  type: 'shortcuts';
-  title?: string;
-  items: ShortcutActionItem[];
-}
-
 export type CalculatorMode = 'calc' | 'unit' | 'currency';
 export type UnitCategory = 'length' | 'weight' | 'temp' | 'storage';
 export type CalculatorAngleUnit = 'deg' | 'rad';
@@ -705,7 +685,6 @@ export type StackChildWidgetData =
   | CountdownWidgetData
   | WeatherWidgetData
   | CalendarWidgetData
-  | ShortcutsWidgetData
   | CalculatorWidgetData
   | RssWidgetData
   | HistoryWidgetData

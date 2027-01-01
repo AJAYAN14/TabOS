@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
 import { Calendar, Clock, CloudSun, Flame, Settings, Timer } from 'lucide-react';
 import { useAppStore } from './store/useAppStore';
@@ -90,7 +90,6 @@ import type {
   RssWidgetData,
   ScreenItem,
   SearchData,
-  ShortcutsWidgetData,
   StackChildWidgetData,
   TodoWidgetData,
   TranslateWidgetData,
@@ -105,34 +104,56 @@ import {
   type WidgetReplaceTarget,
 } from './components/modals/WidgetGalleryPanel';
 import { BookmarkEditModal } from './components/modals/BookmarkEditModal';
-import { SettingsModal, type SettingsTab } from './components/modals/SettingsModal';
-import { OnboardingFlow } from './components/onboarding/OnboardingFlow';
+import type { SettingsTab } from './components/modals/SettingsModal';
 import type { OnboardingFinishAction } from './components/onboarding/onboardingMotion';
-import { TodoModal } from './components/modals/TodoModal';
-import { NotepadModal } from './components/modals/NotepadModal';
-import { HabitsModal } from './components/modals/HabitsModal';
-import { CountdownModal } from './components/modals/CountdownModal';
-import { WeatherModal } from './components/modals/WeatherModal';
 import {
   OPEN_AI_ASSISTANT_EVENT,
   type OpenAiAssistantDetail,
 } from './engine/calendarCommands';
-import { CalendarModal } from './components/modals/CalendarModal';
 import { ClockWidgetModal } from './components/modals/ClockWidgetModal';
-import { ShortcutsModal } from './components/modals/ShortcutsModal';
 import { RssModal } from './components/modals/RssModal';
-import { TranslateModal } from './components/modals/TranslateModal';
-import { AiAssistantModal } from './components/modals/AiAssistantModal';
-import { CalculatorModal } from './components/modals/CalculatorModal';
 import type { CalculatorFocusRequest } from './engine/ai-tools/types';
 import { registerStandaloneCalculatorBridge } from './engine/calculatorCommands';
 import { BookmarkFolderModal } from './components/modals/BookmarkFolderModal';
 import { WidgetStackModal } from './components/modals/WidgetStackModal';
 import { WidgetAppearanceModal } from './components/modals/WidgetAppearanceModal';
+
+const SettingsModal = lazy(() =>
+  import('./components/modals/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const OnboardingFlow = lazy(() =>
+  import('./components/onboarding/OnboardingFlow').then((m) => ({ default: m.OnboardingFlow }))
+);
+const TodoModal = lazy(() =>
+  import('./components/modals/TodoModal').then((m) => ({ default: m.TodoModal }))
+);
+const NotepadModal = lazy(() =>
+  import('./components/modals/NotepadModal').then((m) => ({ default: m.NotepadModal }))
+);
+const HabitsModal = lazy(() =>
+  import('./components/modals/HabitsModal').then((m) => ({ default: m.HabitsModal }))
+);
+const CountdownModal = lazy(() =>
+  import('./components/modals/CountdownModal').then((m) => ({ default: m.CountdownModal }))
+);
+const WeatherModal = lazy(() =>
+  import('./components/modals/WeatherModal').then((m) => ({ default: m.WeatherModal }))
+);
+const CalendarModal = lazy(() =>
+  import('./components/modals/CalendarModal').then((m) => ({ default: m.CalendarModal }))
+);
+const TranslateModal = lazy(() =>
+  import('./components/modals/TranslateModal').then((m) => ({ default: m.TranslateModal }))
+);
+const AiAssistantModal = lazy(() =>
+  import('./components/modals/AiAssistantModal').then((m) => ({ default: m.AiAssistantModal }))
+);
+const CalculatorModal = lazy(() =>
+  import('./components/modals/CalculatorModal').then((m) => ({ default: m.CalculatorModal }))
+);
 import { HistoryWidget } from './components/widgets/HistoryWidget';
 import { ScreenTimeWidget } from './components/widgets/ScreenTimeWidget';
 import { SystemMonitorWidget } from './components/widgets/SystemMonitorWidget';
-import { ShortcutsWidget } from './components/widgets/ShortcutsWidget';
 import {
   AppleCalculatorIcon,
   CalculatorWidget,
@@ -296,7 +317,7 @@ export const App: React.FC = () => {
   const [activeWeatherModal, setActiveWeatherModal] = useState<WidgetTargetRef | null>(null);
   const [weatherPendingTargetNonce, setWeatherPendingTargetNonce] = useState(0);
   const [activeCalendarModal, setActiveCalendarModal] = useState<WidgetTargetRef | null>(null);
-  const [activeShortcutsModal, setActiveShortcutsModal] = useState<WidgetTargetRef | null>(null);
+
   const [activeRssModal, setActiveRssModal] = useState<WidgetTargetRef | null>(null);
   const [activeTranslateModal, setActiveTranslateModal] = useState<WidgetTargetRef | null>(null);
   const [translateAppOpen, setTranslateAppOpen] = useState(false);
@@ -936,9 +957,10 @@ export const App: React.FC = () => {
     useState<AppearanceModalTarget | null>(null);
 
   useEffect(() => {
-    hydrate();
-    void initSyncBridge();
-  }, [hydrate]);
+    void initSyncBridge().catch((err) => {
+      console.error('[TabOS] Sync bridge init failed:', err);
+    });
+  }, []);
 
   const activeIdx = Math.max(
     0,
@@ -1283,18 +1305,6 @@ export const App: React.FC = () => {
               }}
             />
           );
-        case 'shortcuts':
-          return (
-            <ShortcutsWidget
-              data={widgetData}
-              widthCells={widthCells}
-              heightCells={heightCells}
-              onOpenModal={() => {
-                if (!editMode) setActiveShortcutsModal(targetRef);
-              }}
-              onOpenSettings={() => openSettings()}
-            />
-          );
         case 'calculator':
           return (
             <CalculatorWidget
@@ -1451,6 +1461,7 @@ export const App: React.FC = () => {
       editMode,
       folderClosing,
       openAiAssistant,
+      openCalculator,
       openCalendar,
       openClock,
       openCountdown,
@@ -1460,6 +1471,7 @@ export const App: React.FC = () => {
       openNotepad,
       openSettings,
       openTodo,
+      openTranslate,
       openWeather,
       setStackActiveIndex,
       updateWidgetTarget,
@@ -1518,11 +1530,6 @@ export const App: React.FC = () => {
     screens,
     activeNotepadWidgetId,
     'notepad'
-  );
-  const liveShortcutsData = resolveTargetWidgetData<ShortcutsWidgetData>(
-    screens,
-    activeShortcutsModal,
-    'shortcuts'
   );
   const liveRssData = resolveTargetWidgetData<RssWidgetData>(screens, activeRssModal, 'rss');
   const liveTranslateData = resolveTargetWidgetData<TranslateWidgetData>(
@@ -1591,6 +1598,7 @@ export const App: React.FC = () => {
     activeCountdownModal,
     activeNotepadWidgetId,
     activeTodoModal,
+    activeTranslateModal,
     activeWeatherModal,
     calculatorGenie.mounted,
     calendarGenie.mounted,
@@ -1603,9 +1611,11 @@ export const App: React.FC = () => {
     liveCountdownData,
     liveNotepadData,
     liveTodoData,
+    liveTranslateData,
     liveWeatherData,
     notepadGenie.mounted,
     todoGenie.mounted,
+    translateGenie.mounted,
     weatherGenie.mounted,
   ]);
   const getWidgetDisplayLabel = useCallback(
@@ -2071,6 +2081,7 @@ export const App: React.FC = () => {
         onOpenBookmarksModal={() => openAddLibraryModal()}
         onPreviewDropLayout={setPreviewLayout}
       />
+      <Suspense fallback={null}>
       {settingsGenie.mounted && (
         <SettingsModal
           open={settingsGenie.open}
@@ -2094,6 +2105,7 @@ export const App: React.FC = () => {
           }}
         />
       )}
+      </Suspense>
       {openFolderData && (
         <FolderModal
           open
@@ -2135,6 +2147,7 @@ export const App: React.FC = () => {
           }}
         />
       )}
+      <Suspense fallback={null}>
       {todoGenie.mounted && (
         <TodoModal
           open={todoGenie.open}
@@ -2295,14 +2308,7 @@ export const App: React.FC = () => {
           }}
         />
       )}
-      {liveShortcutsData && activeShortcutsModal && (
-        <ShortcutsModal
-          open
-          data={liveShortcutsData}
-          onUpdate={(patch) => updateWidgetTarget(activeShortcutsModal, patch)}
-          onClose={() => setActiveShortcutsModal(null)}
-        />
-      )}
+      </Suspense>
       {liveRssData && activeRssModal && (
         <RssModal
           open
@@ -2311,6 +2317,7 @@ export const App: React.FC = () => {
           onClose={() => setActiveRssModal(null)}
         />
       )}
+      <Suspense fallback={null}>
       {translateGenie.mounted &&
         ((liveTranslateData && activeTranslateModal) || translateAppOpen) && (
           <TranslateModal
@@ -2397,6 +2404,7 @@ export const App: React.FC = () => {
             }}
           />
         )}
+      </Suspense>
       {liveBookmarkFolderData && activeBookmarkFolderModal && (
         <BookmarkFolderModal
           open
@@ -2727,6 +2735,7 @@ export const App: React.FC = () => {
         }}
       />
 
+      <Suspense fallback={null}>
       <OnboardingFlow
         open={hydrated && (settings.onboardingCompleted === false || onboardingReplayOpen)}
         onFinish={(action: OnboardingFinishAction) => {
@@ -2743,6 +2752,7 @@ export const App: React.FC = () => {
           }
         }}
       />
+      </Suspense>
 
       <MacGenieEffect
         payload={geniePayload}

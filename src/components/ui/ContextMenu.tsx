@@ -51,9 +51,11 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     };
     const onDismissTransients = () => onClose();
     window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', onDismissTransients);
     window.addEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('resize', onDismissTransients);
       window.removeEventListener(GENIE_DISMISS_TRANSIENTS_EVENT, onDismissTransients);
     };
   }, [onClose]);
@@ -106,11 +108,13 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
           shadow={surfaceShadow}
           contentClassName={`p-1.5 text-[12.5px] ${panelTextClass}`}
         >
+        <div role="menu">
         {entries.map((entry) => {
           if (entry.separator) {
             return (
               <div
                 key={entry.key}
+                role="separator"
                 className={`my-1 h-px ${
                   isDark ? 'bg-white/[0.08]' : 'bg-black/[0.07]'
                 }`}
@@ -132,6 +136,10 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             >
               <button
                 type="button"
+                role={entry.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'}
+                aria-checked={entry.checked !== undefined ? entry.checked : undefined}
+                aria-haspopup={hasSub ? 'menu' : undefined}
+                aria-expanded={hasSub ? subOpen : undefined}
                 disabled={entry.disabled}
                 onClick={() => {
                   if (entry.disabled) return;
@@ -230,6 +238,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
             </div>
           );
         })}
+        </div>
         </GlassSurface>
       </div>
     </div>,

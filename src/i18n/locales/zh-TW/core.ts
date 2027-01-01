@@ -43,6 +43,7 @@ export const zhTwCore = {
   addToDock: '固定到 Dock',
   removeFromDock: '移出 Dock',
   folderTitle: '資料夾名稱',
+  folderOpenAll: '全部開啟',
   searchPlaceholder: '搜尋...',
   searchEngine: '搜尋引擎',
   catWeb: '網頁',

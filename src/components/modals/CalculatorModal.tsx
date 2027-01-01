@@ -47,6 +47,7 @@ import {
   EXTENDED_UNIT_DEFINITIONS,
   type ExtendedUnitCategory,
   formatCalcNumber,
+  formatPowerDisplay,
   type MortgageRepayMode,
   numberToChineseRMB,
   numberToEnglishWords,
@@ -67,7 +68,6 @@ import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
-import { AppleCalculatorIcon } from '../widgets/CalculatorWidget';
 
 const getCalculatorModalRadius = () => getViewportVminPx(3);
 
@@ -1790,36 +1790,32 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
 
             {/* 中间无缝通顶主舞台 */}
             <div className={`flex flex-1 min-w-0 flex-col overflow-hidden ${stageBg}`}>
-              <header
-                className={`flex h-[52px] shrink-0 items-center justify-between gap-2 pr-4 ${
-                  leftSidebarOpen ? 'pl-4 sm:pl-5' : 'pl-[84px]'
-                }`}
-              >
-                <div className="flex min-w-0 items-center gap-2">
+              <header className="grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 sm:px-5">
+                <div className="flex min-w-0 items-center">
                   {!leftSidebarOpen && (
                     <button
                       type="button"
                       onClick={() => setLeftSidebarOpen(true)}
                       aria-label={isZh ? '展开导航栏' : 'Show sidebar'}
                       title={isZh ? '展开导航栏' : 'Show sidebar'}
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${headerIconBtnClass} ${focusRingClass}`}
+                      className={`ml-[68px] flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition cursor-pointer sm:ml-[64px] ${headerIconBtnClass} ${focusRingClass}`}
                     >
                       <PanelLeft className="h-[15px] w-[15px] stroke-[1.75]" />
                     </button>
                   )}
-                  <AppleCalculatorIcon className="h-5 w-5 shrink-0 rounded-[5px]" />
-                  <span className={`truncate text-[13.5px] font-semibold ${textPrimary}`}>
-                    {activeToolMeta
-                      ? isZh
-                        ? activeToolMeta.labelZh
-                        : activeToolMeta.labelEn
-                      : isScientific
-                      ? `${t.calculatorWidget} · ${t.calculatorScientific}`
-                      : t.calculatorWidget}
-                  </span>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5">
+                <span className={`truncate text-center text-[13.5px] font-semibold ${textPrimary}`}>
+                  {activeToolMeta
+                    ? isZh
+                      ? activeToolMeta.labelZh
+                      : activeToolMeta.labelEn
+                    : isScientific
+                    ? `${t.calculatorWidget} · ${t.calculatorScientific}`
+                    : t.calculatorWidget}
+                </span>
+
+                <div className="flex shrink-0 items-center justify-end gap-1.5">
                   {activeTool === 'currency' && (
                     <button
                       type="button"
@@ -1928,7 +1924,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                         : 'overflow-x-auto no-scrollbar'
                     }`}
                   >
-                    {expr}
+                    {formatPowerDisplay(expr, evaluated)}
                   </div>
                   <div
                     aria-live="polite"
@@ -2088,7 +2084,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                       className={`w-full rounded-xl px-3 py-2.5 text-right cursor-pointer ${focusRingClass}`}
                     >
                       <div className={`truncate pl-6 text-[11.5px] tabular-nums ${textMuted}`}>
-                        {item.expression} =
+                        {formatPowerDisplay(item.expression)} =
                       </div>
                       <div className={`truncate text-[16px] font-semibold tabular-nums ${textPrimary}`}>
                         {item.result}

@@ -612,6 +612,15 @@ async function prepareAiRequest(params: {
   if (!isSafeHttpLikeUrl(endpoint)) {
     return { ok: false, error: 'invalid_url' };
   }
+  if (!isLocalAiEndpoint(endpoint)) {
+    try {
+      if (new URL(endpoint).protocol !== 'https:') {
+        return { ok: false, error: 'invalid_url' };
+      }
+    } catch {
+      return { ok: false, error: 'invalid_url' };
+    }
+  }
   if ((isGemini || !isLocalAiEndpoint(endpoint)) && !apiKey) {
     return { ok: false, error: 'missing_config' };
   }
@@ -836,7 +845,7 @@ export async function requestChatCompletion(params: {
     }
     return { ok: true, text, toolCalls, reasoningContent, usage };
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    if (err instanceof Error && err.name === 'AbortError') {
       return { ok: false, text: '', toolCalls: [], error: 'aborted' };
     }
     return { ok: false, text: '', toolCalls: [], error: 'network_or_cors' };
@@ -906,17 +915,20 @@ export async function streamChatCompletion(params: {
       const decoder = new TextDecoder('utf-8');
       let buffer = '';
       let fullText = '';
+      let streamErrorDetail: string | undefined;
       let usage: AiTokenUsage | undefined;
       const toolCalls: AiToolCall[] = [];
 
-      const consumeGeminiLine = (rawLine: string) => {
-        const line = rawLine.trim();
-        if (!line || !line.startsWith('data:')) return;
-        const dataStr = line.slice(5).trim();
+      const consumeGeminiData = (dataStr: string) => {
         if (!dataStr || dataStr === '[DONE]') return;
-
         try {
-          const parsed = JSON.parse(dataStr) as GeminiGenerateContentResponse;
+          const parsed = JSON.parse(dataStr) as GeminiGenerateContentResponse & {
+            error?: { message?: string };
+          };
+          if (parsed.error?.message) {
+            streamErrorDetail = parsed.error.message;
+            return;
+          }
           const extracted = extractGeminiResponsePayload(parsed);
           if (extracted.usage) {
             usage = extracted.usage;
@@ -933,19 +945,57 @@ export async function streamChatCompletion(params: {
         }
       };
 
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split(/\r?\n/);
-        buffer = lines.pop() ?? '';
-        for (const line of lines) {
-          consumeGeminiLine(line);
+      const consumeGeminiEvent = (block: string) => {
+        const dataLines: string[] = [];
+        for (const rawLine of block.split(/\r?\n/)) {
+          const line = rawLine.trim();
+          if (line.startsWith('data:')) {
+            dataLines.push(line.slice(5).trim());
+          }
         }
+        if (dataLines.length === 0) return;
+        if (dataLines.length === 1) {
+          consumeGeminiData(dataLines[0]);
+          return;
+        }
+        const joined = dataLines.join('\n');
+        try {
+          JSON.parse(joined);
+          consumeGeminiData(joined);
+        } catch {
+          for (const d of dataLines) {
+            consumeGeminiData(d);
+          }
+        }
+      };
+
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const blocks = buffer.split(/\r?\n\r?\n/);
+          buffer = blocks.pop() ?? '';
+          for (const block of blocks) {
+            consumeGeminiEvent(block);
+          }
+        }
+        if (buffer.trim()) {
+          consumeGeminiEvent(buffer);
+        }
+      } finally {
+        reader.releaseLock();
       }
 
-      if (buffer.trim()) {
-        consumeGeminiLine(buffer);
+      if (streamErrorDetail && !fullText.trim() && toolCalls.length === 0) {
+        return {
+          ok: false,
+          text: '',
+          toolCalls: [],
+          usage,
+          error: 'api_error',
+          detail: streamErrorDetail,
+        };
       }
 
       const trimmed = fullText.trim();
@@ -1036,17 +1086,21 @@ export async function streamChatCompletion(params: {
     let fullText = '';
     let reasoningContent = '';
     let hasReasoningContent = false;
+    let streamErrorDetail: string | undefined;
     let usage: AiTokenUsage | undefined;
     const toolCallMap = new Map<number, { id: string; name: string; arguments: string }>();
 
-    const consumeLine = (rawLine: string) => {
-      const line = rawLine.trim();
-      if (!line || !line.startsWith('data:')) return;
-      const dataStr = line.slice(5).trim();
+    const consumeData = (dataStr: string) => {
       if (!dataStr || dataStr === '[DONE]') return;
 
       try {
-        const parsed = JSON.parse(dataStr) as ChatCompletionResponse;
+        const parsed = JSON.parse(dataStr) as ChatCompletionResponse & {
+          error?: { message?: string };
+        };
+        if (parsed.error?.message) {
+          streamErrorDetail = parsed.error.message;
+          return;
+        }
         const parsedUsage = parseTokenUsage(parsed.usage);
         if (parsedUsage) {
           usage = parsedUsage;
@@ -1087,19 +1141,59 @@ export async function streamChatCompletion(params: {
       }
     };
 
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split(/\r?\n/);
-      buffer = lines.pop() ?? '';
-      for (const line of lines) {
-        consumeLine(line);
+    const consumeEvent = (block: string) => {
+      const dataLines: string[] = [];
+      for (const rawLine of block.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trim());
+        }
       }
+      if (dataLines.length === 0) return;
+      if (dataLines.length === 1) {
+        consumeData(dataLines[0]);
+        return;
+      }
+      const joined = dataLines.join('\n');
+      try {
+        JSON.parse(joined);
+        consumeData(joined);
+      } catch {
+        for (const d of dataLines) {
+          consumeData(d);
+        }
+      }
+    };
+
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const blocks = buffer.split(/\r?\n\r?\n/);
+        buffer = blocks.pop() ?? '';
+        for (const block of blocks) {
+          consumeEvent(block);
+        }
+      }
+
+      if (buffer.trim()) {
+        consumeEvent(buffer);
+      }
+    } finally {
+      reader.releaseLock();
     }
 
-    if (buffer.trim()) {
-      consumeLine(buffer);
+    if (streamErrorDetail && !fullText.trim() && toolCallMap.size === 0) {
+      return {
+        ok: false,
+        text: '',
+        toolCalls: [],
+        reasoningContent: hasReasoningContent ? reasoningContent : undefined,
+        usage,
+        error: 'api_error',
+        detail: streamErrorDetail,
+      };
     }
 
     const toolCalls: AiToolCall[] = Array.from(toolCallMap.entries())
@@ -1128,7 +1222,7 @@ export async function streamChatCompletion(params: {
     }
     return { ok: true, text: trimmed, toolCalls, reasoningContent: resolvedReasoning, usage };
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    if (err instanceof Error && err.name === 'AbortError') {
       return { ok: false, text: '', toolCalls: [], error: 'aborted' };
     }
     return { ok: false, text: '', toolCalls: [], error: 'network_or_cors' };

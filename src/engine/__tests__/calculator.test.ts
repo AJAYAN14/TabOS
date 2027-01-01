@@ -8,6 +8,7 @@ import {
   convertUnit,
   evaluateExpression,
   formatCalcNumber,
+  formatPowerDisplay,
   numberToChineseRMB,
   numberToEnglishWords,
 } from '../calculator';
@@ -27,6 +28,20 @@ describe('calculator engine', () => {
     expect(evaluateExpression('5!')).toBe(120);
     expect(evaluateExpression('log(1000)')).toBe(3);
     expect(evaluateExpression('2π')).toBeCloseTo(Math.PI * 2);
+    expect(evaluateExpression('2³')).toBe(8);
+    expect(evaluateExpression('2⁻¹⁰')).toBeCloseTo(1 / 1024);
+    expect(formatPowerDisplay('2^3')).toBe('2³');
+    expect(formatPowerDisplay('2^10+1')).toBe('2¹⁰+1');
+    expect(formatPowerDisplay('2^-3')).toBe('2⁻³');
+    expect(formatPowerDisplay('(5)^2')).toBe('(5)²');
+    expect(formatPowerDisplay('2^0.5')).toBe('2^0.5');
+    expect(formatPowerDisplay('2^')).toBe('2^');
+    expect(formatPowerDisplay('2^3^2')).toBe('2^3²');
+    expect(formatPowerDisplay('2^3', false)).toBe('2^3');
+    expect(formatPowerDisplay('2^10', false)).toBe('2^10');
+    expect(formatPowerDisplay('2^10+', false)).toBe('2¹⁰+');
+    expect(formatPowerDisplay('2^3×4', false)).toBe('2³×4');
+    expect(formatPowerDisplay('2^0.5+', false)).toBe('2^0.5+');
   });
 
   it('evaluates extended 2nd-screen scientific functions and Ans', () => {

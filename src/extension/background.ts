@@ -22,6 +22,16 @@ chrome.runtime.onStartup.addListener(() => {
   ensureHabitAlarm();
 });
 
+async function blobToPngDataUrl(blob: Blob): Promise<string> {
+  const buf = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return `data:image/png;base64,${btoa(binary)}`;
+}
+
 async function buildHabitIconDataUrl(habit: HabitItem): Promise<string> {
   try {
     if (typeof OffscreenCanvas === 'undefined') return 'icons/icon-128.png';
@@ -41,13 +51,7 @@ async function buildHabitIconDataUrl(habit: HabitItem): Promise<string> {
     ctx.drawImage(bitmap, 64, 64, 128, 128);
 
     const outBlob = await canvas.convertToBlob({ type: 'image/png' });
-    const buf = await outBlob.arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    let binary = '';
-    for (let i = 0; i < bytes.length; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    return `data:image/png;base64,${btoa(binary)}`;
+    return await blobToPngDataUrl(outBlob);
   } catch {
     return 'icons/icon-128.png';
   }
@@ -75,13 +79,7 @@ async function buildTodoIconDataUrl(color: string): Promise<string> {
     ctx.fill();
 
     const outBlob = await canvas.convertToBlob({ type: 'image/png' });
-    const buf = await outBlob.arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    let binary = '';
-    for (let i = 0; i < bytes.length; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    return `data:image/png;base64,${btoa(binary)}`;
+    return await blobToPngDataUrl(outBlob);
   } catch {
     return 'icons/icon-128.png';
   }
@@ -236,35 +234,93 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 chrome.notifications?.onClicked?.addListener((notificationId) => {
   if (!notificationId.startsWith('todo_')) return;
   chrome.notifications.clear(notificationId);
-  chrome.tabs.create({ url: 'chrome://newtab' }).catch(() => {});
+  chrome.tabs.create({ url: chrome.runtime.getURL('index.html') }).catch(() => {});
 });
 
-// Preview maker tab tracking (no retained sendResponse across tabs!)
-let previewTabId: number | null = null;
-let previewOpenerTabId: number | null = null;
-let previewUpdateListener: ((tabId: number, info: chrome.tabs.TabChangeInfo) => void) | null = null;
+const PREVIEW_SESSION_KEY = 'tabos_preview_session_v1';
 
-function cleanupPreviewListeners() {
-  if (previewUpdateListener) {
-    chrome.tabs.onUpdated.removeListener(previewUpdateListener);
-    previewUpdateListener = null;
-  }
-  previewTabId = null;
-  previewOpenerTabId = null;
+interface PreviewSessionState {
+  tabId: number | null;
+  openerTabId: number | null;
 }
 
+function isSafeHttpUrl(raw: unknown): raw is string {
+  if (typeof raw !== 'string' || !raw.trim()) return false;
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+async function readPreviewSession(): Promise<PreviewSessionState> {
+  try {
+    const data = await chrome.storage.session.get(PREVIEW_SESSION_KEY);
+    const raw = data?.[PREVIEW_SESSION_KEY] as Partial<PreviewSessionState> | undefined;
+    return {
+      tabId: typeof raw?.tabId === 'number' ? raw.tabId : null,
+      openerTabId: typeof raw?.openerTabId === 'number' ? raw.openerTabId : null,
+    };
+  } catch {
+    return { tabId: null, openerTabId: null };
+  }
+}
+
+async function writePreviewSession(state: PreviewSessionState): Promise<void> {
+  try {
+    await chrome.storage.session.set({ [PREVIEW_SESSION_KEY]: state });
+  } catch {
+    // ignore session storage errors
+  }
+}
+
+async function clearPreviewSession(): Promise<void> {
+  try {
+    await chrome.storage.session.remove(PREVIEW_SESSION_KEY);
+  } catch {
+    // ignore session storage errors
+  }
+}
+
+chrome.tabs.onUpdated.addListener((updatedTabId, info) => {
+  if (info.status !== 'complete') return;
+  void (async () => {
+    const session = await readPreviewSession();
+    if (session.tabId !== updatedTabId) return;
+    chrome.scripting
+      .executeScript({
+        target: { tabId: updatedTabId },
+        files: ['previewMaker.js'],
+      })
+      .catch(() => {});
+  })();
+});
+
 chrome.tabs.onRemoved.addListener((tabId) => {
-  if (tabId === previewTabId) {
-    const opener = previewOpenerTabId;
-    cleanupPreviewListeners();
+  void (async () => {
+    const session = await readPreviewSession();
+    if (session.tabId !== tabId) return;
+    const opener = session.openerTabId;
+    await clearPreviewSession();
     if (opener !== null) {
       chrome.tabs.update(opener, { active: true }).catch(() => {});
     }
-  }
+  })();
 });
 
+async function fetchJsonWithTimeout(url: string, timeoutMs = 8_000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { credentials: 'omit', signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message?.action === 'open_link' && message?.url) {
+  if (message?.action === 'open_link' && isSafeHttpUrl(message?.url)) {
     if (sender.tab?.id) {
       chrome.tabs.update(sender.tab.id, { url: message.url }).catch(() => {});
     }
@@ -278,52 +334,53 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message?.action === 'create_bookmark_preview' && message?.bookmark?.url) {
+  if (message?.action === 'create_bookmark_preview' && isSafeHttpUrl(message?.bookmark?.url)) {
     const url: string = message.bookmark.url;
-    cleanupPreviewListeners();
-    previewOpenerTabId = sender.tab?.id ?? null;
+    const openerTabId = sender.tab?.id ?? null;
 
-    chrome.tabs
-      .create({ url, active: true })
-      .then((tab) => {
+    void (async () => {
+      try {
+        const tab = await chrome.tabs.create({ url, active: true });
         if (!tab.id) return;
-        const createdId = tab.id;
-        previewTabId = createdId;
-
-        previewUpdateListener = (updatedTabId, info) => {
-          if (updatedTabId !== createdId || info.status !== 'complete') return;
-          chrome.scripting
-            .executeScript({
-              target: { tabId: createdId },
-              files: ['previewMaker.js'],
-            })
-            .catch(() => {});
-        };
-        chrome.tabs.onUpdated.addListener(previewUpdateListener);
-      })
-      .catch(() => {});
+        await writePreviewSession({ tabId: tab.id, openerTabId });
+      } catch {
+        // ignore tab create error
+      }
+    })();
     return false;
   }
 
   if (message?.action === 'make_screenshot') {
-    const winId = sender.tab?.windowId ?? chrome.windows.WINDOW_ID_CURRENT;
-    chrome.tabs
-      .captureVisibleTab(winId, { format: 'png' })
-      .then((dataUrl) => sendResponse(dataUrl))
-      .catch(() => sendResponse(null));
+    void (async () => {
+      const session = await readPreviewSession();
+      if (session.tabId !== null && sender.tab?.id !== session.tabId) {
+        sendResponse(null);
+        return;
+      }
+      const winId = sender.tab?.windowId ?? chrome.windows.WINDOW_ID_CURRENT;
+      try {
+        const dataUrl = await chrome.tabs.captureVisibleTab(winId, { format: 'png' });
+        sendResponse(dataUrl);
+      } catch {
+        sendResponse(null);
+      }
+    })();
     return true;
   }
 
   if (message?.action === 'close_bookmark_preview_tab') {
-    const tabToClose = sender.tab?.id ?? previewTabId;
-    const opener = previewOpenerTabId;
-    cleanupPreviewListeners();
-    if (tabToClose !== null && tabToClose !== undefined) {
-      chrome.tabs.remove(tabToClose).catch(() => {});
-    }
-    if (opener !== null) {
-      chrome.tabs.update(opener, { active: true }).catch(() => {});
-    }
+    void (async () => {
+      const session = await readPreviewSession();
+      const tabToClose = sender.tab?.id ?? session.tabId;
+      const opener = session.openerTabId;
+      await clearPreviewSession();
+      if (tabToClose !== null && tabToClose !== undefined) {
+        chrome.tabs.remove(tabToClose).catch(() => {});
+      }
+      if (opener !== null) {
+        chrome.tabs.update(opener, { active: true }).catch(() => {});
+      }
+    })();
     return false;
   }
 
@@ -333,9 +390,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       let lastErr = 'Network request failed';
       for (const host of hosts) {
         try {
-          const r1 = await fetch(`${host}/HPImageArchive.aspx?format=js&idx=0&n=8&uhd=1`, {
-            credentials: 'omit',
-          });
+          const r1 = await fetchJsonWithTimeout(
+            `${host}/HPImageArchive.aspx?format=js&idx=0&n=8&uhd=1`,
+            8_000
+          );
           if (!r1.ok) {
             lastErr = `${host} HTTP ${r1.status}`;
             continue;
@@ -348,9 +406,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
           let images2: unknown[] = [];
           try {
-            const r2 = await fetch(`${host}/HPImageArchive.aspx?format=js&idx=7&n=8&uhd=1`, {
-              credentials: 'omit',
-            });
+            const r2 = await fetchJsonWithTimeout(
+              `${host}/HPImageArchive.aspx?format=js&idx=7&n=8&uhd=1`,
+              8_000
+            );
             if (r2.ok) {
               const d2 = (await r2.json()) as { images?: unknown[] };
               if (Array.isArray(d2?.images)) {

@@ -119,6 +119,7 @@ export function Slingshot({
   const S = useRef({
     x: REST.x, y: REST.y, vx: 0, vy: 0,
     phase: "rest" as "rest" | "held" | "fly" | "gone",
+    respawnTimer: 0,
     /* the band's free end: on the ball while held, then sprung home */
     bx: REST.x, by: REST.y, bvx: 0, bvy: 0,
     still: 0, raf: 0, last: 0, appear: 1, jx: 0, jy: 0,
@@ -291,7 +292,15 @@ export function Slingshot({
     /* at rest on the floor for a moment: back to the band */
     if (s.y >= H - R - 0.5 && Math.abs(s.vx) < 12 && Math.abs(s.vy) < 1) {
       s.still += dt;
-      if (s.still > 0.5) { s.still = 0; s.phase = "gone"; window.setTimeout(respawn, 200); }
+      if (s.still > 0.5) {
+        s.still = 0;
+        s.phase = "gone";
+        if (s.respawnTimer) window.clearTimeout(s.respawnTimer);
+        s.respawnTimer = window.setTimeout(() => {
+          s.respawnTimer = 0;
+          respawn();
+        }, 200);
+      }
     } else s.still = 0;
     return true;
   };
@@ -316,7 +325,15 @@ export function Slingshot({
     still.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     paint();
     const s = S.current;
-    return () => { cancelAnimationFrame(s.raf); s.raf = 0; unhook.current(); };
+    return () => {
+      cancelAnimationFrame(s.raf);
+      s.raf = 0;
+      if (s.respawnTimer) {
+        window.clearTimeout(s.respawnTimer);
+        s.respawnTimer = 0;
+      }
+      unhook.current();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -337,7 +354,9 @@ export function Slingshot({
   };
 
   const local = (e: { clientX: number; clientY: number }) => {
-    const o = box.current!.getBoundingClientRect();
+    const b = box.current;
+    if (!b) return { x: REST.x, y: REST.y };
+    const o = b.getBoundingClientRect();
     const k = o.width / W || 1;
     return { x: (e.clientX - o.left) / k, y: (e.clientY - o.top) / k };
   };

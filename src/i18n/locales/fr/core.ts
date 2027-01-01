@@ -45,6 +45,7 @@ export const frCore: typeof zhCore = {
   addToDock: 'Épingler au Dock',
   removeFromDock: 'Retirer du Dock',
   folderTitle: 'Dossier',
+  folderOpenAll: 'Tout ouvrir',
   searchPlaceholder: 'Rechercher…',
   searchEngine: 'Moteur de recherche',
   catWeb: 'Web',

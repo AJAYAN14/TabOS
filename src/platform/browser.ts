@@ -7,6 +7,7 @@ import type {
   SearchEngine,
 } from '../types';
 import { getRandomBookmarkColor } from '../data/presets';
+import { fetchWithTimeout, readResponseTextWithLimit } from './fetchUtils';
 
 export type BrowserPermissionName =
   | 'history'
@@ -15,8 +16,7 @@ export type BrowserPermissionName =
   | 'downloads'
   | 'downloads.open'
   | 'system.cpu'
-  | 'system.memory'
-  | 'system.storage';
+  | 'system.memory';
 export type HistoryTimeRange = 'today' | 'yesterday' | 'week' | 'all';
 export type HistorySortBy = 'recent' | 'frequent';
 
@@ -965,8 +965,10 @@ export function openLink(url: string, openCase: 'current' | 'newTab'): void {
     window.dispatchEvent(new CustomEvent('tabos:open-translate'));
     return;
   }
+  if (typeof window === 'undefined') return;
   const target = normalizeUrl(url);
   if (!target) return;
+  if (!isInternalBrowserUrl(target) && !isSafeHttpLikeUrl(target)) return;
   if (openCase === 'newTab') {
     if (isExtensionEnv() && chrome.tabs?.create) {
       chrome.tabs.create({ url: target });
@@ -980,6 +982,30 @@ export function openLink(url: string, openCase: 'current' | 'newTab'): void {
   } else {
     window.location.href = target;
   }
+}
+
+export function openMultipleLinks(urls: string[]): number {
+  if (typeof window === 'undefined') return 0;
+  const cleaned = urls.map((u) => u.trim()).filter(Boolean);
+  let opened = 0;
+  const useExtensionTabs = isExtensionEnv() && Boolean(chrome.tabs?.create);
+  for (const raw of cleaned) {
+    if (raw.startsWith('tabos://app/')) {
+      openLink(raw, 'newTab');
+      opened += 1;
+      continue;
+    }
+    const target = normalizeUrl(raw);
+    if (!target) continue;
+    if (!isInternalBrowserUrl(target) && !isSafeHttpLikeUrl(target)) continue;
+    if (useExtensionTabs) {
+      chrome.tabs.create({ url: target, active: opened === 0 });
+    } else {
+      window.open(target, '_blank', 'noopener,noreferrer');
+    }
+    opened += 1;
+  }
+  return opened;
 }
 
 export function buildSearchUrl(
@@ -1035,12 +1061,17 @@ interface BingSuggestionPayload {
   };
 }
 
-export async function fetchSearchSuggestions(query: string): Promise<string[]> {
+export async function fetchSearchSuggestions(
+  query: string,
+  options?: { signal?: AbortSignal }
+): Promise<string[]> {
   const q = query.trim();
   if (!q || !isExtensionEnv()) return [];
   try {
-    const res = await fetch(
-      `https://api.bing.com/qsonhs.aspx?q=${encodeURIComponent(q)}`
+    const res = await fetchWithTimeout(
+      `https://api.bing.com/qsonhs.aspx?q=${encodeURIComponent(q)}`,
+      { credentials: 'omit', signal: options?.signal },
+      5_000
     );
     if (!res.ok) return [];
     const data = (await res.json()) as BingSuggestionPayload;
@@ -1243,14 +1274,15 @@ export async function fetchSiteMetadata(
     }
   }
 
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), options?.timeoutMs ?? 5000);
   try {
-    const res = await fetch(url, {
-      method: 'GET',
-      signal: controller.signal,
-      credentials: 'omit',
-    });
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'GET',
+        credentials: 'omit',
+      },
+      options?.timeoutMs ?? 5000
+    );
     if (!res.ok) {
       return {
         ...(fallbackTitle ? { title: fallbackTitle } : {}),
@@ -1266,7 +1298,7 @@ export async function fetchSiteMetadata(
         source: fallbackTitle ? 'tab' : 'none',
       };
     }
-    const html = (await res.text()).slice(0, 128_000);
+    const html = await readResponseTextWithLimit(res, 128_000);
     const parsed = parseSiteMetadataFromHtml(html, res.url || url);
     const resolvedTitle =
       (parsed.title && !isDomainLikeTitle(parsed.title, url) ? parsed.title : undefined) ??
@@ -1284,8 +1316,6 @@ export async function fetchSiteMetadata(
       ...(fallbackIcon ? { icon: fallbackIcon } : {}),
       source: fallbackTitle ? 'tab' : 'none',
     };
-  } finally {
-    window.clearTimeout(timer);
   }
 }
 
@@ -1293,7 +1323,7 @@ export function startBookmarkScreenshotCapture(
   url: string,
   onCaptured: (dataUrl: string) => void
 ): () => void {
-  if (!isExtensionEnv()) {
+  if (!isExtensionEnv() || !isSafeHttpLikeUrl(url)) {
     return () => {};
   }
   const listener = (message: { action?: string; img?: string }) => {
@@ -1350,12 +1380,6 @@ export interface SystemMemorySnapshot {
   availableCapacity: number;
 }
 
-export interface SystemStorageSnapshot {
-  totalBytes: number;
-  partitionCount: number;
-  name: string;
-}
-
 export interface SystemBatterySnapshot {
   supported: boolean;
   percent: number;
@@ -1376,11 +1400,6 @@ interface ChromeSystemApiLike {
   };
   memory?: {
     getInfo?: (cb: (info: { capacity?: number; availableCapacity?: number }) => void) => void;
-  };
-  storage?: {
-    getInfo?: (
-      cb: (units: Array<{ name?: string; capacity?: number; type?: string }>) => void
-    ) => void;
   };
 }
 
@@ -1438,36 +1457,6 @@ export async function getSystemMemoryInfo(): Promise<SystemMemorySnapshot | null
         resolve({
           capacity: Math.max(0, Number(info.capacity)),
           availableCapacity: Math.max(0, Number(info.availableCapacity ?? 0)),
-        });
-      });
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-export async function getSystemStorageInfo(): Promise<SystemStorageSnapshot | null> {
-  const sys = getChromeSystemApi();
-  const getInfo = sys?.storage?.getInfo;
-  if (!getInfo) return null;
-  return new Promise((resolve) => {
-    try {
-      getInfo((units) => {
-        if (chrome.runtime?.lastError || !Array.isArray(units) || units.length === 0) {
-          resolve(null);
-          return;
-        }
-        const fixed = units.filter((u) => u.type === 'fixed' && Number(u.capacity ?? 0) > 0);
-        const targets = fixed.length > 0 ? fixed : units.filter((u) => Number(u.capacity ?? 0) > 0);
-        const totalBytes = targets.reduce((sum, u) => sum + Math.max(0, Number(u.capacity ?? 0)), 0);
-        if (totalBytes <= 0) {
-          resolve(null);
-          return;
-        }
-        resolve({
-          totalBytes,
-          partitionCount: targets.length,
-          name: String(targets[0]?.name ?? ''),
         });
       });
     } catch {

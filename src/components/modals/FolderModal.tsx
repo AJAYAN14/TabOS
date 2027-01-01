@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { ExternalLink, X } from 'lucide-react';
 import type { BookmarkData, FolderData, ScreenItem } from '../../types';
+import { openMultipleLinks } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
 import { useT } from '../../i18n';
 import { useGridMetrics } from '../../hooks/useGridMetrics';
@@ -233,6 +234,7 @@ export const FolderModal: React.FC<FolderModalProps> = ({
             value={folder.title}
             onChange={(e) => updateFolderTitle(location, folderId, e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === 'Enter') {
                 e.currentTarget.blur();
               }
@@ -412,6 +414,25 @@ export const FolderModal: React.FC<FolderModalProps> = ({
               </div>
             </div>
           </div>
+
+          {!editMode && folder.items.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                openMultipleLinks(folder.items.map((child) => child.data.url));
+                requestClose();
+              }}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white/16 px-4 py-1.5 text-[12.5px] font-medium text-white/92 backdrop-blur-md transition hover:bg-white/24 active:scale-[0.97] cursor-pointer"
+              style={{
+                boxShadow: 'inset 0 0 0 1px rgba(255, 255, 255, 0.2), 0 8px 20px rgba(0, 0, 0, 0.18)',
+                textShadow: '0 1px 6px rgba(0, 0, 0, 0.24)',
+              }}
+            >
+              <ExternalLink className="h-3.5 w-3.5 opacity-90" />
+              <span>{t.folderOpenAll}</span>
+              <span className="text-[11.5px] tabular-nums text-white/70">({folder.items.length})</span>
+            </button>
+          )}
         </div>
       </div>
 

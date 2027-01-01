@@ -1,4 +1,4 @@
-import type { zhWidgets } from '../zh/widgets';
+﻿import type { zhWidgets } from '../zh/widgets';
 
 export const frWidgets: typeof zhWidgets = {
   clockWidget: 'Horloge',
@@ -47,14 +47,6 @@ export const frWidgets: typeof zhWidgets = {
   widgetRemove: 'Supprimer le widget',
   widgetAppearanceAuto: 'Automatique',
   widgetAppearanceTinted: 'Teinté',
-  shortcutsWidget: 'Raccourcis',
-  shortcutsTitle: 'Configurer les raccourcis',
-  shortcutsAddGroup: 'Ajouter une action',
-  shortcutsActionOpenUrls: 'Ouvrir des URL',
-  shortcutsActionToggleTheme: 'Changer de thème',
-  shortcutsActionOpenSettings: 'Ouvrir les réglages',
-  shortcutsUrlsPlaceholder: 'Une URL par ligne, ex. https://github.com',
-  shortcutsExecuted: 'Raccourci exécuté',
   calculatorWidget: 'Calculatrice',
   calculatorModeCalc: 'Calcul',
   calculatorModeUnit: 'Unités',
@@ -222,9 +214,6 @@ export const frWidgets: typeof zhWidgets = {
   widgetJustNow: 'À l’instant',
   widgetYesterday: 'Hier',
   widgetAttachmentCount: '{count} pièces jointes',
-  widgetShortcutWorkspace: 'Espace',
-  widgetShortcutAppearance: 'Apparence',
-  widgetShortcutSettings: 'Réglages',
   widgetPreviewHabit1Title: 'Eau du matin',
   widgetPreviewHabit1Desc: '500 ml d’eau tiède au réveil',
   widgetPreviewHabit2Title: 'Lire 30 min',

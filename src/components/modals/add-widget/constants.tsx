@@ -9,7 +9,6 @@ import {
 import type { WidgetData } from '../../../types';
 import { getOffsetDateString } from '../../widgets/CountdownWidget';
 import { getDefaultSearchEngineByLang } from '../../widgets/SearchWidget';
-import { createDefaultShortcutItems } from '../../widgets/ShortcutsWidget';
 import { DEFAULT_TODO_LIST_ID } from '../../../engine/todo';
 import { PRESET_RSS_FEEDS } from '../../../platform/rss';
 
@@ -22,7 +21,6 @@ export type WidgetKey =
   | 'habits'
   | 'countdown'
   | 'weather'
-  | 'shortcuts'
   | 'calculator'
   | 'rss'
   | 'history'
@@ -241,32 +239,6 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
       },
     },
   ],
-  shortcuts: [
-    {
-      w: 2,
-      h: 2,
-      data: {
-        type: 'shortcuts',
-        items: createDefaultShortcutItems(),
-      },
-    },
-    {
-      w: 4,
-      h: 2,
-      data: {
-        type: 'shortcuts',
-        items: createDefaultShortcutItems(),
-      },
-    },
-    {
-      w: 4,
-      h: 4,
-      data: {
-        type: 'shortcuts',
-        items: createDefaultShortcutItems(),
-      },
-    },
-  ],
   calculator: [
     { w: 4, h: 4, data: { type: 'calculator', mode: 'calc' } },
     {
@@ -362,7 +334,6 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
         items: [
           { type: 'weather', locationMode: 'auto' },
           { type: 'todo', filterMode: 'smart', smartView: 'today' },
-          { type: 'shortcuts', items: createDefaultShortcutItems() },
         ],
       },
     },

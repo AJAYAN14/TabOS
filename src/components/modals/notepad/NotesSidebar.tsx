@@ -187,6 +187,7 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = ({
               onChange={(e) => setEditingFolderName(e.target.value)}
               onBlur={commitRename}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') commitRename();
                 if (e.key === 'Escape') {
                   setEditingFolderId(null);
@@ -331,6 +332,7 @@ export const NotesSidebar: React.FC<NotesSidebarProps> = ({
                 onChange={(e) => setNewFolderName(e.target.value)}
                 onBlur={commitCreate}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   if (e.key === 'Enter') commitCreate();
                   if (e.key === 'Escape') {
                     setCreating(false);

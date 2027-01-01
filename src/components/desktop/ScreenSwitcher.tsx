@@ -195,6 +195,7 @@ export const ScreenSwitcher: React.FC<ScreenSwitcherProps> = ({
             placeholder={t.screenNamePlaceholder}
             onChange={(e) => setRenameDraft(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === 'Enter') {
                 e.preventDefault();
                 commitRename();

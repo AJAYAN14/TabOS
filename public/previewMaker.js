@@ -34,6 +34,7 @@
   document.documentElement.appendChild(root);
 
   function closePreviewTab() {
+    window.removeEventListener('keydown', onKeyDown);
     root.remove();
     chrome.runtime.sendMessage({ action: 'close_bookmark_preview_tab' });
   }
@@ -42,7 +43,6 @@
 
   const onKeyDown = (e) => {
     if (e.key === 'Escape') {
-      window.removeEventListener('keydown', onKeyDown);
       closePreviewTab();
     }
   };
@@ -52,7 +52,7 @@
     root.style.display = 'none';
     setTimeout(() => {
       chrome.runtime.sendMessage({ action: 'make_screenshot' }, (dataUrl) => {
-        if (!dataUrl) {
+        if (chrome.runtime.lastError || !dataUrl) {
           root.style.display = 'flex';
           return;
         }
@@ -62,7 +62,7 @@
   });
 
   function openCropEditor(dataUrl) {
-    root.innerHTML = '';
+    root.replaceChildren();
     root.style.cssText =
       'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,0.88);display:flex;flex-direction:column;align-items:center;justify-content:center;user-select:none;font-family:Poppins,-apple-system,sans-serif;';
 
@@ -71,7 +71,6 @@
       'position:relative;max-width:86vw;max-height:76vh;display:inline-block;';
 
     const img = document.createElement('img');
-    img.src = dataUrl;
     img.draggable = false;
     img.style.cssText =
       'display:block;max-width:86vw;max-height:76vh;object-fit:contain;border-radius:8px;';
@@ -124,6 +123,7 @@
       by = Math.round((r.height - bSize) / 2);
       syncBox();
     };
+    img.src = dataUrl;
 
     let mode = null;
     let startX = 0;

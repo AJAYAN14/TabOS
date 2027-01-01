@@ -143,6 +143,9 @@ async function compressImageFile(file: File): Promise<{
 
 export async function readAiAttachment(file: File): Promise<AiAttachmentReadResult> {
   if (isImageFile(file)) {
+    if (file.size > 20 * 1024 * 1024) {
+      return { ok: false, reason: 'too_large' };
+    }
     try {
       const compressed = await compressImageFile(file);
       return {

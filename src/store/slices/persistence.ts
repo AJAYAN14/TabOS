@@ -560,6 +560,7 @@ export const SCREEN_SWITCH_PERSIST_DELAY_MS = 520;
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingState: AppStore | null = null;
+let persistWriteChain: Promise<void> = Promise.resolve();
 
 function buildPersistPayload(state: AppStore): PersistedState {
   return {
@@ -594,8 +595,13 @@ export async function flushPendingPersistAsync(): Promise<void> {
   if (pendingState) {
     const payload = buildPersistPayload(pendingState);
     pendingState = null;
-    await savePersistedState(payload);
+    persistWriteChain = persistWriteChain
+      .then(() => savePersistedState(payload))
+      .catch((err) => {
+        console.error('[TabOS] Persist queue error:', err);
+      });
   }
+  await persistWriteChain;
 }
 
 export function flushPendingPersist(): void {
@@ -754,9 +760,31 @@ export function migrateAndNormalizePersistedState(
     ...sc,
     layout: Array.isArray(sc.layout)
       ? sc.layout
-          .filter((it) => (it.data as { type?: string })?.type !== 'chatgpt')
+          .filter((it) => {
+            const type = (it.data as { type?: string })?.type;
+            return type !== 'chatgpt' && type !== 'shortcuts';
+          })
           .map((it) => {
-            const normalizedData = normalizeWidgetIconBg(it.data);
+            let normalizedData = normalizeWidgetIconBg(it.data);
+            if (normalizedData.type === 'stack' && Array.isArray(normalizedData.items)) {
+              const filteredItems = normalizedData.items.filter(
+                (child) => (child as { type?: string })?.type !== 'shortcuts'
+              );
+              if (filteredItems.length === 0) {
+                return null;
+              }
+              if (filteredItems.length !== normalizedData.items.length) {
+                const nextActive = Math.min(
+                  normalizedData.activeIndex ?? 0,
+                  filteredItems.length - 1
+                );
+                normalizedData = {
+                  ...normalizedData,
+                  items: filteredItems,
+                  activeIndex: Math.max(0, nextActive),
+                };
+              }
+            }
             if (
               normalizedData.type === 'countdown' &&
               it.position &&
@@ -767,6 +795,7 @@ export function migrateAndNormalizePersistedState(
             }
             return { ...it, data: normalizedData };
           })
+          .filter((it): it is NonNullable<typeof it> => it !== null)
       : [],
   }));
   const validActiveId = sanitizedScreens.some((sc) => sc.id === migrated.activeScreenId)

@@ -20,7 +20,6 @@ import { CalendarWidget } from '../../widgets/CalendarWidget';
 import { TranslateWidget } from '../../widgets/TranslateWidget';
 import { MailWidget } from '../../widgets/MailWidget';
 import { AiAssistantWidget } from '../../widgets/AiAssistantWidget';
-import { ShortcutsWidget } from '../../widgets/ShortcutsWidget';
 import { CalculatorWidget } from '../../widgets/CalculatorWidget';
 import { RssWidget } from '../../widgets/RssWidget';
 import { HistoryWidget } from '../../widgets/HistoryWidget';
@@ -126,16 +125,6 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
     case 'calendar':
       return (
         <CalendarWidget
-          data={variant.data}
-          widthCells={lw}
-          heightCells={lh}
-          preview
-          onOpenModal={noop}
-        />
-      );
-    case 'shortcuts':
-      return (
-        <ShortcutsWidget
           data={variant.data}
           widthCells={lw}
           heightCells={lh}
@@ -464,14 +453,6 @@ export const WidgetAppIcon: React.FC<{
           <WeatherIcon kind="partly-cloudy" className="h-[68%] w-[68%]" />
         </div>
       );
-    case 'shortcuts':
-      return (
-        <svg viewBox="0 0 32 32" className="h-full w-full">
-          <rect width="32" height="32" fill="#ede9fe" />
-          <path d="M18.5 6.5L8.5 18h6.2l-1.2 7.5L23.5 14h-6.2l1.2-7.5z" fill="#7c3aed" />
-          <path d="M18.5 6.5L13 13h5.5l-1.2 4.5L23.5 14h-6.2l1.2-7.5z" fill="#a78bfa" />
-        </svg>
-      );
     case 'calculator':
       return (
         <svg viewBox="0 0 32 32" className="h-full w-full">
@@ -618,7 +599,6 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
     { key: 'habits', title: t.habitsWidget },
     { key: 'countdown', title: t.countdownWidget },
     { key: 'weather', title: t.weatherWidget },
-    { key: 'shortcuts', title: t.shortcutsWidget },
     { key: 'calculator', title: t.calculatorWidget },
     { key: 'rss', title: t.rssWidget },
     { key: 'history', title: t.historyWidget },
