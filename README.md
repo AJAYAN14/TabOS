@@ -182,4 +182,5 @@ TabOS/
 - 固定扩展包附件名：**`TabOS-extension.zip`**
 - 最新版固定下载地址：
   `https://github.com/AJAYAN14/TabOS/releases/latest/download/TabOS-extension.zip`
+- 本项目全部代码与文档均由 **Antigravity（反重力）** 中的 **Gemini** 模型编写完成。
 - 本项目与 Apple 公司无任何关联，macOS、iPadOS 等仅作为界面与交互设计灵感来源提及。
