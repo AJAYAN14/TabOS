@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 
 export interface CollapsibleSidebarProps {
   open: boolean;
@@ -31,6 +31,16 @@ export const CollapsibleSidebar: React.FC<CollapsibleSidebarProps> = ({
   innerClassName = '',
   children,
 }) => {
+  const asideRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    if (open) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && asideRef.current?.contains(active)) {
+      active.blur();
+    }
+  }, [open]);
+
   const outerMotion = open ? OUTER_OPEN_MOTION : OUTER_CLOSE_MOTION;
   const innerMotion = open ? INNER_OPEN_MOTION : INNER_CLOSE_MOTION;
 
@@ -71,7 +81,7 @@ export const CollapsibleSidebar: React.FC<CollapsibleSidebarProps> = ({
 
   return (
     <aside
-      aria-hidden={!open}
+      ref={asideRef}
       inert={!open}
       style={outerStyleState}
       className={`shrink-0 overflow-hidden will-change-[width,opacity] ${outerMotion} ${outerSizeClass} ${borderStateClass} ${className}`}

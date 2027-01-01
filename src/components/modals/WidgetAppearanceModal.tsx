@@ -790,74 +790,76 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
 
         {weatherData && onUpdateData && (
           <div className="space-y-2">
-            <div className={`${groupCardClass} divide-y ${systemDark ? 'divide-white/[0.07]' : 'divide-black/[0.055]'}`}>
-              <div className="px-3 py-2.5 space-y-1.5">
-                <div className={`text-[11.5px] font-medium ${labelClass}`}>
-                  {t.weatherViewModeLabel}
-                </div>
-                <MacSegmentedControl<WeatherWidgetViewMode>
-                  dark={systemDark}
-                  value={weatherData.viewMode ?? 'forecast'}
-                  onChange={(viewMode) => {
-                    onUpdateData({ viewMode });
-                    requestAnimationFrame(recalcPosition);
-                  }}
-                  options={[
-                    { id: 'forecast', label: t.weatherViewForecast },
-                    { id: 'sunset', label: t.weatherViewSunset },
-                    { id: 'precip', label: t.weatherViewPrecip },
-                  ]}
-                />
-              </div>
-
-              {logicalSpan.widthCells === 1 &&
-                logicalSpan.heightCells === 1 &&
-                (weatherData.viewMode === undefined || weatherData.viewMode === 'forecast') && (
-                  <div className="px-3 py-2 space-y-1.5">
-                    <div className={`text-[11.5px] font-medium ${labelClass}`}>
-                      {t.weatherDetailSlotTitle}
-                    </div>
-                    <div className="grid grid-cols-2 gap-1">
-                      {(
-                        [
-                          { id: 'overview', label: t.weatherSlotOverview },
-                          { id: 'metrics', label: t.weatherSlotMetrics },
-                          { id: 'hourly', label: t.weatherSlotHourly },
-                          { id: 'daily', label: t.weatherSlotDaily },
-                          { id: 'sun', label: t.weatherSlotSun },
-                        ] as Array<{ id: WeatherDetailSlot; label: string }>
-                      ).map((opt) => {
-                        const active = (weatherData.detailSlot ?? 'overview') === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => onUpdateData({ detailSlot: opt.id })}
-                            className={`flex items-center justify-between rounded-[8px] px-2.5 py-1.5 text-left text-[12px] font-medium transition cursor-pointer ${
-                              active
-                                ? systemDark
-                                  ? 'bg-[#636366] text-white shadow-xs'
-                                  : 'bg-white text-[#1c1c1e] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
-                                : systemDark
-                                ? 'text-white/70 hover:bg-white/[0.07]'
-                                : 'text-[#48484a] hover:bg-black/[0.05]'
-                            }`}
-                          >
-                            <span className="truncate">{opt.label}</span>
-                            {active && (
-                              <Check
-                                className={`h-3.5 w-3.5 shrink-0 stroke-[2.5] ${
-                                  systemDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
-                                }`}
-                              />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
+            {!(logicalSpan.widthCells >= 2 && logicalSpan.heightCells >= 2) && (
+              <div className={`${groupCardClass} divide-y ${systemDark ? 'divide-white/[0.07]' : 'divide-black/[0.055]'}`}>
+                <div className="px-3 py-2.5 space-y-1.5">
+                  <div className={`text-[11.5px] font-medium ${labelClass}`}>
+                    {t.weatherViewModeLabel}
                   </div>
-                )}
-            </div>
+                  <MacSegmentedControl<WeatherWidgetViewMode>
+                    dark={systemDark}
+                    value={weatherData.viewMode ?? 'forecast'}
+                    onChange={(viewMode) => {
+                      onUpdateData({ viewMode });
+                      requestAnimationFrame(recalcPosition);
+                    }}
+                    options={[
+                      { id: 'forecast', label: t.weatherViewForecast },
+                      { id: 'sunset', label: t.weatherViewSunset },
+                      { id: 'precip', label: t.weatherViewPrecip },
+                    ]}
+                  />
+                </div>
+
+                {logicalSpan.widthCells === 1 &&
+                  logicalSpan.heightCells === 1 &&
+                  (weatherData.viewMode === undefined || weatherData.viewMode === 'forecast') && (
+                    <div className="px-3 py-2 space-y-1.5">
+                      <div className={`text-[11.5px] font-medium ${labelClass}`}>
+                        {t.weatherDetailSlotTitle}
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {(
+                          [
+                            { id: 'overview', label: t.weatherSlotOverview },
+                            { id: 'metrics', label: t.weatherSlotMetrics },
+                            { id: 'hourly', label: t.weatherSlotHourly },
+                            { id: 'daily', label: t.weatherSlotDaily },
+                            { id: 'sun', label: t.weatherSlotSun },
+                          ] as Array<{ id: WeatherDetailSlot; label: string }>
+                        ).map((opt) => {
+                          const active = (weatherData.detailSlot ?? 'overview') === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => onUpdateData({ detailSlot: opt.id })}
+                              className={`flex items-center justify-between rounded-[8px] px-2.5 py-1.5 text-left text-[12px] font-medium transition cursor-pointer ${
+                                active
+                                  ? systemDark
+                                    ? 'bg-[#636366] text-white shadow-xs'
+                                    : 'bg-white text-[#1c1c1e] shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                                  : systemDark
+                                  ? 'text-white/70 hover:bg-white/[0.07]'
+                                  : 'text-[#48484a] hover:bg-black/[0.05]'
+                              }`}
+                            >
+                              <span className="truncate">{opt.label}</span>
+                              {active && (
+                                <Check
+                                  className={`h-3.5 w-3.5 shrink-0 stroke-[2.5] ${
+                                    systemDark ? 'text-[#0a84ff]' : 'text-[#007aff]'
+                                  }`}
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+              </div>
+            )}
 
             <div className={`${groupCardClass} px-2 py-2 space-y-1`}>
               <div className={`px-1.5 text-[11.5px] font-medium ${labelClass}`}>

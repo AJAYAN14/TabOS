@@ -8,6 +8,7 @@ import type {
   CalendarEvent,
   CalendarGroup,
   CalendarPrefs,
+  CountdownDateItem,
   DockItem,
   FolderData,
   HabitItem,
@@ -226,6 +227,17 @@ export interface WidgetsSlice {
   restoreHabits: (items: HabitItem[]) => void;
   reorderHabits: (fromId: string, toId: string) => void;
   toggleHabitCheckIn: (id: string, dateKey: string) => void;
+
+  addCountdownItem: (
+    item: Omit<CountdownDateItem, 'id' | 'updatedAt'> & { id?: string }
+  ) => string;
+  updateCountdownItem: (
+    id: string,
+    patch: Partial<Omit<CountdownDateItem, 'id'>>
+  ) => void;
+  removeCountdownItem: (id: string) => CountdownDateItem | null;
+  restoreCountdownItem: (item: CountdownDateItem, index?: number) => void;
+  reorderCountdownItems: (orderedIds: string[]) => void;
 
   addSearchHistory: (query: string) => void;
   removeSearchHistory: (query: string) => void;

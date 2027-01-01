@@ -206,6 +206,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const savedStageScrollTopRef = useRef<number | null>(null);
   const climateAttemptedKeysRef = useRef<Set<string>>(new Set());
+  const lastAttemptByKeyRef = useRef<Map<string, number>>(new Map());
   const searchSeqRef = useRef(0);
   const wasMinimizedRef = useRef(false);
   const prevOpenRef = useRef(false);
@@ -467,6 +468,22 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
     [autoSnapshotCache, data, ephemeralSnapshots, weatherCities]
   );
 
+  const activeTargetKey = getTargetKey(activeTarget);
+  const activeTargetRef = useRef(activeTarget);
+  activeTargetRef.current = activeTarget;
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const weatherCitiesRef = useRef(weatherCities);
+  weatherCitiesRef.current = weatherCities;
+  const isTargetBoundToWidgetRef = useRef(isTargetBoundToWidget);
+  isTargetBoundToWidgetRef.current = isTargetBoundToWidget;
+  const resolveSnapshotForTargetRef = useRef(resolveSnapshotForTarget);
+  resolveSnapshotForTargetRef.current = resolveSnapshotForTarget;
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
+  const updateWeatherCityCacheRef = useRef(updateWeatherCityCache);
+  updateWeatherCityCacheRef.current = updateWeatherCityCache;
+
   const fetchTargetWeather = useCallback(
     async (
       target: ActivePlaceTarget,
@@ -476,13 +493,23 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
         overrideCreds?: { apiHost?: string; apiKey?: string };
       }
     ): Promise<WeatherSnapshot | null> => {
-      if (!data) return null;
-      const existing = resolveSnapshotForTarget(target);
+      const curData = dataRef.current;
+      if (!curData) return null;
+      const existing = resolveSnapshotForTargetRef.current(target);
       if (!options?.force && isWeatherCacheFresh(existing)) {
         return existing;
       }
 
       const key = getTargetKey(target);
+      const nowMs = Date.now();
+      if (!options?.force && !options?.overrideCreds) {
+        const lastAttempt = lastAttemptByKeyRef.current.get(key) ?? 0;
+        if (nowMs - lastAttempt < 60_000) {
+          return existing;
+        }
+      }
+      lastAttemptByKeyRef.current.set(key, nowMs);
+
       if (!options?.silent) {
         setRefreshingKey(key);
         setErrorMsg(null);
@@ -491,11 +518,11 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
       const apiHost =
         options?.overrideCreds && 'apiHost' in options.overrideCreds
           ? options.overrideCreds.apiHost
-          : data.apiHost;
+          : curData.apiHost;
       const apiKey =
         options?.overrideCreds && 'apiKey' in options.overrideCreds
           ? options.overrideCreds.apiKey
-          : data.apiKey;
+          : curData.apiKey;
 
       const safeCoord =
         target.kind === 'city'
@@ -517,16 +544,16 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
           setAutoSnapshotCache(fresh);
         } else {
           setEphemeralSnapshots((prev) => ({ ...prev, [target.locationId]: fresh }));
-          updateWeatherCityCache(target.locationId, fresh, fresh.coord ?? target.coord);
+          updateWeatherCityCacheRef.current(target.locationId, fresh, fresh.coord ?? target.coord);
         }
 
-        if (isTargetBoundToWidget(target)) {
-          onUpdate({
+        if (isTargetBoundToWidgetRef.current(target)) {
+          onUpdateRef.current({
             ...(options?.overrideCreds ? options.overrideCreds : {}),
             cached: fresh,
           });
         } else if (options?.overrideCreds) {
-          onUpdate(options.overrideCreds);
+          onUpdateRef.current(options.overrideCreds);
         }
 
         return fresh;
@@ -535,7 +562,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
           const msg = err instanceof Error ? err.message : String(err);
           setErrorMsg(msg === 'MISSING_CONFIG' ? t.weatherMissingConfig : t.weatherLoadFailed);
           if (options?.overrideCreds) {
-            onUpdate(options.overrideCreds);
+            onUpdateRef.current(options.overrideCreds);
           }
         }
         return null;
@@ -545,36 +572,29 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
         }
       }
     },
-    [
-      data,
-      isTargetBoundToWidget,
-      onUpdate,
-      resolveSnapshotForTarget,
-      t.weatherLoadFailed,
-      t.weatherMissingConfig,
-      updateWeatherCityCache,
-    ]
+    [t.weatherLoadFailed, t.weatherMissingConfig]
   );
 
   useEffect(() => {
-    if (!open || !data) return;
-    void fetchTargetWeather(activeTarget, { force: false, silent: false });
-  }, [open, activeTarget, fetchTargetWeather]);
+    if (!open || !dataRef.current) return;
+    void fetchTargetWeather(activeTargetRef.current, { force: false, silent: false });
+  }, [open, activeTargetKey, fetchTargetWeather]);
 
   useEffect(() => {
-    if (!open || !data) return;
-    const existing = resolveSnapshotForTarget(activeTarget);
-    const key = getTargetKey(activeTarget);
+    if (!open || !dataRef.current) return;
+    const target = activeTargetRef.current;
+    const existing = resolveSnapshotForTargetRef.current(target);
+    const key = getTargetKey(target);
     if (existing && !existing.climateAverages && existing.coord && !climateAttemptedKeysRef.current.has(key)) {
       climateAttemptedKeysRef.current.add(key);
-      void fetchTargetWeather(activeTarget, { force: true, silent: true });
+      void fetchTargetWeather(target, { force: true, silent: true });
     }
-  }, [open, activeTarget, data, resolveSnapshotForTarget, fetchTargetWeather]);
+  }, [open, activeTargetKey, fetchTargetWeather]);
 
   useEffect(() => {
-    if (!open || !data) return;
+    if (!open || !dataRef.current) return;
     void fetchTargetWeather({ kind: 'auto' }, { force: false, silent: true });
-    for (const city of weatherCities) {
+    for (const city of weatherCitiesRef.current) {
       if (!isWeatherCacheFresh(city.cached)) {
         void fetchTargetWeather(
           {
@@ -589,7 +609,7 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
         );
       }
     }
-  }, [open, weatherCities.length]);
+  }, [open, weatherCities.length, fetchTargetWeather]);
 
   const executeCitySearch = useCallback(
     async (rawQuery: string) => {

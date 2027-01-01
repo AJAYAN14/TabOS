@@ -2,6 +2,7 @@ import type {
   CalendarColorId,
   CalendarEvent,
   CalendarGroup,
+  CountdownDateItem,
   NoteFolder,
   SavedWeatherCity,
   TodoItem,
@@ -18,7 +19,12 @@ import {
   resolveRepeatAnchorDay,
   TODO_LIST_ICONS,
 } from '../../engine/todo';
-import { DEFAULT_NOTE_FOLDER_ID, MAX_SEARCH_HISTORY, uid } from './persistence';
+import {
+  DEFAULT_NOTE_FOLDER_ID,
+  MAX_SEARCH_HISTORY,
+  cleanupEmptyScreens,
+  uid,
+} from './persistence';
 import type { CommitFn, WidgetsSlice } from './types';
 
 export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
@@ -696,6 +702,169 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         const toAdd = items.filter((item) => !existingIds.has(item.id));
         if (toAdd.length === 0) return {};
         return { habits: [...s.habits, ...toAdd] };
+      }),
+
+    addCountdownItem: (item) => {
+      const title = item.title.trim();
+      if (!title) return '';
+      const id = item.id?.trim() || uid('cd');
+      const now = Date.now();
+      const nextItem: CountdownDateItem = {
+        id,
+        title,
+        targetDate: item.targetDate || getLocalDateKey(),
+        accentColor: item.accentColor || '#007aff',
+        repeat: item.repeat === 'yearly' ? 'yearly' : 'none',
+        updatedAt: now,
+      };
+      commit((s) => {
+        const list = Array.isArray(s.countdownItems) ? s.countdownItems : [];
+        if (list.some((existing) => existing.id === id)) {
+          return {
+            countdownItems: list.map((existing) =>
+              existing.id === id ? { ...existing, ...nextItem } : existing
+            ),
+          };
+        }
+        return { countdownItems: [...list, nextItem] };
+      });
+      return id;
+    },
+
+    updateCountdownItem: (id, patch) =>
+      commit((s) => {
+        const list = Array.isArray(s.countdownItems) ? s.countdownItems : [];
+        if (!list.some((it) => it.id === id)) return {};
+        const now = Date.now();
+        return {
+          countdownItems: list.map((it) =>
+            it.id === id
+              ? {
+                  ...it,
+                  ...patch,
+                  id: it.id,
+                  ...(patch.title !== undefined ? { title: patch.title } : {}),
+                  ...(patch.repeat !== undefined
+                    ? { repeat: patch.repeat === 'yearly' ? 'yearly' : 'none' }
+                    : {}),
+                  updatedAt: now,
+                }
+              : it
+          ),
+        };
+      }),
+
+    removeCountdownItem: (id) => {
+      let removed: CountdownDateItem | null = null;
+      commit((s) => {
+        const list = Array.isArray(s.countdownItems) ? s.countdownItems : [];
+        const target = list.find((it) => it.id === id);
+        if (!target) return {};
+        removed = structuredClone(target);
+        const nextItems = list.filter((it) => it.id !== id);
+
+        let screensChanged = false;
+        const nextScreens = s.screens.map((sc) => {
+          let scChanged = false;
+          const nextLayout = sc.layout.flatMap((item) => {
+            if (
+              item.data.type === 'countdown' &&
+              item.data.mode === 'date' &&
+              item.data.pinnedDateId === id
+            ) {
+              scChanged = true;
+              screensChanged = true;
+              return [];
+            }
+            if (item.data.type === 'stack') {
+              const filteredChildren = item.data.items.filter(
+                (child) =>
+                  !(
+                    child.type === 'countdown' &&
+                    child.mode === 'date' &&
+                    child.pinnedDateId === id
+                  )
+              );
+              if (filteredChildren.length === item.data.items.length) {
+                return [item];
+              }
+              scChanged = true;
+              screensChanged = true;
+              if (filteredChildren.length === 0) {
+                return [];
+              }
+              if (filteredChildren.length === 1) {
+                return [{ ...item, data: filteredChildren[0] }];
+              }
+              const nextActiveIndex = Math.min(
+                item.data.activeIndex ?? 0,
+                filteredChildren.length - 1
+              );
+              return [
+                {
+                  ...item,
+                  data: {
+                    ...item.data,
+                    items: filteredChildren,
+                    activeIndex: Math.max(0, nextActiveIndex),
+                  },
+                },
+              ];
+            }
+            return [item];
+          });
+          return scChanged ? { ...sc, layout: nextLayout } : sc;
+        });
+
+        if (!screensChanged) {
+          return { countdownItems: nextItems };
+        }
+        const cleaned = cleanupEmptyScreens(nextScreens, s.activeScreenId);
+        return {
+          countdownItems: nextItems,
+          screens: cleaned.screens,
+          activeScreenId: cleaned.activeScreenId,
+        };
+      });
+      return removed;
+    },
+
+    restoreCountdownItem: (item, index) =>
+      commit((s) => {
+        const list = Array.isArray(s.countdownItems) ? s.countdownItems : [];
+        if (list.some((it) => it.id === item.id)) return {};
+        const next = [...list];
+        const safeIdx =
+          typeof index === 'number' && Number.isFinite(index)
+            ? Math.max(0, Math.min(next.length, Math.floor(index)))
+            : next.length;
+        next.splice(safeIdx, 0, {
+          ...item,
+          repeat: item.repeat === 'yearly' ? 'yearly' : 'none',
+        });
+        return { countdownItems: next };
+      }),
+
+    reorderCountdownItems: (orderedIds) =>
+      commit((s) => {
+        const list = Array.isArray(s.countdownItems) ? s.countdownItems : [];
+        if (list.length <= 1 || orderedIds.length === 0) return {};
+        const byId = new Map(list.map((it) => [it.id, it]));
+        const next: CountdownDateItem[] = [];
+        const seen = new Set<string>();
+        for (const id of orderedIds) {
+          const item = byId.get(id);
+          if (item && !seen.has(id)) {
+            seen.add(id);
+            next.push(item);
+          }
+        }
+        for (const item of list) {
+          if (!seen.has(item.id)) {
+            next.push(item);
+          }
+        }
+        return { countdownItems: next };
       }),
 
     reorderHabits: (fromId, toId) =>

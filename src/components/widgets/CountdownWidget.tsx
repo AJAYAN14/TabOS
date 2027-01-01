@@ -209,7 +209,9 @@ interface HourglassGraphicProps {
   elapsedProgress: number;
   accentColor: string;
   trackColor: string;
-  cutoutColor: string;
+  cutoutColor?: string;
+  centerLabel?: string;
+  centerTrackTextColor?: string;
   morphToReset?: boolean;
   resetLabel?: string;
   className?: string;
@@ -219,18 +221,23 @@ export const HourglassGraphic: React.FC<HourglassGraphicProps> = ({
   elapsedProgress,
   accentColor,
   trackColor,
-  cutoutColor,
+  centerLabel,
+  centerTrackTextColor = '#1c1c1e',
   morphToReset = false,
   resetLabel = '重置',
   className = 'w-full h-auto block overflow-visible',
 }) => {
   const rawId = useId();
-  const clipId = `hourglass-clip-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const clipId = `hourglass-clip-${safeId}`;
+  const fillClipId = `hourglass-fill-clip-${safeId}`;
 
   const bgPathRef = useRef<SVGPathElement | null>(null);
   const clipPathRef = useRef<SVGPathElement | null>(null);
   const fillRectRef = useRef<SVGRectElement | null>(null);
-  const holeRectRef = useRef<SVGRectElement | null>(null);
+  const fillClipRectRef = useRef<SVGRectElement | null>(null);
+  const centerTrackTextRef = useRef<SVGTextElement | null>(null);
+  const centerFillTextRef = useRef<SVGTextElement | null>(null);
   const textGroupRef = useRef<SVGGElement | null>(null);
 
   const morphRef = useRef(morphToReset ? 1 : 0);
@@ -254,20 +261,12 @@ export const HourglassGraphic: React.FC<HourglassGraphicProps> = ({
     clipPathRef.current?.setAttribute('d', pathData);
     fillRectRef.current?.setAttribute('y', fillY.toFixed(2));
     fillRectRef.current?.setAttribute('height', fillH.toFixed(2));
+    fillClipRectRef.current?.setAttribute('y', fillY.toFixed(2));
+    fillClipRectRef.current?.setAttribute('height', fillH.toFixed(2));
 
-    const holeEl = holeRectRef.current;
-    if (holeEl) {
-      const holeSize = (46 - effectivePinch * 20) * (1 - clampedM * 0.28);
-      const holeRx = Math.max(2, 8 - effectivePinch * 3);
-      const holeOpacity = Math.max(0, 1 - clampedM * 2.6);
-      holeEl.setAttribute('x', ((245 - holeSize) / 2).toFixed(2));
-      holeEl.setAttribute('y', ((140 - holeSize) / 2).toFixed(2));
-      holeEl.setAttribute('width', Math.max(0, holeSize).toFixed(2));
-      holeEl.setAttribute('height', Math.max(0, holeSize).toFixed(2));
-      holeEl.setAttribute('rx', holeRx.toFixed(2));
-      holeEl.setAttribute('ry', holeRx.toFixed(2));
-      holeEl.setAttribute('opacity', holeOpacity.toFixed(3));
-    }
+    const centerOpacity = Math.max(0, 1 - clampedM * 2.6).toFixed(3);
+    centerTrackTextRef.current?.setAttribute('opacity', centerOpacity);
+    centerFillTextRef.current?.setAttribute('opacity', centerOpacity);
 
     const textEl = textGroupRef.current;
     if (textEl) {
@@ -351,8 +350,7 @@ export const HourglassGraphic: React.FC<HourglassGraphicProps> = ({
   const initialPath = buildHourglassPath(initialEffectivePinch);
   const initialFillY = 140 * initialP * (1 - initialM);
   const initialFillH = Math.max(0, 140 - initialFillY);
-  const initialHoleSize = (46 - initialEffectivePinch * 20) * (1 - initialM * 0.28);
-  const initialHoleRx = Math.max(2, 8 - initialEffectivePinch * 3);
+  const initialCenterOpacity = Math.max(0, 1 - initialM * 2.6);
 
   return (
     <svg viewBox="0 0 245 140" className={className} aria-hidden="true">
@@ -360,8 +358,34 @@ export const HourglassGraphic: React.FC<HourglassGraphicProps> = ({
         <clipPath id={clipId}>
           <path ref={clipPathRef} d={initialPath} />
         </clipPath>
+        <clipPath id={fillClipId}>
+          <rect
+            ref={fillClipRectRef}
+            x="0"
+            y={initialFillY}
+            width="245"
+            height={initialFillH}
+          />
+        </clipPath>
       </defs>
       <path ref={bgPathRef} d={initialPath} fill={trackColor} />
+      {centerLabel && (
+        <text
+          ref={centerTrackTextRef}
+          x="122.5"
+          y="71"
+          textAnchor="middle"
+          dominantBaseline="central"
+          fill={centerTrackTextColor}
+          fontSize="32"
+          fontWeight="700"
+          letterSpacing="2"
+          opacity={initialCenterOpacity}
+          style={{ fontFamily: MAC_SYSTEM_FONT }}
+        >
+          {centerLabel}
+        </text>
+      )}
       <g clipPath={`url(#${clipId})`}>
         <rect
           ref={fillRectRef}
@@ -371,18 +395,26 @@ export const HourglassGraphic: React.FC<HourglassGraphicProps> = ({
           height={initialFillH}
           fill={accentColor}
         />
+        {centerLabel && (
+          <g clipPath={`url(#${fillClipId})`}>
+            <text
+              ref={centerFillTextRef}
+              x="122.5"
+              y="71"
+              textAnchor="middle"
+              dominantBaseline="central"
+              fill="#ffffff"
+              fontSize="32"
+              fontWeight="700"
+              letterSpacing="2"
+              opacity={initialCenterOpacity}
+              style={{ fontFamily: MAC_SYSTEM_FONT }}
+            >
+              {centerLabel}
+            </text>
+          </g>
+        )}
       </g>
-      <rect
-        ref={holeRectRef}
-        x={(245 - initialHoleSize) / 2}
-        y={(140 - initialHoleSize) / 2}
-        width={initialHoleSize}
-        height={initialHoleSize}
-        rx={initialHoleRx}
-        ry={initialHoleRx}
-        fill={cutoutColor}
-        opacity={Math.max(0, 1 - initialM * 2.1)}
-      />
       <g
         ref={textGroupRef}
         transform={`translate(122.5 70) scale(${(0.88 + 0.12 * initialM).toFixed(3)}) translate(-122.5 -70)`}
@@ -425,6 +457,7 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
 }) => {
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
+  const globalCountdownItems = useAppStore((s) => s.countdownItems);
   const surface = useWidgetSurface();
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [activeDateIndex, setActiveDateIndex] = useState(0);
@@ -445,8 +478,26 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
   const notifiedEndRef = useRef<number | null>(null);
 
   const effectiveMode = data.mode === 'date' ? 'date' : 'timer';
-  const dateCount =
-    effectiveMode === 'date' ? (data.dates && data.dates.length > 0 ? data.dates.length : 1) : 0;
+  const excludedSet =
+    !preview && !data.pinnedDateId && Array.isArray(data.excludedDateIds) && data.excludedDateIds.length > 0
+      ? new Set(data.excludedDateIds)
+      : null;
+  const resolvedDateItems =
+    effectiveMode === 'date'
+      ? preview
+        ? getCountdownDateItems(data, t.countdownDefaultDateTitle)
+        : data.pinnedDateId
+        ? (globalCountdownItems ?? []).filter((item) => item.id === data.pinnedDateId)
+        : excludedSet
+        ? (globalCountdownItems ?? []).filter((item) => !excludedSet.has(item.id))
+        : globalCountdownItems ?? []
+      : [];
+  const dateCount = resolvedDateItems.length;
+  useEffect(() => {
+    if (dateCount > 0 && activeDateIndex >= dateCount) {
+      setActiveDateIndex(0);
+    }
+  }, [dateCount, activeDateIndex]);
   const carouselEnabled =
     !preview && effectiveMode === 'date' && Boolean(data.autoCarousel) && dateCount > 1;
   const carouselIntervalMs =
@@ -562,7 +613,26 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
 
   if (effectiveMode === 'date') {
     const nowDate = new Date(nowMs);
-    const dateItems = getCountdownDateItems(data, t.countdownDefaultDateTitle);
+    const dateItems = resolvedDateItems;
+    if (dateItems.length === 0) {
+      return (
+        <div
+          onClick={onOpenModal}
+          className={`relative h-full w-full ${MAC_WIDGET_RADIUS_CLASS} cursor-pointer select-none overflow-hidden ${primaryTextClass}`}
+          style={cardStyle}
+        >
+          <div className="flex h-full w-full flex-col items-center justify-center gap-[5cqh] px-[10cqh] text-center">
+            <CalendarDays
+              className="h-[18cqh] w-[18cqh] opacity-45"
+              style={{ color: accentForeground }}
+            />
+            <div className={`text-[9cqh] font-semibold leading-tight ${mutedTextClass}`}>
+              {t.countdownAddDate}
+            </div>
+          </div>
+        </div>
+      );
+    }
     const hasMultiple = dateItems.length > 1;
     const safeActiveIndex = activeDateIndex < dateItems.length ? activeDateIndex : 0;
     const activeItem = dateItems[safeActiveIndex];
@@ -937,7 +1007,13 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
   const formattedTimer = formatMMSS(remainingSec);
   const timerHasHours = formattedTimer.split(':').length >= 3;
   const trackFill = isDarkSurface ? '#2c2c2e' : '#f0f1f4';
-  const cutoutFill = isDarkSurface ? '#1c1c1e' : '#ffffff';
+  const centerTrackTextColor = isDarkSurface ? '#f2f2f7' : '#1c1c1e';
+  const canMorphReset = isDirty && !isRunning;
+  const timerCenterLabel = isRunning
+    ? t.countdownPause
+    : isDirty && remainingSec > 0
+    ? t.countdownResume
+    : t.countdownStart;
   const secondaryPillClass = isDarkSurface
     ? 'bg-white/12 text-white hover:bg-white/20'
     : 'bg-black/6 text-[#1c1c1e] hover:bg-black/10';
@@ -969,14 +1045,15 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
                 handleToggleTimer(e as unknown as React.MouseEvent);
               }
             }}
-            aria-label={isRunning ? t.countdownPause : t.countdownStart}
-            className="w-[38%] shrink-0 flex items-center justify-center transition-transform duration-150 active:scale-[0.97] cursor-pointer"
+            aria-label={timerCenterLabel}
+            className="w-[38%] shrink-0 flex items-center justify-center rounded-xl transition-transform duration-150 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-current/30 cursor-pointer"
           >
             <HourglassGraphic
               elapsedProgress={elapsedProgress}
               accentColor={ringStroke}
               trackColor={trackFill}
-              cutoutColor={cutoutFill}
+              centerLabel={timerCenterLabel}
+              centerTrackTextColor={centerTrackTextColor}
             />
           </div>
 
@@ -1046,7 +1123,6 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
   }
 
   const smallTimerSize = timerHasHours ? 'text-[15.5cqh]' : 'text-[23cqh]';
-  const canMorphReset = isDirty && !isRunning;
   const showResetMorph = canMorphReset && isHourglassHovered;
   return (
     <div
@@ -1069,28 +1145,31 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
             setIsHourglassHovered(false);
           }}
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={canMorphReset ? handleResetTimer : handleToggleTimer}
+          onClick={showResetMorph ? handleResetTimer : handleToggleTimer}
           role="button"
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              if (canMorphReset) {
+              if (showResetMorph) {
                 handleResetTimer(e as unknown as React.MouseEvent);
               } else {
                 handleToggleTimer(e as unknown as React.MouseEvent);
               }
             }
           }}
-          aria-label={canMorphReset ? t.countdownReset : isRunning ? t.countdownPause : t.countdownStart}
-          title={canMorphReset ? t.countdownReset : undefined}
-          className="w-[96%] pt-[1cqh] transition-transform duration-150 active:scale-[0.96] cursor-pointer"
+          aria-label={showResetMorph ? t.countdownReset : timerCenterLabel}
+          data-tooltip={canMorphReset ? t.countdownReset : undefined}
+          data-tooltip-side="top"
+          data-tooltip-dwell-ms={canMorphReset ? '600' : undefined}
+          className="w-[96%] pt-[1cqh] rounded-xl transition-transform duration-150 active:scale-[0.96] focus:outline-none focus-visible:ring-2 focus-visible:ring-current/30 cursor-pointer"
         >
           <HourglassGraphic
             elapsedProgress={elapsedProgress}
             accentColor={ringStroke}
             trackColor={trackFill}
-            cutoutColor={cutoutFill}
+            centerLabel={timerCenterLabel}
+            centerTrackTextColor={centerTrackTextColor}
             morphToReset={showResetMorph}
             resetLabel={t.countdownReset}
           />
@@ -1107,8 +1186,8 @@ export const CountdownWidget: React.FC<CountdownWidgetProps> = ({
               handleToggleTimer(e as unknown as React.MouseEvent);
             }
           }}
-          aria-label={isRunning ? t.countdownPause : t.countdownStart}
-          className={`${smallTimerSize} font-normal leading-none tabular-nums tracking-[0.01em] text-center transition-transform duration-150 active:scale-[0.96] cursor-pointer`}
+          aria-label={timerCenterLabel}
+          className={`${smallTimerSize} font-normal leading-none tabular-nums tracking-[0.01em] text-center rounded-md transition-transform duration-150 active:scale-[0.96] focus:outline-none focus-visible:ring-2 focus-visible:ring-current/30 cursor-pointer`}
           style={{ fontFamily: UNLOCK_TIMER_FONT }}
         >
           {formattedTimer}

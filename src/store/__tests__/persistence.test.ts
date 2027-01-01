@@ -202,4 +202,56 @@ describe('persistence migration pipeline', () => {
     });
     expect(malformed!.settings.onboardingCompleted).toBe(true);
   });
+
+  it('migrates legacy widget countdown dates into global countdownItems without resurrecting cleared lists', () => {
+    const legacy = {
+      version: CURRENT_SCHEMA_VERSION,
+      activeScreenId: 's1',
+      screens: [
+        {
+          id: 's1',
+          name: 'Screen 1',
+          layout: [
+            {
+              id: 'cd-1',
+              position: { x: 0, y: 0, w: 2, h: 2 },
+              data: {
+                type: 'countdown',
+                mode: 'date',
+                title: '新年旅行',
+                accentColor: '#ff2d55',
+                targetDate: '2027-02-14',
+                dates: [
+                  {
+                    id: 'cd_trip',
+                    title: '新年旅行',
+                    targetDate: '2027-02-14',
+                    accentColor: '#ff2d55',
+                    repeat: 'none',
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+      settings: {},
+    };
+
+    const migrated = migrateAndNormalizePersistedState(legacy);
+    expect(migrated!.countdownItems).toHaveLength(1);
+    expect(migrated!.countdownItems![0]).toMatchObject({
+      id: 'cd_trip',
+      title: '新年旅行',
+      targetDate: '2027-02-14',
+      accentColor: '#ff2d55',
+      repeat: 'none',
+    });
+
+    const cleared = migrateAndNormalizePersistedState({
+      ...legacy,
+      countdownItems: [],
+    });
+    expect(cleared!.countdownItems).toEqual([]);
+  });
 });

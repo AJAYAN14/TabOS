@@ -17,7 +17,7 @@ export const jaAi: typeof zhAi = {
   translateErrorPermissionDenied: 'この API エンドポイントへのホスト権限が拒否されました',
   translateErrorUnauthorized: 'API キーが無効、または認証されていません',
   translateErrorRateLimited: 'レート制限を超えたか、利用枠を使い切りました',
-  translateErrorNetwork: 'リクエストに失敗しました（Web プレビューでは CORS でブロックされる場合があります。Chrome 拡張機能の利用をおすすめします）',
+  translateErrorNetwork: 'ネットワークリクエストに失敗しました。接続、プロキシ設定、またはエンドポイント URL を確認してください（Web プレビューでは CORS でブロックされる場合もあります）',
   translateErrorApi: 'AI サービスがエラーを返しました',
   translateErrorEmpty: 'モデルからの応答が空でした',
   translateOpenFull: '拡大',

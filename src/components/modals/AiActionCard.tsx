@@ -692,6 +692,12 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
           icon: <Trash2 className="h-3.5 w-3.5" />,
           badgeColor: isDark ? 'bg-[#ff453a]/22 text-[#ff6961]' : 'bg-[#ff3b30]/12 text-[#d70015]',
         };
+      case 'pin_countdown_widget':
+        return {
+          label: '固定为独立倒数日',
+          icon: <Timer className="h-3.5 w-3.5" />,
+          badgeColor: isDark ? 'bg-[#0a84ff]/18 text-[#409cff]' : 'bg-[#007aff]/10 text-[#007aff]',
+        };
       case 'add_bookmark':
         return {
           label: t.aiAssistantActionAddBookmark,
@@ -1775,14 +1781,31 @@ export const AiActionCard: React.FC<AiActionCardProps> = ({
                 </div>
               )}
             </div>
-            {action.kind === 'add_countdown' &&
-              action.payload.mode === 'date' &&
-              action.payload.targetRefId && (
-                <p className={`text-[11px] ${mutedText}`}>将追加到现有倒数日小组件</p>
-              )}
+            {action.kind === 'add_countdown' && action.payload.mode === 'date' && (
+              <p className={`text-[11px] ${mutedText}`}>
+                {action.payload.pinToDesktop
+                  ? `将同时创建独立桌面小组件（${action.payload.width ?? 2}×${action.payload.height ?? 2}）`
+                  : '将添加到目标日列表（会在全部/轮播小组件中显示）'}
+              </p>
+            )}
           </div>
         );
       })()}
+
+      {action.kind === 'pin_countdown_widget' && (
+        <div className="space-y-1.5">
+          <div
+            className={`rounded-[8px] px-2.5 py-2 text-[13px] font-medium ${
+              isDark ? 'bg-white/[0.05] text-white/92' : 'bg-[#007aff]/[0.06] text-[#1c1c1e]'
+            }`}
+          >
+            <div>{action.payload.title}</div>
+            <div className={`mt-0.5 text-[11.5px] font-normal tabular-nums ${mutedText}`}>
+              {action.payload.targetDate} · 独立桌面小组件 {action.payload.width}×{action.payload.height}
+            </div>
+          </div>
+        </div>
+      )}
 
       {action.kind === 'delete_countdown' && (
         <div className="space-y-1.5">

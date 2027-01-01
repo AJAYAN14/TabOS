@@ -291,11 +291,11 @@ describe('widget stack store actions', () => {
 
     const added = useAppStore
       .getState()
-      .addItemToActiveScreen({ type: 'weather', locationMode: 'auto' }, 2, 1);
+      .addItemToActiveScreen({ type: 'weather', locationMode: 'auto' }, 4, 2);
     expect(added).toBe(true);
 
     let layout = useAppStore.getState().screens[0].layout;
-    const newItem = layout.find((it) => it.position.w === 2 && it.position.h === 1);
+    const newItem = layout.find((it) => it.position.w === 4 && it.position.h === 2);
     expect(newItem?.data.type).toBe('weather');
     if (newItem?.data.type === 'weather') {
       expect(newItem.data.locationMode).toBe('custom');
@@ -311,7 +311,7 @@ describe('widget stack store actions', () => {
     layout = useAppStore.getState().screens[0].layout;
     const item1x1 = layout.find((it) => it.id === 'w-1x1');
     const itemStack = layout.find((it) => it.id === 'w-stack');
-    const item2x1 = layout.find((it) => it.position.w === 2);
+    const item2x1 = layout.find((it) => it.position.w === 4);
 
     expect(item1x1?.data.type === 'weather' && item1x1.data.customLocationName).toBe('上海');
     expect(item2x1?.data.type === 'weather' && item2x1.data.customLocationName).toBe('上海');
@@ -615,5 +615,81 @@ describe('widget stack store actions', () => {
     ).toBe(false);
     expect(useAppStore.getState().screens).toHaveLength(2);
     expect(useAppStore.getState().screens[1].layout).toHaveLength(2);
+  });
+
+  it('removes pinned countdown widgets and unwraps stacks when deleting a global countdown item', () => {
+    useAppStore.setState({
+      hydrated: false,
+      activeScreenId: 'sc-cd',
+      countdownItems: [
+        { id: 'cd-1', title: '春节', targetDate: '2027-02-06', accentColor: '#ff3b30', repeat: 'yearly' },
+        { id: 'cd-2', title: '生日', targetDate: '2027-05-20', accentColor: '#007aff', repeat: 'yearly' },
+      ],
+      screens: [
+        {
+          id: 'sc-cd',
+          name: 'Countdown Screen',
+          layout: [
+            {
+              id: 'item-pinned-top',
+              position: { x: 0, y: 0, w: 2, h: 2 },
+              data: {
+                type: 'countdown',
+                mode: 'date',
+                title: '春节',
+                accentColor: '#ff3b30',
+                pinnedDateId: 'cd-1',
+              },
+            },
+            {
+              id: 'item-all',
+              position: { x: 2, y: 0, w: 2, h: 2 },
+              data: {
+                type: 'countdown',
+                mode: 'date',
+                title: '全部',
+                accentColor: '#007aff',
+              },
+            },
+            {
+              id: 'item-stack',
+              position: { x: 4, y: 0, w: 2, h: 2 },
+              data: {
+                type: 'stack',
+                activeIndex: 1,
+                items: [
+                  {
+                    type: 'countdown',
+                    mode: 'date',
+                    title: '春节',
+                    accentColor: '#ff3b30',
+                    pinnedDateId: 'cd-1',
+                  },
+                  {
+                    type: 'countdown',
+                    mode: 'date',
+                    title: '生日',
+                    accentColor: '#007aff',
+                    pinnedDateId: 'cd-2',
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    const removed = useAppStore.getState().removeCountdownItem('cd-1');
+    expect(removed?.id).toBe('cd-1');
+    expect(useAppStore.getState().countdownItems).toHaveLength(1);
+    const layout = useAppStore.getState().screens[0].layout;
+    expect(layout.find((it) => it.id === 'item-pinned-top')).toBeUndefined();
+    expect(layout.find((it) => it.id === 'item-all')).toBeDefined();
+    const unwrapped = layout.find((it) => it.id === 'item-stack');
+    expect(unwrapped?.data.type).toBe('countdown');
+    if (unwrapped?.data.type === 'countdown') {
+      expect(unwrapped.data.pinnedDateId).toBe('cd-2');
+    }
   });
 });

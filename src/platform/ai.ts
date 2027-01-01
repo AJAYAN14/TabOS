@@ -372,26 +372,107 @@ export function parseGeminiUsage(
   return { promptTokens, completionTokens, cachedTokens };
 }
 
-function sanitizeSchemaForGemini(schema: unknown): unknown {
-  if (Array.isArray(schema)) {
-    return schema.map(sanitizeSchemaForGemini);
-  }
-  if (!schema || typeof schema !== 'object') {
-    return schema;
+const GEMINI_SCHEMA_TYPES = new Set([
+  'STRING',
+  'NUMBER',
+  'INTEGER',
+  'BOOLEAN',
+  'ARRAY',
+  'OBJECT',
+]);
+
+function normalizeGeminiSchemaNode(schema: unknown): Record<string, unknown> {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
+    return {};
   }
   const input = schema as Record<string, unknown>;
   const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(input)) {
-    if (key === 'additionalProperties' || key === '$schema' || key === 'default') {
-      continue;
+  let nullable = input.nullable === true;
+  let resolvedType: string | undefined;
+
+  if (typeof input.type === 'string') {
+    const upper = input.type.toUpperCase();
+    if (upper === 'NULL') {
+      nullable = true;
+    } else if (GEMINI_SCHEMA_TYPES.has(upper)) {
+      resolvedType = upper;
     }
-    if (key === 'type' && typeof value === 'string') {
-      out[key] = value.toLowerCase();
-      continue;
+  } else if (Array.isArray(input.type)) {
+    const rawTypes = input.type
+      .filter((t): t is string => typeof t === 'string')
+      .map((t) => t.toUpperCase());
+    if (rawTypes.includes('NULL')) {
+      nullable = true;
     }
-    out[key] = sanitizeSchemaForGemini(value);
+    const firstValid = rawTypes.find((t) => t !== 'NULL' && GEMINI_SCHEMA_TYPES.has(t));
+    if (firstValid) {
+      resolvedType = firstValid;
+    }
   }
+
+  let description = typeof input.description === 'string' ? input.description : undefined;
+
+  for (const [key, value] of Object.entries(input)) {
+    if (
+      key === 'additionalProperties' ||
+      key === '$schema' ||
+      key === 'default' ||
+      key === 'type' ||
+      key === 'nullable' ||
+      key === 'description' ||
+      key === 'enum'
+    ) {
+      continue;
+    }
+    if (key === 'properties' && value && typeof value === 'object' && !Array.isArray(value)) {
+      const nextProps: Record<string, unknown> = {};
+      for (const [propName, propSchema] of Object.entries(value as Record<string, unknown>)) {
+        nextProps[propName] = normalizeGeminiSchemaNode(propSchema);
+      }
+      out.properties = nextProps;
+      continue;
+    }
+    if (key === 'items') {
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        out.items = normalizeGeminiSchemaNode(value);
+      }
+      continue;
+    }
+    out[key] = value;
+  }
+
+  if (Array.isArray(input.enum)) {
+    const hasNull = input.enum.some((v) => v === null);
+    if (hasNull) {
+      nullable = true;
+    }
+    const nonNullValues = input.enum.filter((v) => v !== null);
+    const allStrings =
+      nonNullValues.length > 0 && nonNullValues.every((v) => typeof v === 'string');
+    if (allStrings && (!resolvedType || resolvedType === 'STRING')) {
+      resolvedType = 'STRING';
+      out.enum = nonNullValues;
+    } else if (nonNullValues.length > 0) {
+      const hint = `（可选值：${nonNullValues.map(String).join(' / ')}）`;
+      description = description ? `${description}${hint}` : hint;
+    }
+  }
+
+  if (resolvedType) {
+    out.type = resolvedType;
+  }
+  if (nullable) {
+    out.nullable = true;
+  }
+  if (description !== undefined) {
+    out.description = description;
+  }
+
   return out;
+}
+
+function sanitizeSchemaForGemini(schema: unknown): Record<string, unknown> {
+  return normalizeGeminiSchemaNode(schema);
 }
 
 function safeParseJsonObject(raw: string | undefined): Record<string, unknown> {

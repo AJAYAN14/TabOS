@@ -376,6 +376,7 @@ export function useAiSessionController({
           standaloneCalculatorData,
           timeFormat: storeState.settings.timeFormat,
           countdownWidgets,
+          countdownItems: storeState.countdownItems,
           calendarWidgets,
           todoWidgets,
           rssWidgets,

@@ -20,6 +20,7 @@ import type {
   CalendarWidgetViewType,
   ClockViewType,
   CnHolidayYearCache,
+  CountdownDateItem,
   CountdownMode,
   CountdownWidgetData,
   FolderItem,
@@ -223,7 +224,46 @@ export type AiActionUndoData =
     }
   | { type: 'revert_uncomplete_todo'; historyItem: TodoItem }
   | { type: 'toggle_habit_checkin'; habitId: string; dateKey: string; changed: boolean }
-  | { type: 'remove_created_countdown'; screenId: string; itemId: string }
+  | {
+      type: 'remove_created_countdown_item';
+      itemId: string;
+      carouselPatches?: Array<{
+        screenId: string;
+        itemId: string;
+        stackIndex?: number;
+        previousData: CountdownWidgetData;
+      }>;
+    }
+  | {
+      type: 'restore_updated_countdown_item';
+      itemId: string;
+      previousItem: CountdownDateItem;
+    }
+  | {
+      type: 'restore_deleted_countdown_item';
+      previousItem: CountdownDateItem;
+      index: number;
+    }
+  | {
+      type: 'remove_created_countdown';
+      screenId: string;
+      itemId: string;
+      carouselPatches?: Array<{
+        screenId: string;
+        itemId: string;
+        stackIndex?: number;
+        previousData: CountdownWidgetData;
+      }>;
+    }
+  | {
+      type: 'restore_countdown_widget_patches';
+      patches: Array<{
+        screenId: string;
+        itemId: string;
+        stackIndex?: number;
+        previousData: CountdownWidgetData;
+      }>;
+    }
   | {
       type: 'restore_updated_countdown';
       screenId: string;
@@ -970,6 +1010,19 @@ export interface AddCountdownPayload {
   accentColor: string;
   repeat?: 'none' | 'yearly';
   targetRefId?: string;
+  pinToDesktop?: boolean;
+  width?: number;
+  height?: number;
+}
+
+export interface PinCountdownWidgetPayload {
+  dateItemId: string;
+  title: string;
+  targetDate: string;
+  accentColor: string;
+  repeat?: 'none' | 'yearly';
+  width: number;
+  height: number;
 }
 
 export interface UpdateCountdownPayload {
@@ -1944,6 +1997,14 @@ export type AiProposedAction =
     }
   | {
       id: string;
+      kind: 'pin_countdown_widget';
+      status: AiActionStatus;
+      payload: PinCountdownWidgetPayload;
+      undoData?: AiActionUndoData;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
       kind: 'add_bookmark';
       status: AiActionStatus;
       payload: AddBookmarkPayload;
@@ -2218,6 +2279,7 @@ export interface AiWorkspaceSnapshot {
   standaloneCalculatorData?: CalculatorWidgetData;
   timeFormat?: 12 | 24;
   countdownWidgets?: CountdownWidgetRef[];
+  countdownItems?: CountdownDateItem[];
   calendarWidgets?: Array<{
     refId: string;
     screenId: string;

@@ -17,7 +17,7 @@ export const enAi: typeof zhAi = {
   translateErrorPermissionDenied: 'Host permission denied for this API endpoint',
   translateErrorUnauthorized: 'Invalid API key or unauthorized',
   translateErrorRateLimited: 'Rate limit exceeded or quota exhausted',
-  translateErrorNetwork: 'Request failed (CORS may block web preview; Chrome extension recommended)',
+  translateErrorNetwork: 'Network request failed. Check your connection, proxy settings, or endpoint URL (CORS may also block web preview).',
   translateErrorApi: 'AI service returned an error',
   translateErrorEmpty: 'Empty response from model',
   translateOpenFull: 'Expand',

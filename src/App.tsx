@@ -1,8 +1,9 @@
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import { Calendar, Clock, CloudSun, Flame, Settings, Timer } from 'lucide-react';
+import { Flame, Settings, Timer } from 'lucide-react';
 import { useAppStore } from './store/useAppStore';
 import { useToastStore } from './store/useToastStore';
+import { useUpdateStore } from './store/useUpdateStore';
 import { initSyncBridge } from './services/sync/storeBridge';
 import { useNextWallpaper } from './hooks/useNextWallpaper';
 import {
@@ -36,6 +37,7 @@ import { AiPetCompanion, normalizeAiPetColor } from './components/desktop/AiPetC
 import { HolidayEasterEggLayer } from './components/desktop/HolidayEasterEggLayer';
 import { GrokBotDockIcon } from './components/modals/ai-assistant/GrokBotAvatar';
 import { ToastContainer } from './components/ui/ToastContainer';
+import { UpdateNoticeModal } from './components/modals/UpdateNoticeModal';
 import { GlobalTooltipHost } from './components/ui/Tooltip';
 import { EditModeBar } from './components/desktop/app/EditModeBar';
 import {
@@ -117,6 +119,62 @@ import { ClockWidgetModal } from './components/modals/ClockWidgetModal';
 import { RssModal } from './components/modals/RssModal';
 import type { CalculatorFocusRequest } from './engine/ai-tools/types';
 import { registerStandaloneCalculatorBridge } from './engine/calculatorCommands';
+import {
+  isExtensionStorageAvailable,
+  loadAuxData,
+  saveAuxData,
+} from './platform/storage';
+
+const STANDALONE_CALCULATOR_STORAGE_KEY = 'tabos_standalone_calculator_v1';
+
+const DEFAULT_STANDALONE_CALCULATOR_DATA: CalculatorWidgetData = {
+  type: 'calculator',
+  mode: 'calc',
+};
+
+function normalizeStandaloneCalculatorData(raw: unknown): CalculatorWidgetData {
+  if (!raw || typeof raw !== 'object') {
+    return DEFAULT_STANDALONE_CALCULATOR_DATA;
+  }
+  const obj = raw as Partial<CalculatorWidgetData>;
+  const mode =
+    obj.mode === 'calc' || obj.mode === 'unit' || obj.mode === 'currency'
+      ? obj.mode
+      : 'calc';
+  const history = Array.isArray(obj.history)
+    ? obj.history
+        .filter(
+          (item): item is NonNullable<CalculatorWidgetData['history']>[number] =>
+            Boolean(
+              item &&
+                typeof item === 'object' &&
+                typeof item.id === 'string' &&
+                typeof item.expression === 'string' &&
+                typeof item.result === 'string'
+            )
+        )
+        .slice(0, 30)
+    : undefined;
+  return {
+    ...obj,
+    type: 'calculator',
+    mode,
+    ...(history ? { history } : {}),
+  };
+}
+
+function readStandaloneCalculatorDataSync(): CalculatorWidgetData {
+  try {
+    if (isExtensionStorageAvailable() || typeof localStorage === 'undefined') {
+      return DEFAULT_STANDALONE_CALCULATOR_DATA;
+    }
+    const raw = localStorage.getItem(STANDALONE_CALCULATOR_STORAGE_KEY);
+    if (!raw) return DEFAULT_STANDALONE_CALCULATOR_DATA;
+    return normalizeStandaloneCalculatorData(JSON.parse(raw));
+  } catch {
+    return DEFAULT_STANDALONE_CALCULATOR_DATA;
+  }
+}
 import { BookmarkFolderModal } from './components/modals/BookmarkFolderModal';
 import { WidgetStackModal } from './components/modals/WidgetStackModal';
 import { WidgetAppearanceModal } from './components/modals/WidgetAppearanceModal';
@@ -157,17 +215,11 @@ const CalculatorModal = lazy(() =>
 import { HistoryWidget } from './components/widgets/HistoryWidget';
 import { ScreenTimeWidget } from './components/widgets/ScreenTimeWidget';
 import { SystemMonitorWidget } from './components/widgets/SystemMonitorWidget';
-import {
-  AppleCalculatorIcon,
-  CalculatorWidget,
-} from './components/widgets/CalculatorWidget';
+import { CalculatorWidget } from './components/widgets/CalculatorWidget';
 import { RssWidget } from './components/widgets/RssWidget';
 import { BookmarkFolderWidget } from './components/widgets/BookmarkFolderWidget';
 import { DownloadsWidget } from './components/widgets/DownloadsWidget';
-import {
-  AppleTranslateIcon,
-  TranslateWidget,
-} from './components/widgets/TranslateWidget';
+import { TranslateWidget } from './components/widgets/TranslateWidget';
 import { MailWidget } from './components/widgets/MailWidget';
 import { AiAssistantWidget } from './components/widgets/AiAssistantWidget';
 import { WidgetStack } from './components/widgets/WidgetStack';
@@ -616,33 +668,39 @@ export const App: React.FC = () => {
       calendar: {
         label: t.calendarTitle,
         badgeIcon: (
-          <span className="flex h-full w-full flex-col overflow-hidden bg-white text-[#1c1c1e]">
-            <span className="h-[28%] w-full shrink-0 bg-[#ff3b30]" />
-            <span className="flex flex-1 items-center justify-center">
-              <Calendar className="h-[68%] w-[68%] text-[#1c1c1e]" strokeWidth={2.2} />
-            </span>
-          </span>
+          <img
+            src="./static/svg/widgets/calendar.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full bg-white object-cover"
+          />
         ),
         fallbackIcon: (
-          <span className="flex h-full w-full flex-col overflow-hidden rounded-[25.6%] bg-white text-[#1c1c1e]">
-            <span className="h-[26%] w-full shrink-0 bg-[#ff3b30]" />
-            <span className="flex flex-1 items-center justify-center">
-              <Calendar className="h-[54%] w-[54%] text-[#1c1c1e]" strokeWidth={2} />
-            </span>
-          </span>
+          <img
+            src="./static/svg/widgets/calendar.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full overflow-hidden rounded-[25.6%] bg-white object-cover"
+          />
         ),
       },
       clock: {
         label: t.clockTabWorld,
         badgeIcon: (
-          <span className="flex h-full w-full items-center justify-center bg-[#1c1c1e] text-[#ff9f0a]">
-            <Clock className="h-[66%] w-[66%]" strokeWidth={2.2} />
-          </span>
+          <img
+            src="./static/svg/widgets/clock.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full bg-[#1c1c1e] object-cover"
+          />
         ),
         fallbackIcon: (
-          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] bg-[#1c1c1e] text-[#ff9f0a]">
-            <Clock className="h-[54%] w-[54%]" strokeWidth={2} />
-          </span>
+          <img
+            src="./static/svg/widgets/clock.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full overflow-hidden rounded-[25.6%] bg-[#1c1c1e] object-cover"
+          />
         ),
       },
       notepad: {
@@ -686,14 +744,20 @@ export const App: React.FC = () => {
       weather: {
         label: t.weatherWidget,
         badgeIcon: (
-          <span className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#2f80ed] via-[#4ea1f7] to-[#74c0fc] text-white">
-            <CloudSun className="h-[66%] w-[66%]" strokeWidth={2.2} />
-          </span>
+          <img
+            src="./static/svg/widgets/weather.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full bg-[#1d6ff2] object-cover"
+          />
         ),
         fallbackIcon: (
-          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] bg-gradient-to-b from-[#2f80ed] via-[#4ea1f7] to-[#74c0fc] text-white">
-            <CloudSun className="h-[52%] w-[52%]" strokeWidth={2} />
-          </span>
+          <img
+            src="./static/svg/widgets/weather.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full overflow-hidden rounded-[25.6%] bg-[#1d6ff2] object-cover"
+          />
         ),
       },
       habits: {
@@ -724,13 +788,41 @@ export const App: React.FC = () => {
       },
       calculator: {
         label: t.calculatorWidget,
-        badgeIcon: <AppleCalculatorIcon className="h-full w-full" />,
-        fallbackIcon: <AppleCalculatorIcon className="h-full w-full rounded-[25.6%]" />,
+        badgeIcon: (
+          <img
+            src="./static/svg/widgets/calculator.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full bg-[#d4d4d2] object-cover"
+          />
+        ),
+        fallbackIcon: (
+          <img
+            src="./static/svg/widgets/calculator.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full overflow-hidden rounded-[25.6%] bg-[#d4d4d2] object-cover"
+          />
+        ),
       },
       translate: {
         label: t.translateWidget,
-        badgeIcon: <AppleTranslateIcon className="h-full w-full" />,
-        fallbackIcon: <AppleTranslateIcon className="h-full w-full rounded-[25.6%]" />,
+        badgeIcon: (
+          <img
+            src="./static/svg/widgets/translate.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full bg-[#141414] object-cover"
+          />
+        ),
+        fallbackIcon: (
+          <img
+            src="./static/svg/widgets/translate.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full overflow-hidden rounded-[25.6%] bg-[#141414] object-cover"
+          />
+        ),
       },
       settings: {
         label: t.settings,
@@ -940,32 +1032,171 @@ export const App: React.FC = () => {
 
   const [activeCalculatorModal, setActiveCalculatorModal] = useState<WidgetTargetRef | null>(null);
   const [calculatorAppOpen, setCalculatorAppOpen] = useState(false);
-  const [standaloneCalculatorData, setStandaloneCalculatorData] = useState<CalculatorWidgetData>({
-    type: 'calculator',
-    mode: 'calc',
-  });
+  const [standaloneCalculatorData, setStandaloneCalculatorData] = useState<CalculatorWidgetData>(
+    readStandaloneCalculatorDataSync
+  );
   const [calculatorFocusRequest, setCalculatorFocusRequest] =
     useState<CalculatorFocusRequest | null>(null);
   const standaloneCalculatorDataRef = useRef(standaloneCalculatorData);
   standaloneCalculatorDataRef.current = standaloneCalculatorData;
 
+  const updateStandaloneCalculatorData = useCallback((patch: Partial<CalculatorWidgetData>) => {
+    setStandaloneCalculatorData((prev) => {
+      const next: CalculatorWidgetData = { ...prev, ...patch, type: 'calculator' };
+      standaloneCalculatorDataRef.current = next;
+      void saveAuxData(STANDALONE_CALCULATOR_STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void loadAuxData<unknown>(STANDALONE_CALCULATOR_STORAGE_KEY).then((raw) => {
+      if (!active || raw === null) return;
+      const normalized = normalizeStandaloneCalculatorData(raw);
+      standaloneCalculatorDataRef.current = normalized;
+      setStandaloneCalculatorData(normalized);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+      const onExtStorageChange = (
+        changes: Record<string, chrome.storage.StorageChange>,
+        areaName: string
+      ) => {
+        if (areaName !== 'local') return;
+        const change = changes[STANDALONE_CALCULATOR_STORAGE_KEY];
+        if (!change) return;
+        const next = normalizeStandaloneCalculatorData(change.newValue);
+        standaloneCalculatorDataRef.current = next;
+        setStandaloneCalculatorData(next);
+      };
+      chrome.storage.onChanged.addListener(onExtStorageChange);
+      return () => chrome.storage.onChanged.removeListener(onExtStorageChange);
+    }
+    const onWebStorageChange = (e: StorageEvent) => {
+      if (e.key !== STANDALONE_CALCULATOR_STORAGE_KEY) return;
+      if (!e.newValue) {
+        standaloneCalculatorDataRef.current = DEFAULT_STANDALONE_CALCULATOR_DATA;
+        setStandaloneCalculatorData(DEFAULT_STANDALONE_CALCULATOR_DATA);
+        return;
+      }
+      try {
+        const next = normalizeStandaloneCalculatorData(JSON.parse(e.newValue));
+        standaloneCalculatorDataRef.current = next;
+        setStandaloneCalculatorData(next);
+      } catch {
+        // ignore invalid cross-tab payload
+      }
+    };
+    window.addEventListener('storage', onWebStorageChange);
+    return () => window.removeEventListener('storage', onWebStorageChange);
+  }, []);
+
   useEffect(() => {
     return registerStandaloneCalculatorBridge(
       () => standaloneCalculatorDataRef.current,
-      (patch) => setStandaloneCalculatorData((prev) => ({ ...prev, ...patch }))
+      updateStandaloneCalculatorData
     );
-  }, []);
+  }, [updateStandaloneCalculatorData]);
   const [activeBookmarkFolderModal, setActiveBookmarkFolderModal] =
     useState<WidgetTargetRef | null>(null);
   const [activeStackModal, setActiveStackModal] = useState<StackModalTarget | null>(null);
   const [activeAppearanceModal, setActiveAppearanceModal] =
     useState<AppearanceModalTarget | null>(null);
+  const updateNoticeOpen = useUpdateStore((s) => s.noticeModalOpen);
+  const closeUpdateNotice = useUpdateStore((s) => s.closeNoticeModal);
+  const [pendingUpdateNotice, setPendingUpdateNotice] = useState(false);
 
   useEffect(() => {
     void initSyncBridge().catch((err) => {
       console.error('[TabOS] Sync bridge init failed:', err);
     });
+    const runAndNotifyUpdate = async () => {
+      await useUpdateStore.getState().runAutoCheck();
+      const state = useUpdateStore.getState();
+      if (
+        state.hasUnreadUpdate &&
+        state.latestRelease &&
+        state.notifiedVersion !== state.latestRelease.version
+      ) {
+        setPendingUpdateNotice(true);
+      }
+    };
+    const timer = window.setTimeout(() => {
+      void runAndNotifyUpdate();
+    }, 2500);
+    const interval = window.setInterval(
+      () => {
+        void runAndNotifyUpdate();
+      },
+      6 * 60 * 60 * 1000
+    );
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!pendingUpdateNotice) return;
+    const isDesktopIdle = () => {
+      if (document.visibilityState !== 'visible') return false;
+      const app = useAppStore.getState();
+      if (app.openModalCount > 0 || app.editMode) return false;
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        active instanceof HTMLSelectElement ||
+        (active instanceof HTMLElement && active.isContentEditable)
+      ) {
+        return false;
+      }
+      return true;
+    };
+
+    const tryShowNotice = () => {
+      if (!isDesktopIdle()) return false;
+      const state = useUpdateStore.getState();
+      if (
+        !state.hasUnreadUpdate ||
+        !state.latestRelease ||
+        state.notifiedVersion === state.latestRelease.version
+      ) {
+        setPendingUpdateNotice(false);
+        return true;
+      }
+      const nextVersion = state.latestRelease.version;
+      setPendingUpdateNotice(false);
+      void state.markVersionNotified(nextVersion);
+      state.openNoticeModal();
+      return true;
+    };
+
+    if (openModalCount > 0 || editMode) return;
+    let pollId: number | null = null;
+    const timer = window.setTimeout(() => {
+      if (!tryShowNotice()) {
+        pollId = window.setInterval(() => {
+          if (tryShowNotice() && pollId !== null) {
+            window.clearInterval(pollId);
+            pollId = null;
+          }
+        }, 1200);
+      }
+    }, 600);
+    return () => {
+      window.clearTimeout(timer);
+      if (pollId !== null) {
+        window.clearInterval(pollId);
+      }
+    };
+  }, [pendingUpdateNotice, openModalCount, editMode]);
 
   const activeIdx = Math.max(
     0,
@@ -2282,7 +2513,7 @@ export const App: React.FC = () => {
           onClose={habitsGenie.onClose}
         />
       )}
-      {countdownGenie.mounted && liveCountdownData && (
+      {countdownGenie.mounted && (
         <CountdownModal
           open={countdownGenie.open}
           minimized={countdownGenie.minimized}
@@ -2292,11 +2523,13 @@ export const App: React.FC = () => {
           hiddenForGenie={countdownGenie.hiddenForGenie}
           skipEnterAnimation={countdownGenie.skipEnterAnimation}
           data={liveCountdownData}
-          onUpdate={(patch) => {
-            if (activeCountdownModal) {
-              updateWidgetTarget(activeCountdownModal, patch);
-            }
-          }}
+          onUpdate={
+            activeCountdownModal && liveCountdownData
+              ? (patch) => {
+                  updateWidgetTarget(activeCountdownModal, patch);
+                }
+              : undefined
+          }
           onClose={() => {
             setActiveCountdownModal(null);
             countdownGenie.onClose();
@@ -2458,7 +2691,7 @@ export const App: React.FC = () => {
               if (activeCalculatorModal) {
                 updateWidgetTarget(activeCalculatorModal, patch);
               } else {
-                setStandaloneCalculatorData((prev) => ({ ...prev, ...patch }));
+                updateStandaloneCalculatorData(patch);
               }
             }}
             onClose={() => {
@@ -2876,6 +3109,11 @@ export const App: React.FC = () => {
         payload={geniePayload}
         onFirstFrame={handleGenieFirstFrame}
         onComplete={handleGenieComplete}
+      />
+      <UpdateNoticeModal
+        open={updateNoticeOpen}
+        onClose={closeUpdateNotice}
+        onOpenSettings={() => openSettings('general')}
       />
       <ToastContainer />
       <GlobalTooltipHost />

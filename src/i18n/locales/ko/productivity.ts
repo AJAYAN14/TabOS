@@ -66,7 +66,7 @@ export const koProductivity: typeof zhProductivity = {
   calendarToggleSidebar: '사이드바 가리기/보기',
   calendarSelectedDate: '선택된 날짜',
   calendarSettingsSection: '표시',
-  calendarCalendarsSection: 'Mac',
+  calendarCalendarsSection: '로컬',
   calendarOtherSection: '기타',
   calendarNewCalendar: '새로운 캘린더',
   calendarRenameCalendar: '이름 변경',

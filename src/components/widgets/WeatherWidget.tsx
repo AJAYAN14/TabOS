@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { WeatherDailyItem, WeatherSnapshot, WeatherWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
 import { useT, type LocaleMessages, type SupportedLang } from '../../i18n';
@@ -632,6 +632,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   const lang = useAppStore((s) => s.settings.lang);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
+  const failedAtRef = useRef(0);
 
   const snapshot = preview ? buildPreviewSnapshot(t) : data.cached ?? null;
   const theme = getWeatherTheme(snapshot?.icon, snapshot?.sunrise, snapshot?.sunset);
@@ -642,12 +644,15 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
   const loadWeather = useCallback(
     async (force = false) => {
       if (preview || !onUpdate) return;
+      if (inFlightRef.current) return;
       if (!force && isWeatherCacheFresh(data.cached)) return;
+      if (!force && Date.now() - failedAtRef.current < 60_000) return;
       if (!force && data.locationMode === 'auto') {
         const hasRealCoord = Boolean(data.cached?.coord && !data.cached.isFallbackLocation);
         const allowed = await canFetchAutoWeatherSilently(hasRealCoord);
         if (!allowed) return;
       }
+      inFlightRef.current = true;
       setLoading(true);
       setErrorMsg(null);
       try {
@@ -658,12 +663,16 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
           apiHost: data.apiHost,
           apiKey: data.apiKey,
           coord: data.cached?.coord,
+          existingClimate: data.cached?.climateAverages,
         });
+        failedAtRef.current = 0;
         onUpdate({ cached: fresh });
       } catch (err) {
+        failedAtRef.current = Date.now();
         const msg = err instanceof Error ? err.message : String(err);
         setErrorMsg(msg === 'MISSING_CONFIG' ? t.weatherMissingConfig : t.weatherLoadFailed);
       } finally {
+        inFlightRef.current = false;
         setLoading(false);
       }
     },
@@ -786,7 +795,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     );
   }
 
-  if (data.viewMode === 'sunset') {
+  if (!is2x2 && data.viewMode === 'sunset') {
     return (
       <SunsetWeatherView
         snapshot={snapshot}
@@ -799,7 +808,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
     );
   }
 
-  if (data.viewMode === 'precip') {
+  if (!is2x2 && data.viewMode === 'precip') {
     return (
       <PrecipWeatherView
         snapshot={snapshot}

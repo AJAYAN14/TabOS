@@ -35,6 +35,7 @@ export type TombstoneCollection =
   | 'notes'
   | 'noteFolders'
   | 'habits'
+  | 'countdownItems'
   | 'calendars'
   | 'calendarEvents'
   | 'weatherCities'
@@ -57,6 +58,7 @@ const TOMBSTONE_COLLECTIONS: readonly TombstoneCollection[] = [
   'todoLists',
   'notes',
   'habits',
+  'countdownItems',
   'calendars',
   'calendarEvents',
   'weatherCities',
@@ -391,6 +393,7 @@ export function extractPersistedState(source: PersistedState): PersistedState {
       ? { noteFolders: source.noteFolders }
       : {}),
     habits: source.habits,
+    ...(source.countdownItems ? { countdownItems: source.countdownItems } : {}),
     calendars: source.calendars,
     calendarEvents: source.calendarEvents,
     calendarPrefs: source.calendarPrefs,
@@ -706,6 +709,7 @@ function collectStateIds(state: PersistedState): Record<TombstoneCollection, Set
     notes: new Set(state.notes.map((it) => it.id)),
     noteFolders: new Set((state.noteFolders ?? []).map((it) => it.id)),
     habits: new Set(state.habits.map((it) => it.id)),
+    countdownItems: new Set((state.countdownItems ?? []).map((it) => it.id)),
     calendars: new Set((state.calendars ?? []).map((it) => it.id)),
     calendarEvents: new Set((state.calendarEvents ?? []).map((it) => it.id)),
     weatherCities: new Set((state.weatherCities ?? []).map((it) => it.id)),
@@ -850,7 +854,7 @@ function mergeSameIdWidgetData(
     if (!remoteData.history?.length && !localData.history?.length) return remoteData;
     const mergedHistory = mergeById(remoteData.history ?? [], localData.history ?? [])
       .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, 50);
+      .slice(0, 30);
     return { ...remoteData, history: mergedHistory };
   }
   if (remoteData.type === 'translate' && localData.type === 'translate') {
@@ -1221,6 +1225,16 @@ export function mergeTabosStates(
       combinedTombstones.habits,
       mergeHabitPair
     ),
+    ...(local.countdownItems !== undefined || remote.countdownItems !== undefined
+      ? {
+          countdownItems: mergeById(
+            remote.countdownItems ?? [],
+            local.countdownItems ?? [],
+            combinedTombstones.countdownItems,
+            pickNewerByTimestamp
+          ),
+        }
+      : {}),
     calendars: mergeById(
       remote.calendars ?? [],
       local.calendars ?? [],

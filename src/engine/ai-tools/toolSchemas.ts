@@ -105,6 +105,7 @@ export const MUTATING_TOOL_NAMES = new Set([
   'add_countdown',
   'update_countdown',
   'delete_countdown',
+  'pin_countdown_widget',
   'add_bookmark',
   'delete_bookmark',
   'create_bookmark_folder',
@@ -1923,7 +1924,7 @@ export const AI_ASSISTANT_TOOLS: AiToolDefinition[] = [
     type: 'function',
     function: {
       name: 'add_countdown',
-      description: '向用户提议新增一个倒数日（目标倒计时）或专注计时器（将在界面展示待确认卡片，用户确认后执行）。对于倒数日（mode=date），若桌面已存在倒数日小组件会直接追加到其列表中，仅在没有任何倒数日小组件时才新建小组件。标题请使用纯文本，不要包含 emoji。',
+      description: '向用户提议新增一个倒数日（目标倒计时）或专注计时器（将在界面展示待确认卡片，用户确认后执行）。对于倒数日（mode=date），默认写入全局目标日列表（若桌面有未固定的全部/轮播小组件则会自动参与轮播）；如果用户明确要求单独作为桌面小组件展示（如“新建并放到桌面 2x2”“不要放到轮播里”），请将 pinToDesktop 设为 true 并传入 width/height。标题请使用纯文本，不要包含 emoji。',
       parameters: {
         type: 'object',
         properties: {
@@ -1941,6 +1942,29 @@ export const AI_ASSISTANT_TOOLS: AiToolDefinition[] = [
           },
           durationSec: { type: 'number', description: '计时时长秒数（mode=timer 时使用，默认 1500 即 25 分钟）' },
           accentColor: { type: 'string', description: '可选，6位十六进制主题色，默认 #007aff' },
+          pinToDesktop: {
+            type: 'boolean',
+            description: '可选（仅 mode=date 有效）：设为 true 时同时在桌面创建一个只显示该目标日的独立固定小组件，而不是仅放进全部/轮播小组件',
+          },
+          width: { type: 'number', description: '可选，独立桌面小组件宽度格数（1-4，默认 2，例如 2x2 传 2）' },
+          height: { type: 'number', description: '可选，独立桌面小组件高度格数（1-4，默认 2，例如 2x2 传 2）' },
+        },
+        required: ['title'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'pin_countdown_widget',
+      description: '将已有的目标日从全部/轮播倒数日小组件中单独固定到桌面，创建一个只展示该目标日的独立桌面小组件（将在界面展示待确认卡片，用户确认后执行，支持撤销）。不确定 dateItemId 时请先调用 query_countdowns。',
+      parameters: {
+        type: 'object',
+        properties: {
+          dateItemId: { type: 'string', description: '目标日条目 ID（优先从 query_countdowns 获取）' },
+          title: { type: 'string', description: '目标日标题（用于展示或模糊匹配）' },
+          width: { type: 'number', description: '可选，独立桌面小组件宽度格数（1-4，默认 2）' },
+          height: { type: 'number', description: '可选，独立桌面小组件高度格数（1-4，默认 2）' },
         },
         required: ['title'],
       },

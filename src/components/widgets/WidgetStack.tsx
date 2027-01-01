@@ -719,6 +719,7 @@ export const WidgetStack: React.FC<WidgetStackProps> = ({
                 apiHost: child.apiHost,
                 apiKey: child.apiKey,
                 coord: child.cached?.coord,
+                existingClimate: child.cached?.climateAverages,
               });
               bgRefreshFailedAtByKey.delete(taskKey);
               const curChild = dataRef.current.items?.[idx];

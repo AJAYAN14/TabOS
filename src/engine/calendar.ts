@@ -1663,7 +1663,7 @@ export function serializeEventsToICS(
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//TabOS//macOS Calendar//CN',
+    'PRODID:-//TabOS//Calendar//CN',
     'CALSCALE:GREGORIAN',
   ];
 

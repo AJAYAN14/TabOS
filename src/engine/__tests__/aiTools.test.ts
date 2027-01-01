@@ -1878,6 +1878,508 @@ describe('aiTools 引擎', () => {
     }
   });
 
+  it('add_countdown 在提供全局 countdownItems store 时不创建桌面小组件并支持撤销', () => {
+    const screens: Screen[] = [{ id: 'screen-1', name: 'Screen 1', layout: [] }];
+    let countdownItems: Array<{
+      id: string;
+      title: string;
+      targetDate: string;
+      accentColor?: string;
+      repeat?: 'none' | 'yearly';
+    }> = [];
+    let addWidgetCalls = 0;
+
+    const makeGlobalStore = (): AiActionStoreDeps => ({
+      todos: [],
+      todosHistory: [],
+      notes: [],
+      habits: [],
+      calendarEvents: [],
+      addCalendarEvent: vi.fn(() => ''),
+      removeCalendarEvent: vi.fn(),
+      restoreCalendarEvents: vi.fn(),
+      addTodo: vi.fn(() => ''),
+      updateTodo: vi.fn(),
+      completeTodo: vi.fn(),
+      uncompleteTodo: vi.fn(),
+      removeTodo: vi.fn(),
+      removeTodoHistory: vi.fn(),
+      restoreTodos: vi.fn(),
+      restoreTodoHistoryItem: vi.fn(),
+      addNote: vi.fn(() => ''),
+      removeNote: vi.fn(),
+      restoreNotes: vi.fn(),
+      addHabit: vi.fn(() => ''),
+      removeHabit: vi.fn(),
+      restoreHabits: vi.fn(),
+      toggleHabitCheckIn: vi.fn(),
+      screens,
+      countdownItems,
+      addItemToActiveScreen: () => {
+        addWidgetCalls += 1;
+        return true;
+      },
+      addCountdownItem: (item: {
+        id?: string;
+        title: string;
+        targetDate: string;
+        accentColor?: string;
+        repeat?: 'none' | 'yearly';
+      }) => {
+        const id = item.id || 'cd_global_1';
+        countdownItems = [...countdownItems, { ...item, id }];
+        return id;
+      },
+      removeCountdownItem: (id: string) => {
+        const target = countdownItems.find((d) => d.id === id) ?? null;
+        countdownItems = countdownItems.filter((d) => d.id !== id);
+        return target;
+      },
+      updateCountdownItem: (
+        id: string,
+        patch: Partial<{ title: string; targetDate: string; accentColor?: string; repeat?: 'none' | 'yearly' }>
+      ) => {
+        countdownItems = countdownItems.map((d) => (d.id === id ? { ...d, ...patch } : d));
+      },
+      restoreCountdownItem: (item: {
+        id: string;
+        title: string;
+        targetDate: string;
+        accentColor?: string;
+        repeat?: 'none' | 'yearly';
+      }) => {
+        countdownItems = [...countdownItems, item];
+      },
+    });
+
+    const res = executeProposedAction(
+      {
+        id: 'cd-global-act',
+        kind: 'add_countdown',
+        status: 'pending',
+        payload: {
+          mode: 'date',
+          title: '新年第一场旅行',
+          targetDate: '2027-02-14',
+          durationSec: 1500,
+          accentColor: '#ff2d55',
+          repeat: 'none',
+        },
+      },
+      makeGlobalStore(),
+      makeGlobalStore
+    );
+
+    expect(res.ok).toBe(true);
+    expect(addWidgetCalls).toBe(0);
+    expect(screens[0].layout).toHaveLength(0);
+    expect(countdownItems).toHaveLength(1);
+    expect(countdownItems[0]).toMatchObject({
+      id: 'cd_global_1',
+      title: '新年第一场旅行',
+      targetDate: '2027-02-14',
+      accentColor: '#ff2d55',
+      repeat: 'none',
+    });
+
+    const undoRes = revertProposedAction(res.undoData, makeGlobalStore());
+    expect(undoRes.ok).toBe(true);
+    expect(countdownItems).toHaveLength(0);
+  });
+
+  it('提供全局 countdownItems 时 query_countdowns 与 delete_countdown 仅针对全局目标日生效', () => {
+    let countdownItems = [
+      {
+        id: 'cd_sf_1',
+        title: '春节',
+        targetDate: '2027-02-06',
+        accentColor: '#ff3b30',
+        repeat: 'none' as const,
+      },
+      {
+        id: 'cd_sf_2',
+        title: '春节',
+        targetDate: '2027-02-06',
+        accentColor: '#ff3b30',
+        repeat: 'yearly' as const,
+      },
+    ];
+    const screens: Screen[] = [
+      {
+        id: 'screen-1',
+        name: 'Screen 1',
+        layout: [
+          {
+            id: 'legacy-date-widget',
+            position: { x: 0, y: 0, w: 2, h: 1 },
+            data: {
+              type: 'countdown',
+              mode: 'date',
+              title: '',
+              targetDate: '2027-01-01',
+              accentColor: '#007aff',
+            },
+          },
+          {
+            id: 'timer-1',
+            position: { x: 2, y: 0, w: 2, h: 1 },
+            data: {
+              type: 'countdown',
+              mode: 'timer',
+              title: '专注番茄钟',
+              durationSec: 1500,
+              accentColor: '#007aff',
+            },
+          },
+        ],
+      },
+    ];
+    const snapshot = {
+      ...mockSnapshot,
+      countdownWidgets: collectCountdownWidgets(screens),
+      countdownItems,
+    };
+
+    const queryResult = JSON.parse(
+      executeReadOnlyTool(
+        {
+          id: 'call-query-global',
+          type: 'function',
+          function: {
+            name: 'query_countdowns',
+            arguments: JSON.stringify({}),
+          },
+        },
+        snapshot,
+        new Date(2027, 0, 1, 12, 0, 0)
+      )
+    );
+    expect(queryResult.count).toBe(3);
+    expect(queryResult.carouselWidgetCount).toBe(1);
+    expect(queryResult.countdowns.map((c: { title: string }) => c.title)).toEqual([
+      '春节',
+      '春节',
+      '专注番茄钟',
+    ]);
+    expect(queryResult.countdowns[0].desktopDisplay).toBe('carousel');
+    expect(queryResult.countdowns[1].desktopDisplay).toBe('carousel');
+
+    const parsedDel = parseToolCallToProposedAction(
+      {
+        id: 'call-del-global',
+        type: 'function',
+        function: {
+          name: 'delete_countdown',
+          arguments: JSON.stringify({
+            dateItemId: 'cd_sf_1',
+            title: '春节',
+          }),
+        },
+      },
+      snapshot,
+      new Date(2027, 0, 1, 12, 0, 0)
+    );
+    expect(parsedDel?.kind).toBe('delete_countdown');
+    if (parsedDel?.kind !== 'delete_countdown') return;
+    expect(parsedDel.payload.dateItemId).toBe('cd_sf_1');
+    expect(parsedDel.payload.title).toBe('春节');
+
+    const makeGlobalStore = (): AiActionStoreDeps => ({
+      todos: [],
+      todosHistory: [],
+      notes: [],
+      habits: [],
+      calendarEvents: [],
+      addCalendarEvent: vi.fn(() => ''),
+      removeCalendarEvent: vi.fn(),
+      restoreCalendarEvents: vi.fn(),
+      addTodo: vi.fn(() => ''),
+      updateTodo: vi.fn(),
+      completeTodo: vi.fn(),
+      uncompleteTodo: vi.fn(),
+      removeTodo: vi.fn(),
+      removeTodoHistory: vi.fn(),
+      restoreTodos: vi.fn(),
+      restoreTodoHistoryItem: vi.fn(),
+      addNote: vi.fn(() => ''),
+      removeNote: vi.fn(),
+      restoreNotes: vi.fn(),
+      addHabit: vi.fn(() => ''),
+      removeHabit: vi.fn(),
+      restoreHabits: vi.fn(),
+      toggleHabitCheckIn: vi.fn(),
+      screens,
+      countdownItems,
+      removeCountdownItem: (id: string) => {
+        const target = countdownItems.find((d) => d.id === id) ?? null;
+        countdownItems = countdownItems.filter((d) => d.id !== id);
+        return target;
+      },
+      restoreCountdownItem: (item: {
+        id: string;
+        title: string;
+        targetDate: string;
+        accentColor?: string;
+        repeat?: 'none' | 'yearly';
+      }) => {
+        countdownItems = [
+          ...countdownItems,
+          {
+            id: item.id,
+            title: item.title,
+            targetDate: item.targetDate,
+            accentColor: item.accentColor || '#007aff',
+            repeat: item.repeat === 'yearly' ? 'yearly' : 'none',
+          },
+        ];
+      },
+    });
+
+    const delRes = executeProposedAction(parsedDel, makeGlobalStore(), makeGlobalStore);
+    expect(delRes.ok).toBe(true);
+    expect(countdownItems).toHaveLength(1);
+    expect(countdownItems[0].id).toBe('cd_sf_2');
+    expect(screens[0].layout).toHaveLength(2);
+
+    const undoRes = revertProposedAction(delRes.undoData, makeGlobalStore());
+    expect(undoRes.ok).toBe(true);
+    expect(countdownItems).toHaveLength(2);
+  });
+
+  it('支持 add_countdown(pinToDesktop) 与 pin_countdown_widget 创建独立固定倒数日小组件', () => {
+    let countdownItems: Array<{
+      id: string;
+      title: string;
+      targetDate: string;
+      accentColor: string;
+      repeat: 'none' | 'yearly';
+    }> = [
+      {
+        id: 'cd_sf',
+        title: '春节',
+        targetDate: '2027-02-06',
+        accentColor: '#ff3b30',
+        repeat: 'yearly',
+      },
+      {
+        id: 'cd_home',
+        title: '回家',
+        targetDate: '2027-01-07',
+        accentColor: '#007aff',
+        repeat: 'none',
+      },
+    ];
+    const screens: Screen[] = [
+      {
+        id: 'screen-1',
+        name: 'Screen 1',
+        layout: [
+          {
+            id: 'carousel-1',
+            position: { x: 0, y: 0, w: 2, h: 2 },
+            data: {
+              type: 'countdown',
+              mode: 'date',
+              title: '春节',
+              targetDate: '2027-02-06',
+              accentColor: '#007aff',
+              autoCarousel: true,
+            },
+          },
+        ],
+      },
+    ];
+    const snapshot = {
+      ...mockSnapshot,
+      countdownWidgets: collectCountdownWidgets(screens),
+      countdownItems,
+    };
+
+    const parsedPin = parseToolCallToProposedAction(
+      {
+        id: 'call-pin',
+        type: 'function',
+        function: {
+          name: 'pin_countdown_widget',
+          arguments: JSON.stringify({
+            dateItemId: 'cd_home',
+            title: '回家',
+            width: 2,
+            height: 2,
+          }),
+        },
+      },
+      snapshot,
+      new Date(2027, 0, 1, 12, 0, 0)
+    );
+    expect(parsedPin?.kind).toBe('pin_countdown_widget');
+    if (parsedPin?.kind !== 'pin_countdown_widget') return;
+
+    const makePinStore = (): AiActionStoreDeps => ({
+      todos: [],
+      todosHistory: [],
+      notes: [],
+      habits: [],
+      calendarEvents: [],
+      addCalendarEvent: vi.fn(() => ''),
+      removeCalendarEvent: vi.fn(),
+      restoreCalendarEvents: vi.fn(),
+      addTodo: vi.fn(() => ''),
+      updateTodo: vi.fn(),
+      completeTodo: vi.fn(),
+      uncompleteTodo: vi.fn(),
+      removeTodo: vi.fn(),
+      removeTodoHistory: vi.fn(),
+      restoreTodos: vi.fn(),
+      restoreTodoHistoryItem: vi.fn(),
+      addNote: vi.fn(() => ''),
+      removeNote: vi.fn(),
+      restoreNotes: vi.fn(),
+      addHabit: vi.fn(() => ''),
+      removeHabit: vi.fn(),
+      restoreHabits: vi.fn(),
+      toggleHabitCheckIn: vi.fn(),
+      screens,
+      countdownItems,
+      addItemToActiveScreen: (data, w = 2, h = 2) => {
+        screens[0].layout.push({
+          id: `pinned-${screens[0].layout.length}`,
+          position: { x: 2, y: 0, w, h },
+          data,
+        });
+        return true;
+      },
+      removeScreenItem: (screenId, itemId) => {
+        const sc = screens.find((s) => s.id === screenId);
+        if (sc) sc.layout = sc.layout.filter((it) => it.id !== itemId);
+      },
+      updateScreenItem: (screenId, itemId, patch) => {
+        const sc = screens.find((s) => s.id === screenId);
+        const it = sc?.layout.find((l) => l.id === itemId);
+        if (it) {
+          it.data = { ...it.data, ...patch } as Screen['layout'][number]['data'];
+        }
+      },
+      addCountdownItem: (item) => {
+        const id = item.id || 'cd_new_pinned';
+        countdownItems = [
+          ...countdownItems,
+          {
+            id,
+            title: item.title,
+            targetDate: item.targetDate,
+            accentColor: item.accentColor || '#007aff',
+            repeat: item.repeat === 'yearly' ? 'yearly' : 'none',
+          },
+        ];
+        return id;
+      },
+      removeCountdownItem: (id) => {
+        const target = countdownItems.find((d) => d.id === id) ?? null;
+        countdownItems = countdownItems.filter((d) => d.id !== id);
+        screens.forEach((sc) => {
+          sc.layout = sc.layout.filter(
+            (it) => !(it.data.type === 'countdown' && it.data.pinnedDateId === id)
+          );
+        });
+        return target;
+      },
+    });
+
+    const pinRes = executeProposedAction(parsedPin, makePinStore(), makePinStore);
+    expect(pinRes.ok).toBe(true);
+    expect(screens[0].layout).toHaveLength(2);
+    expect(screens[0].layout[0].data).toMatchObject({
+      type: 'countdown',
+      mode: 'date',
+      excludedDateIds: ['cd_home'],
+    });
+    expect(screens[0].layout[1].position).toMatchObject({ w: 2, h: 2 });
+    expect(screens[0].layout[1].data).toMatchObject({
+      type: 'countdown',
+      mode: 'date',
+      pinnedDateId: 'cd_home',
+    });
+
+    const undoPin = revertProposedAction(pinRes.undoData, makePinStore());
+    expect(undoPin.ok).toBe(true);
+    expect(screens[0].layout).toHaveLength(1);
+    expect(
+      screens[0].layout[0].data.type === 'countdown'
+        ? screens[0].layout[0].data.excludedDateIds
+        : undefined
+    ).toBeUndefined();
+
+    // 若轮播中仅剩 1 项，提取时直接原地转换为独立固定小组件，不留空壳
+    const onlyHomeItems = [countdownItems[1]];
+    countdownItems = onlyHomeItems;
+    const singlePinRes = executeProposedAction(parsedPin, makePinStore(), makePinStore);
+    expect(singlePinRes.ok).toBe(true);
+    expect(screens[0].layout).toHaveLength(1);
+    expect(screens[0].layout[0].data).toMatchObject({
+      type: 'countdown',
+      mode: 'date',
+      pinnedDateId: 'cd_home',
+      autoCarousel: false,
+    });
+    const undoSingle = revertProposedAction(singlePinRes.undoData, makePinStore());
+    expect(undoSingle.ok).toBe(true);
+    expect(screens[0].layout[0].data).toMatchObject({
+      type: 'countdown',
+      mode: 'date',
+      autoCarousel: true,
+    });
+
+    const parsedAddPin = parseToolCallToProposedAction(
+      {
+        id: 'call-add-pin',
+        type: 'function',
+        function: {
+          name: 'add_countdown',
+          arguments: JSON.stringify({
+            title: '返校',
+            mode: 'date',
+            targetDate: '2027-03-01',
+            pinToDesktop: true,
+            width: 2,
+            height: 2,
+          }),
+        },
+      },
+      snapshot,
+      new Date(2027, 0, 1, 12, 0, 0)
+    );
+    expect(parsedAddPin?.kind).toBe('add_countdown');
+    if (parsedAddPin?.kind !== 'add_countdown') return;
+    expect(parsedAddPin.payload.pinToDesktop).toBe(true);
+    expect(parsedAddPin.payload.targetRefId).toBeUndefined();
+
+    const addPinRes = executeProposedAction(parsedAddPin, makePinStore(), makePinStore);
+    expect(addPinRes.ok).toBe(true);
+    expect(countdownItems).toHaveLength(2);
+    expect(screens[0].layout).toHaveLength(2);
+    expect(screens[0].layout[0].data).toMatchObject({
+      type: 'countdown',
+      mode: 'date',
+      excludedDateIds: ['cd_new_pinned'],
+    });
+    expect(screens[0].layout[1].data).toMatchObject({
+      type: 'countdown',
+      mode: 'date',
+      pinnedDateId: 'cd_new_pinned',
+    });
+
+    const undoAddPin = revertProposedAction(addPinRes.undoData, makePinStore());
+    expect(undoAddPin.ok).toBe(true);
+    expect(countdownItems).toHaveLength(1);
+    expect(screens[0].layout).toHaveLength(1);
+    expect(
+      screens[0].layout[0].data.type === 'countdown'
+        ? screens[0].layout[0].data.excludedDateIds
+        : undefined
+    ).toBeUndefined();
+  });
+
   it('正确采集并查询 RSS 订阅、书签与屏幕使用时间', () => {
     const screens: Screen[] = [
       {

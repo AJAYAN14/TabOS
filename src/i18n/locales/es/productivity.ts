@@ -66,7 +66,7 @@ export const esProductivity: typeof zhProductivity = {
   calendarToggleSidebar: 'Mostrar/ocultar barra lateral',
   calendarSelectedDate: 'Fecha seleccionada',
   calendarSettingsSection: 'Visualización',
-  calendarCalendarsSection: 'Mac',
+  calendarCalendarsSection: 'Local',
   calendarOtherSection: 'Otros',
   calendarNewCalendar: 'Nuevo calendario',
   calendarRenameCalendar: 'Renombrar',

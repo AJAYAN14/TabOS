@@ -26,6 +26,7 @@ import {
   getSettingsButtonClasses,
   type SettingsStatusMsg,
 } from './settingsPrimitives';
+import { UpdateSection } from './UpdateSection';
 
 interface GeneralPaneProps {
   isDark: boolean;
@@ -429,6 +430,8 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
           </div>
         )}
       </SettingsGroup>
+
+      <UpdateSection isDark={isDark} onStatusMsg={onStatusMsg} />
     </div>
   );
 };

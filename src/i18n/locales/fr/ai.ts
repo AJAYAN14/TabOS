@@ -17,7 +17,7 @@ export const frAi: typeof zhAi = {
   translateErrorPermissionDenied: 'Autorisation refusée pour ce point d’accès API',
   translateErrorUnauthorized: 'Clé API invalide ou non autorisée',
   translateErrorRateLimited: 'Limite de requêtes atteinte ou quota épuisé',
-  translateErrorNetwork: 'Échec de la requête (CORS en mode Web ; extension Chrome recommandée)',
+  translateErrorNetwork: 'Échec de la requête réseau. Vérifiez votre connexion, votre proxy ou l’URL du point d’accès (CORS peut également bloquer l’aperçu Web).',
   translateErrorApi: 'Le service IA a renvoyé une erreur',
   translateErrorEmpty: 'Réponse vide du modèle',
   translateOpenFull: 'Agrandir',

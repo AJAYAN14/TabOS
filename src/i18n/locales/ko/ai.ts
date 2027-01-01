@@ -17,7 +17,7 @@ export const koAi: typeof zhAi = {
   translateErrorPermissionDenied: '이 API 엔드포인트에 대한 호스트 권한이 거부되었습니다',
   translateErrorUnauthorized: '유효하지 않은 API Key이거나 권한이 없습니다',
   translateErrorRateLimited: '요청 한도를 초과했거나 할당량이 소진되었습니다',
-  translateErrorNetwork: '요청 실패 (웹 미리보기에서는 CORS가 차단할 수 있음; Chrome 확장 프로그램 권장)',
+  translateErrorNetwork: '네트워크 요청에 실패했습니다. 연결, 프록시 설정 또는 엔드포인트 URL을 확인하세요 (웹 미리보기에서는 CORS로 차단될 수도 있습니다).',
   translateErrorApi: 'AI 서비스가 오류를 반환했습니다',
   translateErrorEmpty: '모델 응답이 비어 있습니다',
   translateOpenFull: '펼치기',

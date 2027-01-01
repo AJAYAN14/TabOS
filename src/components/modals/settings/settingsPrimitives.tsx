@@ -253,7 +253,7 @@ export const SettingsGroup: React.FC<SettingsGroupProps> = ({
 };
 
 interface SettingsRowProps {
-  label: string;
+  label: React.ReactNode;
   description?: string;
   dark: boolean;
   divided?: boolean;

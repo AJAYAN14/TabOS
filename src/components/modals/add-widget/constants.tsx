@@ -296,7 +296,6 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
     { w: 4, h: 4, data: { type: 'downloads' } },
   ],
   translate: [
-    { w: 2, h: 2, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
     { w: 4, h: 2, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
     { w: 4, h: 4, data: { type: 'translate', sourceLang: 'auto', targetLang: 'en' } },
   ],

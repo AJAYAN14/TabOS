@@ -7,6 +7,7 @@ import type {
   CalendarEvent,
   CalendarGroup,
   CalendarPrefs,
+  CountdownDateItem,
   DockItem,
   MailSettings,
   NoteFolder,
@@ -330,12 +331,19 @@ const BUILTIN_ICON_BG_UPDATES: Record<string, string> = {
 
 function normalizeBookmarkData(data: BookmarkData): BookmarkData {
   let next = data;
-  if (
-    next.title === '小米MiMo' &&
+  const isMimoUrl =
     typeof next.url === 'string' &&
-    next.url.replace(/\/+$/, '').toLowerCase() === 'https://mimo.mi.com'
-  ) {
+    next.url.replace(/\/+$/, '').toLowerCase() === 'https://mimo.mi.com';
+  if (next.title === '小米MiMo' && isMimoUrl) {
     next = { ...next, title: 'Mimo' };
+  }
+  if (isMimoUrl && next.icon === './static/images/bookmarks/xiaomi.svg') {
+    next = {
+      ...next,
+      icon: './static/images/bookmarks/mimo.svg',
+      ...(next.iconBg?.trim().toLowerCase() === '#ff6a00' ? { iconBg: '#ffffff' } : {}),
+      ...(next.background?.trim().toLowerCase() === '#ff6a00' ? { background: '#FFFFFF' } : {}),
+    };
   }
   if (!next.icon) return next;
   const targetBg = BUILTIN_ICON_BG_UPDATES[next.icon];
@@ -399,6 +407,7 @@ export function createDefaultState(lang: SupportedLang = 'zh-CN'): PersistedStat
     notes: structuredClone(DEFAULT_NOTES),
     noteFolders: [],
     habits: [],
+    countdownItems: [],
     calendars: createDefaultCalendars(lang),
     calendarEvents: [],
     calendarPrefs: { showHolidays: true, showReminders: true },
@@ -575,6 +584,7 @@ function buildPersistPayload(state: AppStore): PersistedState {
     notes: state.notes,
     noteFolders: state.noteFolders,
     habits: state.habits,
+    countdownItems: Array.isArray(state.countdownItems) ? state.countdownItems : [],
     calendars: state.calendars,
     calendarEvents: state.calendarEvents,
     calendarPrefs: state.calendarPrefs,
@@ -684,6 +694,171 @@ export function cleanupEmptyScreens(
 }
 
 export const defaultStateSnapshot = createDefaultState();
+
+const COUNTDOWN_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function sanitizeCountdownItem(
+  raw: unknown,
+  fallbackId: string
+): CountdownDateItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<CountdownDateItem>;
+  const title = typeof obj.title === 'string' ? obj.title.trim() : '';
+  const targetDate = typeof obj.targetDate === 'string' ? obj.targetDate.trim() : '';
+  if (!title || !COUNTDOWN_DATE_RE.test(targetDate)) return null;
+  const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : fallbackId;
+  return {
+    id,
+    title,
+    targetDate,
+    accentColor:
+      typeof obj.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(obj.accentColor)
+        ? obj.accentColor.toLowerCase()
+        : '#007aff',
+    repeat: obj.repeat === 'yearly' ? 'yearly' : 'none',
+    ...(typeof obj.pinned === 'boolean' ? { pinned: obj.pinned } : {}),
+    ...(typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt)
+      ? { updatedAt: obj.updatedAt }
+      : {}),
+  };
+}
+
+function normalizeCountdownItems(
+  rawItems: unknown,
+  screens: Screen[]
+): CountdownDateItem[] {
+  if (Array.isArray(rawItems)) {
+    const result: CountdownDateItem[] = [];
+    const seenIds = new Set<string>();
+    rawItems.forEach((raw, idx) => {
+      const cleaned = sanitizeCountdownItem(raw, `cd_mig_${idx}`);
+      if (cleaned && !seenIds.has(cleaned.id)) {
+        seenIds.add(cleaned.id);
+        result.push(cleaned);
+      }
+    });
+    return result;
+  }
+
+  const extracted: CountdownDateItem[] = [];
+  const seenIds = new Set<string>();
+  const seenSignatures = new Set<string>();
+  let fallbackCounter = 0;
+
+  const collectFromWidget = (widget: WidgetData | undefined) => {
+    if (!widget) return;
+    if (widget.type === 'stack') {
+      widget.items.forEach((child) => collectFromWidget(child));
+      return;
+    }
+    if (widget.type !== 'countdown' || widget.mode !== 'date') return;
+
+    const candidates =
+      Array.isArray(widget.dates) && widget.dates.length > 0
+        ? widget.dates
+        : [
+            {
+              id: '',
+              title: widget.title,
+              targetDate: widget.targetDate,
+              accentColor: widget.accentColor,
+              repeat: widget.repeat,
+            },
+          ];
+
+    for (const entry of candidates) {
+      const sanitized = sanitizeCountdownItem(
+        {
+          ...entry,
+          accentColor: entry.accentColor || widget.accentColor,
+        },
+        `cd_legacy_${fallbackCounter++}`
+      );
+      if (!sanitized) continue;
+      const isGenericId =
+        sanitized.id === 'cd_primary' || sanitized.id.startsWith('cd_legacy_');
+      const signature = `${sanitized.title}|${sanitized.targetDate}|${sanitized.repeat}`;
+      if ((!isGenericId && seenIds.has(sanitized.id)) || seenSignatures.has(signature)) {
+        continue;
+      }
+      if (!isGenericId) {
+        seenIds.add(sanitized.id);
+      }
+      seenSignatures.add(signature);
+      extracted.push(sanitized);
+    }
+  };
+
+  for (const screen of screens) {
+    for (const item of screen.layout) {
+      collectFromWidget(item.data);
+    }
+  }
+  return extracted;
+}
+
+function pinLegacySingleCountdownWidgets(
+  screens: Screen[],
+  countdownItems: CountdownDateItem[]
+): Screen[] {
+  if (countdownItems.length === 0) return screens;
+  const byId = new Set(countdownItems.map((it) => it.id));
+  const findMatchedId = (entry: {
+    id?: string;
+    title?: string;
+    targetDate?: string;
+    repeat?: string;
+  }): string | undefined => {
+    if (entry.id && byId.has(entry.id)) return entry.id;
+    const title = typeof entry.title === 'string' ? entry.title.trim() : '';
+    const targetDate = typeof entry.targetDate === 'string' ? entry.targetDate.trim() : '';
+    if (!title || !targetDate) return undefined;
+    const match = countdownItems.find(
+      (it) => it.title === title && it.targetDate === targetDate
+    );
+    return match?.id;
+  };
+
+  const patchWidget = (widget: WidgetData): WidgetData => {
+    if (widget.type === 'stack') {
+      let stackChanged = false;
+      const nextItems = widget.items.map((child) => {
+        const patched = patchWidget(child);
+        if (patched !== child) stackChanged = true;
+        return patched as typeof child;
+      });
+      return stackChanged ? { ...widget, items: nextItems } : widget;
+    }
+    if (widget.type !== 'countdown' || widget.mode !== 'date' || widget.pinnedDateId) {
+      return widget;
+    }
+    const isLegacySingle =
+      !Array.isArray(widget.dates) || widget.dates.length <= 1;
+    if (!isLegacySingle) return widget;
+    const candidate =
+      Array.isArray(widget.dates) && widget.dates.length === 1
+        ? widget.dates[0]
+        : {
+            title: widget.title,
+            targetDate: widget.targetDate,
+            repeat: widget.repeat,
+          };
+    const matchedId = findMatchedId(candidate);
+    if (!matchedId) return widget;
+    return { ...widget, pinnedDateId: matchedId };
+  };
+
+  return screens.map((sc) => {
+    let scChanged = false;
+    const nextLayout = sc.layout.map((item) => {
+      const patched = patchWidget(item.data);
+      if (patched === item.data) return item;
+      scChanged = true;
+      return { ...item, data: patched };
+    });
+    return scChanged ? { ...sc, layout: nextLayout } : sc;
+  });
+}
 
 type StateMigration = (raw: Record<string, unknown>) => Record<string, unknown>;
 
@@ -805,11 +980,7 @@ export function migrateAndNormalizePersistedState(
   const cleaned = cleanupEmptyScreens(sanitizedScreens, validActiveId);
   const sanitizedNotes = Array.isArray(migrated.notes)
     ? migrated.notes.filter(
-        (n) =>
-          !(
-            (n.id === 'default-note-1' && n.text.startsWith('We get used, that normally')) ||
-            (n.id === 'default-note-2' && n.text.startsWith('Tabrr is a unique start page'))
-          )
+        (n) => !(n.id === 'default-note-1' && n.text.startsWith('We get used, that normally'))
       )
     : [];
 
@@ -825,12 +996,20 @@ export function migrateAndNormalizePersistedState(
   const validGroupIds = new Set(normalizedLibraryGroups.map((g) => g.id));
   const normalizedLibraryItems = normalizeLibraryItems(migrated.libraryItems, validGroupIds);
   const normalizedNoteFolders = normalizeNoteFolders(migrated.noteFolders);
+  const normalizedCountdownItems = normalizeCountdownItems(
+    migrated.countdownItems,
+    cleaned.screens
+  );
+  const pinnedScreens =
+    migrated.countdownItems === undefined
+      ? pinLegacySingleCountdownWidgets(cleaned.screens, normalizedCountdownItems)
+      : cleaned.screens;
 
   return {
     ...defaultStateSnapshot,
     ...migrated,
     version: CURRENT_SCHEMA_VERSION,
-    screens: cleaned.screens,
+    screens: pinnedScreens,
     activeScreenId: cleaned.activeScreenId,
     dock: Array.isArray(migrated.dock)
       ? migrated.dock.map((d) => ({ ...d, data: normalizeWidgetIconBg(d.data) }))
@@ -841,6 +1020,7 @@ export function migrateAndNormalizePersistedState(
     notes: sanitizedNotes,
     noteFolders: normalizedNoteFolders,
     habits: Array.isArray(migrated.habits) ? migrated.habits : [],
+    countdownItems: normalizedCountdownItems,
     calendars: normalizedCalendars,
     calendarEvents: normalizedCalendarEvents,
     calendarPrefs: normalizedCalendarPrefs,

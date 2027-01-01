@@ -15,7 +15,7 @@ export const zhAi = {
   translateErrorPermissionDenied: '未授予该 API 域名的访问权限',
   translateErrorUnauthorized: 'API 密钥无效或无访问权限',
   translateErrorRateLimited: '请求过于频繁或额度不足，请稍后再试',
-  translateErrorNetwork: '网络请求失败（Web 预览环境可能受 CORS 限制，建议在 Chrome 扩展中使用）',
+  translateErrorNetwork: '网络请求失败，请检查网络连接、代理设置或接口地址（Web 预览环境也可能受 CORS 限制）',
   translateErrorApi: 'AI 服务返回错误',
   translateErrorEmpty: '模型未返回有效译文',
   translateOpenFull: '展开翻译',

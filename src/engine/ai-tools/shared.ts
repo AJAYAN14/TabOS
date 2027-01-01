@@ -204,6 +204,8 @@ export interface ExpandedCountdownEntry {
   title: string;
   mode: CountdownMode;
   inStack: boolean;
+  desktopDisplay?: 'pinned' | 'carousel' | 'none';
+  pinnedRefId?: string;
   targetDate: string | null;
   repeat: CountdownRepeat;
   daysLeft: number | null;
@@ -254,9 +256,48 @@ export function syncCountdownDateItemsPatch(
 
 export function expandCountdownEntries(
   countdowns: readonly CountdownWidgetRef[],
-  now: Date
+  now: Date,
+  globalItems?: readonly CountdownDateItem[]
 ): ExpandedCountdownEntry[] {
   const entries: ExpandedCountdownEntry[] = [];
+  const useGlobalDateItems = Array.isArray(globalItems);
+
+  if (useGlobalDateItems) {
+    const carouselWidgets = countdowns.filter(
+      (c) => c.data.mode === 'date' && !c.data.pinnedDateId
+    );
+    for (const item of globalItems) {
+      const repeat: CountdownRepeat = item.repeat === 'yearly' ? 'yearly' : 'none';
+      const effective = resolveEffectiveCountdownDate(item.targetDate, repeat, now);
+      const pinnedWidget = countdowns.find(
+        (c) => c.data.mode === 'date' && c.data.pinnedDateId === item.id
+      );
+      const inCarouselWidget = carouselWidgets.some(
+        (c) => !(Array.isArray(c.data.excludedDateIds) && c.data.excludedDateIds.includes(item.id))
+      );
+      const desktopDisplay: 'pinned' | 'carousel' | 'none' = pinnedWidget
+        ? 'pinned'
+        : inCarouselWidget
+        ? 'carousel'
+        : 'none';
+      entries.push({
+        entryKey: `global:${item.id}`,
+        refId: pinnedWidget ? pinnedWidget.refId : `global:${item.id}`,
+        dateItemId: item.id,
+        title: (item.title || '').trim() || '目标倒计时',
+        mode: 'date',
+        inStack: Boolean(pinnedWidget && typeof pinnedWidget.stackIndex === 'number'),
+        desktopDisplay,
+        ...(pinnedWidget ? { pinnedRefId: pinnedWidget.refId } : {}),
+        targetDate: effective ?? item.targetDate ?? null,
+        repeat,
+        daysLeft: computeCountdownDaysLeft(effective, now),
+        durationSec: null,
+        accentColor: item.accentColor || '#007aff',
+      });
+    }
+  }
+
   for (const c of countdowns) {
     const inStack = typeof c.stackIndex === 'number';
     if (c.data.mode !== 'date') {
@@ -273,6 +314,10 @@ export function expandCountdownEntries(
         durationSec: Math.max(60, c.data.durationSec ?? 1500),
         accentColor: c.data.accentColor,
       });
+      continue;
+    }
+
+    if (useGlobalDateItems) {
       continue;
     }
 
@@ -323,12 +368,85 @@ export interface ResolvedCountdownTarget {
   dateItem?: CountdownDateItem;
 }
 
+function buildGlobalCountdownTarget(
+  item: CountdownDateItem,
+  countdowns: readonly CountdownWidgetRef[]
+): ResolvedCountdownTarget {
+  const pinnedWidget = countdowns.find(
+    (c) => c.data.mode === 'date' && c.data.pinnedDateId === item.id
+  );
+  const widget: CountdownWidgetRef = pinnedWidget ?? {
+    refId: `global:${item.id}`,
+    screenId: '',
+    itemId: '',
+    data: {
+      type: 'countdown',
+      mode: 'date',
+      title: item.title,
+      targetDate: item.targetDate,
+      accentColor: item.accentColor || '#007aff',
+      repeat: item.repeat === 'yearly' ? 'yearly' : 'none',
+      pinnedDateId: item.id,
+    },
+  };
+  return { widget, dateItemId: item.id, dateItem: item };
+}
+
 export function resolveCountdownDateTarget(
   countdowns: readonly CountdownWidgetRef[],
   rawRefId: string,
   rawTitle: string,
-  rawDateItemId = ''
+  rawDateItemId = '',
+  globalItems?: readonly CountdownDateItem[]
 ): ResolvedCountdownTarget | undefined {
+  const useGlobalDateItems = Array.isArray(globalItems);
+  const lower = rawTitle.trim().toLowerCase();
+  const normalizedRefId = rawRefId.startsWith('global:')
+    ? rawRefId.slice('global:'.length).trim()
+    : '';
+
+  if (useGlobalDateItems) {
+    if (rawDateItemId) {
+      const hit = globalItems.find((d) => d.id === rawDateItemId);
+      if (hit) return buildGlobalCountdownTarget(hit, countdowns);
+    }
+    if (normalizedRefId) {
+      const hit = globalItems.find((d) => d.id === normalizedRefId);
+      if (hit) return buildGlobalCountdownTarget(hit, countdowns);
+    }
+    if (rawRefId && !normalizedRefId) {
+      const pinnedHit = countdowns.find(
+        (c) =>
+          (c.refId === rawRefId || c.itemId === rawRefId) &&
+          c.data.mode === 'date' &&
+          Boolean(c.data.pinnedDateId)
+      );
+      if (pinnedHit?.data.pinnedDateId) {
+        const hit = globalItems.find((d) => d.id === pinnedHit.data.pinnedDateId);
+        if (hit) return buildGlobalCountdownTarget(hit, countdowns);
+      }
+      const timerHit = countdowns.find(
+        (c) => (c.refId === rawRefId || c.itemId === rawRefId) && c.data.mode !== 'date'
+      );
+      if (timerHit) return { widget: timerHit };
+    }
+    if (lower) {
+      const exactGlobal = globalItems.find((d) => (d.title || '').trim().toLowerCase() === lower);
+      if (exactGlobal) return buildGlobalCountdownTarget(exactGlobal, countdowns);
+      const exactTimer = countdowns.find(
+        (c) => c.data.mode !== 'date' && (c.data.title || '').trim().toLowerCase() === lower
+      );
+      if (exactTimer) return { widget: exactTimer };
+      const partialGlobal = globalItems.find((d) => (d.title || '').toLowerCase().includes(lower));
+      if (partialGlobal) return buildGlobalCountdownTarget(partialGlobal, countdowns);
+      const partialTimer = countdowns.find(
+        (c) => c.data.mode !== 'date' && (c.data.title || '').toLowerCase().includes(lower)
+      );
+      if (partialTimer) return { widget: partialTimer };
+    }
+    return undefined;
+  }
+
   const widgetPool = rawRefId
     ? countdowns.filter((c) => c.refId === rawRefId || c.itemId === rawRefId)
     : countdowns;
@@ -345,7 +463,6 @@ export function resolveCountdownDateTarget(
     }
   }
 
-  const lower = rawTitle.trim().toLowerCase();
   if (lower) {
     for (const c of searchPool) {
       if (c.data.mode === 'date') {

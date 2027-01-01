@@ -146,6 +146,55 @@ const SCI_PAGE_2 = [
   ['cosh', 'tanh', 'nPr', 'nCr'],
 ];
 
+function getStandardKeyDisplay(key: string): string {
+  return key === '-' ? '−' : key;
+}
+
+function getStandardKeySizeClass(key: string): string {
+  if (key === '+' || key === '-' || key === '×' || key === '÷' || key === '=') {
+    return 'text-[21px] leading-none font-medium';
+  }
+  if (key === 'AC' || key === 'C' || key === '00' || key === '%') {
+    return 'text-[15.5px] leading-none font-medium';
+  }
+  return 'text-[18px] leading-none font-semibold';
+}
+
+function getSciKeySizeClass(key: string): string {
+  if (key === '(' || key === ')' || key === 'π' || key === 'e') {
+    return 'text-[16px] leading-none font-normal';
+  }
+  if (
+    key === 'asin' ||
+    key === 'acos' ||
+    key === 'atan' ||
+    key === 'sinh' ||
+    key === 'cosh' ||
+    key === 'tanh' ||
+    key === 'Rand'
+  ) {
+    return 'text-[12.5px] leading-none font-medium';
+  }
+  return 'text-[14px] leading-none font-medium';
+}
+
+function closeUnmatchedParens(expression: string): string {
+  let depth = 0;
+  for (const ch of expression) {
+    if (ch === '(') depth += 1;
+    else if (ch === ')' && depth > 0) depth -= 1;
+  }
+  return depth > 0 ? `${expression}${')'.repeat(depth)}` : expression;
+}
+
+function buildPreviewExpression(expression: string): string {
+  let trimmed = expression;
+  while (/[+\-×÷^%.,]$/.test(trimmed)) {
+    trimmed = trimmed.slice(0, -1);
+  }
+  return closeUnmatchedParens(trimmed);
+}
+
 function isExtendedUnitCategory(tool: CalculatorToolId): tool is ExtendedUnitCategory {
   return (
     tool === 'length' ||
@@ -189,6 +238,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
 
   const [activeTool, setActiveTool] = useState<CalculatorToolId | null>(() => getInitialTool(data));
   const [sciPage, setSciPage] = useState<0 | 1>(0);
+  const [sciRippleTick, setSciRippleTick] = useState(0);
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -249,6 +299,9 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
   const copyTimerRef = useRef<number | null>(null);
   const pressedTimerRef = useRef<number | null>(null);
   const exprScrollRef = useRef<HTMLDivElement | null>(null);
+  const exprInputRef = useRef<HTMLInputElement | null>(null);
+  const caretRef = useRef<{ start: number; end: number } | null>(null);
+  const pendingCaretRef = useRef<number | null>(null);
   const [pressedKey, setPressedKey] = useState<string | null>(null);
 
   const surfaceRef = useSquircle<HTMLDivElement>(null, {
@@ -306,6 +359,17 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
   }, []);
 
   useEffect(() => {
+    const input = exprInputRef.current;
+    if (input && pendingCaretRef.current !== null && !evaluated) {
+      const pos = Math.max(0, Math.min(pendingCaretRef.current, input.value.length));
+      pendingCaretRef.current = null;
+      input.setSelectionRange(pos, pos);
+      caretRef.current = { start: pos, end: pos };
+      if (pos === input.value.length) {
+        input.scrollLeft = input.scrollWidth;
+      }
+      return;
+    }
     const el = exprScrollRef.current;
     if (el && !evaluated) {
       el.scrollLeft = el.scrollWidth;
@@ -346,7 +410,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
         mode: historyMode,
         createdAt: Date.now(),
       };
-      onUpdate({ history: [item, ...historyList].slice(0, 50) });
+      onUpdate({ history: [item, ...historyList].slice(0, 30) });
     },
     [historyList, onUpdate]
   );
@@ -354,16 +418,17 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
   const evaluateCurrent = useCallback(
     (targetExpr?: string) => {
       const source = targetExpr ?? expr;
-      const res = evaluateExpression(source, { angleUnit, ans: lastAns });
-      if (targetExpr !== undefined) {
-        setExpr(source);
+      const normalized = buildPreviewExpression(source);
+      const res = normalized ? evaluateExpression(normalized, { angleUnit, ans: lastAns }) : null;
+      if (targetExpr !== undefined || (res !== null && normalized !== source)) {
+        setExpr(res !== null ? normalized : source);
       }
       if (res !== null) {
         const formatted = formatCalcNumber(res);
         setResultValue(formatted);
         setLastAns(res);
         setEvaluated(true);
-        appendHistory(source, formatted, 'calc');
+        appendHistory(normalized, formatted, 'calc');
       } else {
         setResultValue('Error');
         setEvaluated(true);
@@ -383,6 +448,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
       flashPressedKey(key);
       if (key === '2nd') {
         setSciPage((p) => (p === 0 ? 1 : 0));
+        setSciRippleTick((tick) => tick + 1);
         return;
       }
       if (key === 'ANGLE') {
@@ -419,10 +485,47 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
         setExpr('0');
         setResultValue(null);
         setEvaluated(false);
+        caretRef.current = { start: 1, end: 1 };
+        pendingCaretRef.current = 1;
         return;
       }
       if (key === '⌫') {
-        setExpr((prev) => (prev.length <= 1 || prev === 'Error' ? '0' : prev.slice(0, -1)));
+        if (evaluated || expr === 'Error') {
+          setExpr('0');
+          setResultValue(null);
+          setEvaluated(false);
+          caretRef.current = { start: 1, end: 1 };
+          pendingCaretRef.current = 1;
+          return;
+        }
+        const inputEl = exprInputRef.current;
+        const hasSelection =
+          inputEl && document.activeElement === inputEl
+            ? {
+                start: inputEl.selectionStart ?? expr.length,
+                end: inputEl.selectionEnd ?? expr.length,
+              }
+            : caretRef.current;
+        if (hasSelection && (hasSelection.start !== hasSelection.end || hasSelection.start < expr.length)) {
+          const { start, end } = hasSelection;
+          if (start === 0 && end === 0) return;
+          const cutStart = start === end ? start - 1 : start;
+          const next = expr.slice(0, cutStart) + expr.slice(end);
+          const safeNext = next.length === 0 ? '0' : next;
+          const nextPos = next.length === 0 ? 1 : cutStart;
+          setExpr(safeNext);
+          setResultValue(null);
+          setEvaluated(false);
+          caretRef.current = { start: nextPos, end: nextPos };
+          pendingCaretRef.current = nextPos;
+          return;
+        }
+        setExpr((prev) => {
+          const next = prev.length <= 1 || prev === 'Error' ? '0' : prev.slice(0, -1);
+          caretRef.current = { start: next.length, end: next.length };
+          pendingCaretRef.current = next.length;
+          return next;
+        });
         setResultValue(null);
         setEvaluated(false);
         return;
@@ -508,23 +611,76 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
       else if (funcTokens[key]) token = funcTokens[key];
 
       const isBinaryOp = ['+', '-', '×', '÷', '^', '%'].includes(token);
-      setExpr((prev) => {
-        const current = prev === 'Error' ? '0' : prev;
-        if (evaluated) {
-          setEvaluated(false);
-          setResultValue(null);
-          if (isBinaryOp) {
-            return `${formatCalcNumber(lastAns)}${token}`;
-          }
-          if (token === '.') return '0.';
-          return token;
-        }
+      if (evaluated) {
         setEvaluated(false);
-        if (current === '0' && !isBinaryOp && token !== '.') {
-          return token;
+        setResultValue(null);
+        const next = isBinaryOp
+          ? `${formatCalcNumber(lastAns)}${token}`
+          : token === '.'
+          ? '0.'
+          : token;
+        setExpr(next);
+        caretRef.current = { start: next.length, end: next.length };
+        pendingCaretRef.current = next.length;
+        return;
+      }
+
+      const current = expr === 'Error' ? '0' : expr;
+      const inputEl = exprInputRef.current;
+      const selection =
+        inputEl && document.activeElement === inputEl
+          ? {
+              start: inputEl.selectionStart ?? current.length,
+              end: inputEl.selectionEnd ?? current.length,
+            }
+          : caretRef.current;
+
+      if (
+        current === '0' &&
+        !isBinaryOp &&
+        token !== '.' &&
+        (!selection || selection.start === selection.end || (selection.start === 0 && selection.end === 1))
+      ) {
+        if (!selection || selection.end >= 1) {
+          setExpr(token);
+          setResultValue(null);
+          setEvaluated(false);
+          caretRef.current = { start: token.length, end: token.length };
+          pendingCaretRef.current = token.length;
+          return;
         }
-        return current + token;
-      });
+      }
+
+      if (selection && selection.start >= 0 && selection.end <= current.length) {
+        const prevChar = selection.start === selection.end && selection.start > 0 ? current[selection.start - 1] : '';
+        const isPrevBinaryOp = ['+', '-', '×', '÷', '^', '%'].includes(prevChar);
+        const keepAsUnaryMinus = token === '-' && (prevChar === '×' || prevChar === '÷' || prevChar === '^' || prevChar === '%');
+        if (isBinaryOp && isPrevBinaryOp && !keepAsUnaryMinus) {
+          const next = current.slice(0, selection.start - 1) + token + current.slice(selection.end);
+          const nextPos = selection.start - 1 + token.length;
+          setExpr(next);
+          setResultValue(null);
+          setEvaluated(false);
+          caretRef.current = { start: nextPos, end: nextPos };
+          pendingCaretRef.current = nextPos;
+          return;
+        }
+        const next = current.slice(0, selection.start) + token + current.slice(selection.end);
+        const nextPos = selection.start + token.length;
+        setExpr(next);
+        setResultValue(null);
+        setEvaluated(false);
+        caretRef.current = { start: nextPos, end: nextPos };
+        pendingCaretRef.current = nextPos;
+        return;
+      }
+
+      const next = current + token;
+      setExpr(next);
+      setResultValue(null);
+      setEvaluated(false);
+      caretRef.current = { start: next.length, end: next.length };
+      pendingCaretRef.current = next.length;
     },
     [angleUnit, evaluateCurrent, evaluated, expr, flashPressedKey, lastAns, memoryVal, onUpdate]
   );
@@ -806,10 +962,89 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
     if (expr === '0' || expr === 'Error') return null;
     const isPlainNumber = /^-?\d*\.?\d+$/.test(expr);
     if (isPlainNumber) return null;
-    const val = evaluateExpression(expr, { angleUnit, ans: lastAns });
+    const previewExpr = buildPreviewExpression(expr);
+    if (!previewExpr || /^-?\d*\.?\d+$/.test(previewExpr)) return null;
+    const val = evaluateExpression(previewExpr, { angleUnit, ans: lastAns });
     if (val === null) return null;
     return formatCalcNumber(val);
   }, [angleUnit, evaluated, expr, lastAns, resultValue]);
+
+  const normalizeExprInput = useCallback((raw: string) => {
+    return raw
+      .replace(/\*/g, '×')
+      .replace(/\//g, '÷')
+      .replace(/−/g, '-')
+      .replace(/（/g, '(')
+      .replace(/）/g, ')')
+      .replace(/[，、]/g, ',')
+      .replace(/[=＝]/g, '')
+      .replace(/\s+/g, '');
+  }, []);
+
+  const syncExprCaret = useCallback((el: HTMLInputElement | null) => {
+    if (!el) return;
+    caretRef.current = {
+      start: el.selectionStart ?? el.value.length,
+      end: el.selectionEnd ?? el.value.length,
+    };
+  }, []);
+
+  const handleExprInputChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const raw = e.target.value;
+      const rawCaret = e.target.selectionStart ?? raw.length;
+      let normalized = normalizeExprInput(raw);
+      let nextCaret = normalizeExprInput(raw.slice(0, rawCaret)).length;
+      if (/^0\d/.test(normalized)) {
+        normalized = normalized.slice(1);
+        nextCaret = Math.max(0, nextCaret - 1);
+      }
+      const nextExpr = normalized === '' ? '0' : normalized;
+      const finalCaret = normalized === '' ? 1 : nextCaret;
+      setExpr(nextExpr);
+      setResultValue(null);
+      setEvaluated(false);
+      caretRef.current = { start: finalCaret, end: finalCaret };
+      pendingCaretRef.current = finalCaret;
+    },
+    [normalizeExprInput]
+  );
+
+  const handleExprInputKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Enter' || e.key === '=') {
+        e.preventDefault();
+        evaluateCurrent();
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (expr !== '0' && expr !== '') {
+          e.preventDefault();
+          e.stopPropagation();
+          setExpr('0');
+          setResultValue(null);
+          setEvaluated(false);
+          caretRef.current = { start: 1, end: 1 };
+          pendingCaretRef.current = 1;
+        }
+      }
+    },
+    [evaluateCurrent, expr]
+  );
+
+  const handleFocusExprEdit = useCallback(() => {
+    setEvaluated(false);
+    setResultValue(null);
+    window.requestAnimationFrame(() => {
+      const input = exprInputRef.current;
+      if (!input) return;
+      input.focus();
+      const len = input.value.length;
+      input.setSelectionRange(len, len);
+      caretRef.current = { start: len, end: len };
+    });
+  }, []);
 
   const copyableCalcText = livePreview && livePreview !== 'Error' ? livePreview : expr;
 
@@ -847,7 +1082,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
             type="button"
             aria-label={key === '⌫' ? t.delete : key}
             onClick={() => pressConvKey(key)}
-            className={`flex h-[48px] sm:h-[52px] items-center justify-center text-[18px] font-semibold transition-[border-radius,transform,background-color,color,opacity] duration-240 ease-[cubic-bezier(0.34,1.35,0.64,1)] motion-reduce:transition-none hover:rounded-2xl focus-visible:rounded-2xl active:rounded-2xl active:scale-95 cursor-pointer tabular-nums ${focusRingClass} ${
+            className={`flex h-[48px] sm:h-[52px] items-center justify-center ${getStandardKeySizeClass(key)} transition-[border-radius,transform,background-color,color,opacity] duration-240 ease-[cubic-bezier(0.34,1.35,0.64,1)] motion-reduce:transition-none hover:rounded-2xl focus-visible:rounded-2xl active:rounded-2xl active:scale-95 cursor-pointer tabular-nums ${focusRingClass} ${
               isPressed ? 'rounded-2xl scale-95' : 'rounded-[24px] sm:rounded-[26px]'
             } ${
               isEq
@@ -856,7 +1091,11 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
             }`}
             style={isEq ? { backgroundColor: accentOrange } : undefined}
           >
-            {key === '⌫' ? <Delete className="h-5 w-5" /> : key}
+            {key === '⌫' ? (
+              <Delete className="h-[19px] w-[19px]" strokeWidth={1.75} />
+            ) : (
+              getStandardKeyDisplay(key)
+            )}
           </button>
         );
       })}
@@ -1894,38 +2133,41 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                 </div>
 
                 <div className="mt-1 flex flex-col items-end justify-end text-right">
-                  <div
-                    ref={exprScrollRef}
-                    role={evaluated ? 'button' : undefined}
-                    tabIndex={evaluated ? 0 : undefined}
-                    title={evaluated ? (isZh ? '点击重新编辑算式' : 'Click to edit expression') : undefined}
-                    onClick={
-                      evaluated
-                        ? () => {
-                            setEvaluated(false);
-                            setResultValue(null);
-                          }
-                        : undefined
-                    }
-                    onKeyDown={
-                      evaluated
-                        ? (e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setEvaluated(false);
-                              setResultValue(null);
-                            }
-                          }
-                        : undefined
-                    }
-                    className={`w-full whitespace-nowrap leading-tight tracking-tight tabular-nums ${displayExprClass} ${
-                      evaluated
-                        ? `truncate cursor-pointer hover:opacity-75 ${focusRingClass}`
-                        : 'overflow-x-auto no-scrollbar'
-                    }`}
-                  >
-                    {formatPowerDisplay(expr, evaluated)}
-                  </div>
+                  {evaluated ? (
+                    <div
+                      ref={exprScrollRef}
+                      role="button"
+                      tabIndex={0}
+                      title={isZh ? '点击重新编辑算式' : 'Click to edit expression'}
+                      data-tooltip-side="top"
+                      onClick={handleFocusExprEdit}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleFocusExprEdit();
+                        }
+                      }}
+                      className={`max-w-full whitespace-nowrap leading-tight tracking-tight tabular-nums ${displayExprClass} truncate cursor-pointer hover:opacity-75 ${focusRingClass}`}
+                    >
+                      {formatPowerDisplay(expr, evaluated)}
+                    </div>
+                  ) : (
+                    <input
+                      ref={exprInputRef}
+                      type="text"
+                      value={expr}
+                      spellCheck={false}
+                      autoComplete="off"
+                      aria-label={isZh ? '计算表达式' : 'Calculator expression'}
+                      onChange={handleExprInputChange}
+                      onKeyDown={handleExprInputKeyDown}
+                      onClick={(e) => syncExprCaret(e.currentTarget)}
+                      onKeyUp={(e) => syncExprCaret(e.currentTarget)}
+                      onSelect={(e) => syncExprCaret(e.currentTarget)}
+                      onFocus={(e) => syncExprCaret(e.currentTarget)}
+                      className={`w-full border-0 bg-transparent p-0 text-right leading-tight tracking-tight tabular-nums outline-none ${displayExprClass}`}
+                    />
+                  )}
                   <div
                     aria-live="polite"
                     className={`mt-1 min-h-[28px] w-full truncate leading-tight tracking-tight tabular-nums transition-opacity duration-150 motion-reduce:transition-none ${displayResultClass} ${
@@ -1944,28 +2186,82 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                 }`}
               >
                 {isScientific && (
-                  <div className="flex flex-col gap-2">
-                    <div className="grid flex-1 grid-cols-4 grid-rows-5 gap-2">
-                      {currentSciPageKeys.flat().map((key) => {
+                  <div className="relative flex flex-col gap-2">
+                    <style>{`
+                      @keyframes tabos-sci-ripple-wave {
+                        0% { transform: scale(0.18); opacity: 0.55; }
+                        100% { transform: scale(2.8); opacity: 0; }
+                      }
+                      @keyframes tabos-sci-key-ripple {
+                        0% { opacity: 0.22; transform: scale(0.84); }
+                        62% { opacity: 1; transform: scale(1.03); }
+                        100% { opacity: 1; transform: scale(1); }
+                      }
+                      @media (prefers-reduced-motion: reduce) {
+                        .tabos-sci-ripple-wave,
+                        .tabos-sci-key-ripple {
+                          animation: none !important;
+                        }
+                      }
+                    `}</style>
+                    <div className="relative grid flex-1 grid-cols-4 grid-rows-5 gap-2">
+                      {sciRippleTick > 0 && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[22px]"
+                        >
+                          <span
+                            key={`sci-wave-${sciRippleTick}`}
+                            className="tabos-sci-ripple-wave pointer-events-none absolute -left-[22%] -top-[28%] h-[210px] w-[210px] rounded-full"
+                            style={{
+                              transformOrigin: 'center center',
+                              background:
+                                sciPage === 1
+                                  ? systemDark
+                                    ? 'radial-gradient(circle, rgba(255,69,58,0.28) 0%, rgba(255,69,58,0.12) 48%, rgba(255,69,58,0) 72%)'
+                                    : 'radial-gradient(circle, rgba(255,59,48,0.24) 0%, rgba(255,59,48,0.1) 48%, rgba(255,59,48,0) 72%)'
+                                  : systemDark
+                                  ? 'radial-gradient(circle, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.08) 48%, rgba(255,255,255,0) 72%)'
+                                  : 'radial-gradient(circle, rgba(0,0,0,0.12) 0%, rgba(0,0,0,0.04) 48%, rgba(0,0,0,0) 72%)',
+                              animation: 'tabos-sci-ripple-wave 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards',
+                            }}
+                          />
+                        </div>
+                      )}
+                      {currentSciPageKeys.flat().map((key, idx) => {
                         const isSecond = key === '2nd';
                         const isAngle = key === 'ANGLE';
                         const isPressed = pressedKey === key;
                         const label = isAngle ? angleUnit.toUpperCase() : key;
+                        const row = Math.floor(idx / 4);
+                        const col = idx % 4;
+                        const rippleDelayMs = Math.round(Math.hypot(row, col) * 38);
+                        const shouldAnimate = !isSecond && sciRippleTick > 0;
                         return (
                           <button
-                            key={key}
+                            key={shouldAnimate ? `${key}-${sciRippleTick}` : key}
                             type="button"
+                            onMouseDown={(e) => e.preventDefault()}
                             onClick={() => pressKey(key)}
-                            className={`flex flex-col items-center justify-center text-[13.5px] font-medium transition-[border-radius,transform,background-color,color,opacity] duration-240 ease-[cubic-bezier(0.34,1.35,0.64,1)] motion-reduce:transition-none hover:rounded-2xl focus-visible:rounded-2xl active:rounded-2xl active:scale-95 cursor-pointer ${
+                            className={`flex flex-col items-center justify-center ${getSciKeySizeClass(key)} transition-[border-radius,transform,background-color,color,opacity] duration-240 ease-[cubic-bezier(0.34,1.35,0.64,1)] motion-reduce:transition-none hover:rounded-2xl focus-visible:rounded-2xl active:rounded-2xl active:scale-95 cursor-pointer ${
+                              shouldAnimate ? 'tabos-sci-key-ripple' : ''
+                            } ${
                               isPressed ? 'rounded-2xl scale-95' : 'rounded-[36px]'
                             } ${
                               isSecond && sciPage === 1
                                 ? 'text-white shadow-xs'
                                 : isAngle
-                                ? `${keyFnClass} font-semibold ${keyOpTextClass}`
+                                ? `${keyFnClass} ${keyOpTextClass}`
                                 : keyFnClass
                             }`}
-                            style={isSecond && sciPage === 1 ? { backgroundColor: accentOrange } : undefined}
+                            style={{
+                              ...(isSecond && sciPage === 1 ? { backgroundColor: accentOrange } : undefined),
+                              ...(shouldAnimate
+                                ? {
+                                    animation: `tabos-sci-key-ripple 320ms cubic-bezier(0.22, 1, 0.36, 1) ${rippleDelayMs}ms both`,
+                                  }
+                                : undefined),
+                            }}
                           >
                             <span>{label}</span>
                             {isSecond && (
@@ -2003,8 +2299,9 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                         key={key}
                         type="button"
                         aria-label={key === '⌫' ? t.delete : key}
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => pressKey(key)}
-                        className={`flex items-center justify-center text-[18px] font-semibold transition-[border-radius,transform,background-color,color,opacity] duration-240 ease-[cubic-bezier(0.34,1.35,0.64,1)] motion-reduce:transition-none hover:rounded-2xl focus-visible:rounded-2xl active:rounded-2xl active:scale-95 cursor-pointer tabular-nums ${focusRingClass} ${
+                        className={`flex items-center justify-center ${getStandardKeySizeClass(key)} transition-[border-radius,transform,background-color,color,opacity] duration-240 ease-[cubic-bezier(0.34,1.35,0.64,1)] motion-reduce:transition-none hover:rounded-2xl focus-visible:rounded-2xl active:rounded-2xl active:scale-95 cursor-pointer tabular-nums ${focusRingClass} ${
                           isPressed ? 'rounded-2xl scale-95' : 'rounded-[36px]'
                         } ${
                           isEq
@@ -2013,7 +2310,11 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
                         }`}
                         style={isEq ? { backgroundColor: accentOrange } : undefined}
                       >
-                        {key === '⌫' ? <Delete className="h-5 w-5" /> : key}
+                        {key === '⌫' ? (
+              <Delete className="h-[19px] w-[19px]" strokeWidth={1.75} />
+            ) : (
+              getStandardKeyDisplay(key)
+            )}
                       </button>
                     );
                   })}
@@ -2044,7 +2345,6 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
 
         {/* 右侧可折叠历史纸带抽屉（普通弹窗与全屏均可随时开合） */}
         <aside
-          aria-hidden={!historyOpen}
           inert={!historyOpen}
           className={`shrink-0 overflow-hidden transition-[width,opacity,border-color] duration-260 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${sidebarBg} ${
             historyOpen

@@ -9,6 +9,8 @@ export interface ToastItem {
   durationMs: number;
   undoLabel?: string;
   onUndo?: () => void;
+  actionLabel?: string;
+  onAction?: () => void;
   createdAt: number;
 }
 
@@ -18,6 +20,8 @@ export interface ShowToastOptions {
   durationMs?: number;
   undoLabel?: string;
   onUndo?: () => void;
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 interface ToastStore {
@@ -42,9 +46,17 @@ function clearToastTimer(id: string): void {
 export const useToastStore = create<ToastStore>((set, get) => ({
   toasts: [],
 
-  showToast: ({ message, variant = 'default', durationMs, undoLabel, onUndo }) => {
+  showToast: ({
+    message,
+    variant = 'default',
+    durationMs,
+    undoLabel,
+    onUndo,
+    actionLabel,
+    onAction,
+  }) => {
     const id = `toast_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-    const resolvedDuration = durationMs ?? (onUndo ? 5500 : 2800);
+    const resolvedDuration = durationMs ?? (onUndo || onAction ? 5500 : 2800);
     const item: ToastItem = {
       id,
       message,
@@ -52,6 +64,8 @@ export const useToastStore = create<ToastStore>((set, get) => ({
       durationMs: resolvedDuration,
       undoLabel,
       onUndo,
+      actionLabel,
+      onAction,
       createdAt: Date.now(),
     };
 

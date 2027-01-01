@@ -23,12 +23,37 @@ import {
 } from '../../engine/grid';
 import { removeStackRuntimeEntry } from '../../platform/smartRotateStorage';
 import {
+  getStackSupportedSizes,
+  getWidgetSupportedSizes,
+} from '../../components/widgets/widgetTheme';
+import {
   DOCK_MAX_LENGTH,
   cleanupEmptyScreens,
   dissolveFolderIfSingle,
   uid,
 } from './persistence';
 import type { CommitFn, DesktopSlice, StoreGet } from './types';
+
+function normalizeWidgetAddSize(
+  data: WidgetData,
+  w: number,
+  h: number
+): { w: number; h: number } {
+  if (data.type === 'bookmark' || data.type === 'folder') {
+    return { w: 1, h: 1 };
+  }
+  const supported =
+    data.type === 'stack'
+      ? getStackSupportedSizes(data.items)
+      : getWidgetSupportedSizes(data.type);
+  if (supported.length === 0) {
+    return { w, h };
+  }
+  if (supported.some((opt) => opt.w === w && opt.h === h)) {
+    return { w, h };
+  }
+  return { w: supported[0].w, h: supported[0].h };
+}
 
 function collectWidgetsByType<K extends StackChildWidgetData['type']>(
   screens: Screen[],
@@ -224,11 +249,12 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
     addItemToActiveScreen: (data, w = 1, h = 1, targetPos) => {
       const s = get();
       const linkedData = applyLinkedDefaultsToData(data, s.screens);
+      const { w: safeW, h: safeH } = normalizeWidgetAddSize(linkedData, w, h);
       const active = s.screens.find((sc) => sc.id === s.activeScreenId) ?? s.screens[0];
       if (targetPos) {
         const candidateItem: ScreenItem = {
           id: uid('item'),
-          position: { x: targetPos.x, y: targetPos.y, w, h },
+          position: { x: targetPos.x, y: targetPos.y, w: safeW, h: safeH },
           data: linkedData,
         };
         const insertedLayout = resolveGridInsert(active.layout, candidateItem);
@@ -241,7 +267,7 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
           return true;
         }
       }
-      const slot = findFirstFreeSlot(active.layout, w, h);
+      const slot = findFirstFreeSlot(active.layout, safeW, safeH);
       if (slot) {
         const newItem: ScreenItem = { id: uid('item'), position: slot, data: linkedData };
         commit((state) => ({
@@ -252,7 +278,11 @@ export function createDesktopSlice(commit: CommitFn, get: StoreGet): DesktopSlic
         return true;
       }
       const newScreenId = uid('screen');
-      const newItem: ScreenItem = { id: uid('item'), position: { x: 0, y: 0, w, h }, data: linkedData };
+      const newItem: ScreenItem = {
+        id: uid('item'),
+        position: { x: 0, y: 0, w: safeW, h: safeH },
+        data: linkedData,
+      };
       commit((state) => ({
         screens: [
           ...state.screens,

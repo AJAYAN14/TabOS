@@ -97,11 +97,6 @@ describe('built-in bookmark SVG assets', () => {
 });
 
 describe('PRESET_SITES icon hygiene', () => {
-  it('never references external tiles.tabrr.com icons', () => {
-    const external = PRESET_SITES.filter((s) => s.icon?.includes('tiles.tabrr.com'));
-    expect(external.map((s) => `${s.category}:${s.title}`)).toEqual([]);
-  });
-
   it('assigns a local icon to every preset site', () => {
     const missing = PRESET_SITES.filter(
       (s) =>

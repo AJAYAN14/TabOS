@@ -77,7 +77,7 @@ export const PRESET_SITES: PresetSite[] = [
   { title: 'Gemini', url: 'https://gemini.google.com', background: '#4285F4', iconBg: '#ffffff', icon: './static/images/bookmarks/gemini.webp', category: 'ai' },
   { title: 'Grok', url: 'https://grok.com/', background: '#000000', iconBg: '#000000', icon: './static/images/bookmarks/grok.svg', category: 'ai' },
   { title: '豆包', url: 'https://www.doubao.com/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/doubao.svg', category: 'ai' },
-  { title: 'Mimo', url: 'https://mimo.mi.com/', background: '#FF6A00', iconBg: '#ff6a00', icon: './static/images/bookmarks/xiaomi.svg', category: 'ai' },
+  { title: 'Mimo', url: 'https://mimo.mi.com/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/mimo.svg', category: 'ai' },
   { title: 'Google AI Studio', url: 'https://aistudio.google.com/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/google-ai-studio.svg', category: 'ai' },
   { title: 'NotebookLM', url: 'https://notebooklm.google.com', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/notebooklm.svg', category: 'ai' },
   { title: 'MiniMax', url: 'https://code.minimax.cn/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/minimax.svg', category: 'ai' },
@@ -222,7 +222,17 @@ export const PRESET_SITES: PresetSite[] = [
 
   // Games & Fun
   { title: 'Steam', url: 'https://www.steampowered.com', background: '#A3CB38', iconBg: '#171a21', icon: './static/images/bookmarks/steam.png', category: 'entertainment' },
+  { title: '4399小游戏', url: 'https://www.4399.com/', background: '#00C800', iconBg: '#00c800', icon: './static/images/bookmarks/4399.png', category: 'entertainment' },
+  { title: '7k7k小游戏', url: 'https://www.7k7k.com/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/7k7k.png', category: 'entertainment' },
+  { title: 'TapTap', url: 'https://www.taptap.cn/', background: '#15C5CE', iconBg: '#15c5ce', icon: './static/images/bookmarks/taptap.png', category: 'entertainment' },
+  { title: 'WeGame', url: 'https://www.wegame.com.cn/', background: '#FFC400', iconBg: '#ffc400', icon: './static/images/bookmarks/wegame.svg', category: 'entertainment' },
   { title: '小黑盒', url: 'https://www.xiaoheihe.cn/', background: '#000000', iconBg: '#000000', icon: './static/images/bookmarks/xiaoheihe.png', category: 'entertainment' },
+  { title: '游民星空', url: 'https://www.gamersky.com/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/gamersky.png', category: 'entertainment' },
+  { title: '3DMGAME', url: 'https://www.3dmgame.com/', background: '#FFE76E', iconBg: '#ffe76e', icon: './static/images/bookmarks/3dmgame.png', category: 'entertainment' },
+  { title: 'NGA玩家社区', url: 'https://bbs.nga.cn/', background: '#FFF2C2', iconBg: '#fff2c2', icon: './static/images/bookmarks/nga.png', category: 'entertainment' },
+  { title: '米游社', url: 'https://www.miyoushe.com/', background: '#6EDFFF', iconBg: '#6edfff', icon: './static/images/bookmarks/miyoushe.png', category: 'entertainment' },
+  { title: 'B站游戏中心', url: 'https://game.bilibili.com/', background: '#00AEEC', iconBg: '#00aeec', icon: './static/images/bookmarks/biligame.svg', category: 'entertainment' },
+  { title: 'Epic Games', url: 'https://store.epicgames.com/zh-CN/', background: '#1E1E22', iconBg: '#1e1e22', icon: './static/images/bookmarks/epicgames.svg', category: 'entertainment' },
   { title: '9GAG', url: 'https://9gag.com', background: '#D980FA', iconBg: '#000000', icon: './static/images/bookmarks/9gag.png', category: 'entertainment' },
 
   // News & Blogs
@@ -343,7 +353,8 @@ export const PRESET_SITES: PresetSite[] = [
   // Search & Apps
   { title: '百度', url: 'https://www.baidu.com', background: '#2932E1', iconBg: '#ffffff', icon: './static/images/bookmarks/baidu.svg', category: 'search_apps' },
   { title: 'Google', url: 'https://www.google.com', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/google.svg', category: 'search_apps' },
-  { title: 'App Store', url: 'https://www.apple.com.cn/app-store/', background: '#2072F3', iconBg: '#2072f3', icon: './static/images/bookmarks/app-store.svg', category: 'search_apps' },
+  { title: 'App Store', url: 'https://apps.apple.com/cn/iphone/today', background: '#2072F3', iconBg: '#2072f3', icon: './static/images/bookmarks/app-store.svg', category: 'search_apps' },
+  { title: 'Google Play', url: 'https://play.google.com/store', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/google-play.svg', category: 'search_apps' },
 ];
 
 export const BOOKMARK_RANDOM_COLORS = [

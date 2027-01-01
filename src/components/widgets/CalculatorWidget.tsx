@@ -172,7 +172,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
         mode: historyMode,
         createdAt: Date.now(),
       };
-      onUpdate({ history: [item, ...prevList].slice(0, 50) });
+      onUpdate({ history: [item, ...prevList].slice(0, 30) });
     },
     [data.history, onUpdate, preview]
   );

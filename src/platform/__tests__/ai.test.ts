@@ -15,6 +15,7 @@ import {
   inferAiPlatformFromBaseUrl,
   resolveAiPlatform,
 } from '../aiPlatformConfig';
+import { AI_ASSISTANT_TOOLS } from '../../engine/ai-tools/toolSchemas';
 import { createDefaultState, normalizeAiSettings } from '../../store/slices/persistence';
 import { hydrateCloudStateForLocal, serializeStateForCloud } from '../../services/sync/stateCodec';
 
@@ -180,6 +181,77 @@ describe('AI 平台注册表与 Gemini 原生协议', () => {
       completionTokens: 30,
       cachedTokens: 60,
     });
+  });
+
+  it('buildGeminiRequestBody 将全量 AI_ASSISTANT_TOOLS 规范化为合法的 Gemini OpenAPI Schema', () => {
+    const allowedTypes = new Set(['STRING', 'NUMBER', 'INTEGER', 'BOOLEAN', 'ARRAY', 'OBJECT']);
+    const body = buildGeminiRequestBody({
+      model: 'gemini-3.5-flash-lite',
+      messages: [{ role: 'user', content: '改签航班' }],
+      tools: AI_ASSISTANT_TOOLS,
+    });
+
+    const declarations = (
+      body.tools as Array<{
+        functionDeclarations: Array<{ name: string; parameters: Record<string, unknown> }>;
+      }>
+    )[0].functionDeclarations;
+    expect(declarations.length).toBe(AI_ASSISTANT_TOOLS.length);
+
+    const assertSchemaNode = (node: Record<string, unknown>, path: string) => {
+      expect(node.additionalProperties, `${path}.additionalProperties`).toBeUndefined();
+      expect(node.$schema, `${path}.$schema`).toBeUndefined();
+      expect(node.default, `${path}.default`).toBeUndefined();
+      if ('type' in node) {
+        expect(typeof node.type, `${path}.type`).toBe('string');
+        expect(allowedTypes.has(node.type as string), `${path}.type=${String(node.type)}`).toBe(
+          true
+        );
+      }
+      if ('enum' in node) {
+        expect(node.type, `${path}.enum 仅限 STRING`).toBe('STRING');
+        expect(Array.isArray(node.enum), `${path}.enum`).toBe(true);
+        for (const item of node.enum as unknown[]) {
+          expect(typeof item, `${path}.enum item=${String(item)}`).toBe('string');
+        }
+      }
+      if (node.properties && typeof node.properties === 'object') {
+        for (const [k, v] of Object.entries(node.properties as Record<string, Record<string, unknown>>)) {
+          assertSchemaNode(v, `${path}.properties.${k}`);
+        }
+      }
+      if (node.items && typeof node.items === 'object') {
+        assertSchemaNode(node.items as Record<string, unknown>, `${path}.items`);
+      }
+    };
+
+    for (const decl of declarations) {
+      assertSchemaNode(decl.parameters, decl.name);
+    }
+
+    const updateCal = declarations.find((d) => d.name === 'update_calendar_event');
+    const props = updateCal?.parameters.properties as Record<string, Record<string, unknown>>;
+    expect(props.alertMinutes).toMatchObject({ type: 'NUMBER', nullable: true });
+    expect(props.startTime).toMatchObject({ type: 'STRING', nullable: true });
+
+    const focusCalc = declarations.find((d) => d.name === 'focus_calculator');
+    const focusProps = focusCalc?.parameters.properties as Record<string, Record<string, unknown>>;
+    expect(focusProps.activeTool.type).toBe('STRING');
+    expect(focusProps.activeTool.nullable).toBe(true);
+    expect((focusProps.activeTool.enum as unknown[]).includes(null)).toBe(false);
+    expect(focusProps.radixBase.type).toBe('NUMBER');
+    expect(focusProps.radixBase.enum).toBeUndefined();
+    expect(String(focusProps.radixBase.description)).toContain('2 / 8 / 10 / 16');
+
+    const updateCalPrefs = declarations.find((d) => d.name === 'update_calendar_prefs');
+    const calPrefsProps = updateCalPrefs?.parameters.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
+    if (calPrefsProps?.weekStartsOn) {
+      expect(calPrefsProps.weekStartsOn.type).toBe('NUMBER');
+      expect(calPrefsProps.weekStartsOn.enum).toBeUndefined();
+    }
   });
 
   it('streamChatCompletion 解析 Gemini SSE 文本、functionCall 与 usageMetadata', async () => {

@@ -66,7 +66,7 @@ export const jaProductivity: typeof zhProductivity = {
   calendarToggleSidebar: 'サイドバーを切り替え',
   calendarSelectedDate: '選択した日付',
   calendarSettingsSection: '表示',
-  calendarCalendarsSection: 'Mac',
+  calendarCalendarsSection: 'ローカル',
   calendarOtherSection: 'その他',
   calendarNewCalendar: '新規カレンダー',
   calendarRenameCalendar: '名前を変更',

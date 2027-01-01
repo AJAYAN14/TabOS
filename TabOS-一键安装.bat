@@ -16,11 +16,21 @@ set "ZIP_FILE="
 set "SRC_DIR="
 set "INSTALL_MODE="
 set "EXT_VERSION="
+set "OLD_VERSION="
+set "IS_UPDATE=0"
+set "AUTO_MODE=0"
+
+for %%A in (%*) do (
+    if /I "%%~A"=="--auto" set "AUTO_MODE=1"
+    if /I "%%~A"=="/auto" set "AUTO_MODE=1"
+    if /I "%%~A"=="-auto" set "AUTO_MODE=1"
+)
 
 title %EXT_NAME% 浏览器扩展一键安装引导
 echo ============================================================
 echo   %EXT_NAME% 浏览器扩展一键安装引导
 echo ============================================================
+if "%AUTO_MODE%"=="1" echo   [自动模式] 将跳过交互确认并直接部署
 echo.
 
 :: 1. 自动检测扩展源（优先 dist\ -> 任意含 manifest.json 的 .zip -> 当前目录）
@@ -52,10 +62,10 @@ if not defined INSTALL_MODE (
     powershell -NoProfile -ExecutionPolicy Bypass -Command "try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri '%RELEASE_ZIP_URL%' -OutFile '%DOWNLOAD_ZIP%' -UseBasicParsing -TimeoutSec 60; Add-Type -AssemblyName System.IO.Compression.FileSystem; $arc=[IO.Compression.ZipFile]::OpenRead('%DOWNLOAD_ZIP%'); $has=$arc.Entries | Where-Object { $_.Name -eq 'manifest.json' }; $arc.Dispose(); if(-not $has){ exit 2 } } catch { Write-Host $_.Exception.Message; exit 1 }"
     if errorlevel 1 (
         echo [错误] 自动下载失败，或下载的压缩包中不包含 manifest.json！
-        echo 请检查网络，或前往以下地址手动下载 TabOS-extension.zip 并放到本脚本旁后重试：
+        echo 请检查网络（或稍后重试），也可前往以下地址手动下载 TabOS-extension.zip 并放到本脚本旁后重试：
         echo https://github.com/AJAYAN14/TabOS/releases/latest
         echo.
-        pause
+        if not "%AUTO_MODE%"=="1" pause
         exit /b 1
     )
     set "ZIP_FILE=%DOWNLOAD_ZIP%"
@@ -97,7 +107,7 @@ call :CHECK_BROWSER "Opera" "opera.exe" "opera://extensions" "OperaStable" "%LOC
 if "%COUNT%"=="0" (
     echo [错误] 未检测到支持的 Chromium 内核浏览器。
     echo.
-    pause
+    if not "%AUTO_MODE%"=="1" pause
     exit /b 1
 )
 
@@ -117,8 +127,13 @@ echo.
 
 :ASK_CHOICE
 set "CHOICE="
-set /p "CHOICE=直接按回车使用 [%DEFAULT_INDEX%]，或输入编号 (0-%COUNT%): "
-if "%CHOICE%"=="" set "CHOICE=%DEFAULT_INDEX%"
+if "%AUTO_MODE%"=="1" (
+    set "CHOICE=%DEFAULT_INDEX%"
+    echo   [自动模式] 已自动选择: [%DEFAULT_INDEX%]
+) else (
+    set /p "CHOICE=直接按回车使用 [%DEFAULT_INDEX%]，或输入编号 (0-%COUNT%): "
+    if "%CHOICE%"=="" set "CHOICE=%DEFAULT_INDEX%"
+)
 if "%CHOICE%"=="0" goto DEPLOY_ONLY
 
 set "SELECTED_EXE="
@@ -142,6 +157,13 @@ echo.
 echo [3/4] 正在部署 %EXT_NAME% 到固定目录：
 echo       "%TARGET_DIR%"
 
+if exist "%TARGET_DIR%\manifest.json" (
+    set "IS_UPDATE=1"
+    for /f "usebackq delims=" %%V in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "(Get-Content -LiteralPath '%TARGET_DIR%\manifest.json' -Raw -Encoding UTF8 | ConvertFrom-Json).version"`) do (
+        set "OLD_VERSION=%%V"
+    )
+)
+
 if exist "%TARGET_DIR%" (
     rmdir /s /q "%TARGET_DIR%" >nul 2>&1
 )
@@ -151,7 +173,7 @@ if "%INSTALL_MODE%"=="zip" (
     powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -LiteralPath '%ZIP_FILE%' -DestinationPath '%TARGET_DIR%' -Force"
     if errorlevel 1 (
         echo [错误] 解压失败，请确认压缩包文件完好。
-        pause
+        if not "%AUTO_MODE%"=="1" pause
         exit /b 1
     )
     if not exist "%TARGET_DIR%\manifest.json" (
@@ -163,20 +185,28 @@ if "%INSTALL_MODE%"=="zip" (
     robocopy "%SRC_DIR%" "%TARGET_DIR%" /E /XD .git node_modules /XF *.bat *.crx *.pem CHROMEWEBSTORE.md .env .env.local >nul
     if errorlevel 8 (
         echo [错误] 复制扩展文件失败。
-        pause
+        if not "%AUTO_MODE%"=="1" pause
         exit /b 1
     )
 )
 
 if not exist "%TARGET_DIR%\manifest.json" (
     echo [错误] 部署后的目录中未找到 manifest.json，请检查构建产物。
-    pause
+    if not "%AUTO_MODE%"=="1" pause
     exit /b 1
 )
 
 :: 4. 复制路径到剪贴板并打开浏览器扩展页
 echo.
-echo [4/4] 部署完成！
+if "%IS_UPDATE%"=="1" (
+    if defined OLD_VERSION (
+        echo [4/4] 更新部署完成！（v%OLD_VERSION% -^> v%EXT_VERSION%）
+    ) else (
+        echo [4/4] 更新部署完成！
+    )
+) else (
+    echo [4/4] 部署完成！
+)
 echo %TARGET_DIR%| clip
 echo       已将扩展路径复制到剪贴板：
 echo       %TARGET_DIR%
@@ -187,18 +217,37 @@ if defined SELECTED_EXE (
     start "" "%SELECTED_EXE%" "%SELECTED_URL%"
     echo.
     echo ============================================================
-    echo   首次安装只需 3 步（以后更新只需重跑本脚本）：
-    echo     1. 在打开的页面右上角开启「开发者模式」
-    echo     2. 点击「加载已解压的扩展程序」
-    echo     3. 按 Ctrl + V 粘贴路径，点击「选择文件夹」即可
+    if "%IS_UPDATE%"=="1" (
+        echo   检测到这是版本更新：
+        echo     只需在打开的扩展页找到 TabOS，点击刷新图标即可！
+        echo     （如未加载过，请开启开发者模式并拖入 TabOS 文件夹）
+    ) else (
+        echo   首次安装只需 3 步（推荐直接拖拽文件夹）：
+        echo     1. 在打开的页面右上角开启「开发者模式」
+        echo     2. 直接将 TabOS 文件夹拖进扩展页，或点「加载已解压的扩展程序」
+        echo     3. 若使用弹窗，按 Ctrl + V 粘贴路径并点击「选择文件夹」
+    )
     echo ============================================================
+    if not "%AUTO_MODE%"=="1" (
+        set "TABOS_EXT_NAME=%EXT_NAME%"
+        set "TABOS_TARGET_DIR=%TARGET_DIR%"
+        set "TABOS_EXT_VERSION=%EXT_VERSION%"
+        set "TABOS_OLD_VERSION=%OLD_VERSION%"
+        set "TABOS_IS_UPDATE=%IS_UPDATE%"
+        set "TABOS_BROWSER_NAME=%SELECTED_NAME%"
+        set "TABOS_BROWSER_EXE=%SELECTED_EXE%"
+        set "TABOS_BROWSER_URL=%SELECTED_URL%"
+        start "" powershell -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; [System.Windows.Forms.Application]::EnableVisualStyles(); $nl=[Environment]::NewLine; $f=New-Object System.Windows.Forms.Form; $f.Text='TabOS 安装引导'; $f.Size=New-Object System.Drawing.Size(440,305); $f.StartPosition='Manual'; $wa=[System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $f.Location=New-Object System.Drawing.Point(($wa.Right-460),($wa.Top+40)); $f.TopMost=$true; $f.FormBorderStyle='FixedDialog'; $f.MaximizeBox=$false; $f.MinimizeBox=$false; $f.Font=New-Object System.Drawing.Font('Microsoft YaHei UI',9); $t=New-Object System.Windows.Forms.Label; $t.Location=New-Object System.Drawing.Point(18,16); $t.Size=New-Object System.Drawing.Size(390,26); $t.Font=New-Object System.Drawing.Font('Microsoft YaHei UI',11,[System.Drawing.FontStyle]::Bold); $ver=$env:TABOS_EXT_VERSION; $old=$env:TABOS_OLD_VERSION; if($env:TABOS_IS_UPDATE -eq '1'){$t.Text=('TabOS 更新文件已就绪 (v'+$ver+')')}else{$t.Text=('TabOS 扩展已部署完成 (v'+$ver+')')}; $f.Controls.Add($t); $b=New-Object System.Windows.Forms.Label; $b.Location=New-Object System.Drawing.Point(18,50); $b.Size=New-Object System.Drawing.Size(390,108); $verHint=''; if($old){$verHint='（v'+$old+' -> v'+$ver+'）'}; if($env:TABOS_IS_UPDATE -eq '1'){$msg='已覆盖更新'+$verHint+'。'+$nl+$nl+'1. 在已打开的 '+$env:TABOS_BROWSER_NAME+' 扩展页找到 TabOS'+$nl+'2. 点击卡片右下角的「刷新」图标即可完成更新'+$nl+$nl+'路径已复制：'+$env:TABOS_TARGET_DIR}else{$msg='只需 3 步（本窗口会保持置顶）：'+$nl+$nl+'1. 在 '+$env:TABOS_BROWSER_NAME+' 右上角开启「开发者模式」'+$nl+'2. 点下方「打开文件夹」，把 TabOS 文件夹直接拖进扩展页'+$nl+'   或点「加载已解压的扩展程序」后按 Ctrl + V 粘贴路径'+$nl+'3. 以后更新版本只需重跑本脚本并点刷新图标'}; $b.Text=$msg; $f.Controls.Add($b); $s=New-Object System.Windows.Forms.Label; $s.Location=New-Object System.Drawing.Point(18,166); $s.Size=New-Object System.Drawing.Size(390,20); $s.ForeColor=[System.Drawing.Color]::FromArgb(16,124,16); $s.Text=''; $f.Controls.Add($s); $bc=New-Object System.Windows.Forms.Button; $bc.Text='重新复制路径'; $bc.Location=New-Object System.Drawing.Point(18,196); $bc.Size=New-Object System.Drawing.Size(120,34); $bc.Add_Click({[System.Windows.Forms.Clipboard]::SetText($env:TABOS_TARGET_DIR); $s.Text='已重新复制路径到剪贴板！'}); $f.Controls.Add($bc); $bo=New-Object System.Windows.Forms.Button; $bo.Text='打开文件夹'; $bo.Location=New-Object System.Drawing.Point(150,196); $bo.Size=New-Object System.Drawing.Size(120,34); $bo.Add_Click({Start-Process explorer.exe -ArgumentList ('/select,'+[char]34+$env:TABOS_TARGET_DIR+[char]34)}); $f.Controls.Add($bo); $be=New-Object System.Windows.Forms.Button; $be.Text='再开扩展页'; $be.Location=New-Object System.Drawing.Point(282,196); $be.Size=New-Object System.Drawing.Size(120,34); $be.Add_Click({Start-Process -FilePath $env:TABOS_BROWSER_EXE -ArgumentList $env:TABOS_BROWSER_URL}); $f.Controls.Add($be); $bx=New-Object System.Windows.Forms.Button; $bx.Text='已完成，关闭窗口'; $bx.Location=New-Object System.Drawing.Point(140,236); $bx.Size=New-Object System.Drawing.Size(140,28); $bx.Add_Click({$f.Close()}); $f.Controls.Add($bx); [void]$f.ShowDialog()"
+    )
 ) else (
     echo.
     echo 文件已就绪，请自行在浏览器扩展管理页加载上述路径。
 )
 
 echo.
-pause
+if not "%AUTO_MODE%"=="1" (
+    timeout /t 2 >nul 2>&1
+)
 exit /b 0
 
 :: ------------------------------------------------------------

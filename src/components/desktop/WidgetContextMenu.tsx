@@ -6,6 +6,7 @@ import {
   CopyPlus,
   Layers,
   LayoutGrid,
+  Maximize2,
   SlidersHorizontal,
   Trash2,
   Ungroup,
@@ -64,7 +65,9 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
 }) => {
   const t = useT();
   const systemDark = useSystemDark();
-  const [stackListOpen, setStackListOpen] = useState(false);
+  const [openSubmenu, setOpenSubmenu] = useState<'stack' | 'size' | null>(null);
+  const stackListOpen = openSubmenu === 'stack';
+  const sizeListOpen = openSubmenu === 'size';
   const { menuRef, coords, transformOrigin, isClosing, requestClose } = useMacMenuMotion({
     open: open && Boolean(item),
     position,
@@ -72,11 +75,11 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
     viewportPadding: VIEWPORT_PADDING,
     fallbackWidth: 210,
     fallbackHeight: 240,
-    recalcKey: `${item?.id ?? ''}:${stackListOpen ? 1 : 0}`,
+    recalcKey: `${item?.id ?? ''}:${openSubmenu ?? ''}`,
   });
 
   useEffect(() => {
-    setStackListOpen(false);
+    setOpenSubmenu(null);
   }, [open, item?.id]);
 
   useEffect(() => {
@@ -204,6 +207,10 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
   const subOnLeft =
     typeof window !== 'undefined' &&
     coords.left + 210 + submenuWidth + 6 > window.innerWidth - VIEWPORT_PADDING;
+  const sizeSubmenuWidth = 148;
+  const sizeSubOnLeft =
+    typeof window !== 'undefined' &&
+    coords.left + 210 + sizeSubmenuWidth + 6 > window.innerWidth - VIEWPORT_PADDING;
 
   const surfaceBg = systemDark ? 'rgba(32, 32, 36, 0.68)' : 'rgba(255, 255, 255, 0.72)';
   const surfaceShadow = systemDark
@@ -285,16 +292,16 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
         <div
           className="relative"
           onMouseEnter={() => {
-            if (stackTargets.length > 0) setStackListOpen(true);
+            if (stackTargets.length > 0) setOpenSubmenu('stack');
           }}
-          onMouseLeave={() => setStackListOpen(false)}
+          onMouseLeave={() => setOpenSubmenu((prev) => (prev === 'stack' ? null : prev))}
         >
           <button
             type="button"
             role="menuitem"
             aria-expanded={stackTargets.length > 0 ? stackListOpen : undefined}
             disabled={stackTargets.length === 0}
-            onClick={() => setStackListOpen((v) => !v)}
+            onClick={() => setOpenSubmenu((prev) => (prev === 'stack' ? null : 'stack'))}
             className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors ${
               stackTargets.length === 0
                 ? 'opacity-45 cursor-default'
@@ -362,35 +369,77 @@ export const WidgetContextMenu: React.FC<WidgetContextMenuProps> = ({
       {sizeOptions.length > 1 && (
         <>
           <div className={`my-1 h-px ${dividerClass}`} />
-          <div className="space-y-0.5">
-            {sizeOptions.map((opt) => {
-              const active = item.position.w === opt.w && item.position.h === opt.h;
-              return (
-                <button
-                  key={`${opt.w}x${opt.h}`}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={active}
-                  onClick={() =>
-                    runAction(() => {
-                      if (active) return;
-                      const ok = onResizeWidget(item, opt.w, opt.h);
-                      if (ok === false) {
-                        useToastStore.getState().showToast({
-                          message: t.widgetResizeNoSpace,
-                          variant: 'error',
-                          durationMs: 2200,
-                        });
-                      }
-                    })
-                  }
-                  className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+          <div
+            className="relative"
+            onMouseEnter={() => setOpenSubmenu('size')}
+            onMouseLeave={() => setOpenSubmenu((prev) => (prev === 'size' ? null : prev))}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              aria-haspopup="menu"
+              aria-expanded={sizeListOpen}
+              onClick={() => setOpenSubmenu((prev) => (prev === 'size' ? null : 'size'))}
+              className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${
+                sizeListOpen ? itemActiveBgClass : itemHoverClass
+              }`}
+            >
+              <span className="flex items-center gap-2.5 truncate">
+                <Maximize2 className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                <span className="truncate">{t.widgetSizeLabel}</span>
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-55" />
+            </button>
+
+            {sizeListOpen && (
+              <div
+                className={`absolute top-0 z-20 ${sizeSubOnLeft ? 'right-full pr-1' : 'left-full pl-1'}`}
+                style={{ width: sizeSubmenuWidth }}
+              >
+                <GlassSurface
+                  role="menu"
+                  theme={systemDark ? 'dark' : 'light'}
+                  radius={14}
+                  squircle
+                  blurPx={24}
+                  saturate={190}
+                  surfaceBackground={surfaceBg}
+                  shadow={surfaceShadow}
+                  borderColor={surfaceBorder}
+                  innerHighlight={surfaceInnerHighlight}
+                  contentClassName={`p-1.5 space-y-0.5 ${menuSurfaceClass}`}
                 >
-                  <span>{sizeLabels[opt.key]}</span>
-                  {active && <Check className="h-3.5 w-3.5 shrink-0 stroke-[2.4]" />}
-                </button>
-              );
-            })}
+                  {sizeOptions.map((opt) => {
+                    const active = item.position.w === opt.w && item.position.h === opt.h;
+                    return (
+                      <button
+                        key={`${opt.w}x${opt.h}`}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
+                        onClick={() =>
+                          runAction(() => {
+                            if (active) return;
+                            const ok = onResizeWidget(item, opt.w, opt.h);
+                            if (ok === false) {
+                              useToastStore.getState().showToast({
+                                message: t.widgetResizeNoSpace,
+                                variant: 'error',
+                                durationMs: 2200,
+                              });
+                            }
+                          })
+                        }
+                        className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${itemHoverClass}`}
+                      >
+                        <span>{sizeLabels[opt.key]}</span>
+                        {active && <Check className="h-3.5 w-3.5 shrink-0 stroke-[2.4]" />}
+                      </button>
+                    );
+                  })}
+                </GlassSurface>
+              </div>
+            )}
           </div>
         </>
       )}

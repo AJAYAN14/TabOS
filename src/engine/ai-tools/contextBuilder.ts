@@ -155,7 +155,11 @@ export function buildAssistantContextSnapshot(
   });
   const includeWorkspaceDetails = queryIntent === 'workspace';
 
-  const countdownEntries = expandCountdownEntries(snapshot.countdownWidgets ?? [], now);
+  const countdownEntries = expandCountdownEntries(
+    snapshot.countdownWidgets ?? [],
+    now,
+    snapshot.countdownItems
+  );
 
   const rawProactiveSignals = buildProactiveContextSignals(snapshot, now, {
     assistantHistory: options?.assistantHistory,
@@ -333,11 +337,18 @@ export function buildAssistantContextSnapshot(
           .join('\n')
       : '（暂无备忘录）';
 
+  const carouselWidgetCount = (snapshot.countdownWidgets ?? []).filter(
+    (c) => c.data.mode === 'date' && !c.data.pinnedDateId
+  ).length;
   const countdownSummary =
     countdownEntries.length > 0
-      ? countdownEntries
-          .slice(0, 15)
-          .map((entry) => {
+      ? [
+          ...(carouselWidgetCount > 0
+            ? [
+                `（桌面现有 ${carouselWidgetCount} 个全部/轮播倒数日小组件，会自动轮播展示所有未单独固定的目标日）`,
+              ]
+            : []),
+          ...countdownEntries.slice(0, 15).map((entry) => {
             if (entry.mode === 'date') {
               const target = entry.targetDate || '';
               const leftText =
@@ -349,12 +360,20 @@ export function buildAssistantContextSnapshot(
                   ? `，就是今天`
                   : `，已过去${Math.abs(entry.daysLeft)}天`;
               const repeatTag = entry.repeat === 'yearly' ? '，每年重复' : '';
-              return `[${entry.refId}] ${entry.title} (目标日期: ${target || '未设置'}${repeatTag}${leftText})`;
+              const displayTag =
+                entry.desktopDisplay === 'pinned'
+                  ? '，桌面:独立固定小组件'
+                  : entry.desktopDisplay === 'carousel'
+                  ? '，桌面:在全部/轮播小组件内'
+                  : entry.desktopDisplay === 'none'
+                  ? '，桌面:未放置'
+                  : '';
+              return `[${entry.refId}] ${entry.title} (目标日期: ${target || '未设置'}${repeatTag}${leftText}${displayTag})`;
             }
             const mins = Math.round(Math.max(60, entry.durationSec ?? 1500) / 60);
             return `[${entry.refId}] ${entry.title} (计时器: ${mins}分钟)`;
-          })
-          .join('\n')
+          }),
+        ].join('\n')
       : '（暂无倒数日小组件）';
 
   return [

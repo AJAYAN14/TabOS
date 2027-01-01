@@ -2119,7 +2119,6 @@ export const TodoModal: React.FC<TodoModalProps> = ({
         <main className="relative flex min-w-0 flex-1 flex-col">
           <div className="flex items-center justify-between gap-3 px-6 pt-3.5 pb-1 shrink-0">
             <div
-              aria-hidden={sidebarOpen}
               inert={sidebarOpen}
               className={`flex shrink-0 items-center justify-end gap-2 overflow-hidden transition-[width,opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                 sidebarOpen

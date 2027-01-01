@@ -17,7 +17,7 @@ export const deAi: typeof zhAi = {
   translateErrorPermissionDenied: 'Host-Berechtigung für diesen API-Endpunkt verweigert',
   translateErrorUnauthorized: 'Ungültiger API Key oder nicht autorisiert',
   translateErrorRateLimited: 'Anfragelimit überschritten oder Kontingent erschöpft',
-  translateErrorNetwork: 'Anfrage fehlgeschlagen (evtl. blockiert CORS die Web-Vorschau; Chrome-Erweiterung empfohlen)',
+  translateErrorNetwork: 'Netzwerkanfrage fehlgeschlagen. Bitte Verbindung, Proxy-Einstellungen oder Endpunkt-URL prüfen (CORS kann die Web-Vorschau ebenfalls blockieren).',
   translateErrorApi: 'KI-Dienst hat einen Fehler gemeldet',
   translateErrorEmpty: 'Leere Antwort vom Modell',
   translateOpenFull: 'Erweitern',

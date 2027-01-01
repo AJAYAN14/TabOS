@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
   PanelLeft,
   Pause,
   Pin,
@@ -19,12 +20,14 @@ import type {
 } from '../../types';
 import { useT } from '../../i18n';
 import { useAppStore } from '../../store/useAppStore';
+import { useToastStore } from '../../store/useToastStore';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls, macFieldClass } from '../ui/Modal';
 import { CollapsibleSidebar } from '../ui/CollapsibleSidebar';
+import { ContextMenu, type ContextMenuEntry } from '../ui/ContextMenu';
 import { MacDatePicker, MacSelect } from '../ui/MacPickers';
 import { MAC_ROUNDED_FONT, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import {
@@ -32,15 +35,12 @@ import {
   COUNTDOWN_COLORS,
   HourglassGraphic,
   computeDaysDiff,
-  createCountdownDateId,
   formatMMSS,
-  getCountdownDateItems,
   getEffectiveRemainingSec,
   getOffsetDateString,
   getYearEndDateString,
   resolveCountdownCarouselIntervalSec,
   resolveEffectiveCountdownDate,
-  syncCountdownDatesPatch,
 } from '../widgets/CountdownWidget';
 
 const TIMER_PRESETS: Array<{ min: number; color: string }> = [
@@ -101,8 +101,8 @@ function computeYearProgress(dateStr: string): { year: number; dayOfYear: number
 
 interface CountdownModalProps {
   open: boolean;
-  data: CountdownWidgetData | null;
-  onUpdate: (patch: Partial<CountdownWidgetData>) => void;
+  data?: CountdownWidgetData | null;
+  onUpdate?: (patch: Partial<CountdownWidgetData>) => void;
   onClose: () => void;
   minimized?: boolean;
   onMinimizeWindow?: (dialogEl: HTMLDivElement | null, beforeMinimize?: () => void) => void;
@@ -126,6 +126,16 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
 }) => {
   const t = useT();
   const lang = useAppStore((s) => s.settings.lang);
+  const globalCountdownItems = useAppStore((s) => s.countdownItems);
+  const addCountdownItem = useAppStore((s) => s.addCountdownItem);
+  const updateCountdownItem = useAppStore((s) => s.updateCountdownItem);
+  const removeCountdownItem = useAppStore((s) => s.removeCountdownItem);
+  const reorderCountdownItems = useAppStore((s) => s.reorderCountdownItems);
+  const screens = useAppStore((s) => s.screens);
+  const updateScreenItem = useAppStore((s) => s.updateScreenItem);
+  const commitGridLayout = useAppStore((s) => s.commitGridLayout);
+  const addItemToActiveScreen = useAppStore((s) => s.addItemToActiveScreen);
+  const showToast = useToastStore((s) => s.showToast);
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
   const systemDark = useSystemDark();
@@ -142,16 +152,24 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
     data?.mode === 'date' ? 'date' : 'timer'
   );
   const [createOpen, setCreateOpen] = useState(false);
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const [selectedMultiIds, setSelectedMultiIds] = useState<string[]>([]);
   const [draftTitle, setDraftTitle] = useState('');
   const [draftDate, setDraftDate] = useState(() => getOffsetDateString(30));
   const [draftRepeat, setDraftRepeat] = useState<CountdownRepeat>('none');
   const [draftColor, setDraftColor] = useState(COUNTDOWN_COLORS[0]);
+  const [contextMenu, setContextMenu] = useState<{
+    itemId: string;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const draftTitleInputRef = useRef<HTMLInputElement | null>(null);
 
+  const hasWidget = Boolean(data && onUpdate);
   const desktopMode: CountdownMode = data?.mode === 'date' ? 'date' : 'timer';
-  const effectiveMode: CountdownMode = activeTab;
+  const effectiveMode: CountdownMode = hasWidget ? activeTab : 'date';
   const isRunning =
     open &&
     data?.status === 'running' &&
@@ -203,6 +221,9 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
       setSearchOpen(false);
       setSearchQuery('');
       setCreateOpen(false);
+      setMultiSelectMode(false);
+      setSelectedMultiIds([]);
+      setContextMenu(null);
       return;
     }
     if (minimizedRef.current) return;
@@ -229,6 +250,9 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
       if (e.key !== 'Escape' || hiddenForGenieRef.current) return;
       if (createOpen) {
         setCreateOpen(false);
+      } else if (multiSelectMode) {
+        setMultiSelectMode(false);
+        setSelectedMultiIds([]);
       } else if (searchOpen || searchQuery) {
         setSearchQuery('');
         setSearchOpen(false);
@@ -238,12 +262,11 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, createOpen, searchOpen, searchQuery, requestClose, hiddenForGenieRef]);
+  }, [open, createOpen, multiSelectMode, searchOpen, searchQuery, requestClose, hiddenForGenieRef]);
 
   const dateItems = useMemo(() => {
-    if (!data) return [];
-    return getCountdownDateItems(data, t.countdownDefaultDateTitle);
-  }, [data, t.countdownDefaultDateTitle]);
+    return globalCountdownItems ?? [];
+  }, [globalCountdownItems]);
 
   const filteredDateItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -257,11 +280,21 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
       : indexed;
 
     if (sortMode === 'default') {
-      return filtered.map(({ item }) => item);
+      return [...filtered]
+        .sort((a, b) => {
+          const pa = a.item.pinned ? 1 : 0;
+          const pb = b.item.pinned ? 1 : 0;
+          if (pa !== pb) return pb - pa;
+          return a.originalIndex - b.originalIndex;
+        })
+        .map(({ item }) => item);
     }
 
     const now = new Date(nowMs);
     const sorted = [...filtered].sort((a, b) => {
+      const pa = a.item.pinned ? 1 : 0;
+      const pb = b.item.pinned ? 1 : 0;
+      if (pa !== pb) return pb - pa;
       if (sortMode === 'newest' || sortMode === 'oldest') {
         const ta = getCountdownCreatedOrder(a.item, a.originalIndex);
         const tb = getCountdownCreatedOrder(b.item, b.originalIndex);
@@ -291,30 +324,31 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
     return sorted.map(({ item }) => item);
   }, [dateItems, searchQuery, sortMode, nowMs, lang, t.countdownDefaultDateTitle]);
 
-  if (!open || !data || isDormantMinimized) return null;
+  if (!open || isDormantMinimized) return null;
 
-  const selectedIndex = Math.max(
-    0,
-    dateItems.findIndex((item) => item.id === selectedDateId)
-  );
-  const activeDateItem = dateItems[selectedIndex];
+  const selectedIndex =
+    dateItems.length > 0
+      ? Math.max(0, dateItems.findIndex((item) => item.id === selectedDateId))
+      : -1;
+  const activeDateItem: CountdownDateItem | undefined =
+    selectedIndex >= 0 ? dateItems[selectedIndex] : undefined;
   const accent =
     effectiveMode === 'date'
-      ? activeDateItem.accentColor || data.accentColor || COUNTDOWN_COLORS[0]
-      : data.accentColor || COUNTDOWN_COLORS[0];
+      ? activeDateItem?.accentColor || data?.accentColor || COUNTDOWN_COLORS[0]
+      : data?.accentColor || COUNTDOWN_COLORS[0];
 
-  const totalSec = Math.max(60, data.durationSec ?? 1500);
-  const remainingSec = getEffectiveRemainingSec(data, nowMs);
+  const totalSec = Math.max(60, data?.durationSec ?? 1500);
+  const remainingSec = data ? getEffectiveRemainingSec(data, nowMs) : totalSec;
   const nowDate = new Date(nowMs);
-  const rawTargetStr = activeDateItem.targetDate || getOffsetDateString(30);
+  const rawTargetStr = activeDateItem?.targetDate || getOffsetDateString(30);
   const targetStr =
-    resolveEffectiveCountdownDate(rawTargetStr, activeDateItem.repeat, nowDate) || rawTargetStr;
+    resolveEffectiveCountdownDate(rawTargetStr, activeDateItem?.repeat, nowDate) || rawTargetStr;
   const isLeapDayAnchor = rawTargetStr.endsWith('-02-29');
   const diffDays = computeDaysDiff(targetStr, nowDate);
   const yearInfo = computeYearProgress(targetStr);
   const elapsedProgress =
     totalSec > 0
-      ? isRunning && typeof data.endTime === 'number'
+      ? isRunning && typeof data?.endTime === 'number'
         ? Math.max(0, Math.min(1, 1 - (data.endTime - nowMs) / (totalSec * 1000)))
         : Math.max(0, Math.min(1, 1 - remainingSec / totalSec))
       : 1;
@@ -336,15 +370,9 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
   const accentBlueClass = systemDark ? 'bg-[#0a84ff]' : 'bg-[#007aff]';
   const heroBg = HERO_GRADIENTS[accent] || accent;
 
-  const commitDateItems = (nextItems: CountdownDateItem[]) => {
-    onUpdate(syncCountdownDatesPatch(nextItems));
-  };
-
   const updateActiveDateItem = (patch: Partial<CountdownDateItem>) => {
-    const nextItems = dateItems.map((item, idx) =>
-      idx === selectedIndex ? { ...item, ...patch } : item
-    );
-    commitDateItems(nextItems);
+    if (!activeDateItem) return;
+    updateCountdownItem(activeDateItem.id, patch);
   };
 
   const handleOpenCreateModal = () => {
@@ -364,46 +392,284 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
       draftTitleInputRef.current?.focus();
       return;
     }
-    const newItem: CountdownDateItem = {
-      id: createCountdownDateId(),
+    const createdId = addCountdownItem({
       title: trimmed,
       targetDate: draftDate || getOffsetDateString(30),
       accentColor: draftColor,
       repeat: draftRepeat,
-    };
-    const nextItems = [...dateItems, newItem];
-    commitDateItems(nextItems);
-    setSelectedDateId(newItem.id);
+    });
+    if (createdId) {
+      setSelectedDateId(createdId);
+    }
     setSearchQuery('');
     setSearchOpen(false);
     setCreateOpen(false);
   };
 
   const handleDeleteDateItem = (id: string) => {
-    if (dateItems.length <= 1) return;
-    const nextItems = dateItems.filter((item) => item.id !== id);
-    commitDateItems(nextItems);
-    if (activeDateItem.id === id) {
-      setSelectedDateId(nextItems[0]?.id ?? null);
+    const remaining = dateItems.filter((item) => item.id !== id);
+    removeCountdownItem(id);
+    setSelectedMultiIds((prev) => prev.filter((itemId) => itemId !== id));
+    if (activeDateItem?.id === id) {
+      setSelectedDateId(remaining[0]?.id ?? null);
     }
   };
 
-  const handlePinDateFirst = (id: string) => {
-    const idx = dateItems.findIndex((item) => item.id === id);
-    if (idx <= 0) return;
-    const target = dateItems[idx];
-    const nextItems = [target, ...dateItems.slice(0, idx), ...dateItems.slice(idx + 1)];
-    commitDateItems(nextItems);
-    setSelectedDateId(target.id);
+  const handleTogglePinDate = (id: string) => {
+    const target = dateItems.find((item) => item.id === id);
+    if (!target) return;
+    const nextPinned = !target.pinned;
+    updateCountdownItem(id, { pinned: nextPinned });
+    if (nextPinned) {
+      const orderedIds = [
+        id,
+        ...dateItems.filter((item) => item.id !== id).map((item) => item.id),
+      ];
+      reorderCountdownItems(orderedIds);
+    }
+    setSelectedDateId(id);
   };
 
+  const handleAddPinnedWidgetToDesktop = (
+    item: CountdownDateItem,
+    w: number,
+    h: number
+  ) => {
+    addItemToActiveScreen(
+      {
+        type: 'countdown',
+        mode: 'date',
+        title: item.title || t.countdownDefaultDateTitle,
+        targetDate: item.targetDate || getOffsetDateString(30),
+        accentColor: item.accentColor || COUNTDOWN_COLORS[0],
+        repeat: item.repeat === 'yearly' ? 'yearly' : 'none',
+        pinnedDateId: item.id,
+      },
+      w,
+      h
+    );
+    showToast({
+      message: t.countdownAddedToDesktop.replace(
+        '{title}',
+        item.title || t.countdownDefaultDateTitle
+      ),
+      variant: 'success',
+    });
+  };
+
+  const canDetachCountdownToWidget = (itemId: string): boolean => {
+    let alreadyPinned = false;
+    let hasSharedCarousel = false;
+
+    for (const screen of screens) {
+      for (const layoutItem of screen.layout) {
+        const candidates =
+          layoutItem.data.type === 'countdown'
+            ? [layoutItem.data]
+            : layoutItem.data.type === 'stack'
+            ? layoutItem.data.items.filter(
+                (child): child is CountdownWidgetData => child.type === 'countdown'
+              )
+            : [];
+        for (const cw of candidates) {
+          if (cw.mode !== 'date') continue;
+          if (cw.pinnedDateId === itemId) {
+            alreadyPinned = true;
+            continue;
+          }
+          if (cw.pinnedDateId) continue;
+          const excluded = Array.isArray(cw.excludedDateIds) ? cw.excludedDateIds : [];
+          if (excluded.includes(itemId)) continue;
+          const visibleCount = dateItems.filter((d) => !excluded.includes(d.id)).length;
+          if (visibleCount >= 2) {
+            hasSharedCarousel = true;
+          }
+        }
+      }
+    }
+
+    return !alreadyPinned && hasSharedCarousel;
+  };
+
+  const handleDetachCountdownToWidget = (item: CountdownDateItem) => {
+    for (const screen of screens) {
+      let stackChanged = false;
+      const nextLayout = screen.layout.map((layoutItem) => {
+        if (layoutItem.data.type === 'countdown') {
+          if (layoutItem.data.mode !== 'date' || layoutItem.data.pinnedDateId) {
+            return layoutItem;
+          }
+          const prevExcluded = Array.isArray(layoutItem.data.excludedDateIds)
+            ? layoutItem.data.excludedDateIds
+            : [];
+          if (!prevExcluded.includes(item.id)) {
+            updateScreenItem(screen.id, layoutItem.id, {
+              excludedDateIds: [...prevExcluded, item.id],
+            });
+          }
+          return layoutItem;
+        }
+        if (layoutItem.data.type === 'stack') {
+          let itemChanged = false;
+          const nextItems = layoutItem.data.items.map((child) => {
+            if (child.type !== 'countdown' || child.mode !== 'date' || child.pinnedDateId) {
+              return child;
+            }
+            const prevExcluded = Array.isArray(child.excludedDateIds)
+              ? child.excludedDateIds
+              : [];
+            if (prevExcluded.includes(item.id)) return child;
+            itemChanged = true;
+            return { ...child, excludedDateIds: [...prevExcluded, item.id] };
+          });
+          if (itemChanged) {
+            stackChanged = true;
+            return { ...layoutItem, data: { ...layoutItem.data, items: nextItems } };
+          }
+        }
+        return layoutItem;
+      });
+      if (stackChanged) {
+        commitGridLayout(screen.id, nextLayout);
+      }
+    }
+
+    addItemToActiveScreen(
+      {
+        type: 'countdown',
+        mode: 'date',
+        title: item.title || t.countdownDefaultDateTitle,
+        targetDate: item.targetDate || getOffsetDateString(30),
+        accentColor: item.accentColor || COUNTDOWN_COLORS[0],
+        repeat: item.repeat === 'yearly' ? 'yearly' : 'none',
+        pinnedDateId: item.id,
+      },
+      2,
+      2
+    );
+    showToast({
+      message: t.countdownDetachedToWidget.replace(
+        '{title}',
+        item.title || t.countdownDefaultDateTitle
+      ),
+      variant: 'success',
+    });
+  };
+
+  const handleToggleMultiSelectItem = (id: string) => {
+    setSelectedMultiIds((prev) =>
+      prev.includes(id) ? prev.filter((itemId) => itemId !== id) : [...prev, id]
+    );
+  };
+
+  const handleToggleSelectAllMulti = () => {
+    const visibleIds = filteredDateItems.map((item) => item.id);
+    if (visibleIds.length === 0) return;
+    const allSelected = visibleIds.every((id) => selectedMultiIds.includes(id));
+    if (allSelected) {
+      setSelectedMultiIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedMultiIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const isAllVisibleSelected =
+    filteredDateItems.length > 0 &&
+    filteredDateItems.every((item) => selectedMultiIds.includes(item.id));
+
+  const handleExitMultiSelect = () => {
+    setMultiSelectMode(false);
+    setSelectedMultiIds([]);
+  };
+
+  const handleMergeSelectedToCarousel = () => {
+    const validSelected = dateItems.filter((item) => selectedMultiIds.includes(item.id));
+    if (validSelected.length < 2) return;
+    const selectedSet = new Set(validSelected.map((item) => item.id));
+    const excludedDateIds = dateItems
+      .filter((item) => !selectedSet.has(item.id))
+      .map((item) => item.id);
+    const primary = validSelected[0];
+
+    addItemToActiveScreen(
+      {
+        type: 'countdown',
+        mode: 'date',
+        title: primary.title || t.countdownDefaultDateTitle,
+        targetDate: primary.targetDate || getOffsetDateString(30),
+        accentColor: primary.accentColor || COUNTDOWN_COLORS[0],
+        repeat: primary.repeat === 'yearly' ? 'yearly' : 'none',
+        autoCarousel: true,
+        ...(excludedDateIds.length > 0 ? { excludedDateIds } : {}),
+      },
+      2,
+      2
+    );
+    handleExitMultiSelect();
+    showToast({
+      message: t.countdownMergedToCarousel.replace('{count}', String(validSelected.length)),
+      variant: 'success',
+    });
+  };
+
+  const contextMenuItem = contextMenu
+    ? dateItems.find((d) => d.id === contextMenu.itemId)
+    : undefined;
+  const contextMenuEntries: ContextMenuEntry[] = contextMenuItem
+    ? [
+        {
+          key: 'pin-toggle',
+          label: contextMenuItem.pinned ? t.countdownUnpin : t.countdownPinFirst,
+          onClick: () => handleTogglePinDate(contextMenuItem.id),
+        },
+        ...(canDetachCountdownToWidget(contextMenuItem.id)
+          ? [
+              {
+                key: 'detach-widget',
+                label: t.countdownDetachToWidget,
+                onClick: () => handleDetachCountdownToWidget(contextMenuItem),
+              },
+            ]
+          : []),
+        ...(dateItems.length >= 2
+          ? [
+              {
+                key: 'select-item',
+                label: t.countdownSelectItem,
+                onClick: () => {
+                  setMultiSelectMode(true);
+                  setSelectedMultiIds([contextMenuItem.id]);
+                },
+              },
+            ]
+          : []),
+        {
+          key: 'add-desktop-2x2',
+          label: t.countdownAddToDesktopSmall,
+          onClick: () => handleAddPinnedWidgetToDesktop(contextMenuItem, 2, 2),
+        },
+        {
+          key: 'add-desktop-4x2',
+          label: t.countdownAddToDesktopMedium,
+          onClick: () => handleAddPinnedWidgetToDesktop(contextMenuItem, 4, 2),
+        },
+        { key: 'sep-delete', separator: true },
+        {
+          key: 'delete',
+          label: t.countdownDeleteDate,
+          danger: true,
+          onClick: () => handleDeleteDateItem(contextMenuItem.id),
+        },
+      ]
+    : [];
+
   const switchMode = (nextMode: CountdownMode) => {
-    if (nextMode === effectiveMode) return;
+    if (!hasWidget || nextMode === effectiveMode) return;
     setActiveTab(nextMode);
   };
 
   const handleSetDesktopMode = (targetMode: CountdownMode) => {
-    if (targetMode === desktopMode) return;
+    if (!data || !onUpdate || targetMode === desktopMode) return;
     if (targetMode === 'date') {
       onUpdate({
         mode: 'date',
@@ -426,6 +692,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
   };
 
   const applyTimerMinutes = (minutes: number, color?: string) => {
+    if (!onUpdate) return;
     const safeMin = Math.max(1, Math.min(180, Math.round(minutes)));
     const sec = safeMin * 60;
     onUpdate({
@@ -438,6 +705,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
   };
 
   const handleToggleTimer = () => {
+    if (!onUpdate) return;
     if (isRunning) {
       onUpdate({ status: 'paused', remainingSec, endTime: null });
     } else {
@@ -451,12 +719,13 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
   };
 
   const handleResetTimer = () => {
+    if (!onUpdate) return;
     onUpdate({ status: 'idle', remainingSec: totalSec, endTime: null });
   };
 
   const dateMetaParts = [targetStr];
-  if (activeDateItem.repeat === 'yearly') dateMetaParts.push(t.countdownRepeatYearly);
-  if (selectedIndex === 0) {
+  if (activeDateItem?.repeat === 'yearly') dateMetaParts.push(t.countdownRepeatYearly);
+  if (activeDateItem?.pinned) {
     dateMetaParts.push(t.countdownPinned);
   }
 
@@ -520,21 +789,41 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                       <span className={`text-[11px] font-semibold ${mutedTextClass}`}>
                         {t.countdownSortLabel}
                       </span>
-                      <MacSelect<CountdownDateSortMode>
-                        value={sortMode}
-                        onChange={setSortMode}
-                        dark={systemDark}
-                        size="xs"
-                        ariaLabel={t.countdownSortAriaLabel}
-                        options={[
-                          { value: 'default', label: t.countdownSortDefault },
-                          { value: 'soonest', label: t.countdownSortSoonest },
-                          { value: 'latest', label: t.countdownSortLatest },
-                          { value: 'newest', label: t.countdownSortNewest },
-                          { value: 'oldest', label: t.countdownSortOldest },
-                          { value: 'title', label: t.countdownSortTitle },
-                        ]}
-                      />
+                      <div className="flex items-center gap-1.5">
+                        {dateItems.length >= 2 && !multiSelectMode && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMultiSelectMode(true);
+                              setSelectedMultiIds(
+                                activeDateItem ? [activeDateItem.id] : []
+                              );
+                            }}
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                              systemDark
+                                ? 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14]'
+                                : 'bg-black/[0.05] text-[#3a3a3c] hover:bg-black/[0.09]'
+                            }`}
+                          >
+                            {t.countdownMultiSelect}
+                          </button>
+                        )}
+                        <MacSelect<CountdownDateSortMode>
+                          value={sortMode}
+                          onChange={setSortMode}
+                          dark={systemDark}
+                          size="xs"
+                          ariaLabel={t.countdownSortAriaLabel}
+                          options={[
+                            { value: 'default', label: t.countdownSortDefault },
+                            { value: 'soonest', label: t.countdownSortSoonest },
+                            { value: 'latest', label: t.countdownSortLatest },
+                            { value: 'newest', label: t.countdownSortNewest },
+                            { value: 'oldest', label: t.countdownSortOldest },
+                            { value: 'title', label: t.countdownSortTitle },
+                          ]}
+                        />
+                      </div>
                     </div>
                     {filteredDateItems.length === 0 ? (
                       <div className={`py-10 text-center text-[12px] ${mutedTextClass}`}>
@@ -543,7 +832,10 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                     ) : (
                       filteredDateItems.map((item) => {
                       const realIdx = dateItems.findIndex((d) => d.id === item.id);
-                      const selected = realIdx === selectedIndex;
+                      const isMultiChecked = selectedMultiIds.includes(item.id);
+                      const selected = multiSelectMode
+                        ? isMultiChecked
+                        : realIdx === selectedIndex;
                       const itemEffectiveDate =
                         resolveEffectiveCountdownDate(item.targetDate, item.repeat, nowDate) ||
                         item.targetDate;
@@ -557,7 +849,23 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                         <button
                           key={item.id}
                           type="button"
-                          onClick={() => setSelectedDateId(item.id)}
+                          onClick={() => {
+                            if (multiSelectMode) {
+                              handleToggleMultiSelectItem(item.id);
+                            } else {
+                              setSelectedDateId(item.id);
+                            }
+                          }}
+                          onContextMenu={(e) => {
+                            if (multiSelectMode) return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setContextMenu({
+                              itemId: item.id,
+                              x: e.clientX,
+                              y: e.clientY,
+                            });
+                          }}
                           className={`w-full rounded-[11px] px-3 py-2.5 text-left transition cursor-pointer ${
                             selected
                               ? selectedRowClass
@@ -568,6 +876,19 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex min-w-0 items-center gap-2">
+                              {multiSelectMode && (
+                                <span
+                                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition ${
+                                    isMultiChecked
+                                      ? `${accentBlueClass} border-transparent text-white`
+                                      : systemDark
+                                      ? 'border-white/30 bg-white/[0.04]'
+                                      : 'border-black/20 bg-white'
+                                  }`}
+                                >
+                                  {isMultiChecked && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                                </span>
+                              )}
                               <span
                                 className="h-2.5 w-2.5 shrink-0 rounded-full"
                                 style={{ backgroundColor: itemColor }}
@@ -586,11 +907,13 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                             </span>
                           </div>
                           <div
-                            className={`mt-1 flex items-center justify-between pl-[18px] text-[11px] tabular-nums ${mutedTextClass}`}
+                            className={`mt-1 flex items-center justify-between ${
+                              multiSelectMode ? 'pl-[42px]' : 'pl-[18px]'
+                            } text-[11px] tabular-nums ${mutedTextClass}`}
                           >
                             <span>{itemEffectiveDate}</span>
                             <span>
-                              {realIdx === 0
+                              {item.pinned
                                 ? t.countdownPinned
                                 : item.repeat === 'yearly'
                                 ? t.countdownYearly
@@ -650,7 +973,50 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
 
               <div className={`border-t px-3.5 py-2.5 shrink-0 ${borderClass}`}>
                 {effectiveMode === 'date' ? (
-                  dateItems.length > 1 ? (
+                  multiSelectMode ? (
+                    <div className="space-y-1.5">
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={handleToggleSelectAllMulti}
+                          className={`rounded-[9px] py-1.5 text-[12px] font-semibold transition cursor-pointer ${
+                            systemDark
+                              ? 'bg-[#0a84ff]/20 text-[#64a8ff] hover:bg-[#0a84ff]/28'
+                              : 'bg-[#007aff]/12 text-[#007aff] hover:bg-[#007aff]/18'
+                          }`}
+                        >
+                          {isAllVisibleSelected
+                            ? t.countdownDeselectAll
+                            : t.countdownSelectAll}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleExitMultiSelect}
+                          className={`rounded-[9px] py-1.5 text-[12px] font-semibold transition cursor-pointer ${
+                            systemDark
+                              ? 'bg-white/[0.08] text-white/82 hover:bg-white/[0.14]'
+                              : 'bg-black/[0.06] text-[#3a3a3c] hover:bg-black/[0.1]'
+                          }`}
+                        >
+                          {t.countdownMultiSelectCancel}
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={selectedMultiIds.length < 2}
+                        onClick={handleMergeSelectedToCarousel}
+                        className={`w-full rounded-[9px] py-1.5 text-[12px] font-semibold transition ${
+                          selectedMultiIds.length >= 2
+                            ? `${accentBlueClass} text-white hover:opacity-92 cursor-pointer`
+                            : systemDark
+                            ? 'bg-white/[0.08] text-white/35 cursor-not-allowed'
+                            : 'bg-black/[0.06] text-black/30 cursor-not-allowed'
+                        }`}
+                      >
+                        {t.countdownMergeToCarousel}
+                      </button>
+                    </div>
+                  ) : hasWidget && data && onUpdate && dateItems.length > 1 ? (
                     <div className="space-y-2 text-[11.5px]">
                       <div className="flex items-center justify-between">
                         <span className={`font-medium ${secondaryTextClass}`}>
@@ -715,7 +1081,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                     <span className={`font-medium ${secondaryTextClass}`}>
                       {isRunning
                         ? t.countdownStatusRunning
-                        : data.status === 'paused'
+                        : data?.status === 'paused'
                         ? t.countdownStatusPaused
                         : t.countdownStatusReady}
                     </span>
@@ -728,7 +1094,6 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
             <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-[14px] pb-1 shrink-0 select-none">
               <div className="flex items-center gap-2">
                 <div
-                  aria-hidden={sidebarOpen}
                   inert={sidebarOpen}
                   className={`flex shrink-0 items-center justify-end overflow-hidden transition-[width,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                     sidebarOpen
@@ -738,7 +1103,10 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                 >
                   <button
                     type="button"
-                    onClick={() => setSidebarOpen(true)}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      setSidebarOpen(true);
+                    }}
                     aria-label={t.countdownShowSidebar}
                     title={t.countdownShowSidebar}
                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${flatControlPillClass}`}
@@ -869,23 +1237,40 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                     : `${Math.round(totalSec / 60)} ${t.countdownMinutes}`}
                 </span>
               </div>
-              {effectiveMode !== desktopMode ? (
-                <button
-                  type="button"
-                  onClick={() => handleSetDesktopMode(effectiveMode)}
-                  className={`rounded-full px-3 py-1 text-[11.5px] font-medium transition active:scale-[0.97] cursor-pointer ${flatControlPillClass}`}
-                >
-                  {t.countdownShowOnDesktop}
-                </button>
-              ) : (
-                <span className={`text-[11.5px] font-medium ${mutedTextClass}`}>
-                  {t.countdownActiveOnDesktop}
-                </span>
+              {hasWidget && (
+                effectiveMode !== desktopMode ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSetDesktopMode(effectiveMode)}
+                    className={`rounded-full px-3 py-1 text-[11.5px] font-medium transition active:scale-[0.97] cursor-pointer ${flatControlPillClass}`}
+                  >
+                    {t.countdownShowOnDesktop}
+                  </button>
+                ) : (
+                  <span className={`text-[11.5px] font-medium ${mutedTextClass}`}>
+                    {t.countdownActiveOnDesktop}
+                  </span>
+                )
               )}
             </div>
 
             <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-4">
               {effectiveMode === 'date' ? (
+                !activeDateItem ? (
+                  <div className="mx-auto my-auto flex flex-col items-center gap-4 text-center">
+                    <div className={`text-[14px] font-medium ${mutedTextClass}`}>
+                      {t.countdownNoMatchingDates}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleOpenCreateModal}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-[13px] font-semibold text-white transition active:scale-[0.97] cursor-pointer ${accentBlueClass}`}
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{t.countdownAddDate}</span>
+                    </button>
+                  </div>
+                ) : (
                 <div className="mx-auto my-auto w-full max-w-[490px] space-y-5">
                   <div
                     className="rounded-[18px] px-6 py-6 text-white"
@@ -1081,36 +1466,29 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                   <div className="flex items-center justify-between">
                     <button
                       type="button"
-                      disabled={selectedIndex === 0}
-                      onClick={() => handlePinDateFirst(activeDateItem.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-semibold transition ${
-                        selectedIndex === 0
-                          ? `opacity-45 cursor-default ${selectedRowClass}`
-                          : `${selectedRowClass} cursor-pointer active:scale-[0.97]`
-                      } ${systemDark ? 'text-[#64d2ff]' : 'text-[#007aff]'}`}
+                      onClick={() => handleTogglePinDate(activeDateItem.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-semibold transition cursor-pointer active:scale-[0.97] ${selectedRowClass} ${
+                        systemDark ? 'text-[#64d2ff]' : 'text-[#007aff]'
+                      }`}
                     >
                       <Pin className="h-3.5 w-3.5" />
                       <span>
-                        {selectedIndex === 0
-                          ? t.countdownPinnedFirst
+                        {activeDateItem.pinned
+                          ? t.countdownUnpin
                           : t.countdownPinFirst}
                       </span>
                     </button>
                     <button
                       type="button"
-                      disabled={dateItems.length <= 1}
                       onClick={() => handleDeleteDateItem(activeDateItem.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium text-[#ff3b30] transition ${
-                        dateItems.length <= 1
-                          ? 'opacity-35 cursor-default'
-                          : 'hover:bg-[#ff3b30]/10 cursor-pointer active:scale-[0.97]'
-                      }`}
+                      className="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium text-[#ff3b30] transition hover:bg-[#ff3b30]/10 cursor-pointer active:scale-[0.97]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       <span>{t.countdownDeleteDate}</span>
                     </button>
                   </div>
                 </div>
+                )
               ) : (
                 <div className="mx-auto my-auto flex w-full max-w-[440px] flex-col items-center space-y-6">
                   <div className="flex flex-col items-center gap-4 pt-1">
@@ -1142,7 +1520,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                         {formatMMSS(remainingSec)}
                       </span>
                       <span className={`text-[12.5px] font-medium ${mutedTextClass}`}>
-                        {data.title || t.countdownDefaultTimerTitle}
+                        {data?.title || t.countdownDefaultTimerTitle}
                       </span>
                     </div>
                   </div>
@@ -1162,7 +1540,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                       ) : (
                         <>
                           <Play className="h-4 w-4 fill-current" />
-                          <span>{data.status === 'paused' ? t.countdownResume : t.countdownStart}</span>
+                          <span>{data?.status === 'paused' ? t.countdownResume : t.countdownStart}</span>
                         </>
                       )}
                     </button>
@@ -1231,8 +1609,8 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                       </label>
                       <input
                         type="text"
-                        value={data.title}
-                        onChange={(e) => onUpdate({ title: e.target.value })}
+                        value={data?.title ?? ''}
+                        onChange={(e) => onUpdate?.({ title: e.target.value })}
                         placeholder={t.countdownDefaultTimerTitle}
                         className={`w-full max-w-[230px] px-2.5 py-1 text-right text-[12.5px] ${macFieldClass(systemDark)}`}
                       />
@@ -1247,7 +1625,7 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
                           <button
                             key={color}
                             type="button"
-                            onClick={() => onUpdate({ accentColor: color })}
+                            onClick={() => onUpdate?.({ accentColor: color })}
                             aria-label={color}
                             className={`h-5 w-5 rounded-full transition active:scale-95 cursor-pointer ${
                               accent === color
@@ -1461,6 +1839,15 @@ export const CountdownModal: React.FC<CountdownModalProps> = ({
           )}
         </div>
       </div>
+      {contextMenu && contextMenuItem && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          isDark={systemDark}
+          entries={contextMenuEntries}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
     </div>
   );
 };

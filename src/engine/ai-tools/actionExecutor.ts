@@ -106,6 +106,11 @@ export type AiActionStoreDeps = Pick<
       | 'renameNoteFolder'
       | 'removeNoteFolder'
       | 'restoreNoteFolderSnapshot'
+      | 'countdownItems'
+      | 'addCountdownItem'
+      | 'updateCountdownItem'
+      | 'removeCountdownItem'
+      | 'restoreCountdownItem'
     >
   > & {
     standaloneCalculatorData?: CalculatorWidgetData;
@@ -2134,6 +2139,93 @@ export function executeProposedAction(
       if (p.mode !== 'timer') {
         const targetDate = DATE_RE.test(p.targetDate) ? p.targetDate : getLocalDateKey();
         const repeat: 'none' | 'yearly' = p.repeat === 'yearly' ? 'yearly' : 'none';
+        if (store.addCountdownItem) {
+          const createdId = store.addCountdownItem({
+            title: cleanTitle,
+            targetDate,
+            accentColor,
+            repeat,
+          });
+          if (!createdId) {
+            return { ok: false, error: '倒数日添加失败' };
+          }
+          if (p.pinToDesktop && store.addItemToActiveScreen) {
+            const carouselPatches: Array<{
+              screenId: string;
+              itemId: string;
+              stackIndex?: number;
+              previousData: CountdownWidgetData;
+            }> = [];
+            const latestForExclude = getLatestStore ? getLatestStore() : store;
+            const currentCountdowns = collectCountdownWidgets(latestForExclude.screens ?? []);
+            for (const cw of currentCountdowns) {
+              if (cw.data.mode !== 'date' || cw.data.pinnedDateId) continue;
+              const prevExcluded = Array.isArray(cw.data.excludedDateIds)
+                ? cw.data.excludedDateIds
+                : [];
+              if (prevExcluded.includes(createdId)) continue;
+              const nextExcluded = [...prevExcluded, createdId];
+              const sc = (latestForExclude.screens ?? []).find((s) => s.id === cw.screenId);
+              const it = sc?.layout.find((l) => l.id === cw.itemId);
+              if (!sc || !it) continue;
+              if (typeof cw.stackIndex === 'number') {
+                if (it.data.type !== 'stack' || !store.commitGridLayout) continue;
+                carouselPatches.push({
+                  screenId: sc.id,
+                  itemId: it.id,
+                  stackIndex: cw.stackIndex,
+                  previousData: structuredClone(cw.data),
+                });
+                const nextItems = it.data.items.map((child, idx) =>
+                  idx === cw.stackIndex && child.type === 'countdown'
+                    ? { ...child, excludedDateIds: nextExcluded }
+                    : child
+                );
+                const nextLayout = sc.layout.map((l) =>
+                  l.id === it.id && l.data.type === 'stack'
+                    ? { ...l, data: { ...l.data, items: nextItems } }
+                    : l
+                );
+                store.commitGridLayout(sc.id, nextLayout);
+              } else if (store.updateScreenItem) {
+                carouselPatches.push({
+                  screenId: sc.id,
+                  itemId: it.id,
+                  previousData: structuredClone(cw.data),
+                });
+                store.updateScreenItem(sc.id, it.id, { excludedDateIds: nextExcluded });
+              }
+            }
+
+            const w = Math.max(1, Math.min(4, Math.round(p.width ?? 2)));
+            const h = Math.max(1, Math.min(4, Math.round(p.height ?? 2)));
+            const pinnedData: CountdownWidgetData = {
+              type: 'countdown',
+              mode: 'date',
+              title: cleanTitle,
+              targetDate,
+              accentColor,
+              repeat,
+              pinnedDateId: createdId,
+            };
+            store.addItemToActiveScreen(pinnedData, w, h);
+            return {
+              ok: true,
+              undoData: {
+                type: 'remove_created_countdown_item',
+                itemId: createdId,
+                ...(carouselPatches.length > 0 ? { carouselPatches } : {}),
+              },
+            };
+          }
+          return {
+            ok: true,
+            undoData: {
+              type: 'remove_created_countdown_item',
+              itemId: createdId,
+            },
+          };
+        }
         const newDateItem = {
           id: createCountdownDateItemId(),
           title: cleanTitle,
@@ -2218,7 +2310,7 @@ export function executeProposedAction(
           repeat,
           dates: [newDateItem],
         };
-        const added = store.addItemToActiveScreen(data, 1, 1);
+        const added = store.addItemToActiveScreen(data, 2, 2);
         if (!added) {
           return { ok: false, error: '倒数日小组件添加失败' };
         }
@@ -2255,7 +2347,7 @@ export function executeProposedAction(
         endTime: null,
         status: 'idle',
       };
-      const added = store.addItemToActiveScreen(data, 1, 1);
+      const added = store.addItemToActiveScreen(data, 2, 2);
       if (!added) {
         return { ok: false, error: '倒数日小组件添加失败' };
       }
@@ -2275,6 +2367,31 @@ export function executeProposedAction(
 
     case 'update_countdown': {
       const p = action.payload;
+      if (p.dateItemId && store.updateCountdownItem && Array.isArray(store.countdownItems)) {
+        const existingGlobal = store.countdownItems.find((d) => d.id === p.dateItemId);
+        if (existingGlobal) {
+          const prevSnapshot = structuredClone(existingGlobal);
+          store.updateCountdownItem(existingGlobal.id, {
+            title: p.title.trim() || existingGlobal.title,
+            targetDate: DATE_RE.test(p.targetDate) ? p.targetDate : existingGlobal.targetDate,
+            accentColor: normalizeHexColor(p.accentColor, existingGlobal.accentColor || '#007aff'),
+            repeat:
+              p.repeat === 'yearly'
+                ? 'yearly'
+                : p.repeat === 'none'
+                ? 'none'
+                : existingGlobal.repeat,
+          });
+          return {
+            ok: true,
+            undoData: {
+              type: 'restore_updated_countdown_item',
+              itemId: existingGlobal.id,
+              previousItem: prevSnapshot,
+            },
+          };
+        }
+      }
       const screens = store.screens ?? [];
       const screen = screens.find((sc) => sc.id === p.screenId);
       const item = screen?.layout.find((it) => it.id === p.itemId);
@@ -2364,6 +2481,22 @@ export function executeProposedAction(
 
     case 'delete_countdown': {
       const p = action.payload;
+      if (p.dateItemId && store.removeCountdownItem && Array.isArray(store.countdownItems)) {
+        const existingIdx = store.countdownItems.findIndex((d) => d.id === p.dateItemId);
+        if (existingIdx >= 0) {
+          const removed = store.removeCountdownItem(p.dateItemId);
+          if (removed) {
+            return {
+              ok: true,
+              undoData: {
+                type: 'restore_deleted_countdown_item',
+                previousItem: removed,
+                index: existingIdx,
+              },
+            };
+          }
+        }
+      }
       const screens = store.screens ?? [];
       const screen = screens.find((sc) => sc.id === p.screenId);
       const item = screen?.layout.find((it) => it.id === p.itemId);
@@ -2484,6 +2617,140 @@ export function executeProposedAction(
           previousItem,
         },
       };
+    }
+
+    case 'pin_countdown_widget': {
+      const p = action.payload;
+      const allScreens = store.screens ?? [];
+      const currentCountdowns = collectCountdownWidgets(allScreens);
+      const alreadyPinned = currentCountdowns.some(
+        (c) => c.data.mode === 'date' && c.data.pinnedDateId === p.dateItemId
+      );
+      const carouselWidgets = currentCountdowns.filter(
+        (c) => c.data.mode === 'date' && !c.data.pinnedDateId
+      );
+      const allGlobalIds = (store.countdownItems ?? []).map((it) => it.id);
+      const carouselPatches: Array<{
+        screenId: string;
+        itemId: string;
+        stackIndex?: number;
+        previousData: CountdownWidgetData;
+      }> = [];
+
+      const applyPatchToWidget = (
+        cw: (typeof carouselWidgets)[number],
+        patch: Partial<CountdownWidgetData>
+      ): boolean => {
+        const sc = (store.screens ?? []).find((s) => s.id === cw.screenId);
+        const it = sc?.layout.find((l) => l.id === cw.itemId);
+        if (!sc || !it) return false;
+        if (typeof cw.stackIndex === 'number') {
+          if (it.data.type !== 'stack' || !store.commitGridLayout) return false;
+          carouselPatches.push({
+            screenId: sc.id,
+            itemId: it.id,
+            stackIndex: cw.stackIndex,
+            previousData: structuredClone(cw.data),
+          });
+          const nextItems = it.data.items.map((child, idx) =>
+            idx === cw.stackIndex && child.type === 'countdown'
+              ? { ...child, ...patch }
+              : child
+          );
+          const nextLayout = sc.layout.map((l) =>
+            l.id === it.id && l.data.type === 'stack'
+              ? { ...l, data: { ...l.data, items: nextItems } }
+              : l
+          );
+          store.commitGridLayout(sc.id, nextLayout);
+          return true;
+        }
+        if (store.updateScreenItem) {
+          carouselPatches.push({
+            screenId: sc.id,
+            itemId: it.id,
+            previousData: structuredClone(cw.data),
+          });
+          store.updateScreenItem(sc.id, it.id, patch);
+          return true;
+        }
+        return false;
+      };
+
+      const w = Math.max(1, Math.min(4, Math.round(p.width ?? 2)));
+      const h = Math.max(1, Math.min(4, Math.round(p.height ?? 2)));
+      const pinnedData: CountdownWidgetData = {
+        type: 'countdown',
+        mode: 'date',
+        title: (p.title || '').trim() || '目标倒计时',
+        targetDate: DATE_RE.test(p.targetDate) ? p.targetDate : getLocalDateKey(),
+        accentColor: normalizeHexColor(p.accentColor, '#007aff'),
+        repeat: p.repeat === 'yearly' ? 'yearly' : 'none',
+        pinnedDateId: p.dateItemId,
+      };
+
+      // 若排除后某轮播小组件将变成 0 项且尚未存在独立小组件，则直接原地转换为独立固定小组件
+      let convertedInPlace = false;
+      for (const cw of carouselWidgets) {
+        const prevExcluded = Array.isArray(cw.data.excludedDateIds) ? cw.data.excludedDateIds : [];
+        if (prevExcluded.includes(p.dateItemId)) continue;
+        const nextExcluded = [...prevExcluded, p.dateItemId];
+        const remainingCount = allGlobalIds.filter((id) => !nextExcluded.includes(id)).length;
+        if (!alreadyPinned && !convertedInPlace && allGlobalIds.length > 0 && remainingCount === 0) {
+          if (
+            applyPatchToWidget(cw, {
+              ...pinnedData,
+              autoCarousel: false,
+              excludedDateIds: undefined,
+            })
+          ) {
+            convertedInPlace = true;
+            continue;
+          }
+        }
+        applyPatchToWidget(cw, { excludedDateIds: nextExcluded });
+      }
+
+      if (alreadyPinned || convertedInPlace) {
+        return {
+          ok: true,
+          undoData:
+            carouselPatches.length > 0
+              ? { type: 'restore_countdown_widget_patches', patches: carouselPatches }
+              : undefined,
+        };
+      }
+
+      if (!store.addItemToActiveScreen) {
+        return { ok: false, error: '当前环境不支持添加桌面小组件' };
+      }
+      const prevIds = new Set<string>();
+      for (const sc of store.screens ?? []) {
+        for (const it of sc.layout) {
+          prevIds.add(`${sc.id}:${it.id}`);
+        }
+      }
+      const added = store.addItemToActiveScreen(pinnedData, w, h);
+      if (!added) {
+        return { ok: false, error: '独立倒数日小组件添加失败' };
+      }
+      let createdUndo: AiActionUndoData | undefined;
+      const latestScreens = (getLatestStore ? getLatestStore() : store).screens ?? [];
+      for (const sc of latestScreens) {
+        for (const it of sc.layout) {
+          if (it.data.type === 'countdown' && !prevIds.has(`${sc.id}:${it.id}`)) {
+            createdUndo = {
+              type: 'remove_created_countdown',
+              screenId: sc.id,
+              itemId: it.id,
+              ...(carouselPatches.length > 0 ? { carouselPatches } : {}),
+            };
+            break;
+          }
+        }
+        if (createdUndo) break;
+      }
+      return { ok: true, undoData: createdUndo };
     }
 
     case 'add_bookmark': {
@@ -2979,7 +3246,7 @@ export function executeProposedAction(
         createdAt: Date.now(),
       };
       const applied = applyCalculatorPatch(store, p.targetKind, p.refId, {
-        history: [newItem, ...prevHistory].slice(0, 50),
+        history: [newItem, ...prevHistory].slice(0, 30),
       });
       if (!applied.ok) return { ok: false, error: applied.error };
       return {
@@ -3505,12 +3772,103 @@ export function revertProposedAction(
       }
       return { ok: true };
 
-    case 'remove_created_countdown':
+    case 'remove_created_countdown_item': {
+      if (!store.removeCountdownItem) {
+        return { ok: false, error: '当前环境不支持撤销倒数日' };
+      }
+      store.removeCountdownItem(undoData.itemId);
+      if (undoData.carouselPatches && undoData.carouselPatches.length > 0) {
+        for (const patch of undoData.carouselPatches) {
+          const screen = (store.screens ?? []).find((sc) => sc.id === patch.screenId);
+          if (!screen) continue;
+          if (typeof patch.stackIndex === 'number' && store.commitGridLayout) {
+            const nextLayout = screen.layout.map((it) => {
+              if (it.id !== patch.itemId || it.data.type !== 'stack') return it;
+              const nextItems = it.data.items.map((child, idx) =>
+                idx === patch.stackIndex ? patch.previousData : child
+              );
+              return { ...it, data: { ...it.data, items: nextItems } };
+            });
+            store.commitGridLayout(screen.id, nextLayout);
+          } else if (store.updateScreenItem) {
+            store.updateScreenItem(patch.screenId, patch.itemId, {
+              ...patch.previousData,
+              excludedDateIds: patch.previousData.excludedDateIds,
+              pinnedDateId: patch.previousData.pinnedDateId,
+            });
+          }
+        }
+      }
+      return { ok: true };
+    }
+
+    case 'restore_updated_countdown_item':
+      if (!store.updateCountdownItem) {
+        return { ok: false, error: '当前环境不支持撤销倒数日' };
+      }
+      store.updateCountdownItem(undoData.itemId, undoData.previousItem);
+      return { ok: true };
+
+    case 'restore_deleted_countdown_item':
+      if (!store.restoreCountdownItem) {
+        return { ok: false, error: '当前环境不支持撤销倒数日' };
+      }
+      store.restoreCountdownItem(undoData.previousItem, undoData.index);
+      return { ok: true };
+
+    case 'remove_created_countdown': {
       if (!store.removeScreenItem) {
         return { ok: false, error: '当前环境不支持撤销小组件' };
       }
       store.removeScreenItem(undoData.screenId, undoData.itemId);
+      if (undoData.carouselPatches && undoData.carouselPatches.length > 0) {
+        for (const patch of undoData.carouselPatches) {
+          const screen = (store.screens ?? []).find((sc) => sc.id === patch.screenId);
+          if (!screen) continue;
+          if (typeof patch.stackIndex === 'number' && store.commitGridLayout) {
+            const nextLayout = screen.layout.map((it) => {
+              if (it.id !== patch.itemId || it.data.type !== 'stack') return it;
+              const nextItems = it.data.items.map((child, idx) =>
+                idx === patch.stackIndex ? patch.previousData : child
+              );
+              return { ...it, data: { ...it.data, items: nextItems } };
+            });
+            store.commitGridLayout(screen.id, nextLayout);
+          } else if (store.updateScreenItem) {
+            store.updateScreenItem(patch.screenId, patch.itemId, {
+              ...patch.previousData,
+              excludedDateIds: patch.previousData.excludedDateIds,
+              pinnedDateId: patch.previousData.pinnedDateId,
+            });
+          }
+        }
+      }
       return { ok: true };
+    }
+
+    case 'restore_countdown_widget_patches': {
+      for (const patch of undoData.patches) {
+        const screen = (store.screens ?? []).find((sc) => sc.id === patch.screenId);
+        if (!screen) continue;
+        if (typeof patch.stackIndex === 'number' && store.commitGridLayout) {
+          const nextLayout = screen.layout.map((it) => {
+            if (it.id !== patch.itemId || it.data.type !== 'stack') return it;
+            const nextItems = it.data.items.map((child, idx) =>
+              idx === patch.stackIndex ? patch.previousData : child
+            );
+            return { ...it, data: { ...it.data, items: nextItems } };
+          });
+          store.commitGridLayout(screen.id, nextLayout);
+        } else if (store.updateScreenItem) {
+          store.updateScreenItem(patch.screenId, patch.itemId, {
+            ...patch.previousData,
+            excludedDateIds: patch.previousData.excludedDateIds,
+            pinnedDateId: patch.previousData.pinnedDateId,
+          });
+        }
+      }
+      return { ok: true };
+    }
 
     case 'restore_updated_countdown': {
       const screen = (store.screens ?? []).find((sc) => sc.id === undoData.screenId);

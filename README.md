@@ -129,13 +129,30 @@ flowchart LR
 
 ### 方式一：一键安装脚本（推荐，无需 Git / Node.js）
 
-1. 从本仓库下载 [TabOS-一键安装.bat](./TabOS-一键安装.bat)（中文版）或 [TabOS-Install.bat](./TabOS-Install.bat)（英文版）。
+1. 从本仓库下载 [TabOS-一键安装.bat](./TabOS-一键安装.bat)（中文版）或 [TabOS-Install.bat](./TabOS-Install.bat)（英文版）；若已同步上传至 Releases，也可直接点击直链下载。
 2. 双击运行脚本，它会自动从 GitHub Releases 下载最新的 `TabOS-extension.zip` 并解压部署到固定目录：
    ```text
    %LOCALAPPDATA%\BrowserExtensions\TabOS
    ```
-3. 脚本会将路径自动复制到剪贴板并打开扩展管理页。
-4. 首次安装只需：开启右上角 **开发者模式** → 点击 **加载已解压的扩展程序** → `Ctrl + V` 粘贴路径并点击 **选择文件夹**。
+3. 脚本会自动检测是**首次安装**还是**版本更新**，复制路径到剪贴板，打开浏览器扩展管理页，并在旁边弹出一个**置顶引导小窗**（含「重新复制路径」「打开文件夹」按钮）。
+4. **首次安装**只需：开启右上角 **开发者模式** → 直接把打开的 `TabOS` 文件夹**拖进扩展页**（或点击 **加载已解压的扩展程序** → `Ctrl + V` 粘贴路径并确认）。
+5. **版本更新**：重跑脚本覆盖部署后，只需在扩展页点击一下刷新图标即可。
+
+> [!TIP]
+> **AI / 命令行无交互调用**：传入 `--auto` 参数即可跳过所有交互提示、弹窗与 `pause`，自动使用系统默认浏览器完成部署并打开扩展页：
+> ```bat
+> TabOS-一键安装.bat --auto
+> ```
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="./docs/assets/install-guide.jpg" alt="TabOS 置顶安装引导小窗" width="440" />
+      <br />
+      <sub>运行一键安装脚本后自动弹出的置顶引导小窗</sub>
+    </td>
+  </tr>
+</table>
 
 ### 方式二：手动下载安装
 

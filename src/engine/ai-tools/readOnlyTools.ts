@@ -185,6 +185,7 @@ async function executeQueryWeatherTool(
         apiHost: creds.apiHost,
         apiKey: creds.apiKey,
         coord: widget.cached?.coord,
+        existingClimate: widget.cached?.climateAverages,
       });
       onWeatherUpdated?.({ kind: 'widget', widget, snapshot: fresh });
       return serializeWeatherSnapshot(fresh, nowMs, {
@@ -228,6 +229,7 @@ async function executeQueryWeatherTool(
         apiHost: creds.apiHost,
         apiKey: creds.apiKey,
         coord: saved.coord ?? saved.cached?.coord,
+        existingClimate: saved.cached?.climateAverages,
       });
       onWeatherUpdated?.({ kind: 'saved_city', locationId: saved.locationId, snapshot: fresh });
       return serializeWeatherSnapshot(fresh, nowMs, {
@@ -2134,7 +2136,14 @@ export function executeReadOnlyTool(
 
     case 'query_countdowns': {
       const keyword = typeof args.keyword === 'string' ? args.keyword.trim().toLowerCase() : '';
-      const countdowns = expandCountdownEntries(snapshot.countdownWidgets ?? [], now)
+      const carouselWidgetCount = (snapshot.countdownWidgets ?? []).filter(
+        (c) => c.data.mode === 'date' && !c.data.pinnedDateId
+      ).length;
+      const countdowns = expandCountdownEntries(
+        snapshot.countdownWidgets ?? [],
+        now,
+        snapshot.countdownItems
+      )
         .filter((entry) => !keyword || entry.title.toLowerCase().includes(keyword))
         .map((entry) => ({
           refId: entry.refId,
@@ -2142,6 +2151,8 @@ export function executeReadOnlyTool(
           title: entry.title,
           mode: entry.mode,
           inStack: entry.inStack,
+          ...(entry.desktopDisplay ? { desktopDisplay: entry.desktopDisplay } : {}),
+          ...(entry.pinnedRefId ? { pinnedRefId: entry.pinnedRefId } : {}),
           targetDate: entry.targetDate,
           ...(entry.repeat === 'yearly' ? { repeat: entry.repeat } : {}),
           daysLeft: entry.daysLeft,
@@ -2165,6 +2176,7 @@ export function executeReadOnlyTool(
       return JSON.stringify({
         today: todayKey,
         count: countdowns.length,
+        carouselWidgetCount,
         countdowns,
       });
     }

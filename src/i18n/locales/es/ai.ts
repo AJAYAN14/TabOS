@@ -17,7 +17,7 @@ export const esAi: typeof zhAi = {
   translateErrorPermissionDenied: 'Permiso denegado para este endpoint de API',
   translateErrorUnauthorized: 'API Key no válida o sin autorización',
   translateErrorRateLimited: 'Límite de solicitudes superado o cuota agotada',
-  translateErrorNetwork: 'Solicitud fallida (CORS puede bloquear la vista web; usa la extensión de Chrome)',
+  translateErrorNetwork: 'Error de red. Revisa tu conexión, la configuración del proxy o la URL del endpoint (CORS también puede bloquear la vista web).',
   translateErrorApi: 'El servicio de IA devolvió un error',
   translateErrorEmpty: 'Respuesta vacía del modelo',
   translateOpenFull: 'Ampliar',

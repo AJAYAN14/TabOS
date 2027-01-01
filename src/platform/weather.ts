@@ -13,6 +13,86 @@ import { fetchWithTimeout } from './fetchUtils';
 
 export const WEATHER_CACHE_TTL_MS = 10 * 60 * 1000;
 const CLIMATE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const AIR_FORBIDDEN_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+const CLIMATE_BACKOFF_BASE_MS = 2 * 60 * 1000;
+const CLIMATE_BACKOFF_MAX_MS = 30 * 60 * 1000;
+const LOW_PRIORITY_INIT: RequestInit & { priority?: 'low' | 'high' | 'auto' } = {
+  credentials: 'omit',
+  priority: 'low',
+};
+
+interface BackoffState {
+  nextRetryAt: number;
+  attempts: number;
+}
+
+const inFlightSnapshotByKey = new Map<string, Promise<WeatherSnapshot>>();
+const inFlightClimateByCoord = new Map<string, Promise<WeatherClimateAverages | undefined>>();
+const airCooldownByCred = new Map<string, number>();
+const airV1UnavailableByCred = new Map<string, number>();
+const climateBackoffByCoord = new Map<string, BackoffState>();
+
+export function resetWeatherRequestGuardsForTest(): void {
+  inFlightSnapshotByKey.clear();
+  inFlightClimateByCoord.clear();
+  airCooldownByCred.clear();
+  airV1UnavailableByCred.clear();
+  climateBackoffByCoord.clear();
+}
+
+function getCredFingerprint(apiHost: string, apiKey: string): string {
+  const keyTail = apiKey.length > 6 ? apiKey.slice(-6) : apiKey;
+  return `${apiHost}|${apiKey.length}|${keyTail}`;
+}
+
+function parseRetryAfterMs(headerValue: string | null, nowMs = Date.now()): number | null {
+  if (!headerValue) return null;
+  const trimmed = headerValue.trim();
+  if (!trimmed) return null;
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      return seconds * 1000;
+    }
+  }
+  const dateMs = Date.parse(trimmed);
+  if (Number.isFinite(dateMs)) {
+    return Math.max(0, dateMs - nowMs);
+  }
+  return null;
+}
+
+function computeBackoffDelayMs(attempts: number, retryAfterHeader: string | null): number {
+  const retryAfterMs = parseRetryAfterMs(retryAfterHeader);
+  if (retryAfterMs !== null) {
+    return Math.min(CLIMATE_BACKOFF_MAX_MS, Math.max(30_000, retryAfterMs));
+  }
+  const exp = Math.min(CLIMATE_BACKOFF_MAX_MS, CLIMATE_BACKOFF_BASE_MS * Math.pow(2, Math.max(0, attempts - 1)));
+  const jitter = 0.8 + Math.random() * 0.4;
+  return Math.round(exp * jitter);
+}
+
+function recordClimateBackoff(coordKey: string, retryAfterHeader: string | null): void {
+  const prev = climateBackoffByCoord.get(coordKey);
+  const attempts = (prev?.attempts ?? 0) + 1;
+  const delayMs = computeBackoffDelayMs(attempts, retryAfterHeader);
+  climateBackoffByCoord.set(coordKey, {
+    nextRetryAt: Date.now() + delayMs,
+    attempts,
+  });
+}
+
+function parseCoordPair(coord?: string): { lon: number; lat: number; key: string } | null {
+  if (!coord) return null;
+  const parts = coord.split(',');
+  if (parts.length !== 2) return null;
+  const lon = Number(parts[0]);
+  const lat = Number(parts[1]);
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+  const latFixed = lat.toFixed(2);
+  const lonFixed = lon.toFixed(2);
+  return { lon: Number(lonFixed), lat: Number(latFixed), key: `${lonFixed},${latFixed}` };
+}
 
 interface OpenMeteoArchiveResponse {
   daily?: {
@@ -42,117 +122,145 @@ async function fetchClimateAverages(
   existing?: WeatherClimateAverages | null
 ): Promise<WeatherClimateAverages | undefined> {
   if (isClimateAverageFresh(existing)) return existing!;
-  if (!coord) return undefined;
-  const parts = coord.split(',');
-  if (parts.length !== 2) return undefined;
-  const lon = Number(parts[0]);
-  const lat = Number(parts[1]);
-  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return undefined;
+  const parsedCoord = parseCoordPair(coord);
+  if (!parsedCoord) return existing ?? undefined;
 
-  const now = new Date();
-  const endYear = now.getFullYear() - 1;
-  const startYear = endYear - 9;
-  const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${encodeURIComponent(
-    lat.toFixed(2)
-  )}&longitude=${encodeURIComponent(
-    lon.toFixed(2)
-  )}&start_date=${startYear}-01-01&end_date=${endYear}-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto`;
-
-  try {
-    const res = await fetchWithTimeout(url, { credentials: 'omit' }, 10_000);
-    if (!res.ok) return existing ?? undefined;
-    const data = (await res.json()) as OpenMeteoArchiveResponse;
-    const times = data.daily?.time;
-    const maxArr = data.daily?.temperature_2m_max;
-    const minArr = data.daily?.temperature_2m_min;
-    const precipArr = data.daily?.precipitation_sum;
-    if (
-      !Array.isArray(times) ||
-      !Array.isArray(maxArr) ||
-      !Array.isArray(minArr) ||
-      times.length < 300
-    ) {
-      return existing ?? undefined;
-    }
-
-    const targetMonth = now.getMonth() + 1;
-    const targetDay = now.getDate();
-    const targetMs = Date.UTC(2024, targetMonth - 1, targetDay);
-
-    let dayHighSum = 0;
-    let dayLowSum = 0;
-    let dayPrecipSum = 0;
-    let dayCount = 0;
-    let rangeMin = Number.POSITIVE_INFINITY;
-    let rangeMax = Number.NEGATIVE_INFINITY;
-
-    const monthStats = Array.from({ length: 12 }, () => ({
-      highSum: 0,
-      lowSum: 0,
-      tempCount: 0,
-      precipSum: 0,
-      years: new Set<number>(),
-    }));
-
-    for (let i = 0; i < times.length; i += 1) {
-      const ds = times[i];
-      const match = ds.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      if (!match) continue;
-      const year = Number(match[1]);
-      const month = Number(match[2]);
-      const day = Number(match[3]);
-      const mx = maxArr[i];
-      const mn = minArr[i];
-      const pr = precipArr?.[i];
-      if (month < 1 || month > 12) continue;
-
-      const ms = monthStats[month - 1];
-      if (typeof mx === 'number' && Number.isFinite(mx) && typeof mn === 'number' && Number.isFinite(mn)) {
-        ms.highSum += mx;
-        ms.lowSum += mn;
-        ms.tempCount += 1;
-
-        const curRefMs = Date.UTC(2024, month - 1, day);
-        let diffDays = Math.abs(Math.round((curRefMs - targetMs) / 86_400_000));
-        if (diffDays > 183) diffDays = 366 - diffDays;
-        if (diffDays <= 3) {
-          dayHighSum += mx;
-          dayLowSum += mn;
-          dayPrecipSum += typeof pr === 'number' && Number.isFinite(pr) ? pr : 0;
-          dayCount += 1;
-          if (mn < rangeMin) rangeMin = mn;
-          if (mx > rangeMax) rangeMax = mx;
-        }
-      }
-      if (typeof pr === 'number' && Number.isFinite(pr)) {
-        ms.precipSum += pr;
-        ms.years.add(year);
-      }
-    }
-
-    if (dayCount === 0) return existing ?? undefined;
-
-    const monthly: WeatherMonthlyAverage[] = monthStats.map((ms, idx) => ({
-      month: idx + 1,
-      avgHigh: ms.tempCount > 0 ? Math.round(ms.highSum / ms.tempCount) : 0,
-      avgLow: ms.tempCount > 0 ? Math.round(ms.lowSum / ms.tempCount) : 0,
-      avgPrecip: ms.years.size > 0 ? Math.round(ms.precipSum / ms.years.size) : 0,
-    }));
-
-    return {
-      updatedAt: Date.now(),
-      dayKey: getTodayMonthDayKey(now),
-      yearsSpan: `${startYear}–${endYear}`,
-      todayAvgHigh: Math.round(dayHighSum / dayCount),
-      todayAvgLow: Math.round(dayLowSum / dayCount),
-      todayRangeMin: Math.round(Number.isFinite(rangeMin) ? rangeMin : dayLowSum / dayCount),
-      todayRangeMax: Math.round(Number.isFinite(rangeMax) ? rangeMax : dayHighSum / dayCount),
-      todayAvgPrecip: Math.round((dayPrecipSum / dayCount) * 10) / 10,
-      monthly,
-    };
-  } catch {
+  const coordKey = parsedCoord.key;
+  const backoff = climateBackoffByCoord.get(coordKey);
+  if (backoff && Date.now() < backoff.nextRetryAt) {
     return existing ?? undefined;
   }
+
+  const inFlight = inFlightClimateByCoord.get(coordKey);
+  if (inFlight) {
+    const result = await inFlight;
+    return result ?? existing ?? undefined;
+  }
+
+  const task = (async (): Promise<WeatherClimateAverages | undefined> => {
+    const now = new Date();
+    const endYear = now.getFullYear() - 1;
+    const startYear = endYear - 9;
+    const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${encodeURIComponent(
+      parsedCoord.lat.toFixed(2)
+    )}&longitude=${encodeURIComponent(
+      parsedCoord.lon.toFixed(2)
+    )}&start_date=${startYear}-01-01&end_date=${endYear}-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto`;
+
+    try {
+      const res = await fetchWithTimeout(url, LOW_PRIORITY_INIT, 10_000);
+      if (!res.ok) {
+        if (res.status === 429 || res.status >= 500) {
+          recordClimateBackoff(coordKey, res.headers?.get('Retry-After') ?? null);
+        } else if (res.status === 403 || res.status === 400) {
+          climateBackoffByCoord.set(coordKey, {
+            nextRetryAt: Date.now() + AIR_FORBIDDEN_COOLDOWN_MS,
+            attempts: 1,
+          });
+        }
+        return undefined;
+      }
+      const data = (await res.json()) as OpenMeteoArchiveResponse;
+      const times = data.daily?.time;
+      const maxArr = data.daily?.temperature_2m_max;
+      const minArr = data.daily?.temperature_2m_min;
+      const precipArr = data.daily?.precipitation_sum;
+      if (
+        !Array.isArray(times) ||
+        !Array.isArray(maxArr) ||
+        !Array.isArray(minArr) ||
+        times.length < 300
+      ) {
+        return undefined;
+      }
+
+      const targetMonth = now.getMonth() + 1;
+      const targetDay = now.getDate();
+      const targetMs = Date.UTC(2024, targetMonth - 1, targetDay);
+
+      let dayHighSum = 0;
+      let dayLowSum = 0;
+      let dayPrecipSum = 0;
+      let dayCount = 0;
+      let rangeMin = Number.POSITIVE_INFINITY;
+      let rangeMax = Number.NEGATIVE_INFINITY;
+
+      const monthStats = Array.from({ length: 12 }, () => ({
+        highSum: 0,
+        lowSum: 0,
+        tempCount: 0,
+        precipSum: 0,
+        years: new Set<number>(),
+      }));
+
+      for (let i = 0; i < times.length; i += 1) {
+        const ds = times[i];
+        const match = ds.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!match) continue;
+        const year = Number(match[1]);
+        const month = Number(match[2]);
+        const day = Number(match[3]);
+        const mx = maxArr[i];
+        const mn = minArr[i];
+        const pr = precipArr?.[i];
+        if (month < 1 || month > 12) continue;
+
+        const ms = monthStats[month - 1];
+        if (typeof mx === 'number' && Number.isFinite(mx) && typeof mn === 'number' && Number.isFinite(mn)) {
+          ms.highSum += mx;
+          ms.lowSum += mn;
+          ms.tempCount += 1;
+
+          const curRefMs = Date.UTC(2024, month - 1, day);
+          let diffDays = Math.abs(Math.round((curRefMs - targetMs) / 86_400_000));
+          if (diffDays > 183) diffDays = 366 - diffDays;
+          if (diffDays <= 3) {
+            dayHighSum += mx;
+            dayLowSum += mn;
+            dayPrecipSum += typeof pr === 'number' && Number.isFinite(pr) ? pr : 0;
+            dayCount += 1;
+            if (mn < rangeMin) rangeMin = mn;
+            if (mx > rangeMax) rangeMax = mx;
+          }
+        }
+        if (typeof pr === 'number' && Number.isFinite(pr)) {
+          ms.precipSum += pr;
+          ms.years.add(year);
+        }
+      }
+
+      if (dayCount === 0) return undefined;
+
+      const monthly: WeatherMonthlyAverage[] = monthStats.map((ms, idx) => ({
+        month: idx + 1,
+        avgHigh: ms.tempCount > 0 ? Math.round(ms.highSum / ms.tempCount) : 0,
+        avgLow: ms.tempCount > 0 ? Math.round(ms.lowSum / ms.tempCount) : 0,
+        avgPrecip: ms.years.size > 0 ? Math.round(ms.precipSum / ms.years.size) : 0,
+      }));
+
+      climateBackoffByCoord.delete(coordKey);
+      return {
+        updatedAt: Date.now(),
+        dayKey: getTodayMonthDayKey(now),
+        yearsSpan: `${startYear}–${endYear}`,
+        todayAvgHigh: Math.round(dayHighSum / dayCount),
+        todayAvgLow: Math.round(dayLowSum / dayCount),
+        todayRangeMin: Math.round(Number.isFinite(rangeMin) ? rangeMin : dayLowSum / dayCount),
+        todayRangeMax: Math.round(Number.isFinite(rangeMax) ? rangeMax : dayHighSum / dayCount),
+        todayAvgPrecip: Math.round((dayPrecipSum / dayCount) * 10) / 10,
+        monthly,
+      };
+    } catch {
+      recordClimateBackoff(coordKey, null);
+      return undefined;
+    }
+  })().finally(() => {
+    inFlightClimateByCoord.delete(coordKey);
+  });
+
+  inFlightClimateByCoord.set(coordKey, task);
+  const result = await task;
+  return result ?? existing ?? undefined;
 }
 
 export interface WeatherCityOption {
@@ -187,6 +295,25 @@ interface QWeatherNowResponse {
     vis?: string;
     pressure?: string;
   };
+}
+
+interface QWeatherAirV1Response {
+  indexes?: Array<{
+    code?: string;
+    aqi?: number;
+    aqiDisplay?: string;
+    category?: string;
+    primaryPollutant?: {
+      code?: string;
+      name?: string;
+    } | null;
+  }>;
+  pollutants?: Array<{
+    code?: string;
+    concentration?: {
+      value?: number;
+    };
+  }>;
 }
 
 interface QWeatherAirNowResponse {
@@ -324,12 +451,6 @@ export function isWeatherCacheFresh(cached?: WeatherSnapshot | null): boolean {
       return false;
     }
   }
-  if (cached.aqi && !cached.aqiPollutants) {
-    return false;
-  }
-  if (cached.alerts && cached.alerts.length > 0 && !cached.alertFxLink && !cached.fxLink) {
-    return false;
-  }
   return Date.now() - cached.updatedAt < WEATHER_CACHE_TTL_MS;
 }
 
@@ -403,29 +524,108 @@ async function lookupCityByCoord(
   }
 }
 
+type AirQualityResult = {
+  aqi: string;
+  category?: string;
+  primary?: string;
+  pollutants?: {
+    pm2p5?: string;
+    pm10?: string;
+    no2?: string;
+    so2?: string;
+    co?: string;
+    o3?: string;
+  };
+};
+
+async function fetchAirQualityV1(
+  apiHost: string,
+  apiKey: string,
+  coord: string
+): Promise<{ status: 'ok'; data: AirQualityResult } | { status: 'unavailable' } | { status: 'empty' }> {
+  const parsed = parseCoordPair(coord);
+  if (!parsed) return { status: 'empty' };
+  try {
+    const url = `https://${apiHost}/airquality/v1/current/${encodeURIComponent(
+      parsed.lat.toFixed(2)
+    )}/${encodeURIComponent(parsed.lon.toFixed(2))}?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetchWithTimeout(url, LOW_PRIORITY_INIT, 10_000);
+    if (res.status === 403 || res.status === 404) {
+      return { status: 'unavailable' };
+    }
+    if (!res.ok) return { status: 'empty' };
+    const data = (await res.json()) as QWeatherAirV1Response;
+    const primaryIndex = data.indexes?.[0];
+    const aqiVal =
+      primaryIndex?.aqiDisplay ??
+      (typeof primaryIndex?.aqi === 'number' && Number.isFinite(primaryIndex.aqi)
+        ? String(Math.round(primaryIndex.aqi))
+        : '');
+    if (!aqiVal) return { status: 'empty' };
+
+    const pollutantMap: NonNullable<AirQualityResult['pollutants']> = {};
+    if (Array.isArray(data.pollutants)) {
+      for (const p of data.pollutants) {
+        const val = p.concentration?.value;
+        if (typeof val !== 'number' || !Number.isFinite(val)) continue;
+        const formatted = String(val);
+        if (p.code === 'pm2p5') pollutantMap.pm2p5 = formatted;
+        else if (p.code === 'pm10') pollutantMap.pm10 = formatted;
+        else if (p.code === 'no2') pollutantMap.no2 = formatted;
+        else if (p.code === 'so2') pollutantMap.so2 = formatted;
+        else if (p.code === 'co') pollutantMap.co = formatted;
+        else if (p.code === 'o3') pollutantMap.o3 = formatted;
+      }
+    }
+
+    const primaryName = primaryIndex?.primaryPollutant?.name;
+    return {
+      status: 'ok',
+      data: {
+        aqi: aqiVal,
+        category: primaryIndex?.category,
+        primary: primaryName && primaryName !== 'NA' ? primaryName : undefined,
+        pollutants: Object.keys(pollutantMap).length > 0 ? pollutantMap : undefined,
+      },
+    };
+  } catch {
+    return { status: 'empty' };
+  }
+}
+
 async function fetchAirNow(
   apiHost: string,
   apiKey: string,
-  locationId: string
-): Promise<
-  | {
-      aqi: string;
-      category?: string;
-      primary?: string;
-      pollutants?: {
-        pm2p5?: string;
-        pm10?: string;
-        no2?: string;
-        so2?: string;
-        co?: string;
-        o3?: string;
-      };
+  locationId: string,
+  coord?: string
+): Promise<AirQualityResult | undefined> {
+  const credKey = getCredFingerprint(apiHost, apiKey);
+  const nowMs = Date.now();
+  const cooldownUntil = airCooldownByCred.get(credKey) ?? 0;
+  if (nowMs < cooldownUntil) {
+    return undefined;
+  }
+
+  const v1UnavailableUntil = airV1UnavailableByCred.get(credKey) ?? 0;
+  if (coord && nowMs >= v1UnavailableUntil) {
+    const v1 = await fetchAirQualityV1(apiHost, apiKey, coord);
+    if (v1.status === 'ok') {
+      return v1.data;
     }
-  | undefined
-> {
+    if (v1.status === 'unavailable') {
+      airV1UnavailableByCred.set(credKey, nowMs + AIR_FORBIDDEN_COOLDOWN_MS);
+    } else {
+      return undefined;
+    }
+  }
+
   try {
     const url = `https://${apiHost}/v7/air/now?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
-    const res = await fetchWithTimeout(url, { credentials: 'omit' }, 10_000);
+    const res = await fetchWithTimeout(url, LOW_PRIORITY_INIT, 10_000);
+    if (res.status === 403) {
+      airCooldownByCred.set(credKey, Date.now() + AIR_FORBIDDEN_COOLDOWN_MS);
+      return undefined;
+    }
     if (!res.ok) return undefined;
     const data = (await res.json()) as QWeatherAirNowResponse;
     if (data.code !== '200' || !data.now?.aqi) return undefined;
@@ -533,7 +733,7 @@ async function fetchWeatherWarnings(
 ): Promise<{ items: WeatherAlertItem[]; fxLink?: string } | undefined> {
   try {
     const url = `https://${apiHost}/v7/warning/now?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
-    const res = await fetchWithTimeout(url, { credentials: 'omit' }, 10_000);
+    const res = await fetchWithTimeout(url, LOW_PRIORITY_INIT, 10_000);
     if (!res.ok) return undefined;
     const data = (await res.json()) as QWeatherWarningResponse;
     if (data.code !== '200' || !Array.isArray(data.warning) || data.warning.length === 0) {
@@ -609,7 +809,7 @@ async function fetchMinutelyForecast(
   if (!coord) return undefined;
   try {
     const url = `https://${apiHost}/v7/minutely/5m?location=${encodeURIComponent(coord)}&key=${encodeURIComponent(apiKey)}`;
-    const res = await fetchWithTimeout(url, { credentials: 'omit' }, 10_000);
+    const res = await fetchWithTimeout(url, LOW_PRIORITY_INIT, 10_000);
     if (!res.ok) return undefined;
     const data = (await res.json()) as QWeatherMinutelyResponse;
     if (data.code !== '200' || !Array.isArray(data.minutely) || data.minutely.length === 0) {
@@ -660,137 +860,155 @@ export async function fetchWeatherSnapshot(
     throw new Error('MISSING_CONFIG');
   }
 
-  let locationId = '';
-  let locationName = '';
-  let locationCoord = config.coord;
-  let isFallbackLocation = false;
+  const credKey = getCredFingerprint(apiHost, apiKey);
+  const requestKey =
+    config.locationMode === 'custom' && config.customLocationId
+      ? `${credKey}|custom:${config.customLocationId}`
+      : `${credKey}|auto:${config.coord ?? ''}`;
 
-  if (config.locationMode === 'custom' && config.customLocationId && config.customLocationName) {
-    locationId = config.customLocationId;
-    locationName = config.customLocationName;
-    if (!locationCoord) {
-      locationCoord = await resolveCityCoordById(apiHost, apiKey, locationId);
-    }
-  } else {
-    const hasCachedRealCoord = Boolean(config.coord && config.coord !== FALLBACK_BEIJING_COORD);
-    try {
-      const pos = await getBrowserGeolocation();
-      const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : Infinity;
-      const isLowAccuracy = acc > HIGH_ACCURACY_THRESHOLD_METERS;
-      if (!isLowAccuracy || !hasCachedRealCoord) {
-        const coord = formatCoord(pos.coords.longitude, pos.coords.latitude);
-        if (coord) {
-          locationCoord = coord;
-          const resolved = await lookupCityByCoord(apiHost, apiKey, coord);
-          if (resolved) {
-            locationId = resolved.id;
-            locationName = resolved.name;
-            locationCoord = resolved.coord;
+  const inFlight = inFlightSnapshotByKey.get(requestKey);
+  if (inFlight) {
+    return inFlight;
+  }
+
+  const task = (async (): Promise<WeatherSnapshot> => {
+    let locationId = '';
+    let locationName = '';
+    let locationCoord = config.coord;
+    let isFallbackLocation = false;
+
+    if (config.locationMode === 'custom' && config.customLocationId && config.customLocationName) {
+      locationId = config.customLocationId;
+      locationName = config.customLocationName;
+      if (!locationCoord) {
+        locationCoord = await resolveCityCoordById(apiHost, apiKey, locationId);
+      }
+    } else {
+      const hasCachedRealCoord = Boolean(config.coord && config.coord !== FALLBACK_BEIJING_COORD);
+      try {
+        const pos = await getBrowserGeolocation();
+        const acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : Infinity;
+        const isLowAccuracy = acc > HIGH_ACCURACY_THRESHOLD_METERS;
+        if (!isLowAccuracy || !hasCachedRealCoord) {
+          const coord = formatCoord(pos.coords.longitude, pos.coords.latitude);
+          if (coord) {
+            locationCoord = coord;
+            const resolved = await lookupCityByCoord(apiHost, apiKey, coord);
+            if (resolved) {
+              locationId = resolved.id;
+              locationName = resolved.name;
+              locationCoord = resolved.coord;
+            }
           }
         }
+      } catch {
+        // Fall back to last real coordinate before defaulting to Beijing
       }
-    } catch {
-      // Fall back to last real coordinate before defaulting to Beijing
-    }
-    if (!locationId && hasCachedRealCoord && config.coord) {
-      const fallbackReal = await lookupCityByCoord(apiHost, apiKey, config.coord);
-      if (fallbackReal) {
-        locationId = fallbackReal.id;
-        locationName = fallbackReal.name;
-        locationCoord = fallbackReal.coord;
+      if (!locationId && hasCachedRealCoord && config.coord) {
+        const fallbackReal = await lookupCityByCoord(apiHost, apiKey, config.coord);
+        if (fallbackReal) {
+          locationId = fallbackReal.id;
+          locationName = fallbackReal.name;
+          locationCoord = fallbackReal.coord;
+        }
+      }
+      if (!locationId) {
+        locationId = FALLBACK_BEIJING_ID;
+        locationName = FALLBACK_BEIJING_NAME;
+        locationCoord = FALLBACK_BEIJING_COORD;
+        isFallbackLocation = true;
       }
     }
-    if (!locationId) {
-      locationId = FALLBACK_BEIJING_ID;
-      locationName = FALLBACK_BEIJING_NAME;
-      locationCoord = FALLBACK_BEIJING_COORD;
-      isFallbackLocation = true;
+
+    const nowUrl = `https://${apiHost}/v7/weather/now?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
+
+    const [nowRes, dailyData, hourly, minutely, airNow, alerts, climateAverages] = await Promise.all([
+      fetchWithTimeout(nowUrl, { credentials: 'omit' }, 10_000),
+      fetchDailyForecast(apiHost, apiKey, locationId),
+      fetchHourlyForecast(apiHost, apiKey, locationId),
+      fetchMinutelyForecast(apiHost, apiKey, locationCoord),
+      fetchAirNow(apiHost, apiKey, locationId, locationCoord),
+      fetchWeatherWarnings(apiHost, apiKey, locationId),
+      fetchClimateAverages(locationCoord, config.existingClimate),
+    ]);
+
+    if (!nowRes.ok) {
+      throw new Error(`Weather API ${nowRes.status}`);
     }
-  }
 
-  const nowUrl = `https://${apiHost}/v7/weather/now?location=${encodeURIComponent(locationId)}&key=${encodeURIComponent(apiKey)}`;
+    const nowData = (await nowRes.json()) as QWeatherNowResponse;
 
-  const [nowRes, dailyData, hourly, minutely, airNow, alerts, climateAverages] = await Promise.all([
-    fetchWithTimeout(nowUrl, { credentials: 'omit' }, 10_000),
-    fetchDailyForecast(apiHost, apiKey, locationId),
-    fetchHourlyForecast(apiHost, apiKey, locationId),
-    fetchMinutelyForecast(apiHost, apiKey, locationCoord),
-    fetchAirNow(apiHost, apiKey, locationId),
-    fetchWeatherWarnings(apiHost, apiKey, locationId),
-    fetchClimateAverages(locationCoord, config.existingClimate),
-  ]);
+    if (nowData.code !== '200' || dailyData.code !== '200' || !nowData.now || !dailyData.daily?.[0]) {
+      throw new Error(`QWeather code ${nowData.code}/${dailyData.code}`);
+    }
 
-  if (!nowRes.ok) {
-    throw new Error(`Weather API ${nowRes.status}`);
-  }
+    const today = dailyData.daily[0];
+    const daily: WeatherDailyItem[] = dailyData.daily
+      .filter((d) => Boolean(d.fxDate))
+      .slice(0, 7)
+      .map((d) => ({
+        fxDate: d.fxDate ?? '',
+        tempMax: d.tempMax,
+        tempMin: d.tempMin,
+        iconDay: d.iconDay ?? nowData.now!.icon,
+        textDay: d.textDay ?? nowData.now!.text,
+        iconNight: d.iconNight,
+        textNight: d.textNight,
+        precip: d.precip,
+        uvIndex: d.uvIndex,
+        sunrise: d.sunrise,
+        sunset: d.sunset,
+        moonrise: d.moonrise,
+        moonset: d.moonset,
+        moonPhase: d.moonPhase,
+        windScaleDay: d.windScaleDay,
+      }));
 
-  const nowData = (await nowRes.json()) as QWeatherNowResponse;
+    return {
+      location: locationName,
+      coord: locationCoord,
+      temp: nowData.now.temp,
+      tempMax: today.tempMax,
+      tempMin: today.tempMin,
+      text: nowData.now.text,
+      icon: nowData.now.icon,
+      feelsLike: nowData.now.feelsLike,
+      humidity: nowData.now.humidity,
+      dew: nowData.now.dew,
+      precip: today.precip ?? nowData.now.precip,
+      windDir: nowData.now.windDir,
+      windScale: nowData.now.windScale,
+      windSpeed: nowData.now.windSpeed,
+      wind360: nowData.now.wind360,
+      uvIndex: today.uvIndex,
+      vis: nowData.now.vis,
+      pressure: nowData.now.pressure,
+      sunrise: today.sunrise,
+      sunset: today.sunset,
+      moonrise: today.moonrise,
+      moonset: today.moonset,
+      moonPhase: today.moonPhase,
+      aqi: airNow?.aqi,
+      aqiCategory: airNow?.category,
+      aqiPrimary: airNow?.primary,
+      aqiPollutants: airNow?.pollutants,
+      hourly,
+      daily,
+      minutely,
+      alerts: alerts?.items,
+      alertFxLink: alerts?.fxLink,
+      fxLink: nowData.fxLink,
+      climateAverages,
+      utcOffset: extractIsoOffset(hourly[0]?.fxTime),
+      isFallbackLocation,
+      updatedAt: Date.now(),
+    };
+  })().finally(() => {
+    inFlightSnapshotByKey.delete(requestKey);
+  });
 
-  if (nowData.code !== '200' || dailyData.code !== '200' || !nowData.now || !dailyData.daily?.[0]) {
-    throw new Error(`QWeather code ${nowData.code}/${dailyData.code}`);
-  }
-
-  const today = dailyData.daily[0];
-  const daily: WeatherDailyItem[] = dailyData.daily
-    .filter((d) => Boolean(d.fxDate))
-    .slice(0, 7)
-    .map((d) => ({
-      fxDate: d.fxDate ?? '',
-      tempMax: d.tempMax,
-      tempMin: d.tempMin,
-      iconDay: d.iconDay ?? nowData.now!.icon,
-      textDay: d.textDay ?? nowData.now!.text,
-      iconNight: d.iconNight,
-      textNight: d.textNight,
-      precip: d.precip,
-      uvIndex: d.uvIndex,
-      sunrise: d.sunrise,
-      sunset: d.sunset,
-      moonrise: d.moonrise,
-      moonset: d.moonset,
-      moonPhase: d.moonPhase,
-      windScaleDay: d.windScaleDay,
-    }));
-
-  return {
-    location: locationName,
-    coord: locationCoord,
-    temp: nowData.now.temp,
-    tempMax: today.tempMax,
-    tempMin: today.tempMin,
-    text: nowData.now.text,
-    icon: nowData.now.icon,
-    feelsLike: nowData.now.feelsLike,
-    humidity: nowData.now.humidity,
-    dew: nowData.now.dew,
-    precip: today.precip ?? nowData.now.precip,
-    windDir: nowData.now.windDir,
-    windScale: nowData.now.windScale,
-    windSpeed: nowData.now.windSpeed,
-    wind360: nowData.now.wind360,
-    uvIndex: today.uvIndex,
-    vis: nowData.now.vis,
-    pressure: nowData.now.pressure,
-    sunrise: today.sunrise,
-    sunset: today.sunset,
-    moonrise: today.moonrise,
-    moonset: today.moonset,
-    moonPhase: today.moonPhase,
-    aqi: airNow?.aqi,
-    aqiCategory: airNow?.category,
-    aqiPrimary: airNow?.primary,
-    aqiPollutants: airNow?.pollutants,
-    hourly,
-    daily,
-    minutely,
-    alerts: alerts?.items,
-    alertFxLink: alerts?.fxLink,
-    fxLink: nowData.fxLink,
-    climateAverages,
-    utcOffset: extractIsoOffset(hourly[0]?.fxTime),
-    isFallbackLocation,
-    updatedAt: Date.now(),
-  };
+  inFlightSnapshotByKey.set(requestKey, task);
+  return task;
 }
 
 export type WeatherIconKind =

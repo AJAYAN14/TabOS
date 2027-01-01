@@ -74,7 +74,7 @@ const AI_PLATFORM_ICON_SRC: Partial<Record<AiPlatformId, string>> = {
   doubao: './static/images/bookmarks/doubao.svg',
   glm: './static/images/bookmarks/zhipuai.webp',
   kimi: './static/images/bookmarks/kimi.svg',
-  mimo: './static/images/bookmarks/xiaomi.svg',
+  mimo: './static/images/bookmarks/mimo.svg',
   qwen: './static/images/bookmarks/qwen.svg',
   claude: './static/images/bookmarks/claude.svg',
   openai: './static/images/bookmarks/chatgpt.webp',

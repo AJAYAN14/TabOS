@@ -15,7 +15,7 @@ export const zhTwAi = {
   translateErrorPermissionDenied: '未授予該 API 網域的存取權限',
   translateErrorUnauthorized: 'API 金鑰無效或無存取權限',
   translateErrorRateLimited: '請求過於頻繁或額度不足，請稍後再試',
-  translateErrorNetwork: '網路請求失敗（Web 預覽環境可能受 CORS 限制，建議在 Chrome 擴充功能中使用）',
+  translateErrorNetwork: '網路請求失敗，請檢查網路連線、代理設定或 API 位址（Web 預覽環境也可能受 CORS 限制）',
   translateErrorApi: 'AI 服務回傳錯誤',
   translateErrorEmpty: '模型未回傳有效譯文',
   translateOpenFull: '展開翻譯',

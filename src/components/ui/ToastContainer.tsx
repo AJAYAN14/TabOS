@@ -31,6 +31,11 @@ export const ToastContainer: React.FC = () => {
           dismissToast(toast.id);
           fn?.();
         };
+        const handleAction = () => {
+          const fn = toast.onAction;
+          dismissToast(toast.id);
+          fn?.();
+        };
 
         return (
           <div
@@ -81,6 +86,20 @@ export const ToastContainer: React.FC = () => {
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>{toast.undoLabel || t.undo}</span>
+              </button>
+            )}
+
+            {toast.onAction && (
+              <button
+                type="button"
+                onClick={handleAction}
+                className={`ml-0.5 inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[12px] font-semibold transition active:scale-95 cursor-pointer ${
+                  systemDark
+                    ? 'bg-[#0a84ff] text-white hover:bg-[#409cff]'
+                    : 'bg-[#007aff] text-white hover:bg-[#0a84ff]'
+                }`}
+              >
+                {toast.actionLabel || '查看'}
               </button>
             )}
 

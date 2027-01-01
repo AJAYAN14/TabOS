@@ -66,7 +66,7 @@ export const deProductivity: typeof zhProductivity = {
   calendarToggleSidebar: 'Seitenleiste ein-/ausblenden',
   calendarSelectedDate: 'Ausgewähltes Datum',
   calendarSettingsSection: 'Anzeige',
-  calendarCalendarsSection: 'Mac',
+  calendarCalendarsSection: 'Lokal',
   calendarOtherSection: 'Andere',
   calendarNewCalendar: 'Neuer Kalender',
   calendarRenameCalendar: 'Umbenennen',

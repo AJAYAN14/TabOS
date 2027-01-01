@@ -17,6 +17,7 @@ import {
 import { useAppStore } from '../../store/useAppStore';
 import { useSyncStore } from '../../store/useSyncStore';
 import { useToastStore } from '../../store/useToastStore';
+import { useUpdateStore } from '../../store/useUpdateStore';
 import { WALLPAPER_PRESETS } from '../../data/presets';
 import { buildUnsplashWallpaperUrl } from '../../platform/unsplash';
 import { buildBingThumbUrl, buildBingWallpaperUrl } from '../../platform/bing';
@@ -139,6 +140,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const settings = useAppStore((s) => s.settings);
   const syncUser = useSyncStore((s) => s.user);
   const syncStatus = useSyncStore((s) => s.syncStatus);
+  const hasUnreadUpdate = useUpdateStore((s) => s.hasUnreadUpdate);
   const accountDisplay = useAccountDisplay();
   const registerModal = useAppStore((s) => s.registerModal);
   const unregisterModal = useAppStore((s) => s.unregisterModal);
@@ -455,6 +457,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         tab: 'general',
         title: '节日彩蛋',
         keywords: `${t.settingsNavGeneral} 节日 彩蛋 烟花 飘雪 龙舟 灯笼 孔明灯 中秋 万圣 圣诞 情人节 元旦 调试 holiday easter effect`,
+      },
+      {
+        id: 'app-update',
+        tab: 'general',
+        title: '关于与更新',
+        keywords: `${t.settingsNavGeneral} 关于 更新 版本 检查更新 新版本 下载 升级 update version release about`,
       },
       {
         id: 'backup',
@@ -855,7 +863,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               iconStyle={item.iconStyle}
                               size="sm"
                             />
-                            <span className="truncate">{item.label}</span>
+                            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                            {item.id === 'general' && hasUnreadUpdate && (
+                              <span
+                                aria-label="发现新版本"
+                                className={`h-2 w-2 shrink-0 rounded-full ${
+                                  active ? 'bg-white' : isDark ? 'bg-[#ff453a]' : 'bg-[#ff3b30]'
+                                }`}
+                              />
+                            )}
                           </button>
                         );
                       })

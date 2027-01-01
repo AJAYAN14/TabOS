@@ -180,6 +180,8 @@ export interface CountdownDateItem {
   targetDate: string;
   accentColor?: string;
   repeat?: CountdownRepeat;
+  pinned?: boolean;
+  updatedAt?: number;
 }
 
 export interface CountdownWidgetData {
@@ -190,6 +192,8 @@ export interface CountdownWidgetData {
   targetDate?: string;
   repeat?: CountdownRepeat;
   dates?: CountdownDateItem[];
+  pinnedDateId?: string;
+  excludedDateIds?: string[];
   autoCarousel?: boolean;
   carouselIntervalSec?: number;
   durationSec?: number;
@@ -898,6 +902,7 @@ export interface PersistedState {
   notes: NoteItem[];
   noteFolders?: NoteFolder[];
   habits: HabitItem[];
+  countdownItems?: CountdownDateItem[];
   calendars?: CalendarGroup[];
   calendarEvents?: CalendarEvent[];
   calendarPrefs?: CalendarPrefs;

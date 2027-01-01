@@ -274,7 +274,11 @@ export function buildProactiveContextSignals(
   }
 
   // 3. 3 天内的日期倒数日小组件（含多日期列表 dates 与 yearly 跨年循环纪念日）
-  const expandedCountdowns = expandCountdownEntries(snapshot.countdownWidgets ?? [], now);
+  const expandedCountdowns = expandCountdownEntries(
+    snapshot.countdownWidgets ?? [],
+    now,
+    snapshot.countdownItems
+  );
   for (const entry of expandedCountdowns) {
     if (entry.mode !== 'date' || entry.daysLeft === null) continue;
     if (entry.daysLeft < 0 || entry.daysLeft > 3) continue;

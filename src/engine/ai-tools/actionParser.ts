@@ -2545,8 +2545,13 @@ export function parseToolCallToProposedAction(
           ? Math.max(60, Math.min(86400, Math.round(args.durationSec)))
           : 1500;
       const accentColor = normalizeHexColor(args.accentColor, '#007aff');
+      const pinToDesktop = mode === 'date' && args.pinToDesktop === true;
+      const rawWidth = typeof args.width === 'number' && Number.isFinite(args.width) ? Math.round(args.width) : 2;
+      const rawHeight = typeof args.height === 'number' && Number.isFinite(args.height) ? Math.round(args.height) : 2;
+      const width = Math.max(1, Math.min(4, rawWidth));
+      const height = Math.max(1, Math.min(4, rawHeight));
       const existingDateWidget =
-        mode === 'date'
+        mode === 'date' && !pinToDesktop
           ? (snapshot.countdownWidgets ?? []).find((c) => c.data.mode === 'date')
           : undefined;
 
@@ -2561,7 +2566,41 @@ export function parseToolCallToProposedAction(
           durationSec,
           accentColor,
           ...(mode === 'date' ? { repeat } : {}),
+          ...(pinToDesktop ? { pinToDesktop: true, width, height } : {}),
           ...(existingDateWidget ? { targetRefId: existingDateWidget.refId } : {}),
+        },
+      };
+    }
+
+    case 'pin_countdown_widget': {
+      const countdowns = snapshot.countdownWidgets ?? [];
+      const rawDateItemId = typeof args.dateItemId === 'string' ? args.dateItemId.trim() : '';
+      const rawTitle = typeof args.title === 'string' ? stripEmojiFromText(args.title) : '';
+      const resolved = resolveCountdownDateTarget(
+        countdowns,
+        '',
+        rawTitle,
+        rawDateItemId,
+        snapshot.countdownItems
+      );
+      if (!resolved?.dateItem || !resolved.dateItemId) return null;
+      const item = resolved.dateItem;
+      const rawWidth = typeof args.width === 'number' && Number.isFinite(args.width) ? Math.round(args.width) : 2;
+      const rawHeight = typeof args.height === 'number' && Number.isFinite(args.height) ? Math.round(args.height) : 2;
+      const width = Math.max(1, Math.min(4, rawWidth));
+      const height = Math.max(1, Math.min(4, rawHeight));
+      return {
+        id: makeActionId('act_cd_pin'),
+        kind: 'pin_countdown_widget',
+        status: 'pending',
+        payload: {
+          dateItemId: resolved.dateItemId,
+          title: item.title || rawTitle || '目标倒计时',
+          targetDate: item.targetDate || formatDateOffset(now, 30),
+          accentColor: item.accentColor || '#007aff',
+          repeat: item.repeat === 'yearly' ? 'yearly' : 'none',
+          width,
+          height,
         },
       };
     }
@@ -2580,7 +2619,8 @@ export function parseToolCallToProposedAction(
         countdowns,
         rawRefId,
         rawMatchTitle,
-        rawDateItemId
+        rawDateItemId,
+        snapshot.countdownItems
       );
       if (!resolved) return null;
       const { widget: matched, dateItem, dateItemId } = resolved;
@@ -2633,7 +2673,8 @@ export function parseToolCallToProposedAction(
         countdowns,
         rawRefId,
         rawTitle,
-        rawDateItemId
+        rawDateItemId,
+        snapshot.countdownItems
       );
       if (!resolved) return null;
       const { widget: matched, dateItem, dateItemId } = resolved;
