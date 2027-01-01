@@ -57,14 +57,14 @@ Capturas reales de TabOS (con el asistente/mascota de IA **Grok Bot**, Dock, wid
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./assets/preview-workspace.png" alt="Pantalla de espacio de trabajo de TabOS" width="100%" />
-      <br />
-      <sub><b>Espacio de trabajo</b>: RSS · Monitores del sistema · Hábitos · Recordatorios · Calendario · Reloj mundial · Temporizador</sub>
-    </td>
-    <td width="50%" align="center">
       <img src="./assets/preview-daily.png" alt="Pantalla diaria de TabOS" width="100%" />
       <br />
       <sub><b>Pantalla diaria</b>: Búsqueda web · Clima (actual/horas/5 días) · Notas · Reloj · Temporizador · Carpetas</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./assets/preview-workspace.png" alt="Pantalla de espacio de trabajo de TabOS" width="100%" />
+      <br />
+      <sub><b>Espacio de trabajo</b>: RSS · Monitores del sistema · Hábitos · Recordatorios · Calendario · Reloj mundial · Temporizador</sub>
     </td>
   </tr>
 </table>

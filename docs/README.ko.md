@@ -57,14 +57,14 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./assets/preview-workspace.png" alt="TabOS 워크스페이스 화면" width="100%" />
-      <br />
-      <sub><b>워크스페이스 화면</b>: RSS 피드 · 시스템 링 모니터 · 습관 · 미리 알림 · 캘린더 · 세계 시계 · 타이머</sub>
-    </td>
-    <td width="50%" align="center">
       <img src="./assets/preview-daily.png" alt="TabOS 데일리 화면" width="100%" />
       <br />
       <sub><b>데일리 화면</b>: 웹 검색 · 실시간/시간별/5일 날씨 · 메모 · 플립 시계 · 집중 타이머 · 북마크 폴더</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./assets/preview-workspace.png" alt="TabOS 워크스페이스 화면" width="100%" />
+      <br />
+      <sub><b>워크스페이스 화면</b>: RSS 피드 · 시스템 링 모니터 · 습관 · 미리 알림 · 캘린더 · 세계 시계 · 타이머</sub>
     </td>
   </tr>
 </table>

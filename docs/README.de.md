@@ -57,14 +57,14 @@ Echte Screenshots von TabOS (mit dem **Grok Bot** KI-Assistenten/Begleiter, Dock
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./assets/preview-workspace.png" alt="TabOS Workspace-Ansicht" width="100%" />
-      <br />
-      <sub><b>Arbeitsbereich</b>: RSS-Feed · System-Ringe · Gewohnheiten · Erinnerungen · Kalender · Weltuhr · Timer</sub>
-    </td>
-    <td width="50%" align="center">
       <img src="./assets/preview-daily.png" alt="TabOS Tagesansicht" width="100%" />
       <br />
       <sub><b>Tagesansicht</b>: Websuche · Wetter (live/stündlich/5 Tage) · Notizen · Uhr · Fokus-Timer · Ordner</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./assets/preview-workspace.png" alt="TabOS Workspace-Ansicht" width="100%" />
+      <br />
+      <sub><b>Arbeitsbereich</b>: RSS-Feed · System-Ringe · Gewohnheiten · Erinnerungen · Kalender · Weltuhr · Timer</sub>
     </td>
   </tr>
 </table>

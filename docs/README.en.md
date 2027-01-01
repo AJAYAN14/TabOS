@@ -57,14 +57,14 @@ Real screenshots captured from TabOS (featuring the **Grok Bot** AI assistant/pe
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./assets/preview-workspace.png" alt="TabOS Workspace Screen" width="100%" />
-      <br />
-      <sub><b>Workspace Screen</b>: RSS Feed · System Rings · Habits · Reminders · Lunar Calendar · World Clock · Countdown</sub>
-    </td>
-    <td width="50%" align="center">
       <img src="./assets/preview-daily.png" alt="TabOS Daily Dashboard" width="100%" />
       <br />
       <sub><b>Daily Screen</b>: Web Search · Live/Hourly/5-Day Weather · Notes · Flip Clock · Focus Timer · Bookmark Folders</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./assets/preview-workspace.png" alt="TabOS Workspace Screen" width="100%" />
+      <br />
+      <sub><b>Workspace Screen</b>: RSS Feed · System Rings · Habits · Reminders · Lunar Calendar · World Clock · Countdown</sub>
     </td>
   </tr>
 </table>

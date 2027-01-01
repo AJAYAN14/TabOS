@@ -57,14 +57,14 @@
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="./docs/assets/preview-workspace.png" alt="TabOS 效率工作台" width="100%" />
-      <br />
-      <sub><b>效率工作台</b>：V2EX 热议 RSS · 系统圆环监控 · 习惯打卡 · 提醒事项 · 农历日历 · 世界时钟 · 倒计时</sub>
-    </td>
-    <td width="50%" align="center">
       <img src="./docs/assets/preview-daily.png" alt="TabOS 日常信息屏" width="100%" />
       <br />
       <sub><b>日常信息屏</b>：全网检索 · 实时/逐小时/五日天气 · 备忘录 · 翻页风格时钟 · 专注倒计时 · 书签文件夹</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/assets/preview-workspace.png" alt="TabOS 效率工作台" width="100%" />
+      <br />
+      <sub><b>效率工作台</b>：V2EX 热议 RSS · 系统圆环监控 · 习惯打卡 · 提醒事项 · 农历日历 · 世界时钟 · 倒计时</sub>
     </td>
   </tr>
 </table>
