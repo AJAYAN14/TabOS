@@ -88,8 +88,6 @@ const CALC_KEYS = [
 
 export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
   data,
-  widthCells = 2,
-  heightCells = 2,
   preview = false,
   onUpdate,
   onOpenModal,
@@ -129,8 +127,6 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
 
   const mode: CalculatorMode = data.mode ?? 'calc';
   const isDark = surface.isDark;
-  const is1x1 = widthCells === 1 && heightCells === 1;
-  const is2x1 = widthCells >= 2 && heightCells === 1;
 
   useEffect(() => {
     if (data.unitCategory && data.unitCategory !== unitCat) {
@@ -249,7 +245,7 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
   );
 
   const handleWidgetKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (preview || mode !== 'calc' || is1x1) return;
+    if (preview || mode !== 'calc') return;
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -326,98 +322,6 @@ export const CalculatorWidget: React.FC<CalculatorWidgetProps> = ({
   const textPrimary = isDark ? 'text-white/95' : 'text-[#1c1c1e]';
   const textSecondary = isDark ? 'text-white/60' : 'text-[#5c5f66]';
   const cardBgClass = isDark ? 'bg-white/[0.08]' : 'bg-[#f4f4f6]';
-  const latestHistory = data.history?.[0];
-
-  if (is1x1) {
-    return (
-      <div
-        onClick={handleOpen}
-        style={surfaceStyle}
-        className={`h-full w-full overflow-hidden select-none ${
-          preview ? '' : 'cursor-pointer'
-        } ${MAC_WIDGET_RADIUS_CLASS} ${textPrimary}`}
-      >
-        <div className="flex h-full w-full flex-col justify-between p-[10cqh]">
-          <div className="flex items-start justify-between">
-            <AppleCalculatorIcon className="h-[34cqh] w-[34cqh] rounded-[8cqh] shadow-xs" />
-            <span
-              className={`flex h-[18cqh] w-[18cqh] items-center justify-center rounded-full ${
-                isDark ? 'bg-white/10 text-white/65' : 'bg-black/[0.05] text-[#6c6c70]'
-              }`}
-            >
-              <ArrowUpRight className="h-[10cqh] w-[10cqh]" />
-            </span>
-          </div>
-
-          <div className="min-w-0">
-            <div className={`truncate text-[9.5cqh] font-medium ${textSecondary}`}>
-              {latestHistory ? latestHistory.expression : t.calculatorWidget}
-            </div>
-            <div className="truncate text-[17cqh] font-semibold leading-tight tracking-tight tabular-nums">
-              {latestHistory ? latestHistory.result : mode === 'currency' ? curOutput : '0'}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (is2x1) {
-    return (
-      <div
-        ref={rootRef}
-        tabIndex={preview ? undefined : 0}
-        onKeyDown={handleWidgetKeyDown}
-        onClick={handleOpen}
-        style={surfaceStyle}
-        className={`h-full w-full overflow-hidden select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b30]/55 ${
-          preview ? '' : 'cursor-pointer'
-        } ${MAC_WIDGET_RADIUS_CLASS} ${textPrimary}`}
-      >
-        <div className="flex h-full w-full items-center justify-between gap-[4cqw] px-[6cqw] py-[10cqh]">
-          <div className="flex min-w-0 items-center gap-[3.5cqw]">
-            <AppleCalculatorIcon className="h-[48cqh] w-[48cqh] shrink-0 rounded-[11cqh] shadow-xs" />
-            <div className="min-w-0">
-              <div className={`truncate text-[12cqh] font-medium whitespace-nowrap ${textSecondary}`}>
-                {mode === 'currency'
-                  ? `${baseCur} → ${targetCur}`
-                  : mode === 'unit'
-                  ? `${fromUnit} → ${toUnit}`
-                  : subExpr || t.calculatorWidget}
-              </div>
-              <div className="truncate text-[26cqh] font-semibold leading-tight tracking-tight tabular-nums">
-                {mode === 'currency'
-                  ? curOutput
-                  : mode === 'unit'
-                  ? unitOutput
-                  : expr !== '0'
-                  ? expr
-                  : latestHistory?.result ?? '0'}
-              </div>
-            </div>
-          </div>
-
-          {!preview && onOpenModal && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleOpen();
-              }}
-              aria-label={t.calculatorWidget}
-              className={`flex h-[32cqh] w-[32cqh] shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
-                isDark
-                  ? 'bg-white/10 text-white/75 hover:bg-white/18 hover:text-white'
-                  : 'bg-black/[0.06] text-[#6c6c70] hover:bg-black/10 hover:text-[#1c1c1e]'
-              }`}
-            >
-              <ArrowUpRight className="h-[16cqh] w-[16cqh]" />
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div

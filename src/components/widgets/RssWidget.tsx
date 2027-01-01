@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw, Rss } from 'lucide-react';
 import type { RssFeedItem, RssWidgetData } from '../../types';
 import { useAppStore } from '../../store/useAppStore';
@@ -109,6 +109,18 @@ export const RssWidget: React.FC<RssWidgetProps> = ({
   const surface = useWidgetSurface();
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState(false);
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
+  const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+  const autoAttemptedUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const isDark = surface.isDark;
   const is2x2 = widthCells >= 2 && heightCells >= 2;
@@ -118,28 +130,40 @@ export const RssWidget: React.FC<RssWidgetProps> = ({
   const refreshFeed = useCallback(
     async (askPerm: boolean) => {
       if (preview) return;
+      const reqId = ++requestIdRef.current;
       setLoading(true);
-      setErrorMsg(false);
+      if (askPerm) {
+        setErrorMsg(false);
+      }
       const res = await fetchRssFeed(feedUrl, { requestPermissionIfNeeded: askPerm });
+      if (!mountedRef.current || reqId !== requestIdRef.current) return;
       setLoading(false);
       if (res.items.length > 0) {
-        onUpdate?.({ cachedItems: res.items, updatedAt: Date.now() });
+        setErrorMsg(false);
+        onUpdateRef.current?.({ cachedItems: res.items, updatedAt: Date.now() });
       } else if (res.error) {
         setErrorMsg(true);
       }
     },
-    [feedUrl, onUpdate, preview]
+    [feedUrl, preview]
   );
 
   useEffect(() => {
     if (preview) return;
+    if (autoAttemptedUrlRef.current && autoAttemptedUrlRef.current !== feedUrl) {
+      setErrorMsg(false);
+    }
     const fresh =
       hasCachedItems &&
       typeof data.updatedAt === 'number' &&
       Date.now() - data.updatedAt < RSS_TTL_MS;
-    if (!fresh) {
-      void refreshFeed(false);
+    if (fresh) {
+      autoAttemptedUrlRef.current = null;
+      return;
     }
+    if (autoAttemptedUrlRef.current === feedUrl) return;
+    autoAttemptedUrlRef.current = feedUrl;
+    void refreshFeed(false);
   }, [feedUrl, hasCachedItems, data.updatedAt, preview, refreshFeed]);
 
   const items = hasCachedItems ? data.cachedItems! : OFFLINE_DEMO_RSS_ITEMS;

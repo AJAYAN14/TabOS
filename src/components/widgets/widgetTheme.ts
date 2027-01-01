@@ -177,11 +177,7 @@ const WIDGET_SIZE_MAP: Partial<Record<WidgetType, WidgetSizeOption[]>> = {
     { w: 4, h: 2, key: 'medium' },
     { w: 4, h: 4, key: 'large' },
   ],
-  calculator: [
-    { w: 2, h: 2, key: 'small' },
-    { w: 4, h: 2, key: 'medium' },
-    { w: 4, h: 4, key: 'large' },
-  ],
+  calculator: [{ w: 4, h: 4, key: 'large' }],
   rss: [
     { w: 4, h: 2, key: 'medium' },
     { w: 4, h: 4, key: 'large' },
@@ -214,6 +210,11 @@ const WIDGET_SIZE_MAP: Partial<Record<WidgetType, WidgetSizeOption[]>> = {
     { w: 4, h: 4, key: 'large' },
   ],
   mail: [
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
+  ],
+  ai: [
+    { w: 2, h: 2, key: 'small' },
     { w: 4, h: 2, key: 'medium' },
     { w: 4, h: 4, key: 'large' },
   ],

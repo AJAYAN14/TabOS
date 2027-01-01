@@ -1181,9 +1181,6 @@ function createDefaultScreensZh(): Screen[] {
               {
                 type: 'translate',
               },
-              {
-                type: 'calculator',
-              },
             ],
           },
         },
@@ -2254,9 +2251,6 @@ function createDefaultScreensEn(): Screen[] {
             items: [
               {
                 type: 'translate',
-              },
-              {
-                type: 'calculator',
               },
             ],
           },

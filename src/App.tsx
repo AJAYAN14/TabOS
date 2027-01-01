@@ -1635,7 +1635,20 @@ export const App: React.FC = () => {
     liveStackScreen && liveStackItem
       ? liveStackScreen.layout
           .filter((other) => canStackWidgets(other, liveStackItem))
-          .map((other) => ({ id: other.id, label: getWidgetDisplayLabel(other) }))
+          .map((other) => {
+            const items: StackChildWidgetData[] =
+              other.data.type === 'stack'
+                ? other.data.items
+                : other.data.type !== 'bookmark' && other.data.type !== 'folder'
+                ? [other.data]
+                : [];
+            return {
+              id: other.id,
+              label: getWidgetDisplayLabel(other),
+              isStack: other.data.type === 'stack',
+              items,
+            };
+          })
       : [];
 
   const liveAppearanceItem = resolveAppearanceItem(screens, activeAppearanceModal);

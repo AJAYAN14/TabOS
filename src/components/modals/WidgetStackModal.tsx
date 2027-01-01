@@ -49,6 +49,13 @@ import {
 } from './add-widget/constants';
 import { renderWidgetLivePreview } from './add-widget/WidgetCatalogPane';
 
+interface StackScreenCandidate {
+  id: string;
+  label: string;
+  isStack?: boolean;
+  items?: StackChildWidgetData[];
+}
+
 interface WidgetStackModalProps {
   open: boolean;
   stackId?: string;
@@ -56,7 +63,7 @@ interface WidgetStackModalProps {
   widthCells: number;
   heightCells: number;
   originItemId?: string | null;
-  screenCandidates?: Array<{ id: string; label: string }>;
+  screenCandidates?: StackScreenCandidate[];
   renderCard?: (childData: StackChildWidgetData, childIndex: number) => React.ReactNode;
   onUpdate: (patch: Partial<WidgetStackData>) => void;
   onMergeFromScreen?: (sourceId: string) => void;
@@ -90,6 +97,8 @@ function sanitizeTemplateChild(child: StackChildWidgetData): StackChildWidgetDat
   return child;
 }
 
+const SPLIT_VIEWPORT_BREAKPOINT = 1024;
+
 function computeEditorGeometry(
   widthCells: number,
   heightCells: number,
@@ -108,13 +117,17 @@ function computeEditorGeometry(
   const containerW = cardW + padX * 2;
   const containerH = cardH + padY * 2;
   const slotStride = cardH + Math.max(30, Math.round(cardH * 0.22));
-  const availH = Math.max(240, viewportH - 196);
-  const availW = Math.max(280, viewportW - 116);
+  const availH = Math.max(240, viewportH - 208);
+  const isSplit = viewportW >= SPLIT_VIEWPORT_BREAKPOINT;
+  const halfW = isSplit
+    ? Math.max(320, Math.round((viewportW - 64 - 28) * 0.5))
+    : Math.max(280, viewportW - 116);
+  const availW = isSplit ? Math.max(280, halfW - 120) : Math.max(280, viewportW - 116);
   const focusedScale = Math.max(
-    0.65,
-    Math.min(1.15, availH / containerH, availW / containerW)
+    0.58,
+    Math.min(1.12, availH / containerH, availW / containerW)
   );
-  return { cardW, cardH, containerW, containerH, slotStride, focusedScale };
+  return { cardW, cardH, containerW, containerH, slotStride, focusedScale, isSplit, leftPaneW: halfW };
 }
 
 interface StackModalCardProps {
@@ -364,7 +377,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
   const autoRotateRef = useRef(autoRotate);
   autoRotateRef.current = autoRotate;
   const [smartEvalTick, setSmartEvalTick] = useState(0);
-  const { cardW, cardH, containerW, containerH, slotStride, focusedScale } = useMemo(
+  const { cardW, cardH, containerW, containerH, slotStride, focusedScale, isSplit, leftPaneW } = useMemo(
     () =>
       computeEditorGeometry(
         widthCells,
@@ -385,15 +398,46 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
   const [draggingUid, setDraggingUid] = useState<string | null>(null);
   const [removingUid, setRemovingUid] = useState<string | null>(null);
 
-  const [addSheetOpen, setAddSheetOpen] = useState(false);
-  const [sheetRendered, setSheetRendered] = useState(false);
-  const [prevAddSheetOpen, setPrevAddSheetOpen] = useState(false);
-  if (addSheetOpen !== prevAddSheetOpen) {
-    setPrevAddSheetOpen(addSheetOpen);
-    if (addSheetOpen) {
-      setSheetRendered(true);
-    }
-  }
+  const validCandidates = useMemo(
+    () =>
+      screenCandidates.filter(
+        (cand) => (cand.items?.length ?? 0) > 0 || !cand.isStack
+      ),
+    [screenCandidates]
+  );
+  const hasScreenCandidates = validCandidates.length > 0 && Boolean(onMergeFromScreen);
+  const [addTab, setAddTab] = useState<'screen' | 'new'>(() =>
+    hasScreenCandidates ? 'screen' : 'new'
+  );
+  const [mobilePane, setMobilePane] = useState<'stack' | 'add'>('stack');
+  const effectiveAddTab: 'screen' | 'new' = hasScreenCandidates ? addTab : 'new';
+  const [previewIdxByCandidate, setPreviewIdxByCandidate] = useState<Record<string, number>>({});
+  const [hoveredDeckId, setHoveredDeckId] = useState<string | null>(null);
+  const [tplDrag, setTplDrag] = useState<{
+    childData: StackChildWidgetData;
+    label: string;
+    x: number;
+    y: number;
+    offsetX: number;
+    offsetY: number;
+    previewW: number;
+    previewH: number;
+    radiusPx: number;
+    overDropZone: boolean;
+  } | null>(null);
+  const tplDragCleanupRef = useRef<(() => void) | null>(null);
+  const [stackDragOut, setStackDragOut] = useState<{
+    uid: string;
+    childData: StackChildWidgetData;
+    x: number;
+    y: number;
+    offsetX: number;
+    offsetY: number;
+    previewW: number;
+    previewH: number;
+    radiusPx: number;
+    overLeftPane: boolean;
+  } | null>(null);
 
   const [entries, setEntries] = useState<TrackedStackEntry[]>(() =>
     items.map((child) => ({ uid: nextEntryUid(), child }))
@@ -408,9 +452,8 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
   const chamberShellRef = useRef<HTMLDivElement | null>(null);
   const dotsBarRef = useRef<HTMLDivElement | null>(null);
   const sideRailRef = useRef<HTMLDivElement | null>(null);
-  const addSheetRef = useRef<HTMLDivElement | null>(null);
-  const addSheetAnimRef = useRef<Animation | null>(null);
-  const addSheetTimerRef = useRef<number | null>(null);
+  const rightPaneRef = useRef<HTMLDivElement | null>(null);
+  const leftPaneRef = useRef<HTMLElement | null>(null);
 
   const cardSlotNodesRef = useRef<
     Map<
@@ -892,7 +935,6 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         scrollTargetRef.current = safeIdx;
       }
 
-      setAddSheetOpen(false);
       isClosingRef.current = true;
       setIsMorphSettled(false);
       setIsClosing(true);
@@ -1027,8 +1069,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
 
   useEffect(() => {
     if (!open) {
-      setAddSheetOpen(false);
-      setSheetRendered(false);
+      setMobilePane('stack');
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -1046,12 +1087,12 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        if (addSheetOpen) {
-          setAddSheetOpen(false);
+        if (!isSplit && mobilePane === 'add') {
+          setMobilePane('stack');
         } else {
           requestClose({ commitActive: true });
         }
-      } else if (e.key === 'ArrowDown' && !addSheetOpen) {
+      } else if (e.key === 'ArrowDown' && (isSplit || mobilePane === 'stack')) {
         e.preventDefault();
         const prevIdx = focusedIdxRef.current;
         const maxIdx = Math.max(0, entriesRef.current.length - 1);
@@ -1064,7 +1105,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
           onUpdateRef.current({ activeIndex: next });
         }
         startPhysicsLoop();
-      } else if (e.key === 'ArrowUp' && !addSheetOpen) {
+      } else if (e.key === 'ArrowUp' && (isSplit || mobilePane === 'stack')) {
         e.preventDefault();
         const prevIdx = focusedIdxRef.current;
         const next = Math.max(0, Math.round(scrollTargetRef.current) - 1);
@@ -1096,105 +1137,10 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('resize', handleResize);
     };
-  }, [open, addSheetOpen, pinManualSwitchFrom, requestClose, startPhysicsLoop]);
-
-  // 顶部「向叠放中添加卡片」二级浮层弹簧开合动画
-  useLayoutEffect(() => {
-    const el = addSheetRef.current;
-    if (!sheetRendered || !el) return;
-
-    if (addSheetTimerRef.current !== null) {
-      window.clearTimeout(addSheetTimerRef.current);
-      addSheetTimerRef.current = null;
-    }
-    if (addSheetAnimRef.current) {
-      addSheetAnimRef.current.cancel();
-      addSheetAnimRef.current = null;
-    }
-
-    if (addSheetOpen) {
-      el.style.visibility = '';
-      el.style.pointerEvents = '';
-      el.style.opacity = '';
-      el.style.transform = '';
-      if (prefersReducedMotion() || typeof el.animate !== 'function') return;
-
-      const sample = sampleAnalyticSpring(0, 1, 0.5, {
-        response: 0.24,
-        dampingRatio: 0.96,
-      });
-      const keyframes: Keyframe[] = sample.values.map((p) => ({
-        opacity: smoothstep(0, 0.4, p),
-        transform: `translate3d(-50%, ${(-10 * (1 - p)).toFixed(2)}px, 0) scale(${(0.92 + 0.08 * p).toFixed(4)})`,
-      }));
-      keyframes[keyframes.length - 1] = {
-        opacity: 1,
-        transform: 'translate3d(-50%, 0, 0) scale(1)',
-      };
-      const anim = el.animate(keyframes, { duration: sample.durationMs, easing: 'linear' });
-      addSheetAnimRef.current = anim;
-      anim.onfinish = () => {
-        if (addSheetAnimRef.current === anim) {
-          addSheetAnimRef.current = null;
-        }
-      };
-    } else {
-      el.style.pointerEvents = 'none';
-      if (prefersReducedMotion() || typeof el.animate !== 'function') {
-        setSheetRendered(false);
-        return;
-      }
-
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        if (addSheetTimerRef.current !== null) {
-          window.clearTimeout(addSheetTimerRef.current);
-          addSheetTimerRef.current = null;
-        }
-        el.style.opacity = '0';
-        el.style.visibility = 'hidden';
-        if (addSheetAnimRef.current) {
-          addSheetAnimRef.current.cancel();
-          addSheetAnimRef.current = null;
-        }
-        setSheetRendered(false);
-      };
-
-      const sample = sampleAnalyticSpring(0, 1, 0, {
-        response: 0.17,
-        dampingRatio: 1.0,
-      });
-      const keyframes: Keyframe[] = sample.values.map((p) => ({
-        opacity: 1 - smoothstep(0, 0.88, p),
-        transform: `translate3d(-50%, ${(-8 * p).toFixed(2)}px, 0) scale(${(1 - 0.06 * p).toFixed(4)})`,
-      }));
-      keyframes[keyframes.length - 1] = {
-        opacity: 0,
-        transform: 'translate3d(-50%, -8px, 0) scale(0.94)',
-      };
-      const anim = el.animate(keyframes, {
-        duration: sample.durationMs,
-        easing: 'linear',
-        fill: 'forwards',
-      });
-      addSheetAnimRef.current = anim;
-      anim.onfinish = finish;
-      addSheetTimerRef.current = window.setTimeout(finish, sample.durationMs + 50);
-    }
-  }, [addSheetOpen, sheetRendered]);
+  }, [open, isSplit, mobilePane, pinManualSwitchFrom, requestClose, startPhysicsLoop]);
 
   useEffect(() => {
     return () => {
-      if (addSheetTimerRef.current !== null) {
-        window.clearTimeout(addSheetTimerRef.current);
-        addSheetTimerRef.current = null;
-      }
-      if (addSheetAnimRef.current) {
-        addSheetAnimRef.current.cancel();
-        addSheetAnimRef.current = null;
-      }
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -1207,6 +1153,8 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         window.clearTimeout(removeCommitTimerRef.current);
         removeCommitTimerRef.current = null;
       }
+      tplDragCleanupRef.current?.();
+      tplDragCleanupRef.current = null;
     };
   }, []);
 
@@ -1545,7 +1493,9 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       const nextIdx = nextEntries.length - 1;
       entriesRef.current = nextEntries;
       setEntries(nextEntries);
-      setAddSheetOpen(false);
+      if (!isSplit) {
+        setMobilePane('stack');
+      }
 
       scrollTargetRef.current = nextIdx;
       focusedIdxRef.current = nextIdx;
@@ -1559,7 +1509,105 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       });
       startPhysicsLoop();
     },
-    [onUpdate, startPhysicsLoop]
+    [isSplit, onUpdate, startPhysicsLoop]
+  );
+
+  const handleTemplatePointerDown = useCallback(
+    (
+      e: React.PointerEvent<HTMLDivElement>,
+      childData: StackChildWidgetData,
+      label: string,
+      previewW: number,
+      previewH: number,
+      radiusPx: number
+    ) => {
+      if (e.button !== 0 || entriesRef.current.length >= 8) return;
+      if ((e.target as HTMLElement | null)?.closest('[data-tpl-plus="true"]')) return;
+
+      const cardEl = e.currentTarget;
+      const rect = cardEl.getBoundingClientRect();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const offsetX = e.clientX - rect.left;
+      const offsetY = e.clientY - rect.top;
+      let dragging = false;
+      let overZone = false;
+      const pointerId = e.pointerId;
+
+      tplDragCleanupRef.current?.();
+
+      const checkOverDropZone = (clientX: number) => {
+        if (isSplit && rightPaneRef.current) {
+          const rightRect = rightPaneRef.current.getBoundingClientRect();
+          return clientX >= rightRect.left + 12;
+        }
+        return clientX - startX > 84;
+      };
+
+      const onMove = (ev: PointerEvent) => {
+        if (ev.pointerId !== pointerId) return;
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+
+        if (!dragging) {
+          const dist = Math.hypot(dx, dy);
+          if (dist < 6) return;
+          // 明显垂直滚动时不拦截左栏网格滚屏
+          if (Math.abs(dy) > Math.abs(dx) * 1.35 && dx <= 0) {
+            cleanup();
+            return;
+          }
+          dragging = true;
+        }
+
+        overZone = checkOverDropZone(ev.clientX);
+        setTplDrag({
+          childData,
+          label,
+          x: ev.clientX,
+          y: ev.clientY,
+          offsetX,
+          offsetY,
+          previewW,
+          previewH,
+          radiusPx,
+          overDropZone: overZone,
+        });
+      };
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        if (tplDragCleanupRef.current === cleanup) {
+          tplDragCleanupRef.current = null;
+        }
+        setTplDrag(null);
+      };
+
+      const onUp = (ev: PointerEvent) => {
+        if (ev.pointerId !== pointerId) return;
+        const wasDragging = dragging;
+        const shouldDrop = wasDragging && checkOverDropZone(ev.clientX);
+        cleanup();
+        if (!wasDragging) {
+          addTemplate(childData);
+        } else if (shouldDrop) {
+          addTemplate(childData);
+        }
+      };
+
+      const onCancel = (ev: PointerEvent) => {
+        if (ev.pointerId !== pointerId) return;
+        cleanup();
+      };
+
+      tplDragCleanupRef.current = cleanup;
+      window.addEventListener('pointermove', onMove, { passive: true });
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
+    },
+    [addTemplate, isSplit]
   );
 
   const handleCardPointerDown = useCallback(
@@ -1569,6 +1617,17 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       }
       const targetEl = e.target as HTMLElement | null;
       if (targetEl?.closest('button')) return;
+
+      const cardRect = e.currentTarget.getBoundingClientRect();
+      const startX = e.clientX;
+      const offsetX = e.clientX - cardRect.left;
+      const offsetY = e.clientY - cardRect.top;
+      const previewScale = Math.min(180 / Math.max(1, cardW), 180 / Math.max(1, cardH));
+      const previewW = Math.round(cardW * previewScale);
+      const previewH = Math.round(cardH * previewScale);
+      const radiusPx = Math.max(8, Math.round(getMacWidgetRadiusPx(cardW, cardH) * previewScale));
+      let dragOutMode = false;
+      let overLeft = false;
 
       const session: PointerDragSession = {
         pointerId: e.pointerId,
@@ -1585,38 +1644,29 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       const onMove = (ev: PointerEvent) => {
         const cur = dragSessionRef.current;
         if (!cur || ev.pointerId !== cur.pointerId) return;
-        const dist = Math.abs(ev.clientY - cur.startY);
-        if (!cur.active && dist < 6) return;
+        const dx = ev.clientX - startX;
 
-        if (!cur.active) {
+        if (!dragOutMode) {
+          if (!isSplit || dx > -8) return;
+          dragOutMode = true;
           cur.active = true;
           setDraggingUid(cur.uid);
         }
-        cur.currentY = ev.clientY;
 
-        // 拖至玻璃滚筒舱上下边缘时温和自动推进滚筒，支持跨多卡长距离重排
-        const chamberEl = stageAnchorRef.current;
-        if (chamberEl) {
-          const rect = chamberEl.getBoundingClientRect();
-          const maxIdx = Math.max(0, entriesRef.current.length - 1);
-          if (ev.clientY < rect.top + 38 && scrollTargetRef.current > 0) {
-            scrollTargetRef.current = Math.max(0, scrollTargetRef.current - 0.065);
-          } else if (ev.clientY > rect.bottom - 38 && scrollTargetRef.current < maxIdx) {
-            scrollTargetRef.current = Math.min(maxIdx, scrollTargetRef.current + 0.065);
-          }
-        }
-
-        const curScale = Math.max(0.1, focusedScaleRef.current);
-        const totalDeltaPx =
-          (cur.currentY - cur.startY) / curScale +
-          (scrollSpringRef.current.value - cur.startScroll) * slotStride;
-        const count = entriesRef.current.length;
-        const nextOver = Math.max(
-          0,
-          Math.min(count - 1, Math.round(cur.sourceIdx + totalDeltaPx / slotStride))
-        );
-        cur.overIdx = nextOver;
-        startPhysicsLoop();
+        const leftEl = leftPaneRef.current;
+        overLeft = leftEl ? ev.clientX <= leftEl.getBoundingClientRect().right - 12 : false;
+        setStackDragOut({
+          uid: entry.uid,
+          childData: entry.child,
+          x: ev.clientX,
+          y: ev.clientY,
+          offsetX: Math.min(previewW * 0.5, Math.max(16, offsetX * previewScale)),
+          offsetY: Math.min(previewH * 0.5, Math.max(16, offsetY * previewScale)),
+          previewW,
+          previewH,
+          radiusPx,
+          overLeftPane: overLeft,
+        });
       };
 
       const onEnd = (ev: PointerEvent) => {
@@ -1628,76 +1678,25 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
 
         dragSessionRef.current = null;
         setDraggingUid(null);
+        setStackDragOut(null);
 
-        if (!cur.active) return;
+        if (!dragOutMode) return;
 
         suppressCardClickRef.current = true;
         window.setTimeout(() => {
           suppressCardClickRef.current = false;
         }, 80);
 
-        const list = entriesRef.current;
-        const curScale = Math.max(0.1, focusedScaleRef.current);
-        const totalDeltaPx =
-          (cur.currentY - cur.startY) / curScale +
-          (scrollSpringRef.current.value - cur.startScroll) * slotStride;
-        const fromIdx = cur.sourceIdx;
-        const toIdx = cur.overIdx;
-
-        if (fromIdx === toIdx) {
-          shiftSpringsRef.current.set(cur.uid, {
-            value: totalDeltaPx,
-            velocity: 0,
-          });
-          scrollTargetRef.current = Math.round(scrollTargetRef.current);
-          startPhysicsLoop();
-          return;
+        if (overLeft && entriesRef.current.length > 1) {
+          removeItem(cur.sourceIdx);
         }
-
-        // 将松手瞬间的真实屏幕坐标无缝转换为新下标下的残余弹簧偏移，确保 0 像素跳变吸附落槽
-        for (let i = 0; i < list.length; i += 1) {
-          const itemEntry = list[i];
-          if (i === fromIdx) {
-            const residualPx = (fromIdx - toIdx) * slotStride + totalDeltaPx;
-            shiftSpringsRef.current.set(itemEntry.uid, {
-              value: residualPx,
-              velocity: 0,
-            });
-          } else {
-            const curShift = shiftSpringsRef.current.get(itemEntry.uid)?.value ?? 0;
-            let nextIdxForEntry = i;
-            if (fromIdx < toIdx && i > fromIdx && i <= toIdx) nextIdxForEntry = i - 1;
-            else if (fromIdx > toIdx && i >= toIdx && i < fromIdx) nextIdxForEntry = i + 1;
-            const indexChangeCompensation = (i - nextIdxForEntry) * slotStride;
-            shiftSpringsRef.current.set(itemEntry.uid, {
-              value: curShift + indexChangeCompensation,
-              velocity: 0,
-            });
-          }
-        }
-
-        const nextEntries = [...list];
-        const [moved] = nextEntries.splice(fromIdx, 1);
-        nextEntries.splice(toIdx, 0, moved);
-        entriesRef.current = nextEntries;
-        setEntries(nextEntries);
-
-        scrollTargetRef.current = toIdx;
-        focusedIdxRef.current = toIdx;
-        setFocusedIdx(toIdx);
-        pinManualSwitchFrom();
-        onUpdate({
-          items: nextEntries.map((ent) => ent.child),
-          activeIndex: toIdx,
-        });
-        startPhysicsLoop();
       };
 
       window.addEventListener('pointermove', onMove, { passive: true });
       window.addEventListener('pointerup', onEnd);
       window.addEventListener('pointercancel', onEnd);
     },
-    [onUpdate, pinManualSwitchFrom, removingUid, slotStride, startPhysicsLoop]
+    [cardH, cardW, isSplit, removeItem, removingUid]
   );
 
   if (!open || !data) return null;
@@ -1714,10 +1713,8 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         e.stopPropagation();
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          if (addSheetOpen) {
-            setAddSheetOpen(false);
-          }
+        if (e.target === e.currentTarget && !isSplit && mobilePane === 'add') {
+          setMobilePane('stack');
         }
       }}
       style={{ fontFamily: MAC_SYSTEM_FONT }}
@@ -1729,8 +1726,8 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         ref={backdropRef}
         aria-hidden="true"
         onClick={() => {
-          if (addSheetOpen) {
-            setAddSheetOpen(false);
+          if (!isSplit && mobilePane === 'add') {
+            setMobilePane('stack');
           } else {
             requestClose({ commitActive: true });
           }
@@ -1754,21 +1751,29 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
               : 'border-white/40 bg-black/28 shadow-[0_10px_24px_rgba(15,23,42,0.22)]'
           }`}
         >
-          <button
-            type="button"
-            onClick={() => setAddSheetOpen((v) => !v)}
-            disabled={entries.length >= 8}
-            aria-label={t.stackAddCard}
-            title={t.stackAddCard}
-            className={`inline-flex items-center gap-1 rounded-full px-3.5 h-[28px] text-[12.5px] font-medium text-white transition active:scale-[0.96] ${
-              entries.length >= 8
-                ? 'opacity-40 cursor-default'
-                : 'hover:bg-white/14 cursor-pointer'
-            } ${addSheetOpen ? 'bg-white/20' : ''}`}
-          >
-            <Plus className="h-3.5 w-3.5 stroke-[2.3]" />
-            <span>{t.stackAddCard}</span>
-          </button>
+          {!isSplit ? (
+            <button
+              type="button"
+              onClick={() => setMobilePane((p) => (p === 'add' ? 'stack' : 'add'))}
+              aria-label={mobilePane === 'add' ? t.stackEditTitle : t.stackAddCard}
+              className={`inline-flex items-center gap-1 rounded-full px-3.5 h-[28px] text-[12.5px] font-medium text-white transition active:scale-[0.96] cursor-pointer ${
+                mobilePane === 'add' ? 'bg-white/22' : 'hover:bg-white/14'
+              }`}
+            >
+              {mobilePane === 'add' ? (
+                <span>返回叠放</span>
+              ) : (
+                <>
+                  <Plus className="h-3.5 w-3.5 stroke-[2.3]" />
+                  <span>{t.stackAddCard}</span>
+                </>
+              )}
+            </button>
+          ) : (
+            <span className="px-3 text-[12px] font-medium text-white/80 tabular-nums">
+              {widthCells}×{heightCells} · {entries.length}/8
+            </span>
+          )}
 
           <button
             type="button"
@@ -1784,67 +1789,327 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         </div>
       </div>
 
-      {sheetRendered && (
-        <div
-          ref={addSheetRef}
-          data-stack-add-sheet="true"
-          onClick={(e) => e.stopPropagation()}
-          style={{ transform: 'translate3d(-50%, 0, 0)', transformOrigin: '50% 0%' }}
-          className="fixed left-1/2 top-[76px] z-[10995] w-[min(420px,calc(100vw-32px))] rounded-[24px] border border-white/22 bg-[#1e242c]/90 p-4 shadow-[0_24px_60px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-2xl will-change-transform"
-        >
-          <div className="mb-3 flex items-center justify-between px-1">
-            <span className="text-[13.5px] font-semibold text-white/95">
-              {t.stackAddCard}
-            </span>
-            <button
-              type="button"
-              onClick={() => setAddSheetOpen(false)}
-              aria-label={t.close}
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white/75 hover:bg-white/18 hover:text-white cursor-pointer transition"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
+      <div
+        className={`relative z-10 w-full min-h-0 flex-1 px-2 py-2 ${
+          isSplit
+            ? 'grid grid-cols-2 items-stretch gap-6'
+            : 'flex items-stretch justify-center'
+        }`}
+      >
+        {(isSplit || mobilePane === 'add') && (() => {
+          const aspect = cardH > 0 ? cardW / cardH : 1;
+          const deckW = aspect >= 1 ? 118 : Math.max(72, Math.round(104 * aspect));
+          const deckH = aspect >= 1 ? Math.max(64, Math.round(118 / aspect)) : 104;
+          const tplW = aspect >= 1 ? 160 : Math.max(96, Math.round(126 * aspect));
+          const tplH = aspect >= 1 ? Math.max(80, Math.round(160 / aspect)) : 126;
+          const remainCount = Math.max(0, 8 - entries.length);
+          const baseWidgetRadius = getMacWidgetRadiusPx(cardW, cardH);
+          const useThreeCols = isSplit && aspect <= 1.25 && leftPaneW >= 500;
 
-          <div className="max-h-[260px] space-y-3 overflow-y-auto pr-1">
-            {screenCandidates.length > 0 && onMergeFromScreen && (
-              <div>
-                <div className="mb-1.5 px-1 text-[11.5px] font-medium text-white/55">
-                  {t.stackMergeFromScreen}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {screenCandidates.map((cand) => (
-                    <button
-                      key={cand.id}
-                      type="button"
-                      onClick={() => {
-                        onMergeFromScreen(cand.id);
-                        pinManualSwitchFrom();
-                        setAddSheetOpen(false);
-                        requestAnimationFrame(() => {
-                          const nextIdx = Math.max(0, entriesRef.current.length - 1);
-                          scrollTargetRef.current = nextIdx;
-                          focusedIdxRef.current = nextIdx;
-                          setFocusedIdx(nextIdx);
-                          startPhysicsLoop();
-                        });
-                      }}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#0a84ff]/45 bg-[#0a84ff]/22 px-3 py-1.5 text-[12px] font-medium text-[#8cc8ff] hover:bg-[#0a84ff]/34 active:scale-95 transition cursor-pointer"
-                    >
-                      <Plus className="h-3 w-3" />
-                      <span>{cand.label}</span>
-                    </button>
-                  ))}
+          const getPreviewRadiusPx = (targetW: number, targetH: number) => {
+            const safeScale = Math.min(targetW / Math.max(1, cardW), targetH / Math.max(1, cardH));
+            return Math.max(6, Math.round(baseWidgetRadius * safeScale));
+          };
+
+          const renderScaledPreview = (
+            childData: StackChildWidgetData,
+            targetW: number,
+            targetH: number
+          ) => {
+            const safeScale = Math.min(targetW / Math.max(1, cardW), targetH / Math.max(1, cardH));
+            const innerW = Math.round(cardW * safeScale);
+            const innerH = Math.round(cardH * safeScale);
+            return (
+              <div
+                className="relative overflow-hidden"
+                style={{
+                  width: `${innerW}px`,
+                  height: `${innerH}px`,
+                  borderRadius: `${getPreviewRadiusPx(targetW, targetH)}px`,
+                }}
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none select-none origin-top-left"
+                  style={{
+                    width: `${cardW}px`,
+                    height: `${cardH}px`,
+                    transform: `scale(${safeScale})`,
+                  }}
+                >
+                  <WidgetErrorBoundary>
+                    {renderWidgetLivePreview({
+                      w: widthCells,
+                      h: heightCells,
+                      data: childData,
+                    })}
+                  </WidgetErrorBoundary>
                 </div>
               </div>
-            )}
+            );
+          };
 
-            {compatibleTemplates.length > 0 && (
-              <div>
-                <div className="mb-1.5 px-1 text-[11.5px] font-medium text-white/55">
-                  {t.stackNewCompatibleCard}
+          const deckRadius = getPreviewRadiusPx(deckW, deckH);
+          const tplRadius = getPreviewRadiusPx(tplW, tplH);
+
+          return (
+            <aside
+              ref={leftPaneRef}
+              data-stack-add-pane="true"
+              onWheel={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                opacity: isClosing ? 0 : 1,
+                transform: isClosing ? 'translate3d(-12px, 0, 0) scale(0.985)' : 'translate3d(0, 0, 0) scale(1)',
+                transition: 'opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.18s ease',
+                background: systemDark
+                  ? 'linear-gradient(155deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.06) 55%, rgba(255,255,255,0.11) 100%)'
+                  : 'linear-gradient(155deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.14) 55%, rgba(255,255,255,0.24) 100%)',
+                boxShadow: stackDragOut?.overLeftPane
+                  ? '0 0 0 2px rgba(255,69,58,0.82), 0 28px 68px rgba(255,69,58,0.18), inset 0 1px 0 rgba(255,255,255,0.36)'
+                  : systemDark
+                  ? '0 28px 68px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.36), inset 0 -1px 0 rgba(255,255,255,0.12)'
+                  : '0 24px 60px rgba(15,23,42,0.16), inset 0 1px 0 rgba(255,255,255,0.62), inset 0 -1px 0 rgba(255,255,255,0.24)',
+              }}
+              className={`relative flex min-h-0 min-w-0 flex-col rounded-[36px] border p-6 backdrop-blur-2xl ${
+                isSplit ? 'w-full' : 'flex-1 max-w-[520px]'
+              } ${
+                stackDragOut?.overLeftPane
+                  ? 'border-[#ff453a]/70'
+                  : systemDark
+                  ? 'border-white/25'
+                  : 'border-white/48'
+              }`}
+            >
+              {stackDragOut?.overLeftPane && (
+                <div className="pointer-events-none absolute top-5 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[#ff453a] px-3.5 py-1 text-[12px] font-medium text-white shadow-lg">
+                  松开移出叠放
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+              )}
+              {/* 顶部：有同尺寸可并入卡片时显示轻量两段切换，否则只显示标题 */}
+              <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
+                {hasScreenCandidates ? (
+                  <div
+                    role="tablist"
+                    aria-label={t.stackAddCard}
+                    className={`grid w-full grid-cols-2 rounded-full border p-0.5 ${
+                      systemDark
+                        ? 'border-white/14 bg-black/22'
+                        : 'border-white/45 bg-black/[0.08]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={effectiveAddTab === 'screen'}
+                      onClick={() => setAddTab('screen')}
+                      className={`h-7 rounded-full text-[12px] font-medium transition cursor-pointer ${
+                        effectiveAddTab === 'screen'
+                          ? systemDark
+                            ? 'bg-white/24 text-white shadow-sm'
+                            : 'bg-white/88 text-[#1c1c1e] shadow-sm'
+                          : systemDark
+                          ? 'text-white/70 hover:text-white'
+                          : 'text-[#1c1c1e]/68 hover:text-[#1c1c1e]'
+                      }`}
+                    >
+                      当前屏幕 ({validCandidates.length})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={effectiveAddTab === 'new'}
+                      onClick={() => setAddTab('new')}
+                      className={`h-7 rounded-full text-[12px] font-medium transition cursor-pointer ${
+                        effectiveAddTab === 'new'
+                          ? systemDark
+                            ? 'bg-white/24 text-white shadow-sm'
+                            : 'bg-white/88 text-[#1c1c1e] shadow-sm'
+                          : systemDark
+                          ? 'text-white/70 hover:text-white'
+                          : 'text-[#1c1c1e]/68 hover:text-[#1c1c1e]'
+                      }`}
+                    >
+                      新建卡片
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex w-full items-center justify-between px-1">
+                    <span
+                      className={`text-[13px] font-semibold ${
+                        systemDark ? 'text-white/92' : 'text-[#1c1c1e]/88'
+                      }`}
+                    >
+                      {t.stackNewCompatibleCard}
+                    </span>
+                    <span
+                      className={`text-[11.5px] tabular-nums ${
+                        systemDark ? 'text-white/55' : 'text-[#1c1c1e]/52'
+                      }`}
+                    >
+                      {widthCells}×{heightCells}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* 主内容区：同一时间只专注一件事 */}
+              {effectiveAddTab === 'screen' && hasScreenCandidates ? (
+                <div
+                  className={`min-h-0 flex-1 divide-y overflow-y-auto pr-1 ${
+                    systemDark ? 'divide-white/[0.07]' : 'divide-black/[0.06]'
+                  }`}
+                >
+                  {validCandidates.map((cand) => {
+                    const items = cand.items ?? [];
+                    const itemCount = items.length;
+                    const overflow = itemCount > remainCount;
+                    const activeIdx =
+                      itemCount > 0 ? (previewIdxByCandidate[cand.id] ?? 0) % itemCount : 0;
+                    const isHovered = hoveredDeckId === cand.id;
+                    const namesSummary =
+                      itemCount > 0
+                        ? items.map((it) => getWidgetLabel(it.type)).join(' · ')
+                        : cand.label;
+
+                    return (
+                      <div
+                        key={cand.id}
+                        onMouseEnter={() => setHoveredDeckId(cand.id)}
+                        onMouseLeave={() =>
+                          setHoveredDeckId((cur) => (cur === cand.id ? null : cur))
+                        }
+                        className={`flex items-center gap-3.5 py-3 first:pt-1 last:pb-1 transition ${
+                          overflow ? 'opacity-45' : ''
+                        }`}
+                      >
+                        {itemCount > 0 && (
+                          <div
+                            role="button"
+                            tabIndex={itemCount > 1 ? 0 : -1}
+                            aria-label={namesSummary}
+                            title={itemCount > 1 ? '点击切换预览' : undefined}
+                            onClick={() => {
+                              if (itemCount <= 1) return;
+                              setPreviewIdxByCandidate((prev) => ({
+                                ...prev,
+                                [cand.id]: (activeIdx + 1) % itemCount,
+                              }));
+                            }}
+                            onKeyDown={(e) => {
+                              if (itemCount <= 1) return;
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setPreviewIdxByCandidate((prev) => ({
+                                  ...prev,
+                                  [cand.id]: (activeIdx + 1) % itemCount,
+                                }));
+                              }
+                            }}
+                            className={`relative shrink-0 focus:outline-none ${
+                              itemCount > 1 ? 'cursor-pointer' : 'cursor-default'
+                            }`}
+                            style={{ width: `${deckW}px`, height: `${deckH}px` }}
+                          >
+                            {items.map((layerData, originalIdx) => {
+                              const pos = (originalIdx - activeIdx + itemCount) % itemCount;
+                              if (pos > 2) return null;
+                              let layerTransform = 'translate3d(0,0,0) scale(1)';
+                              let layerOpacity = 1;
+                              if (pos === 1) {
+                                layerTransform = isHovered
+                                  ? 'translate3d(-8px,-3px,0) rotate(-6deg) scale(0.94)'
+                                  : 'translate3d(5px,-3px,0) rotate(3deg) scale(0.94)';
+                                layerOpacity = 0.88;
+                              } else if (pos === 2) {
+                                layerTransform = isHovered
+                                  ? 'translate3d(8px,-4px,0) rotate(6deg) scale(0.91)'
+                                  : 'translate3d(8px,-5px,0) rotate(6deg) scale(0.88)';
+                                layerOpacity = 0.68;
+                              } else if (isHovered && itemCount > 1) {
+                                layerTransform = 'translate3d(0,-3px,0) scale(1.02)';
+                              }
+                              return (
+                                <div
+                                  key={`${cand.id}-card-${originalIdx}`}
+                                  style={{
+                                    transform: layerTransform,
+                                    opacity: layerOpacity,
+                                    zIndex: 30 - pos * 10,
+                                    borderRadius: `${deckRadius}px`,
+                                    transformOrigin: 'center bottom',
+                                    transition:
+                                      'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease',
+                                    boxShadow: systemDark
+                                      ? '0 6px 16px rgba(0,0,0,0.34)'
+                                      : '0 6px 14px rgba(15,23,42,0.12)',
+                                  }}
+                                  className="absolute inset-0 overflow-hidden"
+                                >
+                                  {renderScaledPreview(layerData, deckW, deckH)}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`text-[12.5px] font-medium truncate ${
+                              systemDark ? 'text-white/92' : 'text-[#1c1c1e]/92'
+                            }`}
+                          >
+                            {namesSummary}
+                          </div>
+                          <div
+                            className={`mt-1 text-[11.5px] tabular-nums ${
+                              systemDark ? 'text-white/45' : 'text-[#1c1c1e]/48'
+                            }`}
+                          >
+                            {itemCount > 1
+                              ? `${itemCount} 张 · ${activeIdx + 1}/${itemCount}`
+                              : `${widthCells}×${heightCells}`}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={overflow}
+                          onClick={() => {
+                            onMergeFromScreen?.(cand.id);
+                            pinManualSwitchFrom();
+                            if (!isSplit) setMobilePane('stack');
+                            requestAnimationFrame(() => {
+                              const nextIdx = Math.max(0, entriesRef.current.length - 1);
+                              scrollTargetRef.current = nextIdx;
+                              focusedIdxRef.current = nextIdx;
+                              setFocusedIdx(nextIdx);
+                              startPhysicsLoop();
+                            });
+                          }}
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 h-7 text-[12px] font-medium transition ${
+                            overflow
+                              ? systemDark
+                                ? 'bg-white/10 text-white/40 cursor-not-allowed'
+                                : 'bg-black/[0.06] text-[#1c1c1e]/38 cursor-not-allowed'
+                              : systemDark
+                              ? 'bg-[#0a84ff] hover:bg-[#3395ff] text-white active:scale-95 cursor-pointer'
+                              : 'bg-[#007aff] hover:bg-[#006be0] text-white active:scale-95 cursor-pointer'
+                          }`}
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>并入</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div
+                  className={`grid min-h-0 flex-1 content-start gap-x-4 gap-y-5 overflow-y-auto px-1 py-1 ${
+                    useThreeCols ? 'grid-cols-3' : 'grid-cols-2'
+                  }`}
+                >
                   {compatibleTemplates.map(({ key, variant }) => {
                     if (
                       variant.data.type === 'bookmark' ||
@@ -1853,27 +2118,124 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
                     ) {
                       return null;
                     }
-                    const childData = sanitizeTemplateChild(variant.data as StackChildWidgetData);
+                    const childData = sanitizeTemplateChild(
+                      variant.data as StackChildWidgetData
+                    );
+                    const full = remainCount <= 0;
+                    const label = getWidgetLabel(childData.type);
                     return (
-                      <button
+                      <div
                         key={key}
-                        type="button"
-                        onClick={() => addTemplate(childData)}
-                        className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[12px] font-medium text-white/90 hover:border-white/30 hover:bg-white/18 active:scale-95 transition cursor-pointer"
+                        role="button"
+                        tabIndex={full ? -1 : 0}
+                        aria-disabled={full}
+                        aria-label={label}
+                        onPointerDown={(e) => {
+                          if (full) return;
+                          handleTemplatePointerDown(e, childData, label, tplW, tplH, tplRadius);
+                        }}
+                        onKeyDown={(e) => {
+                          if (full) return;
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            addTemplate(childData);
+                          }
+                        }}
+                        className={`group flex flex-col items-center text-center focus:outline-none select-none ${
+                          full
+                            ? 'opacity-40 cursor-not-allowed'
+                            : 'cursor-grab active:cursor-grabbing'
+                        }`}
                       >
-                        <Plus className="h-3 w-3" />
-                        <span>{getWidgetLabel(childData.type)}</span>
-                      </button>
+                        <div className="relative">
+                          <div
+                            style={{
+                              borderRadius: `${tplRadius}px`,
+                              boxShadow: systemDark
+                                ? '0 6px 16px rgba(0,0,0,0.28)'
+                                : '0 6px 14px rgba(15,23,42,0.12)',
+                            }}
+                            className={`overflow-hidden transition duration-200 ${
+                              full
+                                ? ''
+                                : 'group-hover:scale-[1.03] group-active:scale-[0.98]'
+                            }`}
+                          >
+                            {renderScaledPreview(childData, tplW, tplH)}
+                          </div>
+                          {!full && (
+                            <button
+                              type="button"
+                              data-tpl-plus="true"
+                              aria-label={`${t.stackAddCard} ${label}`}
+                              title={label}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                addTemplate(childData);
+                              }}
+                              className={`absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full shadow-md transition duration-150 cursor-pointer opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100 group-focus-visible:opacity-100 group-focus-visible:scale-100 hover:scale-110 active:scale-95 ${
+                                systemDark
+                                  ? 'bg-[#0a84ff] text-white'
+                                  : 'bg-[#007aff] text-white'
+                              }`}
+                            >
+                              <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                            </button>
+                          )}
+                        </div>
+                        <div
+                          className={`mt-1.5 text-[12px] font-medium truncate max-w-full transition ${
+                            systemDark
+                              ? 'text-white/88 group-hover:text-white'
+                              : 'text-[#1c1c1e]/86 group-hover:text-[#1c1c1e]'
+                          }`}
+                        >
+                          {label}
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+              )}
+            </aside>
+          );
+        })()}
 
-      <div className="group/stage relative z-10 flex items-center justify-center">
+        <div
+          ref={rightPaneRef}
+          style={
+            isSplit
+              ? {
+                  background: systemDark
+                    ? 'linear-gradient(155deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.06) 55%, rgba(255,255,255,0.11) 100%)'
+                    : 'linear-gradient(155deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.14) 55%, rgba(255,255,255,0.24) 100%)',
+                  boxShadow: tplDrag?.overDropZone
+                    ? '0 0 0 2px rgba(10,132,255,0.85), 0 28px 68px rgba(10,132,255,0.22), inset 0 1px 0 rgba(255,255,255,0.38)'
+                    : systemDark
+                    ? '0 28px 68px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.36), inset 0 -1px 0 rgba(255,255,255,0.12)'
+                    : '0 24px 60px rgba(15,23,42,0.16), inset 0 1px 0 rgba(255,255,255,0.62), inset 0 -1px 0 rgba(255,255,255,0.24)',
+                  transition: 'box-shadow 0.18s ease, border-color 0.18s ease',
+                }
+              : undefined
+          }
+          className={`relative z-10 flex min-w-0 items-center justify-center ${
+            isSplit
+              ? `w-full rounded-[36px] border backdrop-blur-2xl ${
+                  tplDrag?.overDropZone
+                    ? 'border-[#0a84ff]/70'
+                    : systemDark
+                    ? 'border-white/25'
+                    : 'border-white/48'
+                }`
+              : ''
+          } ${!isSplit && mobilePane === 'add' ? 'hidden' : ''}`}
+        >
+        {isSplit && tplDrag?.overDropZone && (
+          <div className="pointer-events-none absolute top-5 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[#0a84ff] px-3.5 py-1 text-[12px] font-medium text-white shadow-lg">
+            松开放入叠放
+          </div>
+        )}
+        <div className="group/stage relative flex items-center justify-center">
         <div
           ref={stageAnchorRef}
           style={{ width: `${containerW}px`, height: `${containerH}px` }}
@@ -1883,15 +2245,21 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
             ref={chamberShellRef}
             aria-hidden="true"
             style={{
-              background: systemDark
+              background: isSplit
+                ? 'transparent'
+                : systemDark
                 ? 'linear-gradient(155deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.06) 55%, rgba(255,255,255,0.11) 100%)'
                 : 'linear-gradient(155deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.14) 55%, rgba(255,255,255,0.24) 100%)',
-              boxShadow: systemDark
+              boxShadow: isSplit
+                ? 'none'
+                : systemDark
                 ? '0 28px 68px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.36), inset 0 -1px 0 rgba(255,255,255,0.12)'
                 : '0 24px 60px rgba(15,23,42,0.16), inset 0 1px 0 rgba(255,255,255,0.62), inset 0 -1px 0 rgba(255,255,255,0.24)',
             }}
-            className={`pointer-events-none absolute inset-0 rounded-[40px] border backdrop-blur-2xl will-change-transform ${
-              systemDark ? 'border-white/25' : 'border-white/48'
+            className={`pointer-events-none absolute inset-0 rounded-[40px] will-change-transform ${
+              isSplit
+                ? ''
+                : `border backdrop-blur-2xl ${systemDark ? 'border-white/25' : 'border-white/48'}`
             }`}
           />
 
@@ -2047,6 +2415,8 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
             </div>
           );
         })()}
+        </div>
+        </div>
       </div>
 
       <div
@@ -2151,6 +2521,100 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
           </button>
         </div>
       </div>
+      {tplDrag && (() => {
+        const safeScale = Math.min(
+          tplDrag.previewW / Math.max(1, cardW),
+          tplDrag.previewH / Math.max(1, cardH)
+        );
+        const innerW = Math.round(cardW * safeScale);
+        const innerH = Math.round(cardH * safeScale);
+        return createPortal(
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'fixed',
+              left: `${tplDrag.x - tplDrag.offsetX}px`,
+              top: `${tplDrag.y - tplDrag.offsetY}px`,
+              width: `${innerW}px`,
+              height: `${innerH}px`,
+              borderRadius: `${tplDrag.radiusPx}px`,
+              transform: tplDrag.overDropZone ? 'scale(1.06)' : 'scale(0.95)',
+              opacity: tplDrag.overDropZone ? 1 : 0.78,
+              transition: 'transform 0.14s ease, opacity 0.14s ease',
+              boxShadow: tplDrag.overDropZone
+                ? '0 20px 44px rgba(10,132,255,0.34), 0 0 0 2px rgba(10,132,255,0.72)'
+                : '0 16px 36px rgba(0,0,0,0.32)',
+              zIndex: 11050,
+            }}
+            className="pointer-events-none overflow-hidden select-none"
+          >
+            <div
+              className="origin-top-left"
+              style={{
+                width: `${cardW}px`,
+                height: `${cardH}px`,
+                transform: `scale(${safeScale})`,
+              }}
+            >
+              <WidgetErrorBoundary>
+                {renderWidgetLivePreview({
+                  w: widthCells,
+                  h: heightCells,
+                  data: tplDrag.childData,
+                })}
+              </WidgetErrorBoundary>
+            </div>
+          </div>,
+          document.body
+        );
+      })()}
+      {stackDragOut && (() => {
+        const safeScale = Math.min(
+          stackDragOut.previewW / Math.max(1, cardW),
+          stackDragOut.previewH / Math.max(1, cardH)
+        );
+        const innerW = Math.round(cardW * safeScale);
+        const innerH = Math.round(cardH * safeScale);
+        return createPortal(
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'fixed',
+              left: `${stackDragOut.x - stackDragOut.offsetX}px`,
+              top: `${stackDragOut.y - stackDragOut.offsetY}px`,
+              width: `${innerW}px`,
+              height: `${innerH}px`,
+              borderRadius: `${stackDragOut.radiusPx}px`,
+              transform: stackDragOut.overLeftPane ? 'scale(0.92)' : 'scale(1.0)',
+              opacity: stackDragOut.overLeftPane ? 0.9 : 0.85,
+              transition: 'transform 0.14s ease, opacity 0.14s ease',
+              boxShadow: stackDragOut.overLeftPane
+                ? '0 20px 44px rgba(255,69,58,0.30), 0 0 0 2px rgba(255,69,58,0.75)'
+                : '0 16px 36px rgba(0,0,0,0.32)',
+              zIndex: 11050,
+            }}
+            className="pointer-events-none overflow-hidden select-none"
+          >
+            <div
+              className="origin-top-left"
+              style={{
+                width: `${cardW}px`,
+                height: `${cardH}px`,
+                transform: `scale(${safeScale})`,
+              }}
+            >
+              <WidgetErrorBoundary>
+                {renderWidgetLivePreview({
+                  w: widthCells,
+                  h: heightCells,
+                  data: stackDragOut.childData,
+                })}
+              </WidgetErrorBoundary>
+            </div>
+          </div>,
+          document.body
+        );
+      })()}
     </div>,
     document.body
   );

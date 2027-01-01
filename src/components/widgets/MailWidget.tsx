@@ -244,7 +244,7 @@ export const MailWidget: React.FC<MailWidgetProps> = ({
   );
 
   const surfaceStyle = getWidgetSurfaceStyle(surface);
-  const isCompact = heightCells === 1 || widthCells <= 1;
+  const isCompact = heightCells === 1;
 
   return (
     <div
