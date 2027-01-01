@@ -21,6 +21,7 @@ description: "TabOS 项目专用开发约束：React 19 + TypeScript + Vite + Ta
 
 1. **双端统一构建必须时刻畅通**：
    - 本项目通过 `npm run build`（即 `tsc --noEmit && vite build && vite build --config vite.background.config.ts`）统一输出到 `dist/`；
+   - **固定发布包红线**：每次修改完成并执行 `npm run build` 后，必须将 `dist/` 完整内容打包为根目录下的固定文件名 **`TabOS-extension.zip`**（包内根层级直接包含 `manifest.json`，可通过 `build.bat` 或 PowerShell `Compress-Archive` 生成），以供 GitHub Releases 发布及一键安装脚本自动下载（固定地址：`https://github.com/AJAYAN14/TabOS/releases/latest/download/TabOS-extension.zip`）；
    - 同一份 `dist/` 产物同时用于静态 Web 部署与 Chrome MV3 解压扩展加载，必须完整包含 `index.html`、`manifest.json`、`background.js`、`previewMaker.js`、`fonts/`、`icons/`、`static/`；
    - 严禁破坏 `vite.config.ts` 的 `base: './'` 配置，严禁将 `vite.background.config.ts` 的 `emptyOutDir` 改为 `true` 或破坏 `background.js` 的单文件 IIFE 输出。
 2. **类型检查与单元测试底线**：

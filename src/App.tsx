@@ -33,8 +33,10 @@ import { DesktopContextMenu } from './components/desktop/DesktopContextMenu';
 import { IconContextMenu } from './components/desktop/IconContextMenu';
 import { WidgetContextMenu } from './components/desktop/WidgetContextMenu';
 import { AiPetCompanion, normalizeAiPetColor } from './components/desktop/AiPetCompanion';
+import { HolidayEasterEggLayer } from './components/desktop/HolidayEasterEggLayer';
 import { GrokBotDockIcon } from './components/modals/ai-assistant/GrokBotAvatar';
 import { ToastContainer } from './components/ui/ToastContainer';
+import { GlobalTooltipHost } from './components/ui/Tooltip';
 import { EditModeBar } from './components/desktop/app/EditModeBar';
 import {
   SHARED_WIDGET_FIELDS,
@@ -2707,6 +2709,11 @@ export const App: React.FC = () => {
         }}
       />
 
+      <HolidayEasterEggLayer
+        enabled={hydrated && settings.holidayEffectsEnabled !== false}
+        suppressed={Boolean(editMode || desktopSearchOpen)}
+      />
+
       {settings.aiPetEnabled !== false && (
         <AiPetCompanion
           visible={!editMode && openModalCount === 0 && !widgetGalleryOpen && !desktopSearchOpen}
@@ -2773,6 +2780,7 @@ export const App: React.FC = () => {
         onComplete={handleGenieComplete}
       />
       <ToastContainer />
+      <GlobalTooltipHost />
     </div>
   );
 };

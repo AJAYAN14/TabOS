@@ -3,6 +3,17 @@ import { Loader2, Settings } from 'lucide-react';
 import { useAppStore } from '../../../store/useAppStore';
 import { useSyncStore } from '../../../store/useSyncStore';
 import { useToastStore } from '../../../store/useToastStore';
+import {
+  HOLIDAY_EFFECT_DEBUG_EVENT,
+  HOLIDAY_EFFECT_OPTIONS,
+  detectTodayHolidayEffect,
+  getHolidayEffectDebugState,
+  isHolidayEffectDeveloper,
+  setHolidayEffectDebugOverride,
+  triggerHolidayEffectDebugBurst,
+  type HolidayEffectDebugState,
+  type HolidayEffectId,
+} from '../../../engine/holidayEffects';
 import { resetDesktopLayoutWithUndo } from '../../../utils/undoableDesktop';
 import { LANGUAGE_OPTIONS, useT, type SupportedLang } from '../../../i18n';
 import { LiquidSwitch } from '../../ui/LiquidControls';
@@ -42,10 +53,30 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
   const isCloudSignedIn = useSyncStore(
     (s) => s.authStatus === 'signed_in' && Boolean(s.user)
   );
+  const userEmail = useSyncStore((s) => s.user?.email ?? '');
+  const isHolidayDev = isHolidayEffectDeveloper(userEmail);
 
   const [exportIncludeApiKey, setExportIncludeApiKey] = useState(false);
   const [pendingResetAction, setPendingResetAction] = useState<'layout' | 'all' | null>(null);
   const [resettingAll, setResettingAll] = useState(false);
+  const [holidayDebug, setHolidayDebug] = useState<HolidayEffectDebugState>(() =>
+    getHolidayEffectDebugState()
+  );
+
+  React.useEffect(() => {
+    if (!isHolidayDev) return;
+    const onDebug = (e: Event) => {
+      const detail = (e as CustomEvent<HolidayEffectDebugState>).detail;
+      if (detail) setHolidayDebug(detail);
+    };
+    window.addEventListener(HOLIDAY_EFFECT_DEBUG_EVENT, onDebug);
+    return () => window.removeEventListener(HOLIDAY_EFFECT_DEBUG_EVENT, onDebug);
+  }, [isHolidayDev]);
+
+  const todayHolidayId = detectTodayHolidayEffect();
+  const todayHolidayLabel = todayHolidayId
+    ? HOLIDAY_EFFECT_OPTIONS.find((item) => item.id === todayHolidayId)?.label ?? todayHolidayId
+    : '无特定节日';
 
   const {
     primaryBtnClass,
@@ -183,6 +214,91 @@ export const GeneralPane: React.FC<GeneralPaneProps> = ({
               {t.onboardingReplayBtn}
             </button>
           </SettingsRow>
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup title="节日彩蛋" dark={isDark}>
+        <SettingsRow
+          label="启用节日彩蛋"
+          description="在中外传统节日与节庆当天展示轻量桌面氛围动效（默认开启）"
+          dark={isDark}
+        >
+          <LiquidSwitch
+            checked={settings.holidayEffectsEnabled !== false}
+            onChange={(checked) => updateSettings({ holidayEffectsEnabled: checked })}
+            dark={isDark}
+            ariaLabel="启用节日彩蛋"
+          />
+        </SettingsRow>
+
+        {isHolidayDev && (
+          <>
+            <SettingsRow
+              label="开发者调试 · 强制预览节日"
+              description={`当前日期自动匹配：${todayHolidayLabel}（仅 ${userEmail} 可见，不写入云同步）`}
+              dark={isDark}
+              divided
+            >
+              <MacSelect<'auto' | HolidayEffectId>
+                value={holidayDebug.overrideId ?? 'auto'}
+                onChange={(val) => {
+                  const nextOverride = val === 'auto' ? null : val;
+                  if (nextOverride && settings.holidayEffectsEnabled === false) {
+                    updateSettings({ holidayEffectsEnabled: true });
+                  }
+                  setHolidayEffectDebugOverride(nextOverride);
+                }}
+                options={[
+                  { value: 'auto', label: '自动按当天日期' },
+                  ...HOLIDAY_EFFECT_OPTIONS.map((opt) => ({
+                    value: opt.id,
+                    label: opt.label,
+                  })),
+                ]}
+                ariaLabel="选择强制预览的节日彩蛋"
+                dark={isDark}
+                size="sm"
+                variant="bordered"
+              />
+            </SettingsRow>
+
+            <SettingsRow
+              label="即时测试控制"
+              description="无需等待特定日期，立即重播当前彩蛋粒子特效"
+              dark={isDark}
+              divided
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (settings.holidayEffectsEnabled === false) {
+                      updateSettings({ holidayEffectsEnabled: true });
+                    }
+                    if (!holidayDebug.overrideId && !todayHolidayId) {
+                      setHolidayEffectDebugOverride('spring');
+                    } else {
+                      triggerHolidayEffectDebugBurst();
+                    }
+                    onStatusMsg({ type: 'ok', text: '已在桌面触发节日彩蛋特效' });
+                  }}
+                  className={primaryBtnClass}
+                >
+                  立即触发特效
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHolidayEffectDebugOverride(null);
+                    onStatusMsg({ type: 'ok', text: '已恢复按当天日期自动匹配' });
+                  }}
+                  className={secondaryBtnClass}
+                >
+                  恢复自动
+                </button>
+              </div>
+            </SettingsRow>
+          </>
         )}
       </SettingsGroup>
 

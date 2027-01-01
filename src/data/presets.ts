@@ -156,6 +156,7 @@ export const PRESET_SITES: PresetSite[] = [
   // Learning
   { title: '多邻国', url: 'https://www.duolingo.cn', background: '#50C800', iconBg: '#50c800', icon: './static/images/bookmarks/duolingo.svg', category: 'education' },
   { title: '中国大学 MOOC', url: 'https://www.icourse163.org/', background: '#00C758', iconBg: '#ffffff', icon: './static/images/bookmarks/icourse163.png', category: 'education' },
+  { title: '考试宝', url: 'https://www.kaoshibao.com/', background: '#3B66FF', iconBg: '#3b66ff', icon: './static/images/bookmarks/kaoshibao.png', category: 'education' },
   { title: '微信读书', url: 'https://weread.qq.com/', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/weread.png', category: 'education' },
   { title: '番茄小说', url: 'https://fanqienovel.com/', background: '#FF6A00', iconBg: '#ffffff', icon: './static/images/bookmarks/fanqienovel.png', category: 'education' },
   { title: '百度百科', url: 'https://baike.baidu.com/', background: '#2932E1', iconBg: '#2932e1', icon: './static/images/bookmarks/baidu-baike.svg', category: 'education' },
@@ -221,6 +222,7 @@ export const PRESET_SITES: PresetSite[] = [
 
   // Games & Fun
   { title: 'Steam', url: 'https://www.steampowered.com', background: '#A3CB38', iconBg: '#171a21', icon: './static/images/bookmarks/steam.png', category: 'entertainment' },
+  { title: '小黑盒', url: 'https://www.xiaoheihe.cn/', background: '#000000', iconBg: '#000000', icon: './static/images/bookmarks/xiaoheihe.png', category: 'entertainment' },
   { title: '9GAG', url: 'https://9gag.com', background: '#D980FA', iconBg: '#000000', icon: './static/images/bookmarks/9gag.png', category: 'entertainment' },
 
   // News & Blogs
@@ -271,6 +273,10 @@ export const PRESET_SITES: PresetSite[] = [
   { title: '12306', url: 'https://www.12306.cn', background: '#3B99FC', iconBg: '#00a8f3', icon: './static/images/bookmarks/12306.png', category: 'travel' },
   { title: '飞猪', url: 'https://www.fliggy.com', background: '#FFC900', iconBg: '#ffffff', icon: './static/images/bookmarks/fliggy.png', category: 'travel' },
   { title: '去哪儿', url: 'https://www.qunar.com', background: '#00BCD4', iconBg: '#00bcd4', icon: './static/images/bookmarks/qunar.png', category: 'travel' },
+  { title: '同程旅行', url: 'https://www.ly.com', background: '#20B759', iconBg: '#20b759', icon: './static/images/bookmarks/ly.png', category: 'travel' },
+  { title: '智行', url: 'https://www.suanya.com', background: '#1677FF', iconBg: '#1677ff', icon: './static/images/bookmarks/suanya.png', category: 'travel' },
+  { title: '途牛', url: 'https://www.tuniu.com', background: '#FF8800', iconBg: '#ff8800', icon: './static/images/bookmarks/tuniu.png', category: 'travel' },
+  { title: '马蜂窝', url: 'https://www.mafengwo.cn', background: '#FFDB00', iconBg: '#ffdb00', icon: './static/images/bookmarks/mafengwo.png', category: 'travel' },
   { title: 'Airbnb', url: 'https://www.airbnb.com', background: '#FF385C', iconBg: '#ff5a5f', icon: './static/images/bookmarks/airbnb.svg', category: 'travel' },
   { title: 'Booking', url: 'https://www.booking.com', background: '#003580', iconBg: '#003580', icon: './static/images/bookmarks/booking.svg', category: 'travel' },
   { title: 'TripAdvisor', url: 'https://www.tripadvisor.com', background: '#00AF86', iconBg: '#00af87', icon: './static/images/bookmarks/tripadvisor.svg', category: 'travel' },
@@ -332,6 +338,7 @@ export const PRESET_SITES: PresetSite[] = [
   { title: 'GitLab', url: 'https://gitlab.com/', background: '#FC6D26', iconBg: '#ffffff', icon: './static/images/bookmarks/gitlab.svg', category: 'technology' },
   { title: 'Cloudflare', url: 'https://www.cloudflare.com/', background: '#F38020', iconBg: '#ffffff', icon: './static/images/bookmarks/cloudflare.svg', category: 'technology' },
   { title: 'Docker Hub', url: 'https://hub.docker.com/', background: '#2496ED', iconBg: '#ffffff', icon: './static/images/bookmarks/docker.svg', category: 'technology' },
+  { title: '脚本猫', url: 'https://scriptcat.org/zh-CN/search', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/scriptcat.png', category: 'technology' },
 
   // Search & Apps
   { title: '百度', url: 'https://www.baidu.com', background: '#2932E1', iconBg: '#ffffff', icon: './static/images/bookmarks/baidu.svg', category: 'search_apps' },

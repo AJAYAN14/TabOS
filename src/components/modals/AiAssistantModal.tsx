@@ -4,6 +4,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal';
+import { Tooltip } from '../ui/Tooltip';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
@@ -434,52 +435,54 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                 messages.length === 0
                   ? 'border-b-0 bg-transparent'
                   : isDark
-                  ? 'border-b border-white/[0.08] bg-[#1e1e1e]'
-                  : 'border-b border-black/[0.06] bg-white'
+                  ? 'border-b-0 bg-[#1e1e1e]'
+                  : 'border-b-0 bg-white'
               }`}
             >
               <div className={`flex items-center justify-start gap-1 ${showSidebar ? '' : 'pl-[68px]'}`}>
                 {!showSidebar && (
-                  <button
-                    type="button"
-                    onClick={handleToggleSidebar}
-                    aria-label={t.aiAssistantHistory}
-                    title={t.aiAssistantHistory}
-                    className={`flex h-7 w-7 items-center justify-center rounded-lg transition active:scale-95 cursor-pointer ${iconBtnClass}`}
-                  >
-                    <PanelLeft className="h-3.5 w-3.5" />
-                  </button>
+                  <Tooltip content={t.aiAssistantHistory}>
+                    <button
+                      type="button"
+                      onClick={handleToggleSidebar}
+                      aria-label={t.aiAssistantHistory}
+                      className={`flex h-7 w-7 items-center justify-center rounded-lg transition active:scale-95 cursor-pointer ${iconBtnClass}`}
+                    >
+                      <PanelLeft className="h-3.5 w-3.5" />
+                    </button>
+                  </Tooltip>
                 )}
 
-                <button
-                  type="button"
-                  onClick={session.handleNewChat}
-                  aria-label={t.aiAssistantNewChat}
-                  title={t.aiAssistantNewChat}
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition active:scale-95 cursor-pointer ${
-                    isDark
-                      ? 'text-white hover:bg-white/[0.08]'
-                      : 'text-black hover:bg-black/[0.05]'
-                  }`}
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="h-3.5 w-3.5"
-                    aria-hidden="true"
+                <Tooltip content={t.aiAssistantNewChat}>
+                  <button
+                    type="button"
+                    onClick={session.handleNewChat}
+                    aria-label={t.aiAssistantNewChat}
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition active:scale-95 cursor-pointer ${
+                      isDark
+                        ? 'text-white hover:bg-white/[0.08]'
+                        : 'text-black hover:bg-black/[0.05]'
+                    }`}
                   >
-                    <path d="M20 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-4-.99L3 20l.99-4.5A8.5 8.5 0 1 1 20 11.5Z" />
-                    <path d="M11.5 8v7" />
-                    <path d="M8 11.5h7" />
-                  </svg>
-                </button>
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="24"
+                      height="24"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="h-3.5 w-3.5"
+                      aria-hidden="true"
+                    >
+                      <path d="M20 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-4-.99L3 20l.99-4.5A8.5 8.5 0 1 1 20 11.5Z" />
+                      <path d="M11.5 8v7" />
+                      <path d="M8 11.5h7" />
+                    </svg>
+                  </button>
+                </Tooltip>
               </div>
 
               <div
@@ -500,18 +503,23 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                 style={{ animationDelay: '60ms' }}
                 className="ai-assistant-fade flex shrink-0 items-center justify-end gap-0.5 whitespace-nowrap"
               >
-                <button
-                  type="button"
-                  onClick={onOpenAiSettings}
-                  title={t.aiSettingsTab}
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${iconBtnClass}`}
-                >
-                  <Settings className="h-3.5 w-3.5" />
-                </button>
+                <Tooltip content={t.aiSettingsTab}>
+                  <button
+                    type="button"
+                    onClick={onOpenAiSettings}
+                    aria-label={t.aiSettingsTab}
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition active:scale-95 cursor-pointer ${iconBtnClass}`}
+                  >
+                    <Settings className="h-3.5 w-3.5" />
+                  </button>
+                </Tooltip>
               </div>
             </header>
 
-            <div className="flex-1 overflow-y-auto px-5 pb-5 pt-2">
+            <div
+              ref={session.scrollContainerRef}
+              className="relative flex-1 overflow-y-auto px-5 pb-5 pt-2"
+            >
             <div className="mx-auto flex min-h-full w-full max-w-[1060px] flex-col">
               {messages.length === 0 ? (
                 <AiWelcomeView
@@ -595,6 +603,13 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                       onUndoAction={actions.handleUndoAction}
                       onConfirmAll={actions.handleConfirmAllInMessage}
                       onOpenNote={onOpenNote}
+                      launchRect={
+                        session.pendingLaunchRef.current?.msgId === msg.id
+                          ? session.pendingLaunchRef.current.startRect
+                          : null
+                      }
+                      scrollContainerRef={session.scrollContainerRef}
+                      onConsumeLaunch={session.clearPendingLaunch}
                     />
                   ))}
                 </div>
@@ -615,6 +630,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
               session.setInput(val);
             }}
             inputRef={session.inputRef}
+            composerBoxRef={session.composerBoxRef}
             fileInputRef={attachments.fileInputRef}
             modelMenuBtnRef={menus.modelMenuBtnRef}
             pendingAttachments={pendingAttachments}

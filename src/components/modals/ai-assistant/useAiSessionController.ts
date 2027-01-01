@@ -52,7 +52,13 @@ import {
 } from '../../../platform/aiSessions';
 import { loadImageFromDB, saveImageToDB } from '../../../platform/storage';
 import { normalizeAiPetCallName } from '../../../store/slices/persistence';
+import { prefersReducedMotion } from '../../../utils/spring';
 import { formatMessageContentForHistory } from './aiAssistantUtils';
+
+export interface PendingLaunchFlight {
+  msgId: string;
+  startRect: DOMRect;
+}
 
 interface UseAiSessionControllerParams {
   open: boolean;
@@ -125,7 +131,11 @@ export function useAiSessionController({
   const minimizedRef = useRef(minimized);
   minimizedRef.current = minimized;
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const composerBoxRef = useRef<HTMLDivElement | null>(null);
+  const pendingLaunchRef = useRef<PendingLaunchFlight | null>(null);
+  const skipSmoothScrollOnceRef = useRef(false);
   const createdAtRef = useRef<number>(Date.now());
   const summarizedSessionIdsRef = useRef<Set<string>>(new Set());
   const sessionTitlesRef = useRef<Record<string, string>>({});
@@ -177,6 +187,8 @@ export function useAiSessionController({
       wasMinimizedRef.current = false;
       abortRef.current?.abort();
       abortRef.current = null;
+      pendingLaunchRef.current = null;
+      skipSmoothScrollOnceRef.current = false;
       clearWelcomeTimers();
       hoveredPromptRef.current = false;
       setSending(false);
@@ -260,6 +272,14 @@ export function useAiSessionController({
   }, [input, open]);
 
   useEffect(() => {
+    if (skipSmoothScrollOnceRef.current) {
+      skipSmoothScrollOnceRef.current = false;
+      const scroller = scrollContainerRef.current;
+      if (scroller) {
+        scroller.scrollTop = scroller.scrollHeight;
+      }
+      return;
+    }
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, statusHint]);
 
@@ -624,6 +644,20 @@ export function useAiSessionController({
         );
       }
 
+      const composerEl = composerBoxRef.current;
+      if (rawText === undefined && composerEl && !prefersReducedMotion()) {
+        pendingLaunchRef.current = {
+          msgId: userMsgId,
+          startRect: composerEl.getBoundingClientRect(),
+        };
+        skipSmoothScrollOnceRef.current = true;
+        composerEl.classList.remove('ai-composer-send-dip');
+        void composerEl.offsetWidth;
+        composerEl.classList.add('ai-composer-send-dip');
+      } else {
+        pendingLaunchRef.current = null;
+      }
+
       const userMsg: AiUiMessage = {
         id: userMsgId,
         role: 'user',
@@ -713,6 +747,7 @@ export function useAiSessionController({
   const handleNewChat = () => {
     abortRef.current?.abort();
     abortRef.current = null;
+    pendingLaunchRef.current = null;
     setSending(false);
     setStatusHint('');
     setIsFreshWelcome(false);
@@ -726,6 +761,7 @@ export function useAiSessionController({
   const handleSelectSession = useCallback((sess: AiChatSession) => {
     abortRef.current?.abort();
     abortRef.current = null;
+    pendingLaunchRef.current = null;
     setSending(false);
     setStatusHint('');
     setIsFreshWelcome(false);
@@ -830,6 +866,12 @@ export function useAiSessionController({
     return deriveSessionTitle(messages, t.aiAssistantNewChat);
   }, [messages, sessionId, sessions, t.aiAssistantNewChat, t.aiAssistantTitle]);
 
+  const clearPendingLaunch = useCallback((msgId: string) => {
+    if (pendingLaunchRef.current?.msgId === msgId) {
+      pendingLaunchRef.current = null;
+    }
+  }, []);
+
   return {
     sessionId,
     input,
@@ -849,7 +891,11 @@ export function useAiSessionController({
     setSidebarOpen,
     promptSeed,
     scrollEndRef,
+    scrollContainerRef,
     inputRef,
+    composerBoxRef,
+    pendingLaunchRef,
+    clearPendingLaunch,
     draftDirtyRef,
     inputValueRef,
     persistSession,

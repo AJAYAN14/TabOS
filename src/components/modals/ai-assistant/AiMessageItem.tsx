@@ -1,5 +1,6 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { Check, CheckCheck, Copy, Loader2, RotateCcw } from 'lucide-react';
+import { alignSeriesLength, sampleAnalyticSpring } from '../../../utils/spring';
 import {
   buildAttachmentPlaceholderLine,
   type AiPendingAttachment,
@@ -187,6 +188,9 @@ interface AiMessageItemProps {
   onUndoAction: (msgId: string, actionId: string) => void;
   onConfirmAll: (msgId: string) => void;
   onOpenNote?: (noteId: string) => void;
+  launchRect?: DOMRect | null;
+  scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
+  onConsumeLaunch?: (msgId: string) => void;
 }
 
 export const AiMessageItem: React.FC<AiMessageItemProps> = ({
@@ -218,8 +222,127 @@ export const AiMessageItem: React.FC<AiMessageItemProps> = ({
   onUndoAction,
   onConfirmAll,
   onOpenNote,
+  launchRect,
+  scrollContainerRef,
+  onConsumeLaunch,
 }) => {
+  const bubbleRef = useRef<HTMLDivElement | null>(null);
+  const launchedRef = useRef(false);
+  const activeAnimRef = useRef<Animation | null>(null);
+  const activeCleanupRef = useRef<(() => void) | null>(null);
   const isUser = msg.role === 'user';
+
+  useEffect(() => {
+    return () => {
+      activeAnimRef.current?.cancel();
+      activeCleanupRef.current?.();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!isUser || !launchRect || launchedRef.current) return;
+    const bubbleEl = bubbleRef.current;
+    if (!bubbleEl || typeof bubbleEl.animate !== 'function') {
+      onConsumeLaunch?.(msg.id);
+      return;
+    }
+    launchedRef.current = true;
+    onConsumeLaunch?.(msg.id);
+
+    const scroller = scrollContainerRef?.current ?? null;
+    if (scroller) {
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+
+    const endRect = bubbleEl.getBoundingClientRect();
+    if (endRect.width === 0 || endRect.height === 0) return;
+
+    const startRight = launchRect.right - 12;
+    const dx = (startRight - endRect.right) * 0.45;
+    const startBottom = Math.min(launchRect.top + 36, launchRect.bottom - 10);
+    const dy = Math.max(0, startBottom - endRect.bottom);
+
+    const clone = bubbleEl.cloneNode(true) as HTMLDivElement;
+    clone.setAttribute('aria-hidden', 'true');
+    clone.style.margin = '0';
+    clone.style.width = `${endRect.width}px`;
+    clone.style.height = `${endRect.height}px`;
+    clone.style.pointerEvents = 'none';
+    clone.style.transformOrigin = 'bottom right';
+    clone.style.willChange = 'transform, opacity, border-radius';
+
+    if (scroller) {
+      const scrollerRect = scroller.getBoundingClientRect();
+      clone.style.position = 'absolute';
+      clone.style.left = `${endRect.left - scrollerRect.left + scroller.scrollLeft}px`;
+      clone.style.top = `${endRect.top - scrollerRect.top + scroller.scrollTop}px`;
+      clone.style.zIndex = '40';
+      scroller.appendChild(clone);
+    } else {
+      clone.style.position = 'fixed';
+      clone.style.left = `${endRect.left}px`;
+      clone.style.top = `${endRect.top}px`;
+      clone.style.zIndex = '10020';
+      document.body.appendChild(clone);
+    }
+
+    const prevVisibility = bubbleEl.style.visibility;
+    bubbleEl.style.visibility = 'hidden';
+
+    const moveSpring = sampleAnalyticSpring(0, 1, 0, {
+      response: 0.36,
+      dampingRatio: 0.78,
+      maxDurationMs: 560,
+    });
+    const scaleSpring = sampleAnalyticSpring(0, 1, 0, {
+      response: 0.34,
+      dampingRatio: 0.74,
+      maxDurationMs: 560,
+    });
+    const frameCount = Math.max(moveSpring.values.length, scaleSpring.values.length);
+    const moveValues = alignSeriesLength(moveSpring.values, frameCount, 1);
+    const scaleValues = alignSeriesLength(scaleSpring.values, frameCount, 1);
+    const durationMs = Math.max(moveSpring.durationMs, scaleSpring.durationMs);
+
+    const keyframes: Keyframe[] = moveValues.map((p, i) => {
+      const sp = scaleValues[i] ?? 1;
+      const t = i / Math.max(1, frameCount - 1);
+      const tx = dx * (1 - p);
+      const ty = dy * (1 - p);
+      const sx = 0.88 + 0.12 * sp;
+      const sy = 0.82 + 0.18 * sp;
+      const opacity = t < 0.25 ? 0.65 + (t / 0.25) * 0.35 : 1;
+      const br =
+        t < 0.35
+          ? '22px'
+          : '16px 16px 6px 16px';
+      return {
+        transform: `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
+        opacity,
+        borderRadius: br,
+      };
+    });
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      bubbleEl.style.visibility = prevVisibility;
+      clone.remove();
+      activeAnimRef.current = null;
+      activeCleanupRef.current = null;
+    };
+    activeCleanupRef.current = cleanup;
+
+    const anim = clone.animate(keyframes, {
+      duration: durationMs,
+      easing: 'linear',
+      fill: 'forwards',
+    });
+    activeAnimRef.current = anim;
+    anim.onfinish = cleanup;
+    anim.oncancel = cleanup;
+  }, [isUser, launchRect, msg.id, onConsumeLaunch, scrollContainerRef]);
   const isLatestAssistant = !isUser && isLastMessage;
   const isStreamingThis = isLatestAssistant && sending;
   const pendingCount =
@@ -287,6 +410,7 @@ export const AiMessageItem: React.FC<AiMessageItemProps> = ({
           )}
           {showBubble && (
             <div
+              ref={isUser ? bubbleRef : undefined}
               onContextMenu={(e) => {
                 if (!showCopyBtn && !showRegenerateBtn) return;
                 const selection = window.getSelection()?.toString() ?? '';

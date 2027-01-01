@@ -443,6 +443,7 @@ export function createDefaultState(lang: SupportedLang = 'zh-CN'): PersistedStat
       aiPetPosition: null,
       aiPetName: '',
       aiPetUserCallName: '',
+      holidayEffectsEnabled: true,
       onboardingCompleted: false,
       shortcuts: {},
     },
@@ -903,6 +904,10 @@ export function migrateAndNormalizePersistedState(
         typeof migrated.settings?.todoAiAutoApproveSafe === 'boolean'
           ? migrated.settings.todoAiAutoApproveSafe
           : false,
+      holidayEffectsEnabled:
+        typeof migrated.settings?.holidayEffectsEnabled === 'boolean'
+          ? migrated.settings.holidayEffectsEnabled
+          : true,
       onboardingCompleted:
         typeof migrated.settings?.onboardingCompleted === 'boolean'
           ? migrated.settings.onboardingCompleted

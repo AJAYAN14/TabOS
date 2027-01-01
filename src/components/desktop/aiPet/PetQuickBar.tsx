@@ -28,6 +28,7 @@ import {
 import type { LocaleMessages } from '../../../i18n';
 import { LiquidSlider } from '../../ui/LiquidControls';
 import { GlassSurface } from '../../ui/GlassSurface';
+import { TooltipBubble } from '../../ui/Tooltip';
 import type { PetContextualCareKind, PetFoodKind } from './petLife';
 import type {
   PetAmbientBurst,
@@ -552,10 +553,6 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
     ? 'border-white/18 bg-[#1c1c1e]/88 text-white/92 shadow-[0_12px_28px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.1)]'
     : 'border-white/85 bg-white/90 text-[#1c1c1e] shadow-[0_10px_24px_rgba(15,23,42,0.2),inset_0_1px_0_rgba(255,255,255,0.88)]';
 
-  const tooltipClass = isDark
-    ? 'border-white/15 bg-[#1c1c1e]/92 text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.36)]'
-    : 'border-white/80 bg-[#1c1c1e]/88 text-white shadow-[0_6px_18px_rgba(15,23,42,0.24)]';
-
   const renderColorEditor = () => {
     const isCustomActive = !AI_PET_PRESET_COLORS.some(
       (c) => c.toLowerCase() === petColor.toLowerCase()
@@ -743,15 +740,14 @@ export const PetQuickBar: React.FC<PetQuickBarProps> = ({
               )}
             </button>
 
-            <span
-              role="tooltip"
-              aria-hidden="true"
-              className={`pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg border px-2 py-0.5 text-[11px] font-medium leading-tight opacity-0 transition-opacity duration-150 group-hover/arc-btn:opacity-100 group-focus-within/arc-btn:opacity-100 ${tooltipClass} ${
+            <TooltipBubble
+              isDark={isDark}
+              className={`absolute top-1/2 -translate-y-1/2 whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover/arc-btn:opacity-100 group-focus-within/arc-btn:opacity-100 ${
                 item.tooltipSide === 'left' ? 'right-full mr-2' : 'left-full ml-2'
               }`}
             >
               {item.label}
-            </span>
+            </TooltipBubble>
           </div>
         );
       })}

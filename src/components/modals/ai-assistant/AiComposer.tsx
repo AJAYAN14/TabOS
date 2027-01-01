@@ -33,6 +33,7 @@ interface AiComposerProps {
   input: string;
   onInputChange: (value: string) => void;
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
+  composerBoxRef?: React.RefObject<HTMLDivElement | null>;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   modelMenuBtnRef: React.RefObject<HTMLButtonElement | null>;
   pendingAttachments: AiPendingAttachment[];
@@ -62,6 +63,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
   input,
   onInputChange,
   inputRef,
+  composerBoxRef,
   fileInputRef,
   modelMenuBtnRef,
   pendingAttachments,
@@ -84,6 +86,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
   return (
     <div className={`shrink-0 px-5 pb-4 pt-2 ${isDark ? 'bg-[#161618]' : 'bg-white'}`}>
       <div
+        ref={composerBoxRef}
         style={{ animationDelay: '105ms' }}
         className={`ai-assistant-composer-enter relative mx-auto flex max-w-[1060px] flex-col gap-1.5 rounded-2xl border pl-3.5 pr-2 pb-2 pt-2.5 transition-colors ${
           aiReady

@@ -11,6 +11,7 @@ import { useViewportMode } from '../../hooks/useViewportMode';
 import { getAppleIconRadiusPx, useSquircle } from '../../hooks/useSquircle';
 import { getAccountAvatarInitialStyle } from '../../services/supabase/accountPreview';
 import { AccountAvatar, AccountAvatarSkeleton } from '../ui/AccountAvatar';
+import { TooltipBubble } from '../ui/Tooltip';
 import type { MeasuredFinalMinimizedRect } from '../../hooks/motion/useGenieWindowManager';
 import { BookmarkWidget } from '../widgets/BookmarkWidget';
 import { FolderWidget } from '../widgets/FolderWidget';
@@ -32,18 +33,20 @@ const DockInsertSlot: React.FC<{ style: React.CSSProperties }> = ({ style }) => 
   );
 };
 
-const DockTooltip: React.FC<{ label: string }> = ({ label }) => (
-  <span
-    role="tooltip"
-    aria-hidden="true"
-    style={{
-      bottom: 'calc(var(--dock-item-size) * var(--dock-scale, 1) + 12px)',
-    }}
-    className="pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 translate-y-1 opacity-0 transition-all duration-150 ease-out group-hover/dock-item:translate-y-0 group-hover/dock-item:opacity-100 whitespace-nowrap rounded-lg bg-[#1c1c1e]/90 px-2.5 py-1 text-[12px] font-medium leading-tight text-white/95 shadow-[0_6px_18px_rgba(0,0,0,0.28)] select-none"
-  >
-    {label}
-  </span>
-);
+const DockTooltip: React.FC<{ label: string }> = ({ label }) => {
+  const isDark = useSystemDark();
+  return (
+    <TooltipBubble
+      isDark={isDark}
+      style={{
+        bottom: 'calc(var(--dock-item-size) * var(--dock-scale, 1) + 12px)',
+      }}
+      className="absolute left-1/2 z-40 -translate-x-1/2 translate-y-1 opacity-0 transition-all duration-150 ease-out group-hover/dock-item:translate-y-0 group-hover/dock-item:opacity-100 whitespace-nowrap"
+    >
+      {label}
+    </TooltipBubble>
+  );
+};
 
 const DOCK_MAX_SCALE = 1.4;
 const DOCK_MAGNIFY_RESPONSE = 0.2;

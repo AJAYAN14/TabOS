@@ -451,6 +451,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         keywords: `${t.settingsNavGeneral} ${t.timeFormat} ${t.openLinks} 12 24 tab`,
       },
       {
+        id: 'holiday-effects',
+        tab: 'general',
+        title: '节日彩蛋',
+        keywords: `${t.settingsNavGeneral} 节日 彩蛋 烟花 飘雪 龙舟 灯笼 孔明灯 中秋 万圣 圣诞 情人节 元旦 调试 holiday easter effect`,
+      },
+      {
         id: 'backup',
         tab: 'general',
         title: t.settingsBackupSection,

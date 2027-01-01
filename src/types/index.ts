@@ -874,6 +874,7 @@ export interface AppSettings {
   aiPetUserCallName?: string;
   calendarAiAutoApproveSafe?: boolean;
   todoAiAutoApproveSafe?: boolean;
+  holidayEffectsEnabled?: boolean;
   onboardingCompleted?: boolean;
   shortcuts?: ShortcutsSettings;
 }

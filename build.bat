@@ -20,7 +20,7 @@ if not exist "node_modules" (
   echo.
 )
 
-echo [1/2] Running unit tests (npm test)...
+echo [1/3] Running unit tests (npm test)...
 call npm test
 if errorlevel 1 (
   echo.
@@ -30,7 +30,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [2/2] Running type check and extension build (npm run build)...
+echo [2/3] Running type check and extension build (npm run build)...
 call npm run build
 if errorlevel 1 (
   echo.
@@ -40,8 +40,20 @@ if errorlevel 1 (
 )
 
 echo.
+echo [3/3] Packaging dist\ into TabOS-extension.zip...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "if (Test-Path -LiteralPath '%~dp0TabOS-extension.zip') { Remove-Item -LiteralPath '%~dp0TabOS-extension.zip' -Force }; Compress-Archive -Path '%~dp0dist\*' -DestinationPath '%~dp0TabOS-extension.zip' -Force"
+if errorlevel 1 (
+  echo.
+  echo [ERROR] Failed to create TabOS-extension.zip.
+  pause
+  exit /b 1
+)
+
+echo.
 echo ========================================
-echo   Build succeeded! Output: %~dp0dist
+echo   Build and packaging succeeded!
+echo   Output dir : %~dp0dist
+echo   Release zip: %~dp0TabOS-extension.zip
 echo   Reload TabOS in Chrome Extensions.
 echo ========================================
 echo.

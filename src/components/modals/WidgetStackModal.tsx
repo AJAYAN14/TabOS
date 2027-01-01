@@ -445,6 +445,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
   const entriesRef = useRef<TrackedStackEntry[]>(entries);
   entriesRef.current = entries;
 
+  const modalRootRef = useRef<HTMLDivElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const topBarRef = useRef<HTMLDivElement | null>(null);
   const bottomBarRef = useRef<HTMLDivElement | null>(null);
@@ -453,6 +454,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
   const dotsBarRef = useRef<HTMLDivElement | null>(null);
   const sideRailRef = useRef<HTMLDivElement | null>(null);
   const rightPaneRef = useRef<HTMLDivElement | null>(null);
+  const rightPaneShellRef = useRef<HTMLDivElement | null>(null);
   const leftPaneRef = useRef<HTMLElement | null>(null);
 
   const cardSlotNodesRef = useRef<
@@ -655,11 +657,13 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       }
     }
 
+    const chamberAlpha =
+      morphModeRef.current === 'exit'
+        ? smoothstep(0.32, 0.92, clampedP)
+        : 1;
+    const isExitingWithMotion = morphModeRef.current === 'exit' && !prefersReducedMotion();
+
     if (chamberShellRef.current) {
-      const chamberAlpha =
-        morphModeRef.current === 'exit'
-          ? smoothstep(0.32, 0.92, clampedP)
-          : 1;
       const chamberScaleX = (cardW / containerW) + (1 - cardW / containerW) * smoothstep(0.05, 0.95, clampedP);
       const chamberScaleY = (cardH / containerH) + (1 - cardH / containerH) * smoothstep(0.05, 0.95, clampedP);
       chamberShellRef.current.style.opacity = chamberAlpha.toFixed(4);
@@ -667,6 +671,22 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         morphModeRef.current !== 'exit' && Math.abs(1 - clampedP) < 0.001
           ? 'none'
           : `scale(${chamberScaleX.toFixed(4)}, ${chamberScaleY.toFixed(4)})`;
+    }
+
+    if (rightPaneShellRef.current) {
+      rightPaneShellRef.current.style.opacity = chamberAlpha.toFixed(4);
+      rightPaneShellRef.current.style.visibility = chamberAlpha <= 0.005 ? 'hidden' : '';
+      rightPaneShellRef.current.style.transform = isExitingWithMotion
+        ? `translate3d(${(12 * (1 - chamberAlpha)).toFixed(2)}px, 0, 0) scale(${(0.985 + 0.015 * chamberAlpha).toFixed(4)})`
+        : 'none';
+    }
+
+    if (leftPaneRef.current) {
+      leftPaneRef.current.style.opacity = chamberAlpha.toFixed(4);
+      leftPaneRef.current.style.visibility = chamberAlpha <= 0.005 ? 'hidden' : '';
+      leftPaneRef.current.style.transform = isExitingWithMotion
+        ? `translate3d(${(-12 * (1 - chamberAlpha)).toFixed(2)}px, 0, 0) scale(${(0.985 + 0.015 * chamberAlpha).toFixed(4)})`
+        : 'none';
     }
 
     for (let i = 0; i < list.length; i += 1) {
@@ -951,7 +971,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
           cancelAnimationFrame(rafRef.current);
           rafRef.current = null;
         }
-        const rootEl = backdropRef.current;
+        const rootEl = modalRootRef.current ?? backdropRef.current;
         if (rootEl && typeof rootEl.animate === 'function') {
           let done = false;
           const runOnce = () => {
@@ -1703,6 +1723,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
 
   return createPortal(
     <div
+      ref={modalRootRef}
       role="dialog"
       aria-modal="true"
       aria-label={t.stackEditTitle}
@@ -1798,13 +1819,30 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
       >
         {(isSplit || mobilePane === 'add') && (() => {
           const aspect = cardH > 0 ? cardW / cardH : 1;
-          const deckW = aspect >= 1 ? 118 : Math.max(72, Math.round(104 * aspect));
-          const deckH = aspect >= 1 ? Math.max(64, Math.round(118 / aspect)) : 104;
-          const tplW = aspect >= 1 ? 160 : Math.max(96, Math.round(126 * aspect));
-          const tplH = aspect >= 1 ? Math.max(80, Math.round(160 / aspect)) : 126;
           const remainCount = Math.max(0, 8 - entries.length);
           const baseWidgetRadius = getMacWidgetRadiusPx(cardW, cardH);
           const useThreeCols = isSplit && aspect <= 1.25 && leftPaneW >= 500;
+          const effectivePaneW = isSplit ? leftPaneW : Math.min(leftPaneW, 520);
+          const paneInnerW = Math.max(220, effectivePaneW - 76);
+          const deckW =
+            aspect >= 1
+              ? Math.max(118, Math.min(220, Math.round(paneInnerW * 0.34)))
+              : Math.max(84, Math.min(132, Math.round(132 * aspect)));
+          const deckH =
+            aspect >= 1
+              ? Math.max(64, Math.round(deckW / aspect))
+              : Math.max(104, Math.round(deckW / aspect));
+          const tplCols = useThreeCols ? 3 : 2;
+          const tplGapX = 16;
+          const tplCellW = Math.floor((paneInnerW - tplGapX * (tplCols - 1) - 16) / tplCols);
+          const tplW =
+            aspect >= 1
+              ? Math.max(160, Math.min(300, tplCellW))
+              : Math.max(96, Math.min(180, Math.round(Math.min(tplCellW, 200 * aspect))));
+          const tplH =
+            aspect >= 1
+              ? Math.max(80, Math.round(tplW / aspect))
+              : Math.max(112, Math.round(tplW / aspect));
 
           const getPreviewRadiusPx = (targetW: number, targetH: number) => {
             const safeScale = Math.min(targetW / Math.max(1, cardW), targetH / Math.max(1, cardH));
@@ -1859,9 +1897,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
               onWheel={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
               style={{
-                opacity: isClosing ? 0 : 1,
-                transform: isClosing ? 'translate3d(-12px, 0, 0) scale(0.985)' : 'translate3d(0, 0, 0) scale(1)',
-                transition: 'opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.18s ease',
+                transition: 'box-shadow 0.18s ease, border-color 0.18s ease',
                 background: systemDark
                   ? 'linear-gradient(155deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.06) 55%, rgba(255,255,255,0.11) 100%)'
                   : 'linear-gradient(155deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.14) 55%, rgba(255,255,255,0.24) 100%)',
@@ -1871,7 +1907,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
                   ? '0 28px 68px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.36), inset 0 -1px 0 rgba(255,255,255,0.12)'
                   : '0 24px 60px rgba(15,23,42,0.16), inset 0 1px 0 rgba(255,255,255,0.62), inset 0 -1px 0 rgba(255,255,255,0.24)',
               }}
-              className={`relative flex min-h-0 min-w-0 flex-col rounded-[36px] border p-6 backdrop-blur-2xl ${
+              className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[36px] border pt-6 px-6 pb-0 backdrop-blur-2xl ${
                 isSplit ? 'w-full' : 'flex-1 max-w-[520px]'
               } ${
                 stackDragOut?.overLeftPane
@@ -1892,22 +1928,35 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
                   <div
                     role="tablist"
                     aria-label={t.stackAddCard}
-                    className={`grid w-full grid-cols-2 rounded-full border p-0.5 ${
+                    className={`relative grid w-full grid-cols-2 rounded-full border p-0.5 ${
                       systemDark
                         ? 'border-white/14 bg-black/22'
                         : 'border-white/45 bg-black/[0.08]'
                     }`}
                   >
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        transform:
+                          effectiveAddTab === 'new'
+                            ? 'translate3d(100%, 0, 0)'
+                            : 'translate3d(0, 0, 0)',
+                        transition: 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
+                      }}
+                      className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-full shadow-sm motion-reduce:transition-none ${
+                        systemDark ? 'bg-white/24' : 'bg-white/88'
+                      }`}
+                    />
                     <button
                       type="button"
                       role="tab"
                       aria-selected={effectiveAddTab === 'screen'}
                       onClick={() => setAddTab('screen')}
-                      className={`h-7 rounded-full text-[12px] font-medium transition cursor-pointer ${
+                      className={`relative z-10 h-7 rounded-full text-[12px] font-medium transition-colors duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff]/70 ${
                         effectiveAddTab === 'screen'
                           ? systemDark
-                            ? 'bg-white/24 text-white shadow-sm'
-                            : 'bg-white/88 text-[#1c1c1e] shadow-sm'
+                            ? 'text-white'
+                            : 'text-[#1c1c1e]'
                           : systemDark
                           ? 'text-white/70 hover:text-white'
                           : 'text-[#1c1c1e]/68 hover:text-[#1c1c1e]'
@@ -1920,11 +1969,11 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
                       role="tab"
                       aria-selected={effectiveAddTab === 'new'}
                       onClick={() => setAddTab('new')}
-                      className={`h-7 rounded-full text-[12px] font-medium transition cursor-pointer ${
+                      className={`relative z-10 h-7 rounded-full text-[12px] font-medium transition-colors duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0a84ff]/70 ${
                         effectiveAddTab === 'new'
                           ? systemDark
-                            ? 'bg-white/24 text-white shadow-sm'
-                            : 'bg-white/88 text-[#1c1c1e] shadow-sm'
+                            ? 'text-white'
+                            : 'text-[#1c1c1e]'
                           : systemDark
                           ? 'text-white/70 hover:text-white'
                           : 'text-[#1c1c1e]/68 hover:text-[#1c1c1e]'
@@ -1956,7 +2005,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
               {/* 主内容区：同一时间只专注一件事 */}
               {effectiveAddTab === 'screen' && hasScreenCandidates ? (
                 <div
-                  className={`min-h-0 flex-1 divide-y overflow-y-auto pr-1 ${
+                  className={`min-h-0 flex-1 divide-y overflow-y-auto pl-3.5 pr-2 pt-2 pb-6 ${
                     systemDark ? 'divide-white/[0.07]' : 'divide-black/[0.06]'
                   }`}
                 >
@@ -2106,7 +2155,7 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
                 </div>
               ) : (
                 <div
-                  className={`grid min-h-0 flex-1 content-start gap-x-4 gap-y-5 overflow-y-auto px-1 py-1 ${
+                  className={`grid min-h-0 flex-1 content-start gap-x-4 gap-y-5 overflow-y-auto px-1 pt-1 pb-6 ${
                     useThreeCols ? 'grid-cols-3' : 'grid-cols-2'
                   }`}
                 >
@@ -2203,33 +2252,34 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
 
         <div
           ref={rightPaneRef}
-          style={
-            isSplit
-              ? {
-                  background: systemDark
-                    ? 'linear-gradient(155deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.06) 55%, rgba(255,255,255,0.11) 100%)'
-                    : 'linear-gradient(155deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.14) 55%, rgba(255,255,255,0.24) 100%)',
-                  boxShadow: tplDrag?.overDropZone
-                    ? '0 0 0 2px rgba(10,132,255,0.85), 0 28px 68px rgba(10,132,255,0.22), inset 0 1px 0 rgba(255,255,255,0.38)'
-                    : systemDark
-                    ? '0 28px 68px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.36), inset 0 -1px 0 rgba(255,255,255,0.12)'
-                    : '0 24px 60px rgba(15,23,42,0.16), inset 0 1px 0 rgba(255,255,255,0.62), inset 0 -1px 0 rgba(255,255,255,0.24)',
-                  transition: 'box-shadow 0.18s ease, border-color 0.18s ease',
-                }
-              : undefined
-          }
           className={`relative z-10 flex min-w-0 items-center justify-center ${
-            isSplit
-              ? `w-full rounded-[36px] border backdrop-blur-2xl ${
-                  tplDrag?.overDropZone
-                    ? 'border-[#0a84ff]/70'
-                    : systemDark
-                    ? 'border-white/25'
-                    : 'border-white/48'
-                }`
-              : ''
+            isSplit ? 'w-full' : ''
           } ${!isSplit && mobilePane === 'add' ? 'hidden' : ''}`}
         >
+        {isSplit && (
+          <div
+            ref={rightPaneShellRef}
+            aria-hidden="true"
+            style={{
+              background: systemDark
+                ? 'linear-gradient(155deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.06) 55%, rgba(255,255,255,0.11) 100%)'
+                : 'linear-gradient(155deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.14) 55%, rgba(255,255,255,0.24) 100%)',
+              boxShadow: tplDrag?.overDropZone
+                ? '0 0 0 2px rgba(10,132,255,0.85), 0 28px 68px rgba(10,132,255,0.22), inset 0 1px 0 rgba(255,255,255,0.38)'
+                : systemDark
+                ? '0 28px 68px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.36), inset 0 -1px 0 rgba(255,255,255,0.12)'
+                : '0 24px 60px rgba(15,23,42,0.16), inset 0 1px 0 rgba(255,255,255,0.62), inset 0 -1px 0 rgba(255,255,255,0.24)',
+              transition: 'box-shadow 0.18s ease, border-color 0.18s ease',
+            }}
+            className={`pointer-events-none absolute inset-0 rounded-[36px] border backdrop-blur-2xl will-change-transform ${
+              tplDrag?.overDropZone
+                ? 'border-[#0a84ff]/70'
+                : systemDark
+                ? 'border-white/25'
+                : 'border-white/48'
+            }`}
+          />
+        )}
         {isSplit && tplDrag?.overDropZone && (
           <div className="pointer-events-none absolute top-5 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[#0a84ff] px-3.5 py-1 text-[12px] font-medium text-white shadow-lg">
             松开放入叠放
