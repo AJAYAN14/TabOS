@@ -18,7 +18,9 @@
   <a href="./docs/README.es.md">Español</a>
 </p>
 
-<img src="./docs/assets/banner.svg" alt="TabOS Banner" width="100%" />
+<img src="./public/icons/icon.svg" alt="TabOS" width="80" height="80" />
+
+<h1>TabOS</h1>
 
 <p>
   <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-0f172a?style=flat-square" />
@@ -50,7 +52,7 @@
 
 ## 界面预览
 
-以下为真实运行截图（含左侧停靠的 **Grok Bot** 形象 AI 宠物、Dock 栏、多种桌面小组件与超椭圆卡片）：
+以下为真实运行截图（包含 **Grok Bot** 形象 AI 助手/桌面宠物、Dock 栏、多种桌面小组件与超椭圆卡片）：
 
 <table>
   <tr>
@@ -81,7 +83,7 @@
 
 ## Grok Bot AI 助手
 
-TabOS 内置了 **Grok Bot 形象的 AI 助手与桌面宠物**：它常驻在桌面上，既能互动陪伴、自定义外观与称呼，更是能直接调用本地工具、**驱动项目绝大部分核心功能** 的智能代理。
+TabOS 内置了 **Grok Bot 形象的 AI 助手与桌面宠物**：它可以在桌面上自由跑动与互动陪伴、支持自定义外观与称呼，更是能直接调用本地工具、**驱动项目绝大部分核心功能** 的智能代理。
 
 ```mermaid
 flowchart LR

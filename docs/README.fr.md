@@ -18,7 +18,9 @@
   <a href="./README.es.md">Español</a>
 </p>
 
-<img src="./assets/banner.svg" alt="TabOS Banner" width="100%" />
+<img src="../public/icons/icon.svg" alt="TabOS" width="80" height="80" />
+
+<h1>TabOS</h1>
 
 <p>
   <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-0f172a?style=flat-square" />
@@ -50,7 +52,7 @@
 
 ## Aperçu
 
-Captures réelles de TabOS (avec le compagnon **Grok Bot** rouge à gauche, le Dock, les widgets actifs et les cartes Squircle) :
+Captures réelles de TabOS (avec l'assistant/compagnon IA **Grok Bot**, le Dock, les widgets actifs et les cartes Squircle) :
 
 <table>
   <tr>

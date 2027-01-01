@@ -18,7 +18,9 @@
   <strong>Español</strong>
 </p>
 
-<img src="./assets/banner.svg" alt="TabOS Banner" width="100%" />
+<img src="../public/icons/icon.svg" alt="TabOS" width="80" height="80" />
+
+<h1>TabOS</h1>
 
 <p>
   <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-0f172a?style=flat-square" />
@@ -50,7 +52,7 @@
 
 ## Capturas
 
-Capturas reales de TabOS (con la mascota **Grok Bot** roja a la izquierda, Dock, widgets activos y tarjetas Squircle):
+Capturas reales de TabOS (con el asistente/mascota de IA **Grok Bot**, Dock, widgets activos y tarjetas Squircle):
 
 <table>
   <tr>

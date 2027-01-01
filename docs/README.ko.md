@@ -18,7 +18,9 @@
   <a href="./README.es.md">Español</a>
 </p>
 
-<img src="./assets/banner.svg" alt="TabOS Banner" width="100%" />
+<img src="../public/icons/icon.svg" alt="TabOS" width="80" height="80" />
+
+<h1>TabOS</h1>
 
 <p>
   <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-0f172a?style=flat-square" />
@@ -50,7 +52,7 @@
 
 ## 미리보기
 
-실제 실행 스크린샷입니다(왼쪽에 상주하는 빨간 **Grok Bot** AI 펫, Dock, 위젯, 스쿼클 카드):
+실제 실행 스크린샷입니다(**Grok Bot** 이미지의 AI 어시스턴트/데스크톱 펫, Dock, 위젯, 스쿼클 카드):
 
 <table>
   <tr>

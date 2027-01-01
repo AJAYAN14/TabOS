@@ -18,7 +18,9 @@
   <a href="./README.es.md">Español</a>
 </p>
 
-<img src="./assets/banner.svg" alt="TabOS Banner" width="100%" />
+<img src="../public/icons/icon.svg" alt="TabOS" width="80" height="80" />
+
+<h1>TabOS</h1>
 
 <p>
   <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-0f172a?style=flat-square" />
@@ -50,7 +52,7 @@
 
 ## スクリーンショット
 
-実際の動作画面です（左端に常駐する赤い **Grok Bot** AI ペット、Dock、各種ウィジェット、スクワークル角丸カード）：
+実際の動作画面です（**Grok Bot** イメージの AI アシスタント／デスクトップペット、Dock、各種ウィジェット、スクワークル角丸カード）：
 
 <table>
   <tr>
@@ -81,7 +83,7 @@
 
 ## Grok Bot AI アシスタント
 
-TabOS には **Grok Bot をイメージした AI アシスタント＆デスクトップペット** が搭載されています。単なるチャットではなく、**アプリの主要機能のほとんどを駆動できる制御ハブ**です。
+TabOS には **Grok Bot をイメージした AI アシスタント＆デスクトップペット** が搭載されています。デスクトップ上を自由に動き回れるだけでなく、**アプリの主要機能のほとんどを駆動できる制御ハブ**です。
 
 ```mermaid
 flowchart LR

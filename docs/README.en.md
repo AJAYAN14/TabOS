@@ -18,7 +18,9 @@
   <a href="./README.es.md">Español</a>
 </p>
 
-<img src="./assets/banner.svg" alt="TabOS Banner" width="100%" />
+<img src="../public/icons/icon.svg" alt="TabOS" width="80" height="80" />
+
+<h1>TabOS</h1>
 
 <p>
   <img alt="Version" src="https://img.shields.io/badge/Version-v1.2.0-0f172a?style=flat-square" />
@@ -50,7 +52,7 @@
 
 ## Screenshots
 
-Real screenshots captured from TabOS (note the red **Grok Bot** AI pet docked on the left, the Dock, live widgets, and squircle cards):
+Real screenshots captured from TabOS (featuring the **Grok Bot** AI assistant/pet, the Dock, live widgets, and squircle cards):
 
 <table>
   <tr>
@@ -81,7 +83,7 @@ Real screenshots captured from TabOS (note the red **Grok Bot** AI pet docked on
 
 ## Grok Bot AI Assistant
 
-TabOS ships with a **Grok Bot-inspired AI assistant and desktop pet**. It lives on your screen as an interactive companion and serves as the command hub capable of **driving most core features across the app**.
+TabOS ships with a **Grok Bot-inspired AI assistant and desktop pet**. It roams freely around your screen as an interactive companion and serves as the command hub capable of **driving most core features across the app**.
 
 ```mermaid
 flowchart LR
