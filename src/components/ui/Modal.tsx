@@ -277,6 +277,9 @@ interface ModalProps {
   ) => void;
   dialogElementRef?: React.MutableRefObject<HTMLDivElement | null>;
   backdropElementRef?: React.MutableRefObject<HTMLDivElement | null>;
+  requestCloseRef?: React.MutableRefObject<(() => void) | null>;
+  animateOpacity?: boolean;
+  animateBackdropOpacity?: boolean;
   hiddenForGenie?: boolean;
   skipEnterAnimation?: boolean;
   title?: string;
@@ -305,6 +308,9 @@ export const Modal: React.FC<ModalProps> = ({
   onMinimizeWindow,
   dialogElementRef,
   backdropElementRef,
+  requestCloseRef,
+  animateOpacity = false,
+  animateBackdropOpacity = false,
   hiddenForGenie = false,
   skipEnterAnimation = false,
   title,
@@ -352,8 +358,8 @@ export const Modal: React.FC<ModalProps> = ({
     response: 0.27,
     dampingRatio: 1.0,
     exitDurationMs: 185,
-    animateOpacity: false,
-    animateBackdropOpacity: false,
+    animateOpacity,
+    animateBackdropOpacity,
   });
 
   const isDormantMinimized = !open && minimized;
@@ -366,6 +372,9 @@ export const Modal: React.FC<ModalProps> = ({
     if (backdropElementRef) {
       backdropElementRef.current = keepRefsAlive ? backdropRef.current : null;
     }
+    if (requestCloseRef) {
+      requestCloseRef.current = open ? requestClose : null;
+    }
     if (open && skipEnterAnimation && hiddenForGenie && backdropRef.current) {
       backdropRef.current.style.opacity = '0';
     }
@@ -376,12 +385,17 @@ export const Modal: React.FC<ModalProps> = ({
       if (backdropElementRef && backdropElementRef.current === backdropRef.current) {
         backdropElementRef.current = null;
       }
+      if (requestCloseRef && requestCloseRef.current === requestClose) {
+        requestCloseRef.current = null;
+      }
     };
   }, [
     open,
     keepRefsAlive,
     dialogElementRef,
     backdropElementRef,
+    requestCloseRef,
+    requestClose,
     dialogRef,
     backdropRef,
     skipEnterAnimation,

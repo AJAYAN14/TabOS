@@ -91,6 +91,7 @@ export const FolderModal: React.FC<FolderModalProps> = ({
     expandedContentRef,
     miniPreviewRef,
     titleRef,
+    footerRef,
     backdropRef,
     isClosing,
     requestClose,
@@ -417,12 +418,13 @@ export const FolderModal: React.FC<FolderModalProps> = ({
 
           {!editMode && folder.items.length > 0 && (
             <button
+              ref={footerRef}
               type="button"
               onClick={() => {
                 openMultipleLinks(folder.items.map((child) => child.data.url));
                 requestClose();
               }}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white/16 px-4 py-1.5 text-[12.5px] font-medium text-white/92 backdrop-blur-md transition hover:bg-white/24 active:scale-[0.97] cursor-pointer"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white/16 px-4 py-1.5 text-[12.5px] font-medium text-white/92 backdrop-blur-md transition-[background-color] hover:bg-white/24 active:scale-[0.97] cursor-pointer"
               style={{
                 boxShadow: 'inset 0 0 0 1px rgba(255, 255, 255, 0.2), 0 8px 20px rgba(0, 0, 0, 0.18)',
                 textShadow: '0 1px 6px rgba(0, 0, 0, 0.24)',

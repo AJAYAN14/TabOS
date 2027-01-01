@@ -28,6 +28,7 @@ export interface UseMacFolderMotionResult {
   expandedContentRef: React.RefObject<HTMLDivElement | null>;
   miniPreviewRef: React.RefObject<HTMLDivElement | null>;
   titleRef: React.RefObject<HTMLInputElement | null>;
+  footerRef: React.RefObject<HTMLButtonElement | null>;
   backdropRef: React.RefObject<HTMLDivElement | null>;
   isClosing: boolean;
   requestClose: () => void;
@@ -138,6 +139,7 @@ export function useMacFolderMotion({
   const expandedContentRef = useRef<HTMLDivElement | null>(null);
   const miniPreviewRef = useRef<HTMLDivElement | null>(null);
   const titleRef = useRef<HTMLInputElement | null>(null);
+  const footerRef = useRef<HTMLButtonElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
 
   const [isSettledOpen, setIsSettledOpen] = useState(false);
@@ -233,6 +235,7 @@ export function useMacFolderMotion({
       const expandedEl = expandedContentRef.current;
       const miniEl = miniPreviewRef.current;
       const titleEl = titleRef.current;
+      const footerEl = footerRef.current;
       if (!geom || !anchorEl || !clipEl) return;
 
       const cp = Math.min(1, Math.max(0, p));
@@ -303,6 +306,15 @@ export function useMacFolderMotion({
         titleEl.style.transform = `translate3d(0, ${titleY.toFixed(2)}px, 0) scale(${titleScale.toFixed(4)})`;
       }
 
+      if (footerEl) {
+        const footerP =
+          mode === 'enter' ? smoothstep(0.32, 0.96, cp) : smoothstep(0.62, 0.98, cp);
+        const footerY = -(mode === 'enter' ? 10 : 6) * (1 - footerP);
+        const footerScale = 0.96 + 0.04 * footerP;
+        footerEl.style.opacity = footerP.toFixed(4);
+        footerEl.style.transform = `translate3d(0, ${footerY.toFixed(2)}px, 0) scale(${footerScale.toFixed(4)})`;
+      }
+
       applyBackdropProgress(cp, mode);
     },
     [applyBackdropProgress, syncGlassShellToRect]
@@ -343,6 +355,10 @@ export function useMacFolderMotion({
     if (titleRef.current) {
       titleRef.current.style.opacity = '';
       titleRef.current.style.transform = '';
+    }
+    if (footerRef.current) {
+      footerRef.current.style.opacity = '';
+      footerRef.current.style.transform = '';
     }
     if (backdropRef.current) {
       backdropRef.current.style.opacity = '';
@@ -491,7 +507,7 @@ export function useMacFolderMotion({
       isSettledOpenRef.current = true;
       applySettledOpenStyles();
       setIsSettledOpen(true);
-      const targets = [glassShellRef.current, clipEl, titleRef.current, backdropRef.current];
+      const targets = [glassShellRef.current, clipEl, titleRef.current, footerRef.current, backdropRef.current];
       const anims: Animation[] = [];
       targets.forEach((el) => {
         if (el && typeof el.animate === 'function') {
@@ -564,7 +580,7 @@ export function useMacFolderMotion({
         stopMotionHandles();
         onCloseRef.current();
       };
-      const targets = [glassShellRef.current, clipEl, titleRef.current, backdropRef.current];
+      const targets = [glassShellRef.current, clipEl, titleRef.current, footerRef.current, backdropRef.current];
       const anims: Animation[] = [];
       targets.forEach((el) => {
         if (el && typeof el.animate === 'function') {
@@ -620,6 +636,7 @@ export function useMacFolderMotion({
     expandedContentRef,
     miniPreviewRef,
     titleRef,
+    footerRef,
     backdropRef,
     isClosing,
     requestClose,

@@ -18,6 +18,12 @@ import {
   MAC_WIDGET_RADIUS_CLASS,
 } from '../widgets/widgetTheme';
 import { removeScreenItemWithUndo } from '../../utils/undoableDesktop';
+import {
+  DESKTOP_HOVER_TOOLTIP_DWELL_MS,
+  DESKTOP_HOVER_TOOLTIP_IDLE_MS,
+  DesktopIconHoverTooltipContext,
+  resolveDesktopItemLabel,
+} from '../../utils/desktopItemLabel';
 
 function computeGridJiggleDelay(id: string): string {
   let h = 0;
@@ -106,8 +112,14 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
     prevDraggingRef.current = isDragging;
   }, [isDragging]);
 
+  const t = useT();
   const isSmallIcon = item.data.type === 'bookmark' || item.data.type === 'folder';
   const isStack = item.data.type === 'stack';
+  const hoverTooltipLabel = useMemo(() => {
+    if (showIconLabels || editMode || isDragging || isResizing) return undefined;
+    const label = resolveDesktopItemLabel(displayItem.data, t);
+    return label || undefined;
+  }, [displayItem.data, editMode, isDragging, isResizing, showIconLabels, t]);
 
   const sizeOptions = useMemo(() => {
     if (isSmallIcon) return [];
@@ -251,6 +263,14 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
         data-draggable-grid-item="true"
         data-small-icon-item={isSmallIcon ? 'true' : undefined}
         data-item-id={item.id}
+        data-tooltip={!isSmallIcon ? hoverTooltipLabel : undefined}
+        data-tooltip-follow={!isSmallIcon && hoverTooltipLabel ? 'cursor' : undefined}
+        data-tooltip-dwell-ms={
+          !isSmallIcon && hoverTooltipLabel ? String(DESKTOP_HOVER_TOOLTIP_DWELL_MS) : undefined
+        }
+        data-tooltip-idle-ms={
+          !isSmallIcon && hoverTooltipLabel ? String(DESKTOP_HOVER_TOOLTIP_IDLE_MS) : undefined
+        }
         {...attributes}
         {...listeners}
         onPointerDownCapture={(e) => {
@@ -349,9 +369,11 @@ const DraggableGridItem: React.FC<DraggableItemProps> = React.memo(({
               editMode && !isSmallIcon ? 'pointer-events-none' : ''
             }`}
           >
-            <WidgetErrorBoundary resetKey={item.id}>
-              {renderWidget(displayItem, screenId)}
-            </WidgetErrorBoundary>
+            <DesktopIconHoverTooltipContext.Provider value={isSmallIcon ? hoverTooltipLabel : undefined}>
+              <WidgetErrorBoundary resetKey={item.id}>
+                {renderWidget(displayItem, screenId)}
+              </WidgetErrorBoundary>
+            </DesktopIconHoverTooltipContext.Provider>
           </div>
 
           {!isSmallIcon && (

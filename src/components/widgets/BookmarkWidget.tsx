@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import type { BookmarkData } from '../../types';
 import { getFaviconUrl, isFullBleedSvgIcon, normalizeUrl, openLink, warmUpOrigin } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
@@ -6,7 +6,12 @@ import { useStoredImage } from '../../hooks/useStoredImage';
 import { getAppleIconRadiusPx, useSquircle } from '../../hooks/useSquircle';
 import { getAdaptiveLabelTextShadow } from '../../utils/wallpaperLuminance';
 import { buildUrlUsageKey } from '../../utils/spotlightRecommendations';
-import { getIconTileAppearance, MAC_ICON_RADIUS_CLASS, MAC_ROUNDED_FONT } from './widgetTheme';
+import {
+  DESKTOP_HOVER_TOOLTIP_DWELL_MS,
+  DESKTOP_HOVER_TOOLTIP_IDLE_MS,
+  DesktopIconHoverTooltipContext,
+} from '../../utils/desktopItemLabel';
+import { getIconTileAppearance, isLightHexColor, MAC_ICON_RADIUS_CLASS, MAC_ROUNDED_FONT } from './widgetTheme';
 
 const WEBP_BOOKMARK_ICONS = new Set([
   'gemini',
@@ -49,6 +54,8 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
   const fontColor = useAppStore((s) => s.settings.fontColor);
   const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
   const showIconLabels = useAppStore((s) => s.settings.showIconLabels !== false);
+  const desktopHoverTooltip = useContext(DesktopIconHoverTooltipContext);
+  const iconHoverTooltip = !compact ? desktopHoverTooltip : undefined;
   const setEditMode = useAppStore((s) => s.setEditMode);
   const recordUsage = useAppStore((s) => s.recordUsage);
   const [imgFailed, setImgFailed] = useState(false);
@@ -80,8 +87,11 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
   const useFullBleedSvg = !showFullImage && !showLetter && isFullBleedSvgIcon(data.icon);
   const appearance = getIconTileAppearance(iconStyle);
 
+  const hasCustomTextBg = data.previewType === 'text' && Boolean(data.background);
   const tileBg = showFullImage
     ? '#1e2025'
+    : hasCustomTextBg
+    ? data.background
     : appearance.tileBg ??
       (showLetter
         ? data.background || '#f1f1f1'
@@ -91,8 +101,10 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
 
   const tileStyle: React.CSSProperties = {
     backgroundColor: tileBg,
-    ...(showFullImage ? {} : appearance.tileStyle),
+    ...(showFullImage || hasCustomTextBg ? {} : appearance.tileStyle),
   };
+
+  const letterFill = isLightHexColor(tileBg) ? '#1c1c1e' : appearance.letterFill;
 
   const fullImageMediaStyle = appearance.getMediaStyle(true);
   const iconMediaStyle = appearance.getMediaStyle(isCoverIcon);
@@ -124,6 +136,10 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
     >
       <div
         data-icon-hitbox="true"
+        data-tooltip={iconHoverTooltip}
+        data-tooltip-follow={iconHoverTooltip ? 'cursor' : undefined}
+        data-tooltip-dwell-ms={iconHoverTooltip ? String(DESKTOP_HOVER_TOOLTIP_DWELL_MS) : undefined}
+        data-tooltip-idle-ms={iconHoverTooltip ? String(DESKTOP_HOVER_TOOLTIP_IDLE_MS) : undefined}
         className={`relative shrink-0 ${compact ? 'h-full w-full' : 'aspect-square'}`}
         style={
           compact
@@ -164,7 +180,7 @@ export const BookmarkWidget: React.FC<BookmarkWidgetProps> = React.memo(({
                 y="55%"
                 dominantBaseline="middle"
                 textAnchor="middle"
-                fill={appearance.letterFill}
+                fill={letterFill}
                 fontSize="140"
                 fontWeight="600"
                 fontFamily={MAC_ROUNDED_FONT}

@@ -5,6 +5,7 @@ import { prefersReducedMotion } from '../../utils/spring';
 import { MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 
 export type TooltipSide = 'top' | 'bottom' | 'left' | 'right';
+export type TooltipFollowMode = 'anchor' | 'cursor';
 
 export interface TooltipBubbleProps {
   children: React.ReactNode;
@@ -18,12 +19,19 @@ export interface TooltipProps {
   content: string | null | undefined;
   side?: TooltipSide;
   offset?: number;
+  follow?: TooltipFollowMode;
+  dwellMs?: number;
+  idleMs?: number;
   disabled?: boolean;
   children: React.ReactElement<Record<string, unknown>>;
 }
 
 const VIEWPORT_PADDING = 8;
 const DEFAULT_OFFSET = 7;
+const CURSOR_OFFSET_X = 14;
+const CURSOR_OFFSET_Y = 16;
+const CURSOR_IDLE_MOVE_THRESHOLD_PX = 2;
+const DWELL_DISMISS_MOVE_THRESHOLD_PX = 8;
 const SHOW_DELAY_MS = 120;
 const WARM_WINDOW_MS = 320;
 const EXIT_DURATION_MS = 120;
@@ -59,6 +67,9 @@ export const Tooltip: React.FC<TooltipProps> = ({
   content,
   side = 'bottom',
   offset = DEFAULT_OFFSET,
+  follow = 'anchor',
+  dwellMs,
+  idleMs,
   disabled = false,
   children,
 }) => {
@@ -67,11 +78,22 @@ export const Tooltip: React.FC<TooltipProps> = ({
     return children;
   }
 
-  return React.cloneElement(children, {
+  const extraProps: Record<string, unknown> = {
     'data-tooltip': trimmed,
     'data-tooltip-side': side,
     'data-tooltip-offset': String(offset),
-  });
+  };
+  if (follow === 'cursor') {
+    extraProps['data-tooltip-follow'] = 'cursor';
+  }
+  if (typeof dwellMs === 'number' && Number.isFinite(dwellMs) && dwellMs > 0) {
+    extraProps['data-tooltip-dwell-ms'] = String(Math.round(dwellMs));
+  }
+  if (typeof idleMs === 'number' && Number.isFinite(idleMs) && idleMs > 0) {
+    extraProps['data-tooltip-idle-ms'] = String(Math.round(idleMs));
+  }
+
+  return React.cloneElement(children, extraProps);
 };
 
 function parseSide(raw: string | null): TooltipSide {
@@ -85,6 +107,16 @@ function parseOffset(raw: string | null): number {
   if (!raw) return DEFAULT_OFFSET;
   const parsed = Number(raw);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_OFFSET;
+}
+
+function parseFollowMode(raw: string | null): TooltipFollowMode {
+  return raw === 'cursor' ? 'cursor' : 'anchor';
+}
+
+function parsePositiveMs(raw: string | null): number {
+  if (!raw) return 0;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
 function resolveTooltipTarget(node: EventTarget | null): Element | null {
@@ -152,10 +184,12 @@ interface ActiveTooltipState {
   text: string;
   side: TooltipSide;
   offset: number;
+  follow: TooltipFollowMode;
+  idleMs: number;
   isDark: boolean;
 }
 
-interface ComputedPosition {
+export interface ComputedPosition {
   left: number;
   top: number;
   resolvedSide: TooltipSide;
@@ -224,6 +258,36 @@ function computeTooltipPosition(
   };
 }
 
+export function computeCursorTooltipPosition(
+  cursorX: number,
+  cursorY: number,
+  tipWidth: number,
+  tipHeight: number,
+  viewportWidth: number = window.innerWidth,
+  viewportHeight: number = window.innerHeight
+): ComputedPosition {
+  let left = cursorX + CURSOR_OFFSET_X;
+  if (left + tipWidth + VIEWPORT_PADDING > viewportWidth) {
+    left = cursorX - CURSOR_OFFSET_X - tipWidth;
+  }
+
+  let top = cursorY + CURSOR_OFFSET_Y;
+  let resolvedSide: TooltipSide = 'bottom';
+  if (top + tipHeight + VIEWPORT_PADDING > viewportHeight) {
+    top = cursorY - CURSOR_OFFSET_Y - tipHeight;
+    resolvedSide = 'top';
+  }
+
+  const maxLeft = Math.max(VIEWPORT_PADDING, viewportWidth - tipWidth - VIEWPORT_PADDING);
+  const maxTop = Math.max(VIEWPORT_PADDING, viewportHeight - tipHeight - VIEWPORT_PADDING);
+
+  return {
+    left: Math.min(Math.max(VIEWPORT_PADDING, left), maxLeft),
+    top: Math.min(Math.max(VIEWPORT_PADDING, top), maxTop),
+    resolvedSide,
+  };
+}
+
 function getHiddenTransform(side: TooltipSide): string {
   if (side === 'top') return 'translateY(3px) scale(0.96)';
   if (side === 'bottom') return 'translateY(-3px) scale(0.96)';
@@ -242,12 +306,37 @@ export const GlobalTooltipHost: React.FC = () => {
 
   const tipRef = useRef<HTMLSpanElement | null>(null);
   const activeTargetRef = useRef<Element | null>(null);
+  const activeFollowRef = useRef<TooltipFollowMode>('anchor');
+  const activeDwellMsRef = useRef(0);
+  const activeIdleMsRef = useRef(0);
+  const pointerPosRef = useRef<{ x: number; y: number } | null>(null);
+  const lastDwellMovePosRef = useRef<{ x: number; y: number } | null>(null);
+  const dwellOpenPosRef = useRef<{ x: number; y: number } | null>(null);
+  const lastIdleMovePosRef = useRef<{ x: number; y: number } | null>(null);
+  const idleDismissedTargetRef = useRef<Element | null>(null);
+  const pendingOpenFnRef = useRef<(() => void) | null>(null);
   const showTimerRef = useRef<number | null>(null);
   const hideTimerRef = useRef<number | null>(null);
+  const idleTimerRef = useRef<number | null>(null);
+  const moveRafRef = useRef<number | null>(null);
   const lastHiddenAtRef = useRef(0);
   const observerRef = useRef<MutationObserver | null>(null);
 
   useEffect(() => {
+    const clearIdleTimer = () => {
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+    };
+
+    const clearMoveRaf = () => {
+      if (moveRafRef.current !== null) {
+        window.cancelAnimationFrame(moveRafRef.current);
+        moveRafRef.current = null;
+      }
+    };
+
     const clearTimers = () => {
       if (showTimerRef.current !== null) {
         window.clearTimeout(showTimerRef.current);
@@ -257,6 +346,8 @@ export const GlobalTooltipHost: React.FC = () => {
         window.clearTimeout(hideTimerRef.current);
         hideTimerRef.current = null;
       }
+      clearIdleTimer();
+      clearMoveRaf();
     };
 
     const disconnectObserver = () => {
@@ -269,11 +360,20 @@ export const GlobalTooltipHost: React.FC = () => {
         window.clearTimeout(showTimerRef.current);
         showTimerRef.current = null;
       }
+      clearIdleTimer();
+      clearMoveRaf();
 
       disconnectObserver();
 
       const prevTarget = activeTargetRef.current;
       activeTargetRef.current = null;
+      activeFollowRef.current = 'anchor';
+      activeDwellMsRef.current = 0;
+      activeIdleMsRef.current = 0;
+      lastDwellMovePosRef.current = null;
+      dwellOpenPosRef.current = null;
+      lastIdleMovePosRef.current = null;
+      pendingOpenFnRef.current = null;
       if (prevTarget) {
         restoreNativeTitle(prevTarget);
       }
@@ -301,7 +401,18 @@ export const GlobalTooltipHost: React.FC = () => {
       }, EXIT_DURATION_MS);
     };
 
-    const showFor = (target: Element, immediate = false) => {
+    const scheduleIdleDismiss = (target: Element, idleMs: number) => {
+      clearIdleTimer();
+      if (idleMs <= 0) return;
+      idleTimerRef.current = window.setTimeout(() => {
+        idleTimerRef.current = null;
+        if (activeTargetRef.current !== target) return;
+        idleDismissedTargetRef.current = target;
+        hide(false);
+      }, idleMs);
+    };
+
+    const showFor = (target: Element, immediate = false, fromPointer = true) => {
       const text = readTooltipText(target);
       if (!text) return;
 
@@ -316,6 +427,8 @@ export const GlobalTooltipHost: React.FC = () => {
       }
 
       disconnectObserver();
+      clearIdleTimer();
+      clearMoveRaf();
       if (hideTimerRef.current !== null) {
         window.clearTimeout(hideTimerRef.current);
         hideTimerRef.current = null;
@@ -326,6 +439,20 @@ export const GlobalTooltipHost: React.FC = () => {
       }
 
       activeTargetRef.current = target;
+      const initialFollow: TooltipFollowMode = fromPointer
+        ? parseFollowMode(target.getAttribute('data-tooltip-follow'))
+        : 'anchor';
+      const initialDwellMs = fromPointer
+        ? parsePositiveMs(target.getAttribute('data-tooltip-dwell-ms'))
+        : 0;
+      const initialIdleMs = fromPointer
+        ? parsePositiveMs(target.getAttribute('data-tooltip-idle-ms'))
+        : 0;
+      activeFollowRef.current = initialFollow;
+      activeDwellMsRef.current = initialDwellMs;
+      activeIdleMsRef.current = initialIdleMs;
+      lastDwellMovePosRef.current = pointerPosRef.current ? { ...pointerPosRef.current } : null;
+      dwellOpenPosRef.current = null;
 
       const observer = new MutationObserver(() => {
         if (activeTargetRef.current !== target) return;
@@ -344,26 +471,64 @@ export const GlobalTooltipHost: React.FC = () => {
         }
         const nextSide = parseSide(target.getAttribute('data-tooltip-side'));
         const nextOffset = parseOffset(target.getAttribute('data-tooltip-offset'));
+        const nextFollow: TooltipFollowMode = fromPointer
+          ? parseFollowMode(target.getAttribute('data-tooltip-follow'))
+          : 'anchor';
+        const nextDwellMs = fromPointer
+          ? parsePositiveMs(target.getAttribute('data-tooltip-dwell-ms'))
+          : 0;
+        const nextIdleMs = fromPointer
+          ? parsePositiveMs(target.getAttribute('data-tooltip-idle-ms'))
+          : 0;
         const nextIsDark = resolveTooltipIsDark(target, systemDarkRef.current);
-        setState((prev) =>
-          prev &&
-          prev.target === target &&
-          prev.text === nextText &&
-          prev.side === nextSide &&
-          prev.offset === nextOffset &&
-          prev.isDark === nextIsDark
-            ? prev
-            : { target, text: nextText, side: nextSide, offset: nextOffset, isDark: nextIsDark }
-        );
+        activeFollowRef.current = nextFollow;
+        activeDwellMsRef.current = nextDwellMs;
+        activeIdleMsRef.current = nextIdleMs;
+
+        setState((prev) => {
+          if (
+            prev &&
+            prev.target === target &&
+            prev.text === nextText &&
+            prev.side === nextSide &&
+            prev.offset === nextOffset &&
+            prev.follow === nextFollow &&
+            prev.idleMs === nextIdleMs &&
+            prev.isDark === nextIsDark
+          ) {
+            return prev;
+          }
+          if (prev && prev.text !== nextText && nextIdleMs > 0 && showTimerRef.current === null) {
+            scheduleIdleDismiss(target, nextIdleMs);
+          }
+          return {
+            target,
+            text: nextText,
+            side: nextSide,
+            offset: nextOffset,
+            follow: nextFollow,
+            idleMs: nextIdleMs,
+            isDark: nextIsDark,
+          };
+        });
       });
       observer.observe(target, {
         attributes: true,
-        attributeFilter: ['title', 'data-tooltip', 'data-tooltip-side', 'data-tooltip-offset'],
+        attributeFilter: [
+          'title',
+          'data-tooltip',
+          'data-tooltip-side',
+          'data-tooltip-offset',
+          'data-tooltip-follow',
+          'data-tooltip-dwell-ms',
+          'data-tooltip-idle-ms',
+        ],
       });
       observerRef.current = observer;
 
       const open = () => {
         showTimerRef.current = null;
+        pendingOpenFnRef.current = null;
         if (activeTargetRef.current !== target || !target.isConnected) {
           hide(true);
           return;
@@ -373,37 +538,135 @@ export const GlobalTooltipHost: React.FC = () => {
           hide(true);
           return;
         }
+        const resolvedFollow: TooltipFollowMode = fromPointer
+          ? parseFollowMode(target.getAttribute('data-tooltip-follow'))
+          : 'anchor';
+        const resolvedDwellMs = fromPointer
+          ? parsePositiveMs(target.getAttribute('data-tooltip-dwell-ms'))
+          : 0;
+        const resolvedIdleMs = fromPointer
+          ? parsePositiveMs(target.getAttribute('data-tooltip-idle-ms'))
+          : 0;
+        activeFollowRef.current = resolvedFollow;
+        activeDwellMsRef.current = resolvedDwellMs;
+        activeIdleMsRef.current = resolvedIdleMs;
+        lastIdleMovePosRef.current = pointerPosRef.current ? { ...pointerPosRef.current } : null;
+        dwellOpenPosRef.current = pointerPosRef.current ? { ...pointerPosRef.current } : null;
+
         setPos(null);
         setState({
           target,
           text: latestText,
           side: parseSide(target.getAttribute('data-tooltip-side')),
           offset: parseOffset(target.getAttribute('data-tooltip-offset')),
+          follow: resolvedFollow,
+          idleMs: resolvedIdleMs,
           isDark: resolveTooltipIsDark(target, systemDarkRef.current),
         });
         setVisible(true);
+        scheduleIdleDismiss(target, resolvedIdleMs);
       };
 
-      const isWarm = Date.now() - lastHiddenAtRef.current < WARM_WINDOW_MS;
+      const isWarm = initialDwellMs === 0 && Date.now() - lastHiddenAtRef.current < WARM_WINDOW_MS;
       if (immediate || isWarm) {
         open();
       } else {
-        showTimerRef.current = window.setTimeout(open, SHOW_DELAY_MS);
+        pendingOpenFnRef.current = open;
+        const delay = initialDwellMs > 0 ? initialDwellMs : SHOW_DELAY_MS;
+        showTimerRef.current = window.setTimeout(open, delay);
       }
     };
 
     const handlePointerOver = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
+      pointerPosRef.current = { x: e.clientX, y: e.clientY };
       const target = resolveTooltipTarget(e.target);
       if (!target) return;
+      if (target === idleDismissedTargetRef.current) return;
       if (target === activeTargetRef.current) return;
-      showFor(target);
+      showFor(target, false, true);
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
+      pointerPosRef.current = { x: e.clientX, y: e.clientY };
+
+      const currentTarget = activeTargetRef.current;
+      if (!currentTarget) return;
+
+      // Dwell mode: require pointer stillness before opening, and keep fixed once opened.
+      if (activeDwellMsRef.current > 0) {
+        if (showTimerRef.current !== null && pendingOpenFnRef.current) {
+          const prev = lastDwellMovePosRef.current;
+          if (
+            !prev ||
+            Math.hypot(e.clientX - prev.x, e.clientY - prev.y) >= CURSOR_IDLE_MOVE_THRESHOLD_PX
+          ) {
+            lastDwellMovePosRef.current = { x: e.clientX, y: e.clientY };
+            window.clearTimeout(showTimerRef.current);
+            showTimerRef.current = window.setTimeout(
+              pendingOpenFnRef.current,
+              activeDwellMsRef.current
+            );
+          }
+        } else if (dwellOpenPosRef.current) {
+          if (
+            Math.hypot(
+              e.clientX - dwellOpenPosRef.current.x,
+              e.clientY - dwellOpenPosRef.current.y
+            ) >= DWELL_DISMISS_MOVE_THRESHOLD_PX
+          ) {
+            idleDismissedTargetRef.current = currentTarget;
+            hide(false);
+          }
+        }
+        return;
+      }
+
+      if (activeIdleMsRef.current > 0 && showTimerRef.current === null) {
+        const prev = lastIdleMovePosRef.current;
+        if (
+          !prev ||
+          Math.hypot(e.clientX - prev.x, e.clientY - prev.y) >= CURSOR_IDLE_MOVE_THRESHOLD_PX
+        ) {
+          lastIdleMovePosRef.current = { x: e.clientX, y: e.clientY };
+          scheduleIdleDismiss(currentTarget, activeIdleMsRef.current);
+        }
+      }
+
+      if (activeFollowRef.current !== 'cursor') return;
+      if (moveRafRef.current !== null) return;
+
+      moveRafRef.current = window.requestAnimationFrame(() => {
+        moveRafRef.current = null;
+        const tip = tipRef.current;
+        const pointer = pointerPosRef.current;
+        if (!tip || !pointer || !activeTargetRef.current || activeFollowRef.current !== 'cursor') {
+          return;
+        }
+        const tipRect = tip.getBoundingClientRect();
+        if (tipRect.width === 0 && tipRect.height === 0) return;
+        const nextPos = computeCursorTooltipPosition(
+          pointer.x,
+          pointer.y,
+          tipRect.width,
+          tipRect.height
+        );
+        tip.style.left = `${nextPos.left}px`;
+        tip.style.top = `${nextPos.top}px`;
+        tip.setAttribute('data-tooltip-side', nextPos.resolvedSide);
+      });
     };
 
     const handlePointerOut = (e: PointerEvent) => {
+      const related = e.relatedTarget;
+      const dismissed = idleDismissedTargetRef.current;
+      if (dismissed && !(related instanceof Node && dismissed.contains(related))) {
+        idleDismissedTargetRef.current = null;
+      }
+
       const current = activeTargetRef.current;
       if (!current) return;
-      const related = e.relatedTarget;
       if (related instanceof Node && current.contains(related)) return;
       const nextTarget = resolveTooltipTarget(related);
       if (nextTarget === current) return;
@@ -411,6 +674,7 @@ export const GlobalTooltipHost: React.FC = () => {
     };
 
     const handlePointerDown = () => {
+      idleDismissedTargetRef.current = null;
       if (activeTargetRef.current || showTimerRef.current !== null) {
         hide(true);
       }
@@ -426,7 +690,7 @@ export const GlobalTooltipHost: React.FC = () => {
       }
       if (!isFocusVisible) return;
       const target = resolveTooltipTarget(e.target);
-      if (target) showFor(target, true);
+      if (target) showFor(target, true, false);
     };
 
     const handleFocusOut = () => {
@@ -440,6 +704,7 @@ export const GlobalTooltipHost: React.FC = () => {
     };
 
     const handleViewportChange = () => {
+      idleDismissedTargetRef.current = null;
       if (activeTargetRef.current || showTimerRef.current !== null) {
         hide(true);
       }
@@ -450,6 +715,7 @@ export const GlobalTooltipHost: React.FC = () => {
     };
 
     document.addEventListener('pointerover', handlePointerOver, true);
+    document.addEventListener('pointermove', handlePointerMove, true);
     document.addEventListener('pointerout', handlePointerOut, true);
     document.addEventListener('pointerdown', handlePointerDown, true);
     document.addEventListener('focusin', handleFocusIn, true);
@@ -463,11 +729,13 @@ export const GlobalTooltipHost: React.FC = () => {
     return () => {
       clearTimers();
       disconnectObserver();
+      idleDismissedTargetRef.current = null;
       if (activeTargetRef.current) {
         restoreNativeTitle(activeTargetRef.current);
         activeTargetRef.current = null;
       }
       document.removeEventListener('pointerover', handlePointerOver, true);
+      document.removeEventListener('pointermove', handlePointerMove, true);
       document.removeEventListener('pointerout', handlePointerOut, true);
       document.removeEventListener('pointerdown', handlePointerDown, true);
       document.removeEventListener('focusin', handleFocusIn, true);
@@ -489,10 +757,21 @@ export const GlobalTooltipHost: React.FC = () => {
       return;
     }
 
+    const tipRect = tipRef.current.getBoundingClientRect();
+    if (state.follow === 'cursor' && pointerPosRef.current) {
+      const nextPos = computeCursorTooltipPosition(
+        pointerPosRef.current.x,
+        pointerPosRef.current.y,
+        tipRect.width,
+        tipRect.height
+      );
+      setPos(nextPos);
+      return;
+    }
+
     const anchorRect = state.target.getBoundingClientRect();
     if (anchorRect.width === 0 && anchorRect.height === 0) return;
 
-    const tipRect = tipRef.current.getBoundingClientRect();
     const nextPos = computeTooltipPosition(
       anchorRect,
       tipRect.width,

@@ -1,9 +1,14 @@
-import React, { useRef } from 'react';
+import React, { useContext, useRef } from 'react';
 import type { FolderData } from '../../types';
 import { getFaviconUrl, isFullBleedSvgIcon } from '../../platform/browser';
 import { useAppStore } from '../../store/useAppStore';
 import { getElementOriginRect, type OriginRect } from '../../utils/originRect';
 import { getAdaptiveLabelTextShadow } from '../../utils/wallpaperLuminance';
+import {
+  DESKTOP_HOVER_TOOLTIP_DWELL_MS,
+  DESKTOP_HOVER_TOOLTIP_IDLE_MS,
+  DesktopIconHoverTooltipContext,
+} from '../../utils/desktopItemLabel';
 import { useSquircle } from '../../hooks/useSquircle';
 import {
   getIconTileAppearance,
@@ -153,6 +158,8 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
   const fontColor = useAppStore((s) => s.settings.fontColor);
   const iconStyle = useAppStore((s) => s.settings.iconStyle ?? 'default');
   const showIconLabels = useAppStore((s) => s.settings.showIconLabels !== false);
+  const desktopHoverTooltip = useContext(DesktopIconHoverTooltipContext);
+  const iconHoverTooltip = !compact ? desktopHoverTooltip : undefined;
   const appearance = getIconTileAppearance(iconStyle);
   const iconBoxRef = useRef<HTMLDivElement | null>(null);
   const folderSurfaceRef = useRef<HTMLDivElement | null>(null);
@@ -186,6 +193,10 @@ export const FolderWidget: React.FC<FolderWidgetProps> = ({
       <div
         ref={iconBoxRef}
         data-icon-hitbox="true"
+        data-tooltip={iconHoverTooltip}
+        data-tooltip-follow={iconHoverTooltip ? 'cursor' : undefined}
+        data-tooltip-dwell-ms={iconHoverTooltip ? String(DESKTOP_HOVER_TOOLTIP_DWELL_MS) : undefined}
+        data-tooltip-idle-ms={iconHoverTooltip ? String(DESKTOP_HOVER_TOOLTIP_IDLE_MS) : undefined}
         data-folder-origin-key={originKey}
         className={`mac-pressable mac-pressable-glass relative shrink-0 ${compact ? 'h-full w-full' : 'aspect-square'} ${iconVisibilityClass}`}
         style={

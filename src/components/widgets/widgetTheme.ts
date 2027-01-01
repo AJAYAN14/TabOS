@@ -20,6 +20,23 @@ export function normalizeHexColor(
   return fallback;
 }
 
+export function isLightHexColor(hex?: string): boolean {
+  if (!hex) return false;
+  const cleaned = hex.trim().replace(/^#/, '');
+  const expanded =
+    cleaned.length === 3
+      ? cleaned
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : cleaned;
+  if (!/^[0-9a-f]{6}$/i.test(expanded)) return false;
+  const r = parseInt(expanded.slice(0, 2), 16);
+  const g = parseInt(expanded.slice(2, 4), 16);
+  const b = parseInt(expanded.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 >= 175;
+}
+
 export interface IconTileAppearance {
   style: IconStyle;
   tileBg?: string;
