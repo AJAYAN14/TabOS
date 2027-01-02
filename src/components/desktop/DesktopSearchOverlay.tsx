@@ -78,6 +78,7 @@ interface DesktopSearchOverlayProps {
   onOpenHabits?: () => void;
   onOpenAiChat?: (sessionId: string) => void;
   onOpenWeather?: () => void;
+  onOpenMail?: (target: { provider: 'gmail' | 'outlook'; messageId: string }) => void;
   onClose: () => void;
 }
 
@@ -480,6 +481,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
   onOpenHabits,
   onOpenAiChat,
   onOpenWeather,
+  onOpenMail,
   onClose,
 }) => {
   const screens = useAppStore((s) => s.screens);
@@ -1315,6 +1317,8 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
             title: msg.subject || t.desktopSearchGroupMail,
             subtitle: [msg.from, msg.snippet].filter(Boolean).join(' · ') || msg.provider.toUpperCase(),
             url: msg.webUrl,
+            mailProvider: msg.provider,
+            mailMessageId: msg.id,
           }))
         );
       } catch {
@@ -1625,7 +1629,9 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
         return;
       }
       if (item.kind === 'mail') {
-        if (item.url) {
+        if (onOpenMail && item.mailProvider && item.mailMessageId) {
+          onOpenMail({ provider: item.mailProvider, messageId: item.mailMessageId });
+        } else if (item.url) {
           openLink(item.url, forceOpenCase ?? openCase);
         }
         requestClose();
@@ -1671,6 +1677,7 @@ export const DesktopSearchOverlay: React.FC<DesktopSearchOverlayProps> = ({
       onOpenNote,
       onOpenTodo,
       onOpenWeather,
+      onOpenMail,
       openCase,
       recordUsage,
       requestClose,

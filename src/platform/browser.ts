@@ -965,6 +965,10 @@ export function openLink(url: string, openCase: 'current' | 'newTab'): void {
     window.dispatchEvent(new CustomEvent('tabos:open-translate'));
     return;
   }
+  if (raw === 'tabos://app/mail') {
+    window.dispatchEvent(new CustomEvent('tabos:open-mail'));
+    return;
+  }
   if (typeof window === 'undefined') return;
   const target = normalizeUrl(url);
   if (!target) return;

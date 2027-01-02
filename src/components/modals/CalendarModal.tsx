@@ -5,7 +5,7 @@ import { useT } from '../../i18n';
 import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useSquircle } from '../../hooks/useSquircle';
-import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal';
+import { MacWindowCornerControls, MacWindowShell } from '../ui/Modal';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { MAC_RED, MAC_RED_DARK, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import {
@@ -166,12 +166,6 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
     onClose,
     fullscreen,
     skipEnterAnimation,
-    offsetDamp: 0.24,
-    initialScale: 0.91,
-    response: 0.27,
-    dampingRatio: 1.0,
-    exitDurationMs: 185,
-    animateBackdropOpacity: false,
   });
 
   const surfaceRef = useSquircle<HTMLDivElement>(null, {
@@ -257,11 +251,8 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
   });
 
   const {
-    isDormantMinimized,
     hiddenForGenieRef,
     handleMinimizeClick,
-    genieBackdropClassName,
-    genieDialogClassName,
   } = useGenieWindowBinding({
     open,
     minimized,
@@ -754,28 +745,207 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
       : null;
 
   return (
-    <div
-      ref={backdropRef}
-      aria-hidden={isDormantMinimized || undefined}
-      inert={isDormantMinimized ? true : undefined}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
-        fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) {
-          drafts.closeAndCommitDraft();
-          requestClose();
-        }
+    <MacWindowShell
+      open={open}
+      minimized={minimized}
+      fullscreen={fullscreen}
+      hiddenForGenie={hiddenForGenie}
+      isClosing={isClosing}
+      dialogRef={dialogRef}
+      backdropRef={backdropRef}
+      onBackdropDismiss={() => {
+        drafts.closeAndCommitDraft();
+        requestClose();
       }}
+      theme={systemDark ? 'dark' : 'light'}
+      backdropClassName="bg-[#1c1c20]/34 backdrop-blur-[10px]"
+      afterDialog={
+        <>
+          <CalendarQuickAddPopover
+            open={Boolean(quickAddAnchor)}
+            anchorRect={quickAddAnchor}
+            systemDark={systemDark}
+            t={t}
+            onClose={() => setQuickAddAnchor(null)}
+            onPickNewEvent={() =>
+              drafts.openCreateDraft(
+                selectedDate,
+                viewMode === 'month' || viewMode === 'year',
+                9 * 60,
+                quickAddAnchor
+              )
+            }
+            onPickNewReminder={() =>
+              drafts.openCreateReminderDraft(selectedDate, false, 9 * 60, quickAddAnchor)
+            }
+            onSubmitQuickEvent={handleQuickEventSubmit}
+            onAskAiParse={(rawText) =>
+              handleAskCalendarAi(
+                `请帮我解析以下日程内容并生成对应操作卡片：${rawText}`
+              )
+            }
+          />
+
+          <CalendarInfoPopover
+            calendar={calendarInfoObj}
+            canDelete={calendars.length > 1}
+            systemDark={systemDark}
+            t={t}
+            onClose={() => setCalendarInfoId(null)}
+            onUpdate={(id, patch) => updateCalendar(id, patch)}
+            onDelete={(id) => removeCalendar(id)}
+          />
+
+          <CalendarSubscribePopover
+            open={subscribeOpen}
+            systemDark={systemDark}
+            t={t}
+            onClose={() => setSubscribeOpen(false)}
+            onSubscribe={handleSubscribeCalendar}
+          />
+
+          {drafts.eventDraft && popoverPos && (
+            <CalendarEventPopover
+              popoverRef={popoverRef}
+              draftTitleRef={draftTitleRef}
+              eventDraft={drafts.eventDraft}
+              popoverPos={popoverPos}
+              systemDark={systemDark}
+              weekStartsOn={derived.weekStartsOn}
+              calendars={calendars}
+              lang={lang}
+              t={t}
+              onChangeDraft={drafts.setEventDraft}
+              onSwitchToReminder={handleSwitchEventDraftToReminder}
+              onSubmit={drafts.closeAndCommitDraft}
+              onDiscard={drafts.discardDraft}
+              onDeleteEvent={(eventId) => {
+                removeCalendarEvent(eventId);
+                setSelectedEventId(null);
+                drafts.setEventDraft(null);
+              }}
+            />
+          )}
+
+          {drafts.reminderDraft && reminderPopoverPos && (
+            <CalendarReminderPopover
+              reminderPopoverRef={reminderPopoverRef}
+              reminderTitleRef={reminderTitleRef}
+              reminderDraft={drafts.reminderDraft}
+              reminderPopoverPos={reminderPopoverPos}
+              systemDark={systemDark}
+              weekStartsOn={derived.weekStartsOn}
+              todoLists={todoLists}
+              t={t}
+              onChangeDraft={drafts.setReminderDraft}
+              onSwitchToEvent={handleSwitchReminderDraftToEvent}
+              onSubmit={drafts.closeAndCommitReminderDraft}
+              onDiscard={drafts.discardReminderDraft}
+            />
+          )}
+
+          {contextMenu && (
+            <CalendarContextMenu
+              contextMenuRef={contextMenuRef}
+              contextMenu={contextMenu}
+              systemDark={systemDark}
+              lang={lang}
+              weekStartsOn={derived.weekStartsOn}
+              calendars={calendars}
+              calendarPrefs={calendarPrefs}
+              copiedEvent={drafts.copiedEvent}
+              t={t}
+              onCloseMenu={() => setContextMenu(null)}
+              onCreateEvent={drafts.openCreateDraft}
+              onCreateReminder={drafts.openCreateReminderDraft}
+              onPasteEvent={drafts.pasteEventAt}
+              onEditEvent={(event, anchorRect) => {
+                drafts.closeAndCommitDraft();
+                setSelectedEventId(event.id);
+                drafts.setEventDraft({
+                  mode: 'edit',
+                  eventId: event.id,
+                  title: event.title,
+                  calendarId: event.calendarId,
+                  allDay: event.allDay,
+                  startDate: event.startDate,
+                  endDate: event.endDate,
+                  startTime: event.startTime ?? '09:00',
+                  endTime: event.endTime ?? '10:00',
+                  repeat: event.repeat ?? 'none',
+                  location: event.location ?? '',
+                  url: event.url ?? '',
+                  attachments: event.attachments ?? [],
+                  travelTimeMinutes: event.travelTimeMinutes,
+                  alertMinutes: event.alertMinutes ?? null,
+                  timeExpanded: false,
+                  notesExpanded: Boolean(
+                    event.url || (event.attachments && event.attachments.length > 0)
+                  ),
+                  notes: event.notes ?? '',
+                  anchorRect,
+                });
+              }}
+              onCopyEvent={drafts.copyEventToClipboard}
+              onCutEvent={drafts.cutEventToClipboard}
+              onDuplicateEvent={handleDuplicateEvent}
+              onMoveEventToCalendar={(eventId, calendarId) => {
+                updateCalendarEvent(eventId, { calendarId });
+              }}
+              onDeleteEvent={(eventId) => {
+                removeCalendarEvent(eventId);
+                setSelectedEventId((curr) => (curr === eventId ? null : curr));
+              }}
+              onToggleCompleteReminder={(todoId, nextCompleted) => {
+                if (nextCompleted) completeTodo(todoId);
+                else uncompleteTodo(todoId);
+              }}
+              onDeleteReminder={(todoId) => removeTodo(todoId)}
+              onOpenCalendarInfo={(calId) => setCalendarInfoId(calId)}
+              onCreateNewCalendar={actions.handleCreateNewCalendar}
+              onCreateNewGroup={handleCreateNewGroup}
+              onRefreshSubscriptions={() => void handleRefreshSubscriptions(false)}
+              onStartRenameCalendar={(calendarId, name) => {
+                setRenamingCalId(calendarId);
+                setRenamingCalValue(name);
+              }}
+              onUpdateCalendarColor={(calendarId, color) => {
+                updateCalendar(calendarId, { color, customColorHex: undefined });
+              }}
+              onRemoveCalendar={removeCalendar}
+              onChangeWeekStartsOn={(nextStart) => onUpdate({ weekStartsOn: nextStart })}
+              onToggleRemindersLayer={() =>
+                updateCalendarPrefs({ showReminders: !calendarPrefs.showReminders })
+              }
+              onToggleHolidaysLayer={() =>
+                updateCalendarPrefs({ showHolidays: !calendarPrefs.showHolidays })
+              }
+              onChangeHolidayRegion={(region: HolidayRegion) =>
+                updateCalendarPrefs({ holidayRegion: region, showHolidays: true })
+              }
+              onSyncCnHolidays={() => {
+                void syncCnHolidays([derived.viewYear, new Date().getFullYear()], true);
+              }}
+              onToggleAllDayEvents={() =>
+                updateCalendarPrefs({
+                  showAllDayEvents: calendarPrefs.showAllDayEvents === false,
+                })
+              }
+              onToggleCompletedReminders={() =>
+                updateCalendarPrefs({
+                  showCompletedReminders: calendarPrefs.showCompletedReminders === false,
+                })
+              }
+              onToggleTravelTime={() =>
+                updateCalendarPrefs({
+                  showTravelTime: calendarPrefs.showTravelTime === false,
+                })
+              }
+            />
+          )}
+        </>
+      }
     >
-      <div
-        ref={dialogRef}
-        className={`flex flex-col will-change-transform ${genieDialogClassName} ${
-          fullscreen
-            ? 'h-screen w-screen max-w-none max-h-none'
-            : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]`
-        }`}
-      >
         <div
           ref={surfaceRef}
           data-theme={systemDark ? 'dark' : 'light'}
@@ -1175,188 +1345,6 @@ export const CalendarModal: React.FC<CalendarModalProps> = ({
             />
           )}
         </div>
-      </div>
-
-      <CalendarQuickAddPopover
-        open={Boolean(quickAddAnchor)}
-        anchorRect={quickAddAnchor}
-        systemDark={systemDark}
-        t={t}
-        onClose={() => setQuickAddAnchor(null)}
-        onPickNewEvent={() =>
-          drafts.openCreateDraft(
-            selectedDate,
-            viewMode === 'month' || viewMode === 'year',
-            9 * 60,
-            quickAddAnchor
-          )
-        }
-        onPickNewReminder={() =>
-          drafts.openCreateReminderDraft(selectedDate, false, 9 * 60, quickAddAnchor)
-        }
-        onSubmitQuickEvent={handleQuickEventSubmit}
-        onAskAiParse={(rawText) =>
-          handleAskCalendarAi(
-            `请帮我解析以下日程内容并生成对应操作卡片：${rawText}`
-          )
-        }
-      />
-
-      <CalendarInfoPopover
-        calendar={calendarInfoObj}
-        canDelete={calendars.length > 1}
-        systemDark={systemDark}
-        t={t}
-        onClose={() => setCalendarInfoId(null)}
-        onUpdate={(id, patch) => updateCalendar(id, patch)}
-        onDelete={(id) => removeCalendar(id)}
-      />
-
-      <CalendarSubscribePopover
-        open={subscribeOpen}
-        systemDark={systemDark}
-        t={t}
-        onClose={() => setSubscribeOpen(false)}
-        onSubscribe={handleSubscribeCalendar}
-      />
-
-      {drafts.eventDraft && popoverPos && (
-        <CalendarEventPopover
-          popoverRef={popoverRef}
-          draftTitleRef={draftTitleRef}
-          eventDraft={drafts.eventDraft}
-          popoverPos={popoverPos}
-          systemDark={systemDark}
-          weekStartsOn={derived.weekStartsOn}
-          calendars={calendars}
-          lang={lang}
-          t={t}
-          onChangeDraft={drafts.setEventDraft}
-          onSwitchToReminder={handleSwitchEventDraftToReminder}
-          onSubmit={drafts.closeAndCommitDraft}
-          onDiscard={drafts.discardDraft}
-          onDeleteEvent={(eventId) => {
-            removeCalendarEvent(eventId);
-            setSelectedEventId(null);
-            drafts.setEventDraft(null);
-          }}
-        />
-      )}
-
-      {drafts.reminderDraft && reminderPopoverPos && (
-        <CalendarReminderPopover
-          reminderPopoverRef={reminderPopoverRef}
-          reminderTitleRef={reminderTitleRef}
-          reminderDraft={drafts.reminderDraft}
-          reminderPopoverPos={reminderPopoverPos}
-          systemDark={systemDark}
-          weekStartsOn={derived.weekStartsOn}
-          todoLists={todoLists}
-          t={t}
-          onChangeDraft={drafts.setReminderDraft}
-          onSwitchToEvent={handleSwitchReminderDraftToEvent}
-          onSubmit={drafts.closeAndCommitReminderDraft}
-          onDiscard={drafts.discardReminderDraft}
-        />
-      )}
-
-      {contextMenu && (
-        <CalendarContextMenu
-          contextMenuRef={contextMenuRef}
-          contextMenu={contextMenu}
-          systemDark={systemDark}
-          lang={lang}
-          weekStartsOn={derived.weekStartsOn}
-          calendars={calendars}
-          calendarPrefs={calendarPrefs}
-          copiedEvent={drafts.copiedEvent}
-          t={t}
-          onCloseMenu={() => setContextMenu(null)}
-          onCreateEvent={drafts.openCreateDraft}
-          onCreateReminder={drafts.openCreateReminderDraft}
-          onPasteEvent={drafts.pasteEventAt}
-          onEditEvent={(event, anchorRect) => {
-            drafts.closeAndCommitDraft();
-            setSelectedEventId(event.id);
-            drafts.setEventDraft({
-              mode: 'edit',
-              eventId: event.id,
-              title: event.title,
-              calendarId: event.calendarId,
-              allDay: event.allDay,
-              startDate: event.startDate,
-              endDate: event.endDate,
-              startTime: event.startTime ?? '09:00',
-              endTime: event.endTime ?? '10:00',
-              repeat: event.repeat ?? 'none',
-              location: event.location ?? '',
-              url: event.url ?? '',
-              attachments: event.attachments ?? [],
-              travelTimeMinutes: event.travelTimeMinutes,
-              alertMinutes: event.alertMinutes ?? null,
-              timeExpanded: false,
-              notesExpanded: Boolean(event.url || (event.attachments && event.attachments.length > 0)),
-              notes: event.notes ?? '',
-              anchorRect,
-            });
-          }}
-          onCopyEvent={drafts.copyEventToClipboard}
-          onCutEvent={drafts.cutEventToClipboard}
-          onDuplicateEvent={handleDuplicateEvent}
-          onMoveEventToCalendar={(eventId, calendarId) => {
-            updateCalendarEvent(eventId, { calendarId });
-          }}
-          onDeleteEvent={(eventId) => {
-            removeCalendarEvent(eventId);
-            setSelectedEventId((curr) => (curr === eventId ? null : curr));
-          }}
-          onToggleCompleteReminder={(todoId, nextCompleted) => {
-            if (nextCompleted) completeTodo(todoId);
-            else uncompleteTodo(todoId);
-          }}
-          onDeleteReminder={(todoId) => removeTodo(todoId)}
-          onOpenCalendarInfo={(calId) => setCalendarInfoId(calId)}
-          onCreateNewCalendar={actions.handleCreateNewCalendar}
-          onCreateNewGroup={handleCreateNewGroup}
-          onRefreshSubscriptions={() => void handleRefreshSubscriptions(false)}
-          onStartRenameCalendar={(calendarId, name) => {
-            setRenamingCalId(calendarId);
-            setRenamingCalValue(name);
-          }}
-          onUpdateCalendarColor={(calendarId, color) => {
-            updateCalendar(calendarId, { color, customColorHex: undefined });
-          }}
-          onRemoveCalendar={removeCalendar}
-          onChangeWeekStartsOn={(nextStart) => onUpdate({ weekStartsOn: nextStart })}
-          onToggleRemindersLayer={() =>
-            updateCalendarPrefs({ showReminders: !calendarPrefs.showReminders })
-          }
-          onToggleHolidaysLayer={() =>
-            updateCalendarPrefs({ showHolidays: !calendarPrefs.showHolidays })
-          }
-          onChangeHolidayRegion={(region: HolidayRegion) =>
-            updateCalendarPrefs({ holidayRegion: region, showHolidays: true })
-          }
-          onSyncCnHolidays={() => {
-            void syncCnHolidays([derived.viewYear, new Date().getFullYear()], true);
-          }}
-          onToggleAllDayEvents={() =>
-            updateCalendarPrefs({
-              showAllDayEvents: calendarPrefs.showAllDayEvents === false,
-            })
-          }
-          onToggleCompletedReminders={() =>
-            updateCalendarPrefs({
-              showCompletedReminders: calendarPrefs.showCompletedReminders === false,
-            })
-          }
-          onToggleTravelTime={() =>
-            updateCalendarPrefs({
-              showTravelTime: calendarPrefs.showTravelTime === false,
-            })
-          }
-        />
-      )}
-    </div>
+    </MacWindowShell>
   );
 };

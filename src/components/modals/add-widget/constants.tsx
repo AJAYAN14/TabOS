@@ -31,6 +31,8 @@ export type WidgetKey =
   | 'translate'
   | 'mail'
   | 'ai'
+  | 'ai-quota'
+  | 'finance'
   | 'stack';
 
 export type SidebarPage =
@@ -350,6 +352,18 @@ export const WIDGET_VARIANTS: Record<WidgetKey, WidgetSlideVariant[]> = {
         ],
       },
     },
+  ],
+  finance: [
+    { w: 2, h: 2, data: { type: 'finance', viewMode: 'annual' } },
+    { w: 4, h: 2, data: { type: 'finance', viewMode: 'annual' } },
+    { w: 4, h: 4, data: { type: 'finance', viewMode: 'annual' } },
+    { w: 2, h: 2, data: { type: 'finance', viewMode: 'monthly' } },
+    { w: 4, h: 2, data: { type: 'finance', viewMode: 'monthly' } },
+  ],
+  'ai-quota': [
+    { w: 2, h: 2, data: { type: 'ai-quota', displayMode: 'used' } },
+    { w: 4, h: 2, data: { type: 'ai-quota', displayMode: 'used' } },
+    { w: 4, h: 4, data: { type: 'ai-quota', displayMode: 'used' } },
   ],
 };
 

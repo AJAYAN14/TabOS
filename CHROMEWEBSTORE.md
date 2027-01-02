@@ -2,8 +2,8 @@
 
 > **重要说明（供 AI 与协作者知悉）**：本项目 Chrome MV3 扩展**仅在 GitHub 上发布供大家下载后本地解压加载使用**，**不上架 Chrome Web Store**。本文件仅作为本地 `public/manifest.json` 权限变更的技术台账参考，无需按 Chrome Web Store 上架审核政策或商店隐私披露表单要求进行审查与改造。
 
-最后更新：2027-01-01
-当前版本：`1.1.8`（见 `public/manifest.json`）
+最后更新：2027-01-02
+当前版本：`1.2.0`（见 `public/manifest.json`）
 
 ## 基本信息
 
@@ -39,6 +39,7 @@
 | `downloads.open` | 仅在用户点击「下载」小组件中的文件项时打开对应的已下载文件；未授予时安全降级为在文件夹中显示。 |
 | `system.cpu` | 仅在添加并授权「系统监控」小组件时读取 CPU 占用率。 |
 | `system.memory` | 仅在添加并授权「系统监控」小组件时读取内存占用情况。 |
+| `cookies` | 仅在用户主动启用「AI 额度」浏览器登录态复用（如 Claude / Kimi Coding）并点击授权时读取对应站点会话标识。 |
 
 ### 主机权限（`host_permissions`）
 
@@ -66,4 +67,5 @@
 
 ## 版本变更记录
 
+- `1.2.0`（2027-01-02）：在 `optional_permissions` 中新增 `"cookies"`，配合现有 `optional_host_permissions` 支持 AI 额度监控按需复用浏览器登录态。
 - `1.1.8`（2027-01-01）：在 `optional_permissions` 中补齐 `"downloads.open"`，确保在用户授权后可正常打开已下载文件；未授权时安全降级为定位文件位置。新增 RSS 跨域请求前置权限守卫。

@@ -21,6 +21,8 @@ export type WidgetType =
   | 'translate'
   | 'mail'
   | 'ai'
+  | 'ai-quota'
+  | 'finance'
   | 'stack';
 
 export interface GridPosition {
@@ -606,6 +608,142 @@ export interface AiWidgetData {
   type: 'ai';
 }
 
+export type AiQuotaProviderId =
+  | 'claude'
+  | 'codex'
+  | 'cursor'
+  | 'gemini'
+  | 'antigravity'
+  | 'minimax'
+  | 'kimi-code'
+  | 'mimo'
+  | 'qwen'
+  | 'glm'
+  | 'opencode'
+  | 'deepseek'
+  | 'openrouter'
+  | 'kimi'
+  | 'copilot'
+  | 'openai-api'
+  | 'alibaba-coding'
+  | 'devin'
+  | 'grok'
+  | 'chutes'
+  | 'clinepass'
+  | 'factory'
+  | 'warp'
+  | 'devpass'
+  | 'codebuff'
+  | 'synthetic'
+  | 'opendesign'
+  | 'ibmbob'
+  | 'commandcode'
+  | 'custom';
+
+export type AiQuotaAuthMode = 'browser' | 'api-key' | 'cookie';
+
+export type AiQuotaStatus = 'ok' | 'warning' | 'exceeded' | 'auth-required' | 'error' | 'idle';
+
+export interface AiQuotaWindow {
+  id: string;
+  label: string;
+  percentage: number;
+  resetsAt: string | null;
+  used?: number;
+  limit?: number;
+  countLabel?: string;
+}
+
+export interface AiQuotaBalance {
+  label: string;
+  amount: string;
+  currency?: string;
+  detail?: string;
+}
+
+export interface AiQuotaSnapshot {
+  accountId: string;
+  providerId: AiQuotaProviderId;
+  status: AiQuotaStatus;
+  plan?: string;
+  summary?: string;
+  windows: AiQuotaWindow[];
+  balances: AiQuotaBalance[];
+  models?: AiQuotaWindow[];
+  error?: string;
+  updatedAt: number;
+}
+
+export interface AiQuotaAccountConfig {
+  id: string;
+  providerId: AiQuotaProviderId;
+  name: string;
+  authMode: AiQuotaAuthMode;
+  apiKey?: string;
+  cookie?: string;
+  extra?: {
+    workspaceId?: string;
+    region?: string;
+    customConfigJson?: string;
+  };
+  enabled: boolean;
+  pinned?: boolean;
+  order: number;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+export type AiQuotaRefreshMode = 'auto' | 'manual';
+export type AiQuotaPercentageDisplay = 'used' | 'remaining';
+
+export interface AiQuotaSettings {
+  refreshMode: AiQuotaRefreshMode;
+  refreshIntervalMinutes: number;
+  percentageDisplay: AiQuotaPercentageDisplay;
+  accounts: AiQuotaAccountConfig[];
+}
+
+export type AiQuotaCacheMap = Record<string, AiQuotaSnapshot>;
+
+export interface AiQuotaWidgetData {
+  type: 'ai-quota';
+  displayMode?: AiQuotaPercentageDisplay;
+  pinnedAccountIds?: string[];
+}
+
+export type FinanceLoanRepayMode =
+  | 'cdb_annual'
+  | 'monthly_equal_installment'
+  | 'monthly_equal_principal';
+
+export type FinanceWidgetViewMode = 'annual' | 'monthly';
+
+export interface FinanceLoanContract {
+  id: string;
+  name: string;
+  lender: 'cdb_student' | 'custom';
+  principal: number; // 本金（元）
+  annualRate: number; // 年利率（%），例如 2.8
+  disbursementYear: number; // 放款年份，例如 2023
+  graduationYear: number; // 毕业年份，例如 2027（在校期间财政贴息）
+  graceYears: number; // 还本宽限期（年），国开行通常为 5 年
+  loanYears: number; // 贷款总年限（年），自放款年起算，例如 15 年
+  repayMode: FinanceLoanRepayMode;
+  repayMonth?: number; // 年度还款月（默认 12）
+  repayDay?: number; // 年度/月度还款日（默认 20）
+  finalYearRepayMonth?: number; // 最后一年结清月（国开行默认 9）
+  finalYearRepayDay?: number; // 最后一年结清日（国开行默认 20）
+  paidPeriodKeys: string[]; // 已还期次 key（例如 "2027-12-20"）
+  note?: string;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+export interface FinanceWidgetData {
+  type: 'finance';
+  viewMode?: FinanceWidgetViewMode;
+}
+
 export type MailProvider = 'gmail' | 'outlook';
 
 export type MailFilterMode = 'all' | 'unread';
@@ -621,6 +759,7 @@ export interface MailMessageSummary {
   date: string;
   timestamp: number;
   unread: boolean;
+  starred?: boolean;
   webUrl: string;
 }
 
@@ -698,7 +837,9 @@ export type StackChildWidgetData =
   | DownloadsWidgetData
   | TranslateWidgetData
   | MailWidgetData
-  | AiWidgetData;
+  | AiWidgetData
+  | AiQuotaWidgetData
+  | FinanceWidgetData;
 
 export interface WidgetStackData {
   type: 'stack';
@@ -903,6 +1044,8 @@ export interface PersistedState {
   noteFolders?: NoteFolder[];
   habits: HabitItem[];
   countdownItems?: CountdownDateItem[];
+  financeLoans?: FinanceLoanContract[];
+  aiQuota?: AiQuotaSettings;
   calendars?: CalendarGroup[];
   calendarEvents?: CalendarEvent[];
   calendarPrefs?: CalendarPrefs;

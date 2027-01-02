@@ -27,6 +27,8 @@ import { BookmarkFolderWidget } from '../../widgets/BookmarkFolderWidget';
 import { ScreenTimeWidget } from '../../widgets/ScreenTimeWidget';
 import { SystemMonitorWidget } from '../../widgets/SystemMonitorWidget';
 import { DownloadsWidget } from '../../widgets/DownloadsWidget';
+import { FinanceWidget } from '../../widgets/FinanceWidget';
+import { AiQuotaWidget } from '../../widgets/AiQuotaWidget';
 import { WidgetStack } from '../../widgets/WidgetStack';
 import { toLogicalWidgetSpan } from '../../../engine/grid';
 import { MAC_ROUNDED_FONT } from '../../widgets/widgetTheme';
@@ -139,6 +141,28 @@ export const renderWidgetLivePreview = (variant: WidgetSlideVariant): React.Reac
           widthCells={lw}
           heightCells={lh}
           preview
+          onOpenModal={noop}
+        />
+      );
+    case 'finance':
+      return (
+        <FinanceWidget
+          data={variant.data}
+          widthCells={lw}
+          heightCells={lh}
+          preview
+          onUpdate={noop}
+          onOpenModal={noop}
+        />
+      );
+    case 'ai-quota':
+      return (
+        <AiQuotaWidget
+          data={variant.data}
+          widthCells={lw}
+          heightCells={lh}
+          preview
+          onUpdate={noop}
           onOpenModal={noop}
         />
       );
@@ -308,6 +332,8 @@ export function resolveWidgetVariantStyleLabel(
       return t.variantCalcStandard;
     case 'history':
       return data.sortBy === 'frequent' ? t.variantHistoryFrequent : t.variantHistoryRecent;
+    case 'finance':
+      return data.viewMode === 'monthly' ? t.financeViewMonthly : t.financeViewAnnual;
     default:
       return null;
   }
@@ -557,6 +583,26 @@ export const WidgetAppIcon: React.FC<{
           <circle cx="16.5" cy="15.5" r="3.4" fill="#ffffff" fillOpacity="0.9" />
         </svg>
       );
+    case 'ai-quota':
+      return (
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#dbeafe" />
+          <path d="M8 21a8 8 0 1 1 16 0" fill="none" stroke="#93c5fd" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M8 21a8 8 0 0 1 11.8-7" fill="none" stroke="#007aff" strokeWidth="3.2" strokeLinecap="round" />
+          <line x1="16" y1="21" x2="20.8" y2="14.2" stroke="#1d4ed8" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="16" cy="21" r="2.2" fill="#1d4ed8" />
+        </svg>
+      );
+    case 'finance':
+      return (
+        <svg viewBox="0 0 32 32" className="h-full w-full">
+          <rect width="32" height="32" fill="#dcfce7" />
+          <rect x="6" y="11" width="20" height="13" rx="3" fill="#16a34a" />
+          <path d="M9 11V9.5A2.5 2.5 0 0 1 11.5 7h9A2.5 2.5 0 0 1 23 9.5V11" fill="none" stroke="#15803d" strokeWidth="2.2" />
+          <rect x="10" y="15.5" width="7" height="2.2" rx="1.1" fill="#bbf7d0" />
+          <circle cx="21.5" cy="17.5" r="2.2" fill="#ffffff" />
+        </svg>
+      );
     case 'stack':
       return (
         <svg viewBox="0 0 32 32" className="h-full w-full">
@@ -609,6 +655,8 @@ export const WidgetCatalogPane: React.FC<WidgetCatalogPaneProps> = ({
     { key: 'translate', title: t.translateWidget },
     { key: 'mail', title: t.mailWidget },
     { key: 'ai', title: t.aiWidget },
+    { key: 'ai-quota', title: t.aiQuotaWidget },
+    { key: 'finance', title: t.financeWidget },
   ];
 
   const renderLivePreview = renderWidgetLivePreview;

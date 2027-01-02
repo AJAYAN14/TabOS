@@ -168,64 +168,117 @@ function getClientId(mailSettings: MailSettings | undefined, provider: MailProvi
   return (mailSettings?.[provider]?.clientId ?? '').trim();
 }
 
+async function executeWithTokenRetry<T>(
+  provider: MailProvider,
+  mailSettings: MailSettings | undefined,
+  runner: (accessToken: string) => Promise<T>
+): Promise<T> {
+  const clientId = getClientId(mailSettings, provider);
+  const accessToken = await getValidMailAccessToken(provider, clientId);
+  try {
+    return await runner(accessToken);
+  } catch (err) {
+    if (err instanceof MailServiceError && err.code === 'TOKEN_EXPIRED' && err.status === 401) {
+      const refreshedToken = await getValidMailAccessToken(provider, clientId, {
+        forceRefresh: true,
+      });
+      return runner(refreshedToken);
+    }
+    throw err;
+  }
+}
+
+type MailQueryResult = {
+  messages: MailMessageSummary[];
+  errors: Array<{ provider: MailProvider; message: string; code: string }>;
+};
+
+const inFlightMailQueries = new Map<string, Promise<MailQueryResult>>();
+
+function buildMailQuerySignature(
+  options: MailQueryOptions,
+  mailSettings?: MailSettings
+): string {
+  return JSON.stringify({
+    provider: options.provider ?? 'all',
+    folder: options.folder ?? 'inbox',
+    query: options.query?.trim() ?? '',
+    from: options.from?.trim() ?? '',
+    after: options.after?.trim() ?? '',
+    before: options.before?.trim() ?? '',
+    hasAttachment: Boolean(options.hasAttachment),
+    unreadOnly: Boolean(options.unreadOnly),
+    maxResults: options.maxResults ?? 15,
+    gmailEnabled: mailSettings?.gmail?.enabled !== false,
+    outlookEnabled: mailSettings?.outlook?.enabled !== false,
+  });
+}
+
 export async function queryMailMessages(
   options: MailQueryOptions,
   mailSettings?: MailSettings
-): Promise<{
-  messages: MailMessageSummary[];
-  errors: Array<{ provider: MailProvider; message: string; code: string }>;
-}> {
-  const targetProviders: MailProvider[] =
-    options.provider && options.provider !== 'all'
-      ? [options.provider]
-      : (['gmail', 'outlook'] as const).filter(
-          (provider) => mailSettings?.[provider]?.enabled !== false
-        );
+): Promise<MailQueryResult> {
+  const signature = buildMailQuerySignature(options, mailSettings);
+  const existingFlight = inFlightMailQueries.get(signature);
+  if (existingFlight) {
+    return existingFlight;
+  }
 
-  const messages: MailMessageSummary[] = [];
-  const errors: Array<{ provider: MailProvider; message: string; code: string }> = [];
+  const queryPromise = (async (): Promise<MailQueryResult> => {
+    const targetProviders: MailProvider[] =
+      options.provider && options.provider !== 'all'
+        ? [options.provider]
+        : (['gmail', 'outlook'] as const).filter(
+            (provider) => mailSettings?.[provider]?.enabled !== false
+          );
 
-  await Promise.all(
-    targetProviders.map(async (provider) => {
-      const tokenRecord = await loadMailToken(provider);
-      if (!tokenRecord) {
-        if (options.provider && options.provider !== 'all') {
-          errors.push({
-            provider,
-            code: 'NOT_CONNECTED',
-            message: `${provider} is not connected`,
-          });
+    const messages: MailMessageSummary[] = [];
+    const errors: Array<{ provider: MailProvider; message: string; code: string }> = [];
+
+    await Promise.all(
+      targetProviders.map(async (provider) => {
+        const tokenRecord = await loadMailToken(provider);
+        if (!tokenRecord) {
+          if (options.provider && options.provider !== 'all') {
+            errors.push({
+              provider,
+              code: 'NOT_CONNECTED',
+              message: `${provider} is not connected`,
+            });
+          }
+          return;
         }
-        return;
-      }
 
-      try {
-        const accessToken = await getValidMailAccessToken(
-          provider,
-          getClientId(mailSettings, provider)
-        );
-        const list =
-          provider === 'gmail'
-            ? await listGmailMessages(accessToken, options)
-            : await listOutlookMessages(accessToken, options);
-        messages.push(...list);
-      } catch (err) {
-        if (err instanceof MailServiceError) {
-          errors.push({ provider, code: err.code, message: err.message });
-        } else {
-          errors.push({
-            provider,
-            code: 'API_ERROR',
-            message: err instanceof Error ? err.message : 'Unknown error',
-          });
+        try {
+          const list = await executeWithTokenRetry(provider, mailSettings, (accessToken) =>
+            provider === 'gmail'
+              ? listGmailMessages(accessToken, options)
+              : listOutlookMessages(accessToken, options)
+          );
+          messages.push(...list);
+        } catch (err) {
+          if (err instanceof MailServiceError) {
+            errors.push({ provider, code: err.code, message: err.message });
+          } else {
+            errors.push({
+              provider,
+              code: 'API_ERROR',
+              message: err instanceof Error ? err.message : 'Unknown error',
+            });
+          }
         }
-      }
-    })
-  );
+      })
+    );
 
-  messages.sort((a, b) => b.timestamp - a.timestamp);
-  const limit = Math.max(1, Math.min(30, options.maxResults ?? 15));
-  return { messages: messages.slice(0, limit), errors };
+    messages.sort((a, b) => b.timestamp - a.timestamp);
+    const limit = Math.max(1, Math.min(30, options.maxResults ?? 15));
+    return { messages: messages.slice(0, limit), errors };
+  })().finally(() => {
+    inFlightMailQueries.delete(signature);
+  });
+
+  inFlightMailQueries.set(signature, queryPromise);
+  return queryPromise;
 }
 
 export async function readMailMessage(
@@ -233,13 +286,11 @@ export async function readMailMessage(
   messageId: string,
   mailSettings?: MailSettings
 ): Promise<MailMessageDetail> {
-  const accessToken = await getValidMailAccessToken(
-    provider,
-    getClientId(mailSettings, provider)
+  return executeWithTokenRetry(provider, mailSettings, (accessToken) =>
+    provider === 'gmail'
+      ? readGmailMessage(accessToken, messageId)
+      : readOutlookMessage(accessToken, messageId)
   );
-  return provider === 'gmail'
-    ? readGmailMessage(accessToken, messageId)
-    : readOutlookMessage(accessToken, messageId);
 }
 
 export async function readMailThread(
@@ -247,13 +298,11 @@ export async function readMailThread(
   threadId: string,
   mailSettings?: MailSettings
 ): Promise<MailThreadDetail> {
-  const accessToken = await getValidMailAccessToken(
-    provider,
-    getClientId(mailSettings, provider)
+  return executeWithTokenRetry(provider, mailSettings, (accessToken) =>
+    provider === 'gmail'
+      ? readGmailThread(accessToken, threadId)
+      : readOutlookThread(accessToken, threadId)
   );
-  return provider === 'gmail'
-    ? readGmailThread(accessToken, threadId)
-    : readOutlookThread(accessToken, threadId);
 }
 
 export async function listMailFolders(
@@ -283,11 +332,11 @@ export async function listMailFolders(
         return;
       }
       try {
-        const accessToken = await getValidMailAccessToken(p, getClientId(mailSettings, p));
-        const list =
+        const list = await executeWithTokenRetry(p, mailSettings, (accessToken) =>
           p === 'gmail'
-            ? await listGmailLabels(accessToken)
-            : await listOutlookFolders(accessToken);
+            ? listGmailLabels(accessToken)
+            : listOutlookFolders(accessToken)
+        );
         folders.push(...list);
       } catch (err) {
         if (err instanceof MailServiceError) {
@@ -310,14 +359,11 @@ export async function sendMailReply(
   payload: MailReplyPayload,
   mailSettings?: MailSettings
 ): Promise<MailReplyResult> {
-  const accessToken = await getValidMailAccessToken(
-    payload.provider,
-    getClientId(mailSettings, payload.provider)
-  );
-  const result =
+  const result = await executeWithTokenRetry(payload.provider, mailSettings, (accessToken) =>
     payload.provider === 'gmail'
-      ? await replyGmailMessage(accessToken, payload)
-      : await replyOutlookMessage(accessToken, payload);
+      ? replyGmailMessage(accessToken, payload)
+      : replyOutlookMessage(accessToken, payload)
+  );
   notifyMailDataChange(payload.provider);
   return result;
 }
@@ -327,14 +373,11 @@ export async function trashMailMessage(
   messageId: string,
   mailSettings?: MailSettings
 ): Promise<MailTrashResult> {
-  const accessToken = await getValidMailAccessToken(
-    provider,
-    getClientId(mailSettings, provider)
-  );
-  const result =
+  const result = await executeWithTokenRetry(provider, mailSettings, (accessToken) =>
     provider === 'gmail'
-      ? await trashGmailMessage(accessToken, messageId)
-      : await trashOutlookMessage(accessToken, messageId);
+      ? trashGmailMessage(accessToken, messageId)
+      : trashOutlookMessage(accessToken, messageId)
+  );
   notifyMailDataChange(provider);
   return result;
 }
@@ -345,14 +388,11 @@ export async function restoreMailMessage(
   mailSettings?: MailSettings,
   previousFolderId?: string
 ): Promise<MailRestoreResult> {
-  const accessToken = await getValidMailAccessToken(
-    provider,
-    getClientId(mailSettings, provider)
-  );
-  const result =
+  const result = await executeWithTokenRetry(provider, mailSettings, (accessToken) =>
     provider === 'gmail'
-      ? await restoreGmailMessage(accessToken, messageId)
-      : await restoreOutlookMessage(accessToken, messageId, previousFolderId);
+      ? restoreGmailMessage(accessToken, messageId)
+      : restoreOutlookMessage(accessToken, messageId, previousFolderId)
+  );
   notifyMailDataChange(provider);
   return result;
 }
@@ -361,14 +401,11 @@ export async function sendNewMail(
   payload: MailSendPayload,
   mailSettings?: MailSettings
 ): Promise<MailSendResult> {
-  const accessToken = await getValidMailAccessToken(
-    payload.provider,
-    getClientId(mailSettings, payload.provider)
-  );
-  const result =
+  const result = await executeWithTokenRetry(payload.provider, mailSettings, (accessToken) =>
     payload.provider === 'gmail'
-      ? await sendGmailMessage(accessToken, payload)
-      : await sendOutlookMessage(accessToken, payload);
+      ? sendGmailMessage(accessToken, payload)
+      : sendOutlookMessage(accessToken, payload)
+  );
   notifyMailDataChange(payload.provider);
   return result;
 }
@@ -860,14 +897,11 @@ export async function starMailMessage(
   params: { provider: MailProvider; messageId: string; starred: boolean },
   mailSettings?: MailSettings
 ): Promise<MailStarResult> {
-  const accessToken = await getValidMailAccessToken(
-    params.provider,
-    getClientId(mailSettings, params.provider)
-  );
-  const result =
+  const result = await executeWithTokenRetry(params.provider, mailSettings, (accessToken) =>
     params.provider === 'gmail'
-      ? await setGmailMessageStar(accessToken, params.messageId, params.starred)
-      : await setOutlookMessageStar(accessToken, params.messageId, params.starred);
+      ? setGmailMessageStar(accessToken, params.messageId, params.starred)
+      : setOutlookMessageStar(accessToken, params.messageId, params.starred)
+  );
   notifyMailDataChange(params.provider);
   return result;
 }
@@ -876,14 +910,11 @@ export async function createMailDraft(
   payload: MailDraftPayload,
   mailSettings?: MailSettings
 ): Promise<MailDraftResult> {
-  const accessToken = await getValidMailAccessToken(
-    payload.provider,
-    getClientId(mailSettings, payload.provider)
-  );
-  const result =
+  const result = await executeWithTokenRetry(payload.provider, mailSettings, (accessToken) =>
     payload.provider === 'gmail'
-      ? await createGmailDraft(accessToken, payload)
-      : await createOutlookDraft(accessToken, payload);
+      ? createGmailDraft(accessToken, payload)
+      : createOutlookDraft(accessToken, payload)
+  );
   notifyMailDataChange(payload.provider);
   return result;
 }
@@ -893,15 +924,13 @@ export async function deleteMailDraft(
   draftId: string,
   mailSettings?: MailSettings
 ): Promise<void> {
-  const accessToken = await getValidMailAccessToken(
-    provider,
-    getClientId(mailSettings, provider)
-  );
-  if (provider === 'gmail') {
-    await deleteGmailDraft(accessToken, draftId);
-  } else {
-    await deleteOutlookDraft(accessToken, draftId);
-  }
+  await executeWithTokenRetry(provider, mailSettings, async (accessToken) => {
+    if (provider === 'gmail') {
+      await deleteGmailDraft(accessToken, draftId);
+    } else {
+      await deleteOutlookDraft(accessToken, draftId);
+    }
+  });
   notifyMailDataChange(provider);
 }
 
@@ -909,14 +938,11 @@ export async function forwardMailMessage(
   payload: MailForwardPayload,
   mailSettings?: MailSettings
 ): Promise<MailForwardResult> {
-  const accessToken = await getValidMailAccessToken(
-    payload.provider,
-    getClientId(mailSettings, payload.provider)
-  );
-  const result =
+  const result = await executeWithTokenRetry(payload.provider, mailSettings, (accessToken) =>
     payload.provider === 'gmail'
-      ? await forwardGmailMessage(accessToken, payload)
-      : await forwardOutlookMessage(accessToken, payload);
+      ? forwardGmailMessage(accessToken, payload)
+      : forwardOutlookMessage(accessToken, payload)
+  );
   notifyMailDataChange(payload.provider);
   return result;
 }
@@ -930,19 +956,16 @@ export async function markMailMessageSpam(
   },
   mailSettings?: MailSettings
 ): Promise<MailSpamResult> {
-  const accessToken = await getValidMailAccessToken(
-    params.provider,
-    getClientId(mailSettings, params.provider)
-  );
-  const result =
+  const result = await executeWithTokenRetry(params.provider, mailSettings, (accessToken) =>
     params.provider === 'gmail'
-      ? await markGmailMessageSpam(accessToken, params.messageId, params.spam)
-      : await markOutlookMessageSpam(
+      ? markGmailMessageSpam(accessToken, params.messageId, params.spam)
+      : markOutlookMessageSpam(
           accessToken,
           params.messageId,
           params.spam,
           params.previousFolderId
-        );
+        )
+  );
   notifyMailDataChange(params.provider);
   return result;
 }
@@ -951,14 +974,11 @@ export async function moveMailMessage(
   params: { provider: MailProvider; messageId: string; folderId: string },
   mailSettings?: MailSettings
 ): Promise<MailMoveResult> {
-  const accessToken = await getValidMailAccessToken(
-    params.provider,
-    getClientId(mailSettings, params.provider)
-  );
-  const result =
+  const result = await executeWithTokenRetry(params.provider, mailSettings, (accessToken) =>
     params.provider === 'gmail'
-      ? await moveGmailMessage(accessToken, params.messageId, params.folderId)
-      : await moveOutlookMessage(accessToken, params.messageId, params.folderId);
+      ? moveGmailMessage(accessToken, params.messageId, params.folderId)
+      : moveOutlookMessage(accessToken, params.messageId, params.folderId)
+  );
   notifyMailDataChange(params.provider);
   return result;
 }
@@ -973,24 +993,22 @@ export async function undoMoveMailMessage(
   },
   mailSettings?: MailSettings
 ): Promise<void> {
-  const accessToken = await getValidMailAccessToken(
-    params.provider,
-    getClientId(mailSettings, params.provider)
-  );
-  if (params.provider === 'gmail') {
-    await restoreGmailMessageLabels(
-      accessToken,
-      params.messageId,
-      params.folderId,
-      params.previousLabelIds
-    );
-  } else {
-    await moveOutlookMessage(
-      accessToken,
-      params.messageId,
-      params.previousFolderId || 'inbox'
-    );
-  }
+  await executeWithTokenRetry(params.provider, mailSettings, async (accessToken) => {
+    if (params.provider === 'gmail') {
+      await restoreGmailMessageLabels(
+        accessToken,
+        params.messageId,
+        params.folderId,
+        params.previousLabelIds
+      );
+    } else {
+      await moveOutlookMessage(
+        accessToken,
+        params.messageId,
+        params.previousFolderId || 'inbox'
+      );
+    }
+  });
   notifyMailDataChange(params.provider);
 }
 

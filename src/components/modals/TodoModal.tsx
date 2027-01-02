@@ -34,7 +34,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { getIntlLocale, useT } from '../../i18n';
 import { CollapsibleSidebar } from '../ui/CollapsibleSidebar';
 import { useSystemDark } from '../../hooks/useSystemDark';
-import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal';
+import { MacWindowCornerControls, MacWindowShell } from '../ui/Modal';
 import { MacDatePicker, MacSelect, MacTimePicker } from '../ui/MacPickers';
 import { ContextMenu, type ContextMenuEntry } from '../ui/ContextMenu';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
@@ -1143,12 +1143,6 @@ export const TodoModal: React.FC<TodoModalProps> = ({
     },
     fullscreen,
     skipEnterAnimation,
-    offsetDamp: 0.24,
-    initialScale: 0.91,
-    response: 0.28,
-    dampingRatio: 1.0,
-    exitDurationMs: 190,
-    animateBackdropOpacity: false,
   });
 
   const surfaceRef = useSquircle<HTMLDivElement>(null, {
@@ -1161,13 +1155,10 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   });
 
   const {
-    isDormantMinimized,
     hiddenForGenieRef,
     minimizedRef,
     skipEnterAnimationRef,
     handleMinimizeClick,
-    genieBackdropClassName,
-    genieDialogClassName,
   } = useGenieWindowBinding({
     open,
     minimized,
@@ -1805,28 +1796,20 @@ export const TodoModal: React.FC<TodoModalProps> = ({
   );
 
   return (
-    <div
-      ref={backdropRef}
-      aria-hidden={isDormantMinimized || undefined}
-      inert={isDormantMinimized ? true : undefined}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c1e]/34 backdrop-blur-[10px] ${
-        fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) handleRequestClose();
-      }}
+    <MacWindowShell
+      open={open}
+      minimized={minimized}
+      fullscreen={fullscreen}
+      hiddenForGenie={hiddenForGenie}
+      isClosing={isClosing}
+      dialogRef={dialogRef}
+      backdropRef={backdropRef}
+      onBackdropDismiss={handleRequestClose}
+      theme={isDark ? 'dark' : 'light'}
+      radiusClassName="rounded-[20px]"
+      shadow="0 24px 68px rgba(0, 0, 0, 0.34)"
+      dialogClassName=""
     >
-      <div
-        ref={dialogRef}
-        style={{
-          boxShadow: fullscreen ? undefined : '0 24px 68px rgba(0, 0, 0, 0.34)',
-        }}
-        className={`relative flex will-change-transform ${genieDialogClassName} ${
-          fullscreen
-            ? 'h-screen w-screen rounded-none'
-            : `${MAC_APP_WINDOW_SIZE_CLASS} rounded-[20px]`
-        }`}
-      >
         <div
           ref={surfaceRef}
           data-theme={isDark ? 'dark' : 'light'}
@@ -3814,7 +3797,6 @@ export const TodoModal: React.FC<TodoModalProps> = ({
             document.body
           )}
         </div>
-      </div>
-    </div>
+    </MacWindowShell>
   );
 };

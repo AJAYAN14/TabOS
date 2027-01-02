@@ -36,6 +36,7 @@ export type TombstoneCollection =
   | 'noteFolders'
   | 'habits'
   | 'countdownItems'
+  | 'financeLoans'
   | 'calendars'
   | 'calendarEvents'
   | 'weatherCities'
@@ -59,6 +60,7 @@ const TOMBSTONE_COLLECTIONS: readonly TombstoneCollection[] = [
   'notes',
   'habits',
   'countdownItems',
+  'financeLoans',
   'calendars',
   'calendarEvents',
   'weatherCities',
@@ -394,6 +396,7 @@ export function extractPersistedState(source: PersistedState): PersistedState {
       : {}),
     habits: source.habits,
     ...(source.countdownItems ? { countdownItems: source.countdownItems } : {}),
+    ...(source.financeLoans ? { financeLoans: source.financeLoans } : {}),
     calendars: source.calendars,
     calendarEvents: source.calendarEvents,
     calendarPrefs: source.calendarPrefs,
@@ -710,6 +713,7 @@ function collectStateIds(state: PersistedState): Record<TombstoneCollection, Set
     noteFolders: new Set((state.noteFolders ?? []).map((it) => it.id)),
     habits: new Set(state.habits.map((it) => it.id)),
     countdownItems: new Set((state.countdownItems ?? []).map((it) => it.id)),
+    financeLoans: new Set((state.financeLoans ?? []).map((it) => it.id)),
     calendars: new Set((state.calendars ?? []).map((it) => it.id)),
     calendarEvents: new Set((state.calendarEvents ?? []).map((it) => it.id)),
     weatherCities: new Set((state.weatherCities ?? []).map((it) => it.id)),
@@ -1231,6 +1235,16 @@ export function mergeTabosStates(
             remote.countdownItems ?? [],
             local.countdownItems ?? [],
             combinedTombstones.countdownItems,
+            pickNewerByTimestamp
+          ),
+        }
+      : {}),
+    ...(local.financeLoans !== undefined || remote.financeLoans !== undefined
+      ? {
+          financeLoans: mergeById(
+            remote.financeLoans ?? [],
+            local.financeLoans ?? [],
+            combinedTombstones.financeLoans,
             pickNewerByTimestamp
           ),
         }

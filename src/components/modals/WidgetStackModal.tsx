@@ -1194,11 +1194,13 @@ export const WidgetStackModal: React.FC<WidgetStackModalProps> = ({
         translate: t.translateWidget,
         mail: t.mailWidget,
         ai: t.aiWidget,
+        'ai-quota': t.aiQuotaWidget,
         history: t.historyWidget,
         'bookmarks-folder': t.bookmarksFolderWidget,
         'screen-time': t.screenTimeWidget,
         'system-monitor': t.systemMonitorWidget,
         downloads: t.downloadsWidget,
+        finance: t.financeWidget,
       };
       return map[type] ?? type;
     },

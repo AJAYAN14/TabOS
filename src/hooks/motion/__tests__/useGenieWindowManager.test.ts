@@ -275,4 +275,14 @@ describe('transitionWindowPhase', () => {
       'weather',
     ]);
   });
+
+  it('注册 mail 窗口并支持完整最小化排序', () => {
+    const windows = createInitialGenieWindows();
+    expect(windows.mail).toEqual(CLOSED_GENIE_WINDOW_ENTRY);
+    windows.mail = transitionWindowPhase(
+      transitionWindowPhase(windows.mail, { type: 'open' }),
+      { type: 'start-minimize', snapshot: createMockSnapshot(), order: 1 }
+    );
+    expect(getOrderedMinimizedWindowIds(windows)).toEqual(['mail']);
+  });
 });

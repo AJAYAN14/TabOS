@@ -354,6 +354,13 @@ export async function connectMailAccount(
 let gmailSilentRefreshInFlight: Promise<string> | null = null;
 const refreshTokenInFlight = new Map<MailProvider, Promise<string>>();
 
+function isTransientOAuthNetworkFailure(message?: string): boolean {
+  if (!message) return false;
+  return /timed out|timeout|net::ERR_|Connection failed|Failed to fetch|NetworkError|Load failed|DNS|ERR_INTERNET_DISCONNECTED|ERR_PROXY|ERR_TIMED_OUT|ERR_CONNECTION/i.test(
+    message
+  );
+}
+
 async function silentRefreshGmailToken(
   existing: MailTokenRecord,
   clientId: string
@@ -380,7 +387,7 @@ async function silentRefreshGmailToken(
       if (settled) return;
       settled = true;
       reject(
-        new MailServiceError('TOKEN_EXPIRED', 'Silent authorization timed out', {
+        new MailServiceError('NETWORK_ERROR', 'Silent authorization timed out', {
           provider: 'gmail',
         })
       );
@@ -394,9 +401,12 @@ async function silentRefreshGmailToken(
         clearTimeout(timer);
         const runtimeErr = chrome.runtime?.lastError?.message;
         if (runtimeErr || !responseUrl) {
+          const code = isTransientOAuthNetworkFailure(runtimeErr)
+            ? 'NETWORK_ERROR'
+            : 'TOKEN_EXPIRED';
           reject(
             new MailServiceError(
-              'TOKEN_EXPIRED',
+              code,
               runtimeErr || 'Silent authorization failed',
               { provider: 'gmail' }
             )
@@ -451,14 +461,15 @@ async function silentRefreshGmailToken(
 
 export async function getValidMailAccessToken(
   provider: MailProvider,
-  clientId?: string
+  clientId?: string,
+  options?: { forceRefresh?: boolean }
 ): Promise<string> {
   const existing = await loadMailToken(provider);
   if (!existing) {
     throw new MailServiceError('NOT_CONNECTED', `${provider} is not connected`, { provider });
   }
 
-  if (!isMailTokenExpired(existing)) {
+  if (!options?.forceRefresh && !isMailTokenExpired(existing)) {
     return existing.accessToken;
   }
 

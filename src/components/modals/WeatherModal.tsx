@@ -50,7 +50,7 @@ import {
   searchWeatherCities,
   type WeatherCityOption,
 } from '../../platform/weather';
-import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal';
+import { MacWindowCornerControls, MacWindowShell } from '../ui/Modal';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
@@ -223,22 +223,13 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
     onClose,
     fullscreen,
     skipEnterAnimation,
-    offsetDamp: 0.24,
-    initialScale: 0.91,
-    response: 0.28,
-    dampingRatio: 1.0,
-    exitDurationMs: 190,
-    animateBackdropOpacity: false,
   });
 
   const {
-    isDormantMinimized,
     hiddenForGenieRef,
     minimizedRef,
     skipEnterAnimationRef,
     handleMinimizeClick,
-    genieBackdropClassName,
-    genieDialogClassName,
   } = useGenieWindowBinding({
     open: isVisible,
     minimized,
@@ -1172,26 +1163,117 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
   const sidebarInnerWidth = fullscreen ? 'w-[258px]' : 'w-[238px]';
 
   return (
-    <div
-      ref={backdropRef}
-      aria-hidden={isDormantMinimized || undefined}
-      inert={isDormantMinimized ? true : undefined}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#10141d]/38 backdrop-blur-[10px] ${
-        fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) requestClose();
-      }}
+    <MacWindowShell
+      open={isVisible}
+      minimized={minimized}
+      fullscreen={fullscreen}
+      hiddenForGenie={hiddenForGenie}
+      isClosing={isClosing}
+      dialogRef={dialogRef}
+      backdropRef={backdropRef}
+      onBackdropDismiss={requestClose}
+      theme="dark"
+      dialogTheme="dark"
+      backdropClassName="bg-[#10141d]/38 backdrop-blur-[10px]"
+      shadow="0 28px 68px rgba(0, 0, 0, 0.44)"
+      dialogClassName=""
+      afterDialog={
+        <>
+          {snapshot && activePopover && (
+            <WeatherMetricPopover
+              kind={activePopover.kind}
+              anchorRect={activePopover.anchorRect}
+              snapshot={snapshot}
+              lang={lang}
+              loading={isRefreshingActive}
+              onClose={() => setActivePopover(null)}
+            />
+          )}
+
+          {cityContextMenu &&
+            createPortal(
+              (() => {
+                const menuWidth = 176;
+                const estHeight = Math.min(360, cityContextMenuEntries.length * 31 + 14);
+                const left =
+                  typeof window !== 'undefined'
+                    ? Math.max(8, Math.min(cityContextMenu.x, window.innerWidth - menuWidth - 8))
+                    : cityContextMenu.x;
+                const top =
+                  typeof window !== 'undefined'
+                    ? Math.max(8, Math.min(cityContextMenu.y, window.innerHeight - estHeight - 8))
+                    : cityContextMenu.y;
+
+                return (
+                  <div
+                    className="fixed inset-0 z-[10040]"
+                    onMouseDown={(e) => {
+                      if (e.target === e.currentTarget) setCityContextMenu(null);
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setCityContextMenu(null);
+                    }}
+                  >
+                    <div
+                      className="fixed"
+                      style={{ left, top, width: menuWidth, fontFamily: MAC_SYSTEM_FONT }}
+                    >
+                      <GlassSurface
+                        theme="light"
+                        radius={14}
+                        squircle
+                        blurPx={32}
+                        saturate={200}
+                        surfaceBackground="rgba(255, 255, 255, 0.16)"
+                        borderColor="rgba(255, 255, 255, 0.28)"
+                        innerHighlight="inset 0 1px 0 rgba(255, 255, 255, 0.34)"
+                        shadow="0 16px 40px rgba(0, 0, 0, 0.22)"
+                        contentClassName="p-1.5 text-[12.5px] text-white"
+                      >
+                        <div role="menu" className="space-y-0.5">
+                          {cityContextMenuEntries.map((entry) =>
+                            entry.separator ? (
+                              <div
+                                key={entry.key}
+                                role="separator"
+                                className="my-1 mx-1.5 h-px bg-white/[0.20]"
+                              />
+                            ) : (
+                              <button
+                                key={entry.key}
+                                type="button"
+                                role="menuitem"
+                                disabled={entry.disabled}
+                                onClick={() => {
+                                  if (entry.disabled) return;
+                                  entry.onClick?.();
+                                  setCityContextMenu(null);
+                                }}
+                                className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-[7px] text-left font-medium transition-colors ${
+                                  entry.disabled
+                                    ? 'text-white/45 cursor-default'
+                                    : entry.danger
+                                    ? 'text-[#ff7b72] hover:bg-[#ff453a]/22 cursor-pointer'
+                                    : 'text-white hover:bg-white/[0.22] cursor-pointer'
+                                }`}
+                              >
+                                {entry.icon}
+                                <span className="truncate">{entry.label}</span>
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </GlassSurface>
+                    </div>
+                  </div>
+                );
+              })(),
+              document.body
+            )}
+        </>
+      }
     >
-      <div
-        ref={dialogRef}
-        data-theme="dark"
-        className={`flex will-change-transform ${genieDialogClassName} ${
-          fullscreen
-            ? 'h-screen w-screen'
-            : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_28px_68px_rgba(0,0,0,0.44)]`
-        }`}
-      >
         <div
           ref={surfaceRef}
           style={{ background: windowSurfaceBg, fontFamily: MAC_SYSTEM_FONT }}
@@ -2530,100 +2612,6 @@ export const WeatherModal: React.FC<WeatherModalProps> = ({
             </div>
           </main>
         </div>
-      </div>
-
-      {snapshot && activePopover && (
-        <WeatherMetricPopover
-          kind={activePopover.kind}
-          anchorRect={activePopover.anchorRect}
-          snapshot={snapshot}
-          lang={lang}
-          loading={isRefreshingActive}
-          onClose={() => setActivePopover(null)}
-        />
-      )}
-
-      {cityContextMenu &&
-        createPortal(
-          (() => {
-            const menuWidth = 176;
-            const estHeight = Math.min(360, cityContextMenuEntries.length * 31 + 14);
-            const left =
-              typeof window !== 'undefined'
-                ? Math.max(8, Math.min(cityContextMenu.x, window.innerWidth - menuWidth - 8))
-                : cityContextMenu.x;
-            const top =
-              typeof window !== 'undefined'
-                ? Math.max(8, Math.min(cityContextMenu.y, window.innerHeight - estHeight - 8))
-                : cityContextMenu.y;
-
-            return (
-              <div
-                className="fixed inset-0 z-[10040]"
-                onMouseDown={(e) => {
-                  if (e.target === e.currentTarget) setCityContextMenu(null);
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setCityContextMenu(null);
-                }}
-              >
-                <div
-                  className="fixed"
-                  style={{ left, top, width: menuWidth, fontFamily: MAC_SYSTEM_FONT }}
-                >
-                  <GlassSurface
-                    theme="light"
-                    radius={14}
-                    squircle
-                    blurPx={32}
-                    saturate={200}
-                    surfaceBackground="rgba(255, 255, 255, 0.16)"
-                    borderColor="rgba(255, 255, 255, 0.28)"
-                    innerHighlight="inset 0 1px 0 rgba(255, 255, 255, 0.34)"
-                    shadow="0 16px 40px rgba(0, 0, 0, 0.22)"
-                    contentClassName="p-1.5 text-[12.5px] text-white"
-                  >
-                    <div role="menu" className="space-y-0.5">
-                      {cityContextMenuEntries.map((entry) =>
-                        entry.separator ? (
-                          <div
-                            key={entry.key}
-                            role="separator"
-                            className="my-1 mx-1.5 h-px bg-white/[0.20]"
-                          />
-                        ) : (
-                          <button
-                            key={entry.key}
-                            type="button"
-                            role="menuitem"
-                            disabled={entry.disabled}
-                            onClick={() => {
-                              if (entry.disabled) return;
-                              entry.onClick?.();
-                              setCityContextMenu(null);
-                            }}
-                            className={`flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-[7px] text-left font-medium transition-colors ${
-                              entry.disabled
-                                ? 'text-white/45 cursor-default'
-                                : entry.danger
-                                ? 'text-[#ff7b72] hover:bg-[#ff453a]/22 cursor-pointer'
-                                : 'text-white hover:bg-white/[0.22] cursor-pointer'
-                            }`}
-                          >
-                            {entry.icon}
-                            <span className="truncate">{entry.label}</span>
-                          </button>
-                        )
-                      )}
-                    </div>
-                  </GlassSurface>
-                </div>
-              </div>
-            );
-          })(),
-          document.body
-        )}
-    </div>
+    </MacWindowShell>
   );
 };

@@ -256,6 +256,7 @@ export const ClockWidgetModal: React.FC<ClockWidgetModalProps> = ({
       backdropElementRef={backdropElementRef}
       hiddenForGenie={hiddenForGenie}
       skipEnterAnimation={skipEnterAnimation}
+      animateOpacity
       appearance="dark"
       allowFullscreen
       useAppWindowSize

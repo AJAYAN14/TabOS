@@ -1,5 +1,6 @@
 import type {
   AiConfigItem,
+  AiQuotaSettings,
   AiSettings,
   AppLibraryGroup,
   AppLibraryItem,
@@ -9,6 +10,7 @@ import type {
   CalendarPrefs,
   CountdownDateItem,
   DockItem,
+  FinanceLoanContract,
   MailSettings,
   NoteFolder,
   PersistedState,
@@ -31,6 +33,10 @@ import {
   isAiPlatformId,
 } from '../../platform/aiPlatformConfig';
 import { createDefaultTodoLists, normalizeTodoLists } from '../../engine/todo';
+import {
+  createDefaultAiQuotaSettings,
+  normalizeAiQuotaSettings,
+} from '../../engine/aiQuota';
 import {
   createDefaultCalendars,
   normalizeCalendarEvents,
@@ -393,6 +399,8 @@ export function createDefaultState(lang: SupportedLang = 'zh-CN'): PersistedStat
   libraryItems: AppLibraryItem[];
   libraryGroups: AppLibraryGroup[];
   noteFolders: NoteFolder[];
+  financeLoans: FinanceLoanContract[];
+  aiQuota: AiQuotaSettings;
 } {
   const defaultScreens = getDefaultScreens(lang);
   const defaultDock = getDefaultDockItems(lang);
@@ -408,6 +416,8 @@ export function createDefaultState(lang: SupportedLang = 'zh-CN'): PersistedStat
     noteFolders: [],
     habits: [],
     countdownItems: [],
+    financeLoans: [],
+    aiQuota: createDefaultAiQuotaSettings(),
     calendars: createDefaultCalendars(lang),
     calendarEvents: [],
     calendarPrefs: { showHolidays: true, showReminders: true },
@@ -585,6 +595,8 @@ function buildPersistPayload(state: AppStore): PersistedState {
     noteFolders: state.noteFolders,
     habits: state.habits,
     countdownItems: Array.isArray(state.countdownItems) ? state.countdownItems : [],
+    financeLoans: Array.isArray(state.financeLoans) ? state.financeLoans : [],
+    aiQuota: normalizeAiQuotaSettings(state.aiQuota),
     calendars: state.calendars,
     calendarEvents: state.calendarEvents,
     calendarPrefs: state.calendarPrefs,
@@ -925,6 +937,7 @@ export function migrateAndNormalizePersistedState(
   libraryItems: AppLibraryItem[];
   libraryGroups: AppLibraryGroup[];
   noteFolders: NoteFolder[];
+  aiQuota: AiQuotaSettings;
 }) | null {
   if (!raw || typeof raw !== 'object') return null;
   const migrated = runStateMigrations(raw as Record<string, unknown>) as Partial<PersistedState>;
@@ -1021,6 +1034,8 @@ export function migrateAndNormalizePersistedState(
     noteFolders: normalizedNoteFolders,
     habits: Array.isArray(migrated.habits) ? migrated.habits : [],
     countdownItems: normalizedCountdownItems,
+    financeLoans: Array.isArray(migrated.financeLoans) ? migrated.financeLoans : [],
+    aiQuota: normalizeAiQuotaSettings(migrated.aiQuota),
     calendars: normalizedCalendars,
     calendarEvents: normalizedCalendarEvents,
     calendarPrefs: normalizedCalendarPrefs,
@@ -1111,6 +1126,7 @@ export function normalizePersistedState(
   libraryItems: AppLibraryItem[];
   libraryGroups: AppLibraryGroup[];
   noteFolders: NoteFolder[];
+  aiQuota: AiQuotaSettings;
 } {
   return migrateAndNormalizePersistedState(saved) ?? createDefaultState();
 }

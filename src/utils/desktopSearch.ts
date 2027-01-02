@@ -68,6 +68,8 @@ export interface DesktopSearchResult {
   habitId?: string;
   aiSessionId?: string;
   weatherCityId?: string;
+  mailProvider?: 'gmail' | 'outlook';
+  mailMessageId?: string;
 }
 
 export interface SearchDesktopInput {

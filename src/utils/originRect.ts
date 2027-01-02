@@ -11,7 +11,7 @@ interface CapturedOrigin {
   timestamp: number;
 }
 
-const DEFAULT_MAX_AGE_MS = 600;
+const DEFAULT_MAX_AGE_MS = 1200;
 const INTERACTIVE_SELECTOR = [
   '[data-app-library-origin]',
   '[data-folder-origin-key]',
@@ -135,6 +135,14 @@ export function installOriginRectTracker(): void {
     (e: PointerEvent) => {
       if (e.button !== 0) return;
       captureFromEventTarget(e.target);
+    },
+    true
+  );
+  window.addEventListener(
+    'pointerup',
+    (e: PointerEvent) => {
+      if (e.button !== 0 || !lastCaptured) return;
+      lastCaptured.timestamp = performance.now();
     },
     true
   );

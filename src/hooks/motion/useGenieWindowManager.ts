@@ -19,6 +19,9 @@ export type GenieWindowId =
   | 'countdown'
   | 'calculator'
   | 'translate'
+  | 'finance'
+  | 'ai-quota'
+  | 'mail'
   | 'settings';
 
 export type GenieWindowPhase =
@@ -42,6 +45,9 @@ export const GENIE_WINDOW_IDS: readonly GenieWindowId[] = [
   'countdown',
   'calculator',
   'translate',
+  'finance',
+  'ai-quota',
+  'mail',
   'settings',
 ];
 
@@ -129,6 +135,9 @@ export function createInitialGenieWindows(): Record<GenieWindowId, GenieWindowEn
     countdown: { ...CLOSED_GENIE_WINDOW_ENTRY },
     calculator: { ...CLOSED_GENIE_WINDOW_ENTRY },
     translate: { ...CLOSED_GENIE_WINDOW_ENTRY },
+    finance: { ...CLOSED_GENIE_WINDOW_ENTRY },
+    'ai-quota': { ...CLOSED_GENIE_WINDOW_ENTRY },
+    mail: { ...CLOSED_GENIE_WINDOW_ENTRY },
     settings: { ...CLOSED_GENIE_WINDOW_ENTRY },
   };
 }
@@ -280,6 +289,9 @@ function createWindowRefMap(): Record<
     countdown: { current: null },
     calculator: { current: null },
     translate: { current: null },
+    finance: { current: null },
+    'ai-quota': { current: null },
+    mail: { current: null },
     settings: { current: null },
   };
 }
@@ -819,6 +831,9 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
       countdown: (el, before) => void minimizeWindowRef.current('countdown', el, before),
       calculator: (el, before) => void minimizeWindowRef.current('calculator', el, before),
       translate: (el, before) => void minimizeWindowRef.current('translate', el, before),
+      finance: (el, before) => void minimizeWindowRef.current('finance', el, before),
+      'ai-quota': (el, before) => void minimizeWindowRef.current('ai-quota', el, before),
+      mail: (el, before) => void minimizeWindowRef.current('mail', el, before),
       settings: (el, before) => void minimizeWindowRef.current('settings', el, before),
     };
   }
@@ -834,6 +849,9 @@ export function useGenieWindowManager({ dockItemSize }: UseGenieWindowManagerOpt
       countdown: () => closeWindowRef.current('countdown'),
       calculator: () => closeWindowRef.current('calculator'),
       translate: () => closeWindowRef.current('translate'),
+      finance: () => closeWindowRef.current('finance'),
+      'ai-quota': () => closeWindowRef.current('ai-quota'),
+      mail: () => closeWindowRef.current('mail'),
       settings: () => closeWindowRef.current('settings'),
     };
   }

@@ -266,6 +266,114 @@ export const MacWindowCornerControls: React.FC<MacWindowCornerControlsProps> = (
 export const MAC_APP_WINDOW_SIZE_CLASS =
   'w-[min(124vmin,95vw)] h-[min(82vmin,89vh)] min-w-[min(740px,95vw)] min-h-[min(520px,89vh)] max-w-[95vw] max-h-[89vh]';
 
+export interface MacWindowShellProps {
+  open: boolean;
+  minimized?: boolean;
+  fullscreen?: boolean;
+  hiddenForGenie?: boolean;
+  isClosing: boolean;
+  dialogRef: React.RefObject<HTMLDivElement | null>;
+  backdropRef: React.RefObject<HTMLDivElement | null>;
+  onBackdropDismiss: () => void;
+  theme?: 'dark' | 'light';
+  dialogTheme?: 'dark' | 'light';
+  backdropClassName?: string;
+  sizeClassName?: string;
+  radiusClassName?: string;
+  shadow?: string | null;
+  dialogClassName?: string;
+  role?: React.AriaRole;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
+  portal?: boolean;
+  afterDialog?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+/**
+ * 统一窗口动画与合成层外壳：
+ * 将背景模糊遮罩（backdropRef）与窗口缩放主体（dialogRef）物理拆分为平级兄弟层，
+ * 并使用原生 box-shadow 替代高开销 filter: drop-shadow，避免首帧滤镜重绘与内部毛玻璃采样截断。
+ */
+export const MacWindowShell: React.FC<MacWindowShellProps> = ({
+  open,
+  minimized = false,
+  fullscreen = false,
+  hiddenForGenie = false,
+  isClosing,
+  dialogRef,
+  backdropRef,
+  onBackdropDismiss,
+  theme,
+  dialogTheme,
+  backdropClassName = 'bg-[#1c1c1e]/34 backdrop-blur-[10px]',
+  sizeClassName = MAC_APP_WINDOW_SIZE_CLASS,
+  radiusClassName = 'rounded-[3vmin]',
+  shadow = '0 24px 60px rgba(0, 0, 0, 0.34)',
+  dialogClassName = 'flex-col',
+  role = 'dialog',
+  ariaLabel,
+  ariaLabelledBy,
+  portal = false,
+  afterDialog,
+  children,
+}) => {
+  const isDormantMinimized = !open && minimized;
+  const shellNode = (
+    <div
+      data-theme={theme}
+      aria-hidden={isDormantMinimized || undefined}
+      inert={isDormantMinimized ? true : undefined}
+      className={`fixed inset-0 z-[10000] flex items-center justify-center ${
+        fullscreen ? 'p-0' : 'p-4'
+      } ${isClosing || hiddenForGenie ? 'pointer-events-none' : ''} ${
+        isDormantMinimized ? 'pointer-events-none opacity-0 invisible' : ''
+      }`}
+    >
+      <div
+        ref={backdropRef}
+        aria-hidden="true"
+        data-theme={theme}
+        className={`mac-modal-glass fixed inset-0 ${backdropClassName} ${
+          isDormantMinimized
+            ? 'pointer-events-none opacity-0 invisible ![backdrop-filter:none] ![-webkit-backdrop-filter:none]'
+            : hiddenForGenie
+            ? 'pointer-events-none'
+            : ''
+        }`}
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) {
+            onBackdropDismiss();
+          }
+        }}
+      />
+      <div
+        ref={dialogRef}
+        role={role}
+        aria-modal={role === 'dialog' ? true : undefined}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        data-theme={dialogTheme}
+        style={!fullscreen && shadow ? { boxShadow: shadow } : undefined}
+        className={`relative z-10 flex will-change-transform ${dialogClassName} ${
+          hiddenForGenie || isDormantMinimized
+            ? 'pointer-events-none opacity-0 invisible'
+            : ''
+        } ${
+          fullscreen
+            ? 'h-screen w-screen max-w-none max-h-none rounded-none'
+            : `${sizeClassName} ${radiusClassName}`
+        }`}
+      >
+        {children}
+      </div>
+      {afterDialog}
+    </div>
+  );
+
+  return portal ? createPortal(shellNode, document.body) : shellNode;
+};
+
 interface ModalProps {
   open: boolean;
   minimized?: boolean;
@@ -309,8 +417,8 @@ export const Modal: React.FC<ModalProps> = ({
   dialogElementRef,
   backdropElementRef,
   requestCloseRef,
-  animateOpacity = false,
-  animateBackdropOpacity = false,
+  animateOpacity,
+  animateBackdropOpacity = true,
   hiddenForGenie = false,
   skipEnterAnimation = false,
   title,
@@ -347,6 +455,9 @@ export const Modal: React.FC<ModalProps> = ({
   const wasMinimizedRef = useRef(false);
 
   const isDark = appearance === 'dark' ? true : appearance === 'light' ? false : systemDark;
+  const hasCustomSurface = Boolean(surfaceClassName);
+  const glassContentRef = useRef<HTMLDivElement | null>(null);
+  const resolvedAnimateOpacity = animateOpacity ?? hasCustomSurface;
 
   const { dialogRef, backdropRef, isClosing, requestClose } = useMacWindowMotion({
     open,
@@ -354,15 +465,15 @@ export const Modal: React.FC<ModalProps> = ({
     fullscreen,
     skipEnterAnimation,
     offsetDamp: 0.24,
-    initialScale: 0.91,
-    response: 0.27,
+    initialScale: 0.93,
+    response: 0.21,
     dampingRatio: 1.0,
-    exitDurationMs: 185,
-    animateOpacity,
+    exitDurationMs: 155,
+    animateOpacity: resolvedAnimateOpacity,
     animateBackdropOpacity,
+    contentRef: hasCustomSurface ? undefined : glassContentRef,
   });
 
-  const isDormantMinimized = !open && minimized;
   const keepRefsAlive = open || minimized;
 
   useLayoutEffect(() => {
@@ -463,7 +574,6 @@ export const Modal: React.FC<ModalProps> = ({
       </div>
     ) : null);
 
-  const hasCustomSurface = Boolean(surfaceClassName);
   const customSurfaceRef = useSquircle<HTMLDivElement>(null, {
     radius: () => getViewportVminPx(3),
     enabled: open && !fullscreen && hasCustomSurface,
@@ -514,97 +624,65 @@ export const Modal: React.FC<ModalProps> = ({
     </>
   );
 
-  return createPortal(
-    <div
-      data-theme={isDark ? 'dark' : 'light'}
-      aria-hidden={isDormantMinimized || undefined}
-      inert={isDormantMinimized ? true : undefined}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center ${
-        fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing || hiddenForGenie ? 'pointer-events-none' : ''} ${
-        isDormantMinimized ? 'pointer-events-none opacity-0 invisible' : ''
-      }`}
+  return (
+    <MacWindowShell
+      portal
+      open={open}
+      minimized={minimized}
+      fullscreen={fullscreen}
+      hiddenForGenie={hiddenForGenie}
+      isClosing={isClosing}
+      dialogRef={dialogRef}
+      backdropRef={backdropRef}
+      onBackdropDismiss={requestClose}
+      theme={isDark ? 'dark' : 'light'}
+      sizeClassName={
+        useAppWindowSize ? MAC_APP_WINDOW_SIZE_CLASS : `w-full ${maxWidthClass} max-h-[90vh]`
+      }
+      radiusClassName="rounded-[3vmin]"
+      shadow={hasCustomSurface ? '0 24px 48px rgba(0, 0, 0, 0.32)' : null}
+      ariaLabelledBy={!hideHeader && !headerCenter && title ? titleId : undefined}
     >
-      <div
-        ref={backdropRef}
-        aria-hidden="true"
-        data-theme={isDark ? 'dark' : 'light'}
-        className={`mac-modal-glass fixed inset-0 bg-[#1c1c1e]/34 backdrop-blur-[10px] ${
-          isDormantMinimized
-            ? 'pointer-events-none opacity-0 invisible ![backdrop-filter:none] ![-webkit-backdrop-filter:none]'
-            : ''
-        }`}
-        onMouseDown={(e) => {
-          if (e.target === e.currentTarget) requestClose();
-        }}
-      />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={!hideHeader && !headerCenter && title ? titleId : undefined}
-        className={`relative z-10 flex flex-col will-change-transform ${
-          hiddenForGenie || isDormantMinimized
-            ? 'opacity-0 invisible pointer-events-none'
-            : ''
-        } ${
-          fullscreen
-            ? 'h-screen w-screen max-w-none max-h-none'
-            : useAppWindowSize
-            ? MAC_APP_WINDOW_SIZE_CLASS
-            : `w-full ${maxWidthClass} max-h-[90vh]`
-        }`}
-      >
-        {hasCustomSurface ? (
-          <div
-            style={{
-              boxShadow: fullscreen ? undefined : '0 24px 48px rgba(0, 0, 0, 0.32)',
-            }}
-            className={`relative flex min-h-0 flex-1 flex-col ${
-              fullscreen ? 'rounded-none' : 'rounded-[3vmin]'
-            }`}
-          >
-            <div
-              ref={customSurfaceRef}
-              data-theme={isDark ? 'dark' : 'light'}
-              style={{ fontFamily: MAC_SYSTEM_FONT }}
-              className={`mac-modal-glass flex min-h-0 flex-1 flex-col overflow-hidden ${surfaceClassName} ${
-                fullscreen ? 'rounded-none' : 'rounded-[3vmin]'
-              }`}
-            >
-              {surfaceContent}
-            </div>
-          </div>
-        ) : (
-          <GlassSurface
-            theme={isDark ? 'dark' : 'light'}
-            radius={fullscreen ? 0 : '3vmin'}
-            squircle={!fullscreen}
-            blurPx={24}
-            saturate={180}
-            surfaceBackground={
-              isDark ? 'rgba(30, 30, 34, 0.90)' : 'rgba(245, 245, 247, 0.92)'
-            }
-            shadow={fullscreen ? undefined : '0 24px 48px rgba(0, 0, 0, 0.32)'}
-            borderColor={
-              fullscreen
-                ? undefined
-                : isDark
-                ? 'rgba(255, 255, 255, 0.12)'
-                : 'rgba(0, 0, 0, 0.07)'
-            }
-            clipContent
-            contentClassName="flex min-h-0 flex-1 flex-col"
-            style={{ fontFamily: MAC_SYSTEM_FONT }}
-            className={`flex min-h-0 flex-1 flex-col ${
-              isDark ? 'text-white/95' : 'text-[#1c1c1e]'
-            }`}
-          >
-            {surfaceContent}
-          </GlassSurface>
-        )}
-      </div>
-    </div>,
-    document.body
+      {hasCustomSurface ? (
+        <div
+          ref={customSurfaceRef}
+          data-theme={isDark ? 'dark' : 'light'}
+          style={{ fontFamily: MAC_SYSTEM_FONT }}
+          className={`mac-modal-glass flex min-h-0 flex-1 flex-col overflow-hidden ${surfaceClassName} ${
+            fullscreen ? 'rounded-none' : 'rounded-[3vmin]'
+          }`}
+        >
+          {surfaceContent}
+        </div>
+      ) : (
+        <GlassSurface
+          theme={isDark ? 'dark' : 'light'}
+          radius={fullscreen ? 0 : '3vmin'}
+          squircle={!fullscreen}
+          blurPx={24}
+          saturate={180}
+          surfaceBackground={
+            isDark ? 'rgba(30, 30, 34, 0.90)' : 'rgba(245, 245, 247, 0.92)'
+          }
+          shadow={fullscreen ? undefined : '0 24px 48px rgba(0, 0, 0, 0.32)'}
+          borderColor={
+            fullscreen
+              ? undefined
+              : isDark
+              ? 'rgba(255, 255, 255, 0.12)'
+              : 'rgba(0, 0, 0, 0.07)'
+          }
+          clipContent
+          contentRef={glassContentRef}
+          contentClassName="flex min-h-0 flex-1 flex-col"
+          style={{ fontFamily: MAC_SYSTEM_FONT }}
+          className={`flex min-h-0 flex-1 flex-col ${
+            isDark ? 'text-white/95' : 'text-[#1c1c1e]'
+          }`}
+        >
+          {surfaceContent}
+        </GlassSurface>
+      )}
+    </MacWindowShell>
   );
 };

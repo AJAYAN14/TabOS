@@ -28,9 +28,9 @@ import {
 } from '../../engine/habits';
 import { useT } from '../../i18n';
 import {
-  MAC_APP_WINDOW_SIZE_CLASS,
   MacSegmentedControl,
   MacTrafficLights,
+  MacWindowShell,
   macFieldClass,
 } from '../ui/Modal';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
@@ -280,22 +280,13 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
     onClose,
     fullscreen,
     skipEnterAnimation,
-    offsetDamp: 0.24,
-    initialScale: 0.91,
-    response: 0.28,
-    dampingRatio: 1.0,
-    exitDurationMs: 190,
-    animateBackdropOpacity: false,
   });
 
   const {
-    isDormantMinimized,
     hiddenForGenieRef,
     minimizedRef,
     skipEnterAnimationRef,
     handleMinimizeClick,
-    genieBackdropClassName,
-    genieDialogClassName,
   } = useGenieWindowBinding({
     open,
     minimized,
@@ -543,25 +534,18 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
   const weekdays = t.habitEmptyWeekdays.split(',');
 
   return (
-    <div
-      ref={backdropRef}
-      aria-hidden={isDormantMinimized || undefined}
-      inert={isDormantMinimized ? true : undefined}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c1e]/34 backdrop-blur-[10px] ${
-        fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) requestClose();
-      }}
+    <MacWindowShell
+      open={open}
+      minimized={minimized}
+      fullscreen={fullscreen}
+      hiddenForGenie={hiddenForGenie}
+      isClosing={isClosing}
+      dialogRef={dialogRef}
+      backdropRef={backdropRef}
+      onBackdropDismiss={requestClose}
+      theme={systemDark ? 'dark' : 'light'}
+      shadow="0 24px 64px rgba(0, 0, 0, 0.38)"
     >
-      <div
-        ref={dialogRef}
-        className={`relative flex flex-col will-change-transform ${genieDialogClassName} ${
-          fullscreen
-            ? 'h-screen w-screen'
-            : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_24px_64px_rgba(0,0,0,0.38)]`
-        }`}
-      >
         <div
           ref={surfaceRef}
           data-theme={systemDark ? 'dark' : 'light'}
@@ -1588,7 +1572,6 @@ export const HabitsModal: React.FC<HabitsModalProps> = ({
             );
           })()}
         </div>
-      </div>
-    </div>
+    </MacWindowShell>
   );
 };

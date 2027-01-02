@@ -29,7 +29,7 @@ import {
   translateWithAi,
   type TranslateErrorCode,
 } from '../../platform/translate';
-import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal';
+import { MacWindowCornerControls, MacWindowShell } from '../ui/Modal';
 import { MacSelect } from '../ui/MacPickers';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
@@ -103,20 +103,9 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
     onClose,
     fullscreen: isFullscreen,
     skipEnterAnimation,
-    offsetDamp: 0.24,
-    initialScale: 0.92,
-    response: 0.28,
-    dampingRatio: 1.0,
-    exitDurationMs: 190,
-    animateBackdropOpacity: false,
   });
 
-  const {
-    isDormantMinimized,
-    handleMinimizeClick,
-    genieBackdropClassName,
-    genieDialogClassName,
-  } = useGenieWindowBinding({
+  const { handleMinimizeClick } = useGenieWindowBinding({
     open,
     minimized,
     hiddenForGenie,
@@ -392,25 +381,19 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
     : 'text-[#5c5f66] hover:bg-black/[0.06] hover:text-[#1c1c1e]';
 
   return (
-    <div
-      ref={backdropRef}
-      aria-hidden={isDormantMinimized || undefined}
-      inert={isDormantMinimized ? true : undefined}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[8px] ${
-        isFullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) requestClose();
-      }}
+    <MacWindowShell
+      open={open}
+      minimized={minimized}
+      fullscreen={isFullscreen}
+      hiddenForGenie={hiddenForGenie}
+      isClosing={isClosing}
+      dialogRef={dialogRef}
+      backdropRef={backdropRef}
+      onBackdropDismiss={requestClose}
+      theme={systemDark ? 'dark' : 'light'}
+      backdropClassName="bg-[#1c1c20]/34 backdrop-blur-[8px]"
+      dialogClassName=""
     >
-      <div
-        ref={dialogRef}
-        className={`flex will-change-transform ${genieDialogClassName} ${
-          isFullscreen
-            ? 'h-screen w-screen'
-            : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]`
-        }`}
-      >
         <div
           ref={surfaceRef}
           data-theme={systemDark ? 'dark' : 'light'}
@@ -848,7 +831,6 @@ export const TranslateModal: React.FC<TranslateModalProps> = ({
         </div>
           </div>
         </div>
-      </div>
-    </div>
+    </MacWindowShell>
   );
 };

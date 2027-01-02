@@ -106,6 +106,7 @@ export const PRESET_SITES: PresetSite[] = [
   { title: '日历', url: 'tabos://app/calendar', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/svg/widgets/calendar.svg', category: 'productivity' },
   { title: '计算器', url: 'tabos://app/calculator', background: '#D4D4D2', iconBg: '#d4d4d2', icon: './static/svg/widgets/calculator.svg', category: 'productivity' },
   { title: '翻译', url: 'tabos://app/translate', background: '#141414', iconBg: '#141414', icon: './static/svg/widgets/translate.svg', category: 'productivity' },
+  { title: '邮件', url: 'tabos://app/mail', background: '#0A7BF5', iconBg: '#0a7bf5', icon: './static/svg/widgets/mail.svg', category: 'storage_mail' },
   { title: '天气', url: 'tabos://app/weather', background: '#1D6FF2', iconBg: '#1d6ff2', icon: './static/svg/widgets/weather.svg', category: 'lifestyle' },
   { title: 'Notion', url: 'https://www.notion.so', background: '#FFFFFF', iconBg: '#ffffff', icon: './static/images/bookmarks/notion.svg', category: 'productivity' },
   { title: '语雀', url: 'https://www.yuque.com', background: '#25B864', iconBg: '#07b26a', icon: './static/images/bookmarks/yuque.svg', category: 'productivity' },

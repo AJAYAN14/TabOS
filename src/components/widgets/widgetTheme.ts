@@ -234,6 +234,16 @@ const WIDGET_SIZE_MAP: Partial<Record<WidgetType, WidgetSizeOption[]>> = {
     { w: 4, h: 2, key: 'medium' },
     { w: 4, h: 4, key: 'large' },
   ],
+  'ai-quota': [
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
+  ],
+  finance: [
+    { w: 2, h: 2, key: 'small' },
+    { w: 4, h: 2, key: 'medium' },
+    { w: 4, h: 4, key: 'large' },
+  ],
   stack: [
     { w: 2, h: 2, key: 'small' },
     { w: 4, h: 2, key: 'medium' },

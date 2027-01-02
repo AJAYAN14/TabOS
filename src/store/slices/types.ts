@@ -1,4 +1,6 @@
 import type {
+  AiQuotaAccountConfig,
+  AiQuotaSettings,
   AiSettings,
   AppLibraryGroup,
   AppLibraryItem,
@@ -10,6 +12,7 @@ import type {
   CalendarPrefs,
   CountdownDateItem,
   DockItem,
+  FinanceLoanContract,
   FolderData,
   HabitItem,
   NoteAttachment,
@@ -239,6 +242,22 @@ export interface WidgetsSlice {
   restoreCountdownItem: (item: CountdownDateItem, index?: number) => void;
   reorderCountdownItems: (orderedIds: string[]) => void;
 
+  addFinanceLoan: (loan: Omit<FinanceLoanContract, 'id' | 'createdAt' | 'updatedAt'>) => string;
+  updateFinanceLoan: (id: string, patch: Partial<Omit<FinanceLoanContract, 'id' | 'createdAt'>>) => void;
+  removeFinanceLoan: (id: string) => void;
+  toggleFinanceLoanPeriodPaid: (id: string, periodKey: string) => void;
+
+  updateAiQuotaSettings: (patch: Partial<Omit<AiQuotaSettings, 'accounts'>>) => void;
+  addAiQuotaAccount: (
+    account: Omit<AiQuotaAccountConfig, 'id' | 'order' | 'createdAt' | 'updatedAt'>
+  ) => string;
+  updateAiQuotaAccount: (
+    id: string,
+    patch: Partial<Omit<AiQuotaAccountConfig, 'id' | 'createdAt'>>
+  ) => void;
+  removeAiQuotaAccount: (id: string) => void;
+  reorderAiQuotaAccounts: (orderedIds: string[]) => void;
+
   addSearchHistory: (query: string) => void;
   removeSearchHistory: (query: string) => void;
   clearSearchHistory: () => void;
@@ -325,6 +344,7 @@ export type AppStore = Omit<
   | 'libraryItems'
   | 'libraryGroups'
   | 'noteFolders'
+  | 'aiQuota'
 > & {
   todoLists: TodoList[];
   searchHistory: string[];
@@ -337,6 +357,7 @@ export type AppStore = Omit<
   libraryItems: AppLibraryItem[];
   libraryGroups: AppLibraryGroup[];
   noteFolders: NoteFolder[];
+  aiQuota: AiQuotaSettings;
 } & DesktopSlice &
   WidgetsSlice &
   SettingsSlice;

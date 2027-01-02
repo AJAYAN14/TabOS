@@ -1,25 +1,236 @@
-import type { HabitItem, PersistedState, TodoItem } from '../types';
+import type {
+  AiQuotaAccountConfig,
+  AiQuotaCacheMap,
+  AiQuotaSettings,
+  AiQuotaSnapshot,
+  HabitItem,
+  PersistedState,
+  TodoItem,
+} from '../types';
 import { isHabitScheduledToday } from '../engine/habits';
+import {
+  AI_QUOTA_CACHE_KEY,
+  normalizeAiQuotaSettings,
+} from '../engine/aiQuota';
+import {
+  fetchAiQuotaForAccount,
+  type AiQuotaFetchDeps,
+  type AntigravityTokenCacheEntry,
+} from '../platform/aiQuotaProviders';
 
 const STORAGE_KEY = 'tabos_state_v6';
 const LEGACY_STORAGE_KEY = 'mytab_state_v6';
 const NOTIFIED_TODOS_KEY = 'tabos_notified_todos_v1';
 const HABIT_ALARM_NAME = 'tabos_habit_reminder_tick';
 const LEGACY_HABIT_ALARM_NAME = 'mytab_habit_reminder_tick';
+const AI_QUOTA_ALARM_NAME = 'tabos_ai_quota_poll_tick';
+const CLAUDE_ORG_CACHE_KEY = 'tabos_ai_quota_claude_org_v1';
+const ANTIGRAVITY_TOKEN_CACHE_KEY = 'tabos_ai_quota_ag_token_v1';
+
+function antigravityTokenFingerprint(refreshToken: string): string {
+  const trimmed = refreshToken.trim();
+  const prefix = trimmed.slice(0, 8);
+  const suffix = trimmed.length > 8 ? trimmed.slice(-8) : '';
+  return `${prefix}_${trimmed.length}_${suffix}`;
+}
 const TODO_DEFAULT_NOTIFY_TIME = '09:00';
 const NOTIFY_WINDOW_MS = 600_000;
+
+let quotaRefreshInFlight: Promise<AiQuotaCacheMap> | null = null;
+let quotaAlarmSyncQueue: Promise<void> = Promise.resolve();
 
 function ensureHabitAlarm() {
   chrome.alarms.clear(LEGACY_HABIT_ALARM_NAME).catch(() => {});
   chrome.alarms.create(HABIT_ALARM_NAME, { periodInMinutes: 1 });
 }
 
+async function readAiQuotaSettingsFromStorage(): Promise<AiQuotaSettings> {
+  const data = await chrome.storage.local.get([STORAGE_KEY, LEGACY_STORAGE_KEY]);
+  const state = (data?.[STORAGE_KEY] ?? data?.[LEGACY_STORAGE_KEY]) as PersistedState | undefined;
+  return normalizeAiQuotaSettings(state?.aiQuota);
+}
+
+async function readAiQuotaCacheFromStorage(): Promise<AiQuotaCacheMap> {
+  const data = await chrome.storage.local.get(AI_QUOTA_CACHE_KEY);
+  const raw = data?.[AI_QUOTA_CACHE_KEY];
+  return raw && typeof raw === 'object' ? (raw as AiQuotaCacheMap) : {};
+}
+
+function buildQuotaFetchDeps(): AiQuotaFetchDeps {
+  return {
+    getCookie: async (url: string, name: string): Promise<string | null> => {
+      try {
+        if (!chrome.cookies?.get) return null;
+        const cookie = await chrome.cookies.get({ url, name });
+        return cookie?.value ?? null;
+      } catch {
+        return null;
+      }
+    },
+    getCachedClaudeOrgId: async (): Promise<string | null> => {
+      try {
+        const data = await chrome.storage.local.get(CLAUDE_ORG_CACHE_KEY);
+        const val = data?.[CLAUDE_ORG_CACHE_KEY];
+        return typeof val === 'string' && val.trim() ? val.trim() : null;
+      } catch {
+        return null;
+      }
+    },
+    setCachedClaudeOrgId: async (orgId: string | null): Promise<void> => {
+      try {
+        if (!orgId) {
+          await chrome.storage.local.remove(CLAUDE_ORG_CACHE_KEY);
+        } else {
+          await chrome.storage.local.set({ [CLAUDE_ORG_CACHE_KEY]: orgId });
+        }
+      } catch {
+        // 忽略缓存写入错误
+      }
+    },
+    getCachedAntigravityToken: async (
+      refreshToken: string
+    ): Promise<AntigravityTokenCacheEntry | null> => {
+      const fp = antigravityTokenFingerprint(refreshToken);
+      try {
+        const data = await chrome.storage.local.get(ANTIGRAVITY_TOKEN_CACHE_KEY);
+        const map = data?.[ANTIGRAVITY_TOKEN_CACHE_KEY];
+        if (map && typeof map === 'object') {
+          const entry = (map as Record<string, unknown>)[fp];
+          if (
+            entry &&
+            typeof entry === 'object' &&
+            typeof (entry as AntigravityTokenCacheEntry).accessToken === 'string' &&
+            typeof (entry as AntigravityTokenCacheEntry).expiresAt === 'number'
+          ) {
+            return entry as AntigravityTokenCacheEntry;
+          }
+        }
+      } catch {
+        // 忽略缓存读取错误
+      }
+      return null;
+    },
+    setCachedAntigravityToken: async (
+      refreshToken: string,
+      entry: AntigravityTokenCacheEntry | null
+    ): Promise<void> => {
+      const fp = antigravityTokenFingerprint(refreshToken);
+      try {
+        const data = await chrome.storage.local.get(ANTIGRAVITY_TOKEN_CACHE_KEY);
+        const current =
+          data?.[ANTIGRAVITY_TOKEN_CACHE_KEY] &&
+          typeof data[ANTIGRAVITY_TOKEN_CACHE_KEY] === 'object'
+            ? { ...(data[ANTIGRAVITY_TOKEN_CACHE_KEY] as Record<string, AntigravityTokenCacheEntry>) }
+            : {};
+        if (!entry) {
+          delete current[fp];
+        } else {
+          current[fp] = entry;
+        }
+        await chrome.storage.local.set({ [ANTIGRAVITY_TOKEN_CACHE_KEY]: current });
+      } catch {
+        // 忽略缓存写入错误
+      }
+    },
+  };
+}
+
+function syncAiQuotaAlarm(): Promise<void> {
+  quotaAlarmSyncQueue = quotaAlarmSyncQueue
+    .catch(() => undefined)
+    .then(async () => {
+      const settings = await readAiQuotaSettingsFromStorage();
+      const enabledCount = settings.accounts.filter((a) => a.enabled).length;
+      if (settings.refreshMode === 'manual' || enabledCount === 0) {
+        await chrome.alarms.clear(AI_QUOTA_ALARM_NAME);
+        return;
+      }
+      const existing = await chrome.alarms.get(AI_QUOTA_ALARM_NAME);
+      if (!existing || existing.periodInMinutes !== settings.refreshIntervalMinutes) {
+        await chrome.alarms.create(AI_QUOTA_ALARM_NAME, {
+          periodInMinutes: settings.refreshIntervalMinutes,
+        });
+      }
+    });
+  return quotaAlarmSyncQueue;
+}
+
+async function refreshSingleQuotaAccount(account: AiQuotaAccountConfig): Promise<AiQuotaSnapshot> {
+  const deps = buildQuotaFetchDeps();
+  const snapshot = await fetchAiQuotaForAccount(account, deps);
+  const cache = await readAiQuotaCacheFromStorage();
+  await chrome.storage.local.set({
+    [AI_QUOTA_CACHE_KEY]: {
+      ...cache,
+      [account.id]: snapshot,
+    },
+  });
+  return snapshot;
+}
+
+function refreshAllQuotaAccounts(
+  overrideAccounts?: AiQuotaAccountConfig[]
+): Promise<AiQuotaCacheMap> {
+  if (quotaRefreshInFlight) {
+    return quotaRefreshInFlight;
+  }
+  quotaRefreshInFlight = (async () => {
+    const [settings, existingCache] = await Promise.all([
+      readAiQuotaSettingsFromStorage(),
+      readAiQuotaCacheFromStorage(),
+    ]);
+    const nextCache: AiQuotaCacheMap = { ...existingCache };
+    const sourceAccounts =
+      Array.isArray(overrideAccounts) && overrideAccounts.length > 0
+        ? overrideAccounts
+        : settings.accounts;
+    const enabledAccounts = sourceAccounts.filter((a) => a.enabled);
+    if (enabledAccounts.length === 0) {
+      return nextCache;
+    }
+
+    const deps = buildQuotaFetchDeps();
+    let writeChain: Promise<void> = Promise.resolve();
+    const publishSnapshot = (accountId: string, snap: AiQuotaSnapshot) => {
+      writeChain = writeChain
+        .catch(() => undefined)
+        .then(async () => {
+          nextCache[accountId] = snap;
+          await chrome.storage.local.set({ [AI_QUOTA_CACHE_KEY]: { ...nextCache } });
+        });
+      return writeChain;
+    };
+
+    await Promise.allSettled(
+      enabledAccounts.map(async (account) => {
+        const snap = await fetchAiQuotaForAccount(account, deps);
+        await publishSnapshot(account.id, snap);
+      })
+    );
+    await writeChain;
+    return nextCache;
+  })().finally(() => {
+    quotaRefreshInFlight = null;
+  });
+  return quotaRefreshInFlight;
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   ensureHabitAlarm();
+  void syncAiQuotaAlarm();
 });
 
 chrome.runtime.onStartup.addListener(() => {
   ensureHabitAlarm();
+  void syncAiQuotaAlarm();
+});
+
+void syncAiQuotaAlarm().catch(() => {});
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === 'local' && changes[STORAGE_KEY]) {
+    void syncAiQuotaAlarm();
+  }
 });
 
 async function blobToPngDataUrl(blob: Blob): Promise<string> {
@@ -119,6 +330,17 @@ function parseTodoTargetMs(todo: TodoItem, now: Date): { targetMs: number; timeP
 }
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === AI_QUOTA_ALARM_NAME) {
+    try {
+      const settings = await readAiQuotaSettingsFromStorage();
+      if (settings.refreshMode !== 'manual') {
+        await refreshAllQuotaAccounts();
+      }
+    } catch (err) {
+      console.error('[TabOS] AI Quota alarm error:', err);
+    }
+    return;
+  }
   if (alarm.name !== HABIT_ALARM_NAME) return;
   try {
     const granted = await new Promise<boolean>((resolve) => {
@@ -382,6 +604,56 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
     })();
     return false;
+  }
+
+  if (message?.action === 'sync_ai_quota_alarm') {
+    void syncAiQuotaAlarm()
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
+  if (message?.action === 'refresh_ai_quota') {
+    const overrideAccounts = Array.isArray(message?.accounts)
+      ? (message.accounts as AiQuotaAccountConfig[])
+      : undefined;
+    void refreshAllQuotaAccounts(overrideAccounts)
+      .then((cache) => sendResponse({ ok: true, cache }))
+      .catch((err) =>
+        sendResponse({
+          ok: false,
+          error: err instanceof Error ? err.message : 'refresh_failed',
+        })
+      );
+    return true;
+  }
+
+  if (message?.action === 'refresh_ai_quota_account') {
+    void (async () => {
+      try {
+        const passed = message?.account as AiQuotaAccountConfig | undefined;
+        let target: AiQuotaAccountConfig | undefined =
+          passed && typeof passed.id === 'string' && typeof passed.providerId === 'string'
+            ? passed
+            : undefined;
+        if (!target && typeof message?.accountId === 'string') {
+          const settings = await readAiQuotaSettingsFromStorage();
+          target = settings.accounts.find((a) => a.id === message.accountId);
+        }
+        if (!target) {
+          sendResponse({ ok: false, error: 'account_not_found' });
+          return;
+        }
+        const snapshot = await refreshSingleQuotaAccount(target);
+        sendResponse({ ok: true, snapshot });
+      } catch (err) {
+        sendResponse({
+          ok: false,
+          error: err instanceof Error ? err.message : 'refresh_failed',
+        });
+      }
+    })();
+    return true;
   }
 
   if (message?.action === 'fetch_bing_wallpapers') {

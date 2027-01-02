@@ -3,7 +3,7 @@ import {
   PanelLeft,
   Settings,
 } from 'lucide-react';
-import { MAC_APP_WINDOW_SIZE_CLASS, MacWindowCornerControls } from '../ui/Modal';
+import { MacWindowCornerControls, MacWindowShell } from '../ui/Modal';
 import { Tooltip } from '../ui/Tooltip';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { useGenieWindowBinding } from '../../hooks/motion/useGenieWindowBinding';
@@ -264,20 +264,11 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     onClose,
     fullscreen: session.isFullscreen,
     skipEnterAnimation,
-    offsetDamp: 0.24,
-    initialScale: 0.91,
-    response: 0.28,
-    dampingRatio: 1.0,
-    exitDurationMs: 190,
-    animateBackdropOpacity: false,
   });
 
   const {
-    isDormantMinimized,
     hiddenForGenieRef,
     handleMinimizeClick,
-    genieBackdropClassName,
-    genieDialogClassName,
   } = useGenieWindowBinding({
     open,
     minimized,
@@ -370,25 +361,47 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   if (!open && !minimized) return null;
 
   return (
-    <div
-      ref={backdropRef}
-      aria-hidden={isDormantMinimized || undefined}
-      inert={isDormantMinimized ? true : undefined}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#1c1c20]/34 backdrop-blur-[10px] ${
-        session.isFullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) requestClose();
-      }}
+    <MacWindowShell
+      open={open}
+      minimized={minimized}
+      fullscreen={session.isFullscreen}
+      hiddenForGenie={hiddenForGenie}
+      isClosing={isClosing}
+      dialogRef={dialogRef}
+      backdropRef={backdropRef}
+      onBackdropDismiss={requestClose}
+      theme={isDark ? 'dark' : 'light'}
+      backdropClassName="bg-[#1c1c20]/34 backdrop-blur-[10px]"
+      dialogClassName=""
+      afterDialog={
+        open ? (
+          <AiAssistantMenus
+            isDark={isDark}
+            t={t}
+            textSubtle={textSubtle}
+            msgContextMenu={menus.msgContextMenu}
+            setMsgContextMenu={menus.setMsgContextMenu}
+            messagesRef={messagesRef}
+            handleCopyMessage={menus.handleCopyMessage}
+            handleRegenerate={session.handleRegenerate}
+            composerContextMenu={menus.composerContextMenu}
+            setComposerContextMenu={menus.setComposerContextMenu}
+            inputValueRef={session.inputValueRef}
+            inputRef={session.inputRef}
+            draftDirtyRef={session.draftDirtyRef}
+            setInput={session.setInput}
+            canSwitchModel={canSwitchModel}
+            modelMenuAnchor={menus.modelMenuAnchor}
+            setModelMenuAnchor={menus.setModelMenuAnchor}
+            usableModelConfigs={usableModelConfigs}
+            activeModelConfig={activeModelConfig}
+            activeConfigId={activeConfigId}
+            handleSelectModelConfig={menus.handleSelectModelConfig}
+            onOpenAiSettings={onOpenAiSettings}
+          />
+        ) : null
+      }
     >
-      <div
-        ref={dialogRef}
-        className={`flex will-change-transform ${genieDialogClassName} ${
-          session.isFullscreen
-            ? 'h-screen w-screen'
-            : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]`
-        }`}
-      >
         <div
           ref={surfaceRef}
           data-theme={isDark ? 'dark' : 'light'}
@@ -650,36 +663,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
             primaryBtnClass={primaryBtnClass}
             t={t}
           />
+          </div>
         </div>
-      </div>
-
-      {open && (
-        <AiAssistantMenus
-          isDark={isDark}
-          t={t}
-          textSubtle={textSubtle}
-          msgContextMenu={menus.msgContextMenu}
-          setMsgContextMenu={menus.setMsgContextMenu}
-          messagesRef={messagesRef}
-          handleCopyMessage={menus.handleCopyMessage}
-          handleRegenerate={session.handleRegenerate}
-          composerContextMenu={menus.composerContextMenu}
-          setComposerContextMenu={menus.setComposerContextMenu}
-          inputValueRef={session.inputValueRef}
-          inputRef={session.inputRef}
-          draftDirtyRef={session.draftDirtyRef}
-          setInput={session.setInput}
-          canSwitchModel={canSwitchModel}
-          modelMenuAnchor={menus.modelMenuAnchor}
-          setModelMenuAnchor={menus.setModelMenuAnchor}
-          usableModelConfigs={usableModelConfigs}
-          activeModelConfig={activeModelConfig}
-          activeConfigId={activeConfigId}
-          handleSelectModelConfig={menus.handleSelectModelConfig}
-          onOpenAiSettings={onOpenAiSettings}
-        />
-      )}
-        </div>
-      </div>
+    </MacWindowShell>
   );
 };

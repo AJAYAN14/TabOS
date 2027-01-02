@@ -174,6 +174,8 @@ export function createSettingsSlice(
           notes: s.notes,
           noteFolders: s.noteFolders,
           habits: s.habits,
+          countdownItems: s.countdownItems,
+          financeLoans: s.financeLoans,
           calendars: s.calendars,
           calendarEvents: s.calendarEvents,
           calendarPrefs: s.calendarPrefs,

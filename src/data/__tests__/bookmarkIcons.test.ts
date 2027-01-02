@@ -17,6 +17,14 @@ const allBookmarkAssetPaths = new Set(
   ).map((filePath) => filePath.split('/').pop() ?? filePath)
 );
 
+const allWidgetSvgAssetPaths = new Set(
+  Object.keys(
+    import.meta.glob('../../../public/static/svg/widgets/*.svg', {
+      eager: false,
+    })
+  ).map((filePath) => filePath.split('/').pop() ?? filePath)
+);
+
 const svgEntries = Object.entries(svgModules).map(([filePath, content]) => ({
   fileName: filePath.split('/').pop() ?? filePath,
   content,
@@ -218,8 +226,12 @@ describe('regional default screens and dock presets', () => {
     ];
     const missing: string[] = [];
     for (const bm of bookmarks) {
-      const m = bm.icon?.match(/^\.\/static\/images\/bookmarks\/(.+)$/);
-      if (!m || !allBookmarkAssetPaths.has(m[1])) {
+      const bookmarkMatch = bm.icon?.match(/^\.\/static\/images\/bookmarks\/(.+)$/);
+      const widgetSvgMatch = bm.icon?.match(/^\.\/static\/svg\/widgets\/(.+)$/);
+      const exists =
+        (bookmarkMatch && allBookmarkAssetPaths.has(bookmarkMatch[1])) ||
+        (widgetSvgMatch && allWidgetSvgAssetPaths.has(widgetSvgMatch[1]));
+      if (!exists) {
         missing.push(`${bm.title} -> ${bm.icon ?? '<empty>'}`);
       }
     }

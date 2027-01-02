@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import { Flame, Settings, Timer } from 'lucide-react';
+import { Flame, Gauge, Landmark, Settings, Timer } from 'lucide-react';
 import { useAppStore } from './store/useAppStore';
 import { useToastStore } from './store/useToastStore';
 import { useUpdateStore } from './store/useUpdateStore';
@@ -91,6 +91,7 @@ import type {
   ClockData,
   CountdownWidgetData,
   FolderData,
+  MailWidgetData,
   NotepadWidgetData,
   RssWidgetData,
   ScreenItem,
@@ -179,39 +180,67 @@ import { BookmarkFolderModal } from './components/modals/BookmarkFolderModal';
 import { WidgetStackModal } from './components/modals/WidgetStackModal';
 import { WidgetAppearanceModal } from './components/modals/WidgetAppearanceModal';
 
-const SettingsModal = lazy(() =>
-  import('./components/modals/SettingsModal').then((m) => ({ default: m.SettingsModal }))
-);
-const OnboardingFlow = lazy(() =>
-  import('./components/onboarding/OnboardingFlow').then((m) => ({ default: m.OnboardingFlow }))
-);
-const TodoModal = lazy(() =>
-  import('./components/modals/TodoModal').then((m) => ({ default: m.TodoModal }))
-);
-const NotepadModal = lazy(() =>
-  import('./components/modals/NotepadModal').then((m) => ({ default: m.NotepadModal }))
-);
-const HabitsModal = lazy(() =>
-  import('./components/modals/HabitsModal').then((m) => ({ default: m.HabitsModal }))
-);
-const CountdownModal = lazy(() =>
-  import('./components/modals/CountdownModal').then((m) => ({ default: m.CountdownModal }))
-);
-const WeatherModal = lazy(() =>
-  import('./components/modals/WeatherModal').then((m) => ({ default: m.WeatherModal }))
-);
-const CalendarModal = lazy(() =>
-  import('./components/modals/CalendarModal').then((m) => ({ default: m.CalendarModal }))
-);
-const TranslateModal = lazy(() =>
-  import('./components/modals/TranslateModal').then((m) => ({ default: m.TranslateModal }))
-);
-const AiAssistantModal = lazy(() =>
-  import('./components/modals/AiAssistantModal').then((m) => ({ default: m.AiAssistantModal }))
-);
-const CalculatorModal = lazy(() =>
-  import('./components/modals/CalculatorModal').then((m) => ({ default: m.CalculatorModal }))
-);
+const loadSettingsModal = () =>
+  import('./components/modals/SettingsModal').then((m) => ({ default: m.SettingsModal }));
+const loadOnboardingFlow = () =>
+  import('./components/onboarding/OnboardingFlow').then((m) => ({ default: m.OnboardingFlow }));
+const loadTodoModal = () =>
+  import('./components/modals/TodoModal').then((m) => ({ default: m.TodoModal }));
+const loadNotepadModal = () =>
+  import('./components/modals/NotepadModal').then((m) => ({ default: m.NotepadModal }));
+const loadHabitsModal = () =>
+  import('./components/modals/HabitsModal').then((m) => ({ default: m.HabitsModal }));
+const loadCountdownModal = () =>
+  import('./components/modals/CountdownModal').then((m) => ({ default: m.CountdownModal }));
+const loadWeatherModal = () =>
+  import('./components/modals/WeatherModal').then((m) => ({ default: m.WeatherModal }));
+const loadCalendarModal = () =>
+  import('./components/modals/CalendarModal').then((m) => ({ default: m.CalendarModal }));
+const loadTranslateModal = () =>
+  import('./components/modals/TranslateModal').then((m) => ({ default: m.TranslateModal }));
+const loadAiAssistantModal = () =>
+  import('./components/modals/AiAssistantModal').then((m) => ({ default: m.AiAssistantModal }));
+const loadCalculatorModal = () =>
+  import('./components/modals/CalculatorModal').then((m) => ({ default: m.CalculatorModal }));
+const loadFinanceModal = () =>
+  import('./components/modals/FinanceModal').then((m) => ({ default: m.FinanceModal }));
+const loadAiQuotaModal = () =>
+  import('./components/modals/AiQuotaModal').then((m) => ({ default: m.AiQuotaModal }));
+const loadMailModal = () =>
+  import('./components/modals/MailModal').then((m) => ({ default: m.MailModal }));
+
+const SettingsModal = lazy(loadSettingsModal);
+const OnboardingFlow = lazy(loadOnboardingFlow);
+const TodoModal = lazy(loadTodoModal);
+const NotepadModal = lazy(loadNotepadModal);
+const HabitsModal = lazy(loadHabitsModal);
+const CountdownModal = lazy(loadCountdownModal);
+const WeatherModal = lazy(loadWeatherModal);
+const CalendarModal = lazy(loadCalendarModal);
+const TranslateModal = lazy(loadTranslateModal);
+const AiAssistantModal = lazy(loadAiAssistantModal);
+const CalculatorModal = lazy(loadCalculatorModal);
+const FinanceModal = lazy(loadFinanceModal);
+const AiQuotaModal = lazy(loadAiQuotaModal);
+const MailModal = lazy(loadMailModal);
+
+const IDLE_MODAL_PRELOADERS: ReadonlyArray<() => Promise<unknown>> = [
+  loadCalendarModal,
+  loadWeatherModal,
+  loadTodoModal,
+  loadNotepadModal,
+  loadSettingsModal,
+  loadCalculatorModal,
+  loadCountdownModal,
+  loadHabitsModal,
+  loadTranslateModal,
+  loadAiAssistantModal,
+  loadMailModal,
+  loadFinanceModal,
+  loadAiQuotaModal,
+];
+import { FinanceWidget } from './components/widgets/FinanceWidget';
+import { AiQuotaWidget } from './components/widgets/AiQuotaWidget';
 import { HistoryWidget } from './components/widgets/HistoryWidget';
 import { ScreenTimeWidget } from './components/widgets/ScreenTimeWidget';
 import { SystemMonitorWidget } from './components/widgets/SystemMonitorWidget';
@@ -220,7 +249,8 @@ import { RssWidget } from './components/widgets/RssWidget';
 import { BookmarkFolderWidget } from './components/widgets/BookmarkFolderWidget';
 import { DownloadsWidget } from './components/widgets/DownloadsWidget';
 import { TranslateWidget } from './components/widgets/TranslateWidget';
-import { MailWidget } from './components/widgets/MailWidget';
+import { MailWidget, type MailWidgetOpenTarget } from './components/widgets/MailWidget';
+import type { MailFocusRequest } from './components/modals/mail/mailModalTypes';
 import { AiAssistantWidget } from './components/widgets/AiAssistantWidget';
 import { WidgetStack } from './components/widgets/WidgetStack';
 
@@ -266,6 +296,43 @@ export const App: React.FC = () => {
     document.title = t.appDocumentTitle;
     document.documentElement.lang = settings.lang;
   }, [settings.lang, t.appDocumentTitle]);
+
+  useEffect(() => {
+    if (!hydrated || typeof window === 'undefined') return;
+    let cancelled = false;
+    let cursor = 0;
+    let timerId: number | null = null;
+    let idleId: number | null = null;
+
+    const scheduleNextSlice = () => {
+      if (cancelled || cursor >= IDLE_MODAL_PRELOADERS.length) return;
+      const runSlice = () => {
+        idleId = null;
+        if (cancelled) return;
+        const batchEnd = Math.min(cursor + 2, IDLE_MODAL_PRELOADERS.length);
+        while (cursor < batchEnd) {
+          const loader = IDLE_MODAL_PRELOADERS[cursor];
+          cursor += 1;
+          void loader().catch(() => {});
+        }
+        scheduleNextSlice();
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(runSlice, { timeout: 1200 });
+      } else {
+        timerId = window.setTimeout(runSlice, 80);
+      }
+    };
+
+    timerId = window.setTimeout(scheduleNextSlice, 260);
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
+    };
+  }, [hydrated]);
   const openModalCount = useAppStore((s) => s.openModalCount);
   const commitGridLayout = useAppStore((s) => s.commitGridLayout);
   const mergeBookmarkIntoTarget = useAppStore((s) => s.mergeBookmarkIntoTarget);
@@ -553,6 +620,59 @@ export const App: React.FC = () => {
     openGenieWindow('habits');
   }, [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]);
 
+  const openFinance = useCallback(() => {
+    if (isGenieBusy()) return;
+    if (getGeniePhase('finance') === 'minimized') {
+      restoreGenieWindow('finance');
+      return;
+    }
+    openGenieWindow('finance');
+  }, [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]);
+
+  const openAiQuota = useCallback(() => {
+    if (isGenieBusy()) return;
+    if (getGeniePhase('ai-quota') === 'minimized') {
+      restoreGenieWindow('ai-quota');
+      return;
+    }
+    openGenieWindow('ai-quota');
+  }, [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]);
+
+  const [mailFocusRequest, setMailFocusRequest] = useState<MailFocusRequest | null>(null);
+  const [activeMailWidget, setActiveMailWidget] = useState<WidgetTargetRef | null>(null);
+  const consumeMailFocusRequest = useCallback(() => setMailFocusRequest(null), []);
+
+  const openMail = useCallback(
+    (
+      targetRef: WidgetTargetRef | null,
+      target?: MailWidgetOpenTarget & { composeNew?: boolean }
+    ) => {
+      if (isGenieBusy()) return;
+      setActiveMailWidget(targetRef);
+      if (target) {
+        setMailFocusRequest({
+          nonce: Date.now(),
+          provider: target.provider,
+          filter: target.filter,
+          focusMessage: target.focusMessage,
+          composeNew: target.composeNew,
+        });
+      }
+      if (getGeniePhase('mail') === 'minimized') {
+        restoreGenieWindow('mail', null, target ? { forceRecapture: true } : undefined);
+        return;
+      }
+      openGenieWindow('mail');
+    },
+    [getGeniePhase, isGenieBusy, openGenieWindow, restoreGenieWindow]
+  );
+
+  useEffect(() => {
+    const handleOpenMailApp = () => openMail(null);
+    window.addEventListener('tabos:open-mail', handleOpenMailApp);
+    return () => window.removeEventListener('tabos:open-mail', handleOpenMailApp);
+  }, [openMail]);
+
   const openCountdown = useCallback(
     (targetRef: WidgetTargetRef) => {
       if (isGenieBusy()) return;
@@ -821,6 +941,51 @@ export const App: React.FC = () => {
             alt=""
             draggable={false}
             className="h-full w-full overflow-hidden rounded-[25.6%] bg-[#141414] object-cover"
+          />
+        ),
+      },
+      finance: {
+        label: t.financeWidget,
+        badgeIcon: (
+          <span className="flex h-full w-full items-center justify-center bg-[#16a34a] text-white">
+            <Landmark className="h-[60%] w-[60%]" strokeWidth={2.2} />
+          </span>
+        ),
+        fallbackIcon: (
+          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] bg-[#16a34a] text-white">
+            <Landmark className="h-[48%] w-[48%]" strokeWidth={2.1} />
+          </span>
+        ),
+      },
+      'ai-quota': {
+        label: t.aiQuotaWidget,
+        badgeIcon: (
+          <span className="flex h-full w-full items-center justify-center bg-[#007aff] text-white">
+            <Gauge className="h-[60%] w-[60%]" strokeWidth={2.2} />
+          </span>
+        ),
+        fallbackIcon: (
+          <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-[25.6%] bg-[#007aff] text-white">
+            <Gauge className="h-[48%] w-[48%]" strokeWidth={2.1} />
+          </span>
+        ),
+      },
+      mail: {
+        label: t.mailAppTitle,
+        badgeIcon: (
+          <img
+            src="./static/svg/widgets/mail.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full bg-[#0a7bf5] object-cover"
+          />
+        ),
+        fallbackIcon: (
+          <img
+            src="./static/svg/widgets/mail.svg"
+            alt=""
+            draggable={false}
+            className="h-full w-full overflow-hidden rounded-[25.6%] bg-[#0a7bf5] object-cover"
           />
         ),
       },
@@ -1555,6 +1720,30 @@ export const App: React.FC = () => {
               }}
             />
           );
+        case 'finance':
+          return (
+            <FinanceWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onUpdate={patchSelf}
+              onOpenModal={() => {
+                if (!editMode) openFinance();
+              }}
+            />
+          );
+        case 'ai-quota':
+          return (
+            <AiQuotaWidget
+              data={widgetData}
+              widthCells={widthCells}
+              heightCells={heightCells}
+              onUpdate={patchSelf}
+              onOpenModal={() => {
+                if (!editMode) openAiQuota();
+              }}
+            />
+          );
         case 'rss':
           return (
             <RssWidget
@@ -1635,6 +1824,9 @@ export const App: React.FC = () => {
               widthCells={widthCells}
               heightCells={heightCells}
               onUpdate={patchSelf}
+              onOpenModal={(target) => {
+                if (!editMode) openMail(targetRef, target ?? {});
+              }}
               onOpenMailSettings={() => {
                 if (!editMode) openSettings('mail');
               }}
@@ -1704,6 +1896,7 @@ export const App: React.FC = () => {
       openFolderState?.id,
       openFolderState?.location,
       openHabits,
+      openMail,
       openNotepad,
       openSettings,
       openTodo,
@@ -1793,6 +1986,14 @@ export const App: React.FC = () => {
   const countdownGenie = getGenieWindowProps('countdown');
   const calculatorGenie = getGenieWindowProps('calculator');
   const translateGenie = getGenieWindowProps('translate');
+  const financeGenie = getGenieWindowProps('finance');
+  const aiQuotaGenie = getGenieWindowProps('ai-quota');
+  const mailGenie = getGenieWindowProps('mail');
+  const liveMailData = resolveTargetWidgetData<MailWidgetData>(
+    screens,
+    activeMailWidget,
+    'mail'
+  );
   const settingsGenie = getGenieWindowProps('settings');
   const aiGenie = getGenieWindowProps('ai-assistant');
 
@@ -2513,6 +2714,50 @@ export const App: React.FC = () => {
           onClose={habitsGenie.onClose}
         />
       )}
+      {financeGenie.mounted && (
+        <FinanceModal
+          open={financeGenie.open}
+          minimized={financeGenie.minimized}
+          onMinimizeWindow={financeGenie.onMinimizeWindow}
+          dialogElementRef={financeGenie.dialogElementRef}
+          backdropElementRef={financeGenie.backdropElementRef}
+          hiddenForGenie={financeGenie.hiddenForGenie}
+          skipEnterAnimation={financeGenie.skipEnterAnimation}
+          onClose={financeGenie.onClose}
+        />
+      )}
+      {mailGenie.mounted && (
+        <MailModal
+          open={mailGenie.open}
+          minimized={mailGenie.minimized}
+          onMinimizeWindow={mailGenie.onMinimizeWindow}
+          dialogElementRef={mailGenie.dialogElementRef}
+          backdropElementRef={mailGenie.backdropElementRef}
+          hiddenForGenie={mailGenie.hiddenForGenie}
+          skipEnterAnimation={mailGenie.skipEnterAnimation}
+          focusRequest={mailFocusRequest}
+          onConsumeFocusRequest={consumeMailFocusRequest}
+          widgetData={liveMailData}
+          onOpenMailSettings={() => openSettings('mail')}
+          onClose={() => {
+            setActiveMailWidget(null);
+            setMailFocusRequest(null);
+            mailGenie.onClose();
+          }}
+        />
+      )}
+      {aiQuotaGenie.mounted && (
+        <AiQuotaModal
+          open={aiQuotaGenie.open}
+          minimized={aiQuotaGenie.minimized}
+          onMinimizeWindow={aiQuotaGenie.onMinimizeWindow}
+          dialogElementRef={aiQuotaGenie.dialogElementRef}
+          backdropElementRef={aiQuotaGenie.backdropElementRef}
+          hiddenForGenie={aiQuotaGenie.hiddenForGenie}
+          skipEnterAnimation={aiQuotaGenie.skipEnterAnimation}
+          onClose={aiQuotaGenie.onClose}
+        />
+      )}
       {countdownGenie.mounted && (
         <CountdownModal
           open={countdownGenie.open}
@@ -3080,6 +3325,9 @@ export const App: React.FC = () => {
         onOpenHabits={() => openHabits()}
         onOpenAiChat={(sessionId) => openAiAssistant(undefined, { sessionId })}
         onOpenWeather={() => openWeather(null)}
+        onOpenMail={(target) =>
+          openMail(null, { provider: 'all', focusMessage: target })
+        }
         onClose={() => {
           setDesktopSearchClosing(false);
           setDesktopSearchOpen(false);

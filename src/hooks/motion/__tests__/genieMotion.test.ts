@@ -4,6 +4,10 @@ import {
   type WindowEnterStyleTarget,
 } from '../useMacWindowMotion';
 import {
+  computeLaunchVelocity,
+  sampleAnalyticSpring,
+} from '../../../utils/spring';
+import {
   buildSnapshotSvgMarkup,
   computeGenieLayerBounds,
   computeGenieShadowParams,
@@ -84,11 +88,57 @@ describe('prepareWindowEnterStyles', () => {
       visibility: 'hidden',
       transform: 'scale(0.8)',
     };
+    const contentStyle: WindowEnterStyleTarget = {
+      opacity: '0',
+    };
 
-    expect(() => prepareWindowEnterStyles(dialogStyle, null, true)).not.toThrow();
+    expect(() =>
+      prepareWindowEnterStyles(dialogStyle, null, true, contentStyle)
+    ).not.toThrow();
     expect(dialogStyle.opacity).toBe('0');
     expect(dialogStyle.visibility).toBe('hidden');
     expect(dialogStyle.transform).toBe('');
+    expect(contentStyle.opacity).toBe('0');
+  });
+
+  it('skipEnterAnimation 为 false 且传入 contentStyle 时同步清空内容层残留透明度', () => {
+    const dialogStyle: WindowEnterStyleTarget = {
+      opacity: '0',
+      visibility: 'hidden',
+    };
+    const contentStyle: WindowEnterStyleTarget = {
+      opacity: '0',
+    };
+
+    prepareWindowEnterStyles(dialogStyle, null, false, contentStyle);
+
+    expect(dialogStyle.opacity).toBe('');
+    expect(contentStyle.opacity).toBe('');
+  });
+});
+
+describe('窗口高速入场发射弹簧特性', () => {
+  it('注入发射初速度与亚像素收敛阈值后首帧快速推进、全程单调无过冲且在 250ms 内完成收敛', () => {
+    const response = 0.21;
+    const launchV = computeLaunchVelocity(0, 1, response, 0.85);
+    const spring = sampleAnalyticSpring(0, 1, launchV, {
+      response,
+      dampingRatio: 1.0,
+      precision: 0.0035,
+      velocityThreshold: 0.08,
+      maxDurationMs: 280,
+    });
+
+    expect(spring.values[0]).toBeCloseTo(0, 5);
+    expect(spring.values[1]).toBeGreaterThan(0.28);
+    expect(spring.durationMs).toBeLessThanOrEqual(250);
+    expect(spring.durationMs).toBeGreaterThanOrEqual(160);
+
+    for (let i = 1; i < spring.values.length; i += 1) {
+      expect(spring.values[i]).toBeGreaterThanOrEqual(spring.values[i - 1] - 1e-6);
+      expect(spring.values[i]).toBeLessThanOrEqual(1 + 1e-6);
+    }
+    expect(spring.values[spring.values.length - 1]).toBe(1);
   });
 });
 
@@ -426,6 +476,11 @@ describe('parseCssShadowValue', () => {
       blurCss: 58,
       offsetYCss: 26,
       rawAlpha: 0.32,
+    });
+    expect(parseCssShadowValue('0 24px 60px rgba(0, 0, 0, 0.34)')).toEqual({
+      blurCss: 60,
+      offsetYCss: 24,
+      rawAlpha: 0.34,
     });
     expect(
       parseCssShadowValue('drop-shadow(rgba(0, 0, 0, 0.34) 0px 24px 64px)')

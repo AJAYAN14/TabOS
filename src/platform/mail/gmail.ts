@@ -30,10 +30,95 @@ import {
 const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const MAX_BODY_CHARS = 4000;
 const MAIL_FETCH_TIMEOUT_MS = 20_000;
-const MAX_RETRY_ATTEMPTS = 2;
+const MAX_RETRY_ATTEMPTS = 3;
 const RETRY_BASE_DELAY_MS = 350;
 const MAX_RETRY_AFTER_MS = 5_000;
+const GMAIL_METADATA_CONCURRENCY = 5;
 const BASE64_CHUNK_SIZE = 0x8000;
+
+export function extractCleanMailApiError(rawText: string, fallbackStatus?: number): string {
+  const fallback = fallbackStatus ? `HTTP ${fallbackStatus}` : 'Mail API error';
+  const trimmed = rawText.trim();
+  if (!trimmed) return fallback;
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        error?:
+          | string
+          | {
+              code?: number | string;
+              message?: string;
+              status?: string;
+              errors?: Array<{ reason?: string; message?: string }>;
+            };
+        error_description?: string;
+        message?: string;
+      };
+      if (typeof parsed.error_description === 'string' && parsed.error_description.trim()) {
+        return parsed.error_description.trim().slice(0, 180);
+      }
+      if (typeof parsed.error === 'string' && parsed.error.trim()) {
+        return parsed.error.trim().slice(0, 180);
+      }
+      if (parsed.error && typeof parsed.error === 'object') {
+        const reason = parsed.error.errors?.[0]?.reason?.trim();
+        const msg = (
+          parsed.error.message ||
+          parsed.error.errors?.[0]?.message ||
+          parsed.error.status ||
+          ''
+        ).trim();
+        if (
+          reason === 'userRateLimitExceeded' ||
+          reason === 'rateLimitExceeded' ||
+          reason === 'concurrentLimitExceeded'
+        ) {
+          return msg ? `${msg} (${reason})` : `Rate limit exceeded (${reason})`;
+        }
+        if (msg) return msg.slice(0, 180);
+      }
+      if (typeof parsed.message === 'string' && parsed.message.trim()) {
+        return parsed.message.trim().slice(0, 180);
+      }
+    } catch {
+      // 非标准 JSON 走下方纯文本降级
+    }
+  }
+
+  const plain = trimmed
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!plain) return fallback;
+  return plain.length > 180 ? `${plain.slice(0, 180)}…` : plain;
+}
+
+export function isTransientRateLimit403(rawText: string): boolean {
+  if (!rawText) return false;
+  if (
+    /dailyLimitExceeded|insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient authentication scopes/i.test(
+      rawText
+    )
+  ) {
+    return false;
+  }
+  return /userRateLimitExceeded|rateLimitExceeded|concurrentLimitExceeded|backendError|User-rate limit exceeded/i.test(
+    rawText
+  );
+}
+
+function computeJitteredBackoffMs(attempt: number, retryAfterRaw: string | null): number {
+  const retryAfterSec = retryAfterRaw ? Number(retryAfterRaw) : NaN;
+  if (Number.isFinite(retryAfterSec) && retryAfterSec > 0) {
+    return Math.min(Math.round(retryAfterSec * 1000), MAX_RETRY_AFTER_MS);
+  }
+  const expCap = Math.min(RETRY_BASE_DELAY_MS * 2 ** attempt, MAX_RETRY_AFTER_MS);
+  const jitterFactor = 0.5 + Math.random() * 0.5;
+  return Math.max(80, Math.round(expCap * jitterFactor));
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
   const chunks: string[] = [];
@@ -68,7 +153,7 @@ export async function fetchMailApi(
       }
       if (isIdempotent && attempt < MAX_RETRY_ATTEMPTS) {
         await new Promise((resolve) =>
-          setTimeout(resolve, RETRY_BASE_DELAY_MS * 2 ** attempt)
+          setTimeout(resolve, computeJitteredBackoffMs(attempt, null))
         );
         continue;
       }
@@ -80,20 +165,33 @@ export async function fetchMailApi(
     }
     clearTimeout(timer);
 
-    const shouldRetryStatus =
+    const shouldRetryDirectStatus =
       response.status === 429 ||
       (isIdempotent &&
-        (response.status === 502 || response.status === 503 || response.status === 504));
-    if (shouldRetryStatus && attempt < MAX_RETRY_ATTEMPTS) {
+        (response.status === 500 ||
+          response.status === 502 ||
+          response.status === 503 ||
+          response.status === 504));
+    if (shouldRetryDirectStatus && attempt < MAX_RETRY_ATTEMPTS) {
       response.body?.cancel().catch(() => {});
-      const retryAfterRaw = response.headers.get('Retry-After');
-      const retryAfterSec = retryAfterRaw ? Number(retryAfterRaw) : NaN;
-      const delayMs =
-        Number.isFinite(retryAfterSec) && retryAfterSec > 0
-          ? Math.min(retryAfterSec * 1000, MAX_RETRY_AFTER_MS)
-          : RETRY_BASE_DELAY_MS * 2 ** attempt;
+      const delayMs = computeJitteredBackoffMs(attempt, response.headers.get('Retry-After'));
       await new Promise((resolve) => setTimeout(resolve, delayMs));
       continue;
+    }
+
+    // Gmail API 对每用户秒级突发配额超限常返回 HTTP 403 userRateLimitExceeded
+    if (response.status === 403 && attempt < MAX_RETRY_ATTEMPTS) {
+      const errBodyText = await response.text().catch(() => '');
+      if (isTransientRateLimit403(errBodyText)) {
+        const delayMs = computeJitteredBackoffMs(attempt, response.headers.get('Retry-After'));
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+      return new Response(errBodyText, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
     }
 
     return response;
@@ -244,6 +342,7 @@ function mapGmailSummary(msg: GmailMessageResource): MailMessageSummary | null {
     ? Number.parseInt(msg.internalDate, 10)
     : Date.parse(rawDate) || Date.now();
   const safeTimestamp = Number.isFinite(timestamp) ? timestamp : Date.now();
+  const isStarred = Array.isArray(msg.labelIds) && msg.labelIds.includes('STARRED');
   return {
     id: msg.id,
     provider: 'gmail',
@@ -255,6 +354,7 @@ function mapGmailSummary(msg: GmailMessageResource): MailMessageSummary | null {
     date: rawDate || new Date(safeTimestamp).toISOString(),
     timestamp: safeTimestamp,
     unread: Array.isArray(msg.labelIds) && msg.labelIds.includes('UNREAD'),
+    ...(isStarred ? { starred: true } : {}),
     webUrl: `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(msg.id)}`,
   };
 }
@@ -299,7 +399,7 @@ async function gmailFetch<T>(
     }
     throw new MailServiceError(
       'API_ERROR',
-      errText || `Gmail API HTTP ${response.status}`,
+      extractCleanMailApiError(errText, response.status),
       { provider: 'gmail', status: response.status }
     );
   }
@@ -415,19 +515,30 @@ export async function listGmailMessages(
   const refs = listData.messages ?? [];
   if (refs.length === 0) return [];
 
-  const details = await Promise.all(
-    refs
-      .filter((ref): ref is { id: string } => typeof ref.id === 'string' && ref.id.length > 0)
-      .map(async (ref) => {
+  const validRefs = refs.filter(
+    (ref): ref is { id: string } => typeof ref.id === 'string' && ref.id.length > 0
+  );
+  if (validRefs.length === 0) return [];
+
+  const details: GmailMessageResource[] = new Array(validRefs.length);
+  let nextIdx = 0;
+  const workerCount = Math.min(GMAIL_METADATA_CONCURRENCY, validRefs.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIdx < validRefs.length) {
+        const currentIdx = nextIdx;
+        nextIdx += 1;
+        const ref = validRefs[currentIdx];
         const metaParams = new URLSearchParams({ format: 'metadata' });
         metaParams.append('metadataHeaders', 'Subject');
         metaParams.append('metadataHeaders', 'From');
         metaParams.append('metadataHeaders', 'Date');
-        return gmailFetch<GmailMessageResource>(
+        details[currentIdx] = await gmailFetch<GmailMessageResource>(
           accessToken,
           `/messages/${encodeURIComponent(ref.id)}?${metaParams.toString()}`
         );
-      })
+      }
+    })
   );
 
   return details

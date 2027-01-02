@@ -44,11 +44,13 @@ const GALLERY_WIDGET_LIST: GalleryWidgetMeta[] = [
   { key: 'translate', keywords: 'translate language dict 翻译 译文 英语 中文' },
   { key: 'mail', keywords: 'mail email inbox gmail outlook 邮件 邮箱 收件箱 未读' },
   { key: 'ai', keywords: 'ai assistant chat command 助手 对话 指令 日程 待办 便签 习惯' },
+  { key: 'ai-quota', keywords: 'ai quota usage limit claude codex cursor gemini deepseek openrouter kimi minimax 额度 用量 余额 监控 套餐' },
   { key: 'history', keywords: 'history visit 历史 记录' },
   { key: 'bookmarks-folder', keywords: 'bookmark folder 书签 文件夹' },
   { key: 'screen-time', keywords: 'screen time activity 屏幕使用 统计' },
   { key: 'system-monitor', keywords: 'system monitor cpu memory storage battery 系统 监控 性能 内存 处理器 电池 磁盘' },
   { key: 'downloads', keywords: 'download file 下载 文件' },
+  { key: 'finance', keywords: 'finance loan student bill repay 财务 贷款 助学贷款 还款 账单 记账' },
 ];
 
 interface DragState {
@@ -384,11 +386,13 @@ export const WidgetGalleryPanel: React.FC<WidgetGalleryPanelProps> = ({
       translate: t.translateWidget,
       mail: t.mailWidget,
       ai: t.aiWidget,
+      'ai-quota': t.aiQuotaWidget,
       history: t.historyWidget,
       'bookmarks-folder': t.bookmarksFolderWidget,
       'screen-time': t.screenTimeWidget,
       'system-monitor': t.systemMonitorWidget,
       downloads: t.downloadsWidget,
+      finance: t.financeWidget,
       stack: t.stackWidget,
     }),
     [t]

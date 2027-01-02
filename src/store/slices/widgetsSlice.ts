@@ -1,4 +1,5 @@
 import type {
+  AiQuotaAccountConfig,
   CalendarColorId,
   CalendarEvent,
   CalendarGroup,
@@ -19,6 +20,11 @@ import {
   resolveRepeatAnchorDay,
   TODO_LIST_ICONS,
 } from '../../engine/todo';
+import {
+  AI_QUOTA_MAX_INTERVAL_MINUTES,
+  AI_QUOTA_MIN_INTERVAL_MINUTES,
+  createDefaultAiQuotaSettings,
+} from '../../engine/aiQuota';
 import {
   DEFAULT_NOTE_FOLDER_ID,
   MAX_SEARCH_HISTORY,
@@ -704,6 +710,63 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         return { habits: [...s.habits, ...toAdd] };
       }),
 
+    addFinanceLoan: (loan) => {
+      const id = uid('loan');
+      const now = Date.now();
+      commit((s) => ({
+        financeLoans: [
+          ...(Array.isArray(s.financeLoans) ? s.financeLoans : []),
+          {
+            ...loan,
+            id,
+            paidPeriodKeys: Array.isArray(loan.paidPeriodKeys) ? [...loan.paidPeriodKeys] : [],
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+      }));
+      return id;
+    },
+
+    updateFinanceLoan: (id, patch) =>
+      commit((s) => {
+        const now = Date.now();
+        const prev = Array.isArray(s.financeLoans) ? s.financeLoans : [];
+        return {
+          financeLoans: prev.map((item) =>
+            item.id === id ? { ...item, ...patch, updatedAt: now } : item
+          ),
+        };
+      }),
+
+    removeFinanceLoan: (id) =>
+      commit((s) => ({
+        financeLoans: (Array.isArray(s.financeLoans) ? s.financeLoans : []).filter(
+          (item) => item.id !== id
+        ),
+      })),
+
+    toggleFinanceLoanPeriodPaid: (id, periodKey) =>
+      commit((s) => {
+        const now = Date.now();
+        const prev = Array.isArray(s.financeLoans) ? s.financeLoans : [];
+        return {
+          financeLoans: prev.map((item) => {
+            if (item.id !== id) return item;
+            const current = Array.isArray(item.paidPeriodKeys) ? item.paidPeriodKeys : [];
+            const exists = current.includes(periodKey);
+            const nextKeys = exists
+              ? current.filter((k) => k !== periodKey)
+              : [...current, periodKey];
+            return {
+              ...item,
+              paidPeriodKeys: nextKeys,
+              updatedAt: now,
+            };
+          }),
+        };
+      }),
+
     addCountdownItem: (item) => {
       const title = item.title.trim();
       if (!title) return '';
@@ -1246,6 +1309,107 @@ export function createWidgetsSlice(commit: CommitFn): WidgetsSlice {
         const [moved] = next.splice(fromIdx, 1);
         next.splice(toIdx, 0, moved);
         return { worldClockCities: next };
+      }),
+
+    updateAiQuotaSettings: (patch) =>
+      commit((s) => {
+        const current = s.aiQuota ?? createDefaultAiQuotaSettings();
+        const nextInterval =
+          patch.refreshIntervalMinutes !== undefined &&
+          Number.isFinite(patch.refreshIntervalMinutes)
+            ? Math.max(
+                AI_QUOTA_MIN_INTERVAL_MINUTES,
+                Math.min(
+                  AI_QUOTA_MAX_INTERVAL_MINUTES,
+                  Math.round(patch.refreshIntervalMinutes)
+                )
+              )
+            : current.refreshIntervalMinutes;
+        return {
+          aiQuota: {
+            ...current,
+            ...patch,
+            refreshIntervalMinutes: nextInterval,
+          },
+        };
+      }),
+
+    addAiQuotaAccount: (account) => {
+      const id = uid('aiq');
+      commit((s) => {
+        const current = s.aiQuota ?? createDefaultAiQuotaSettings();
+        const now = Date.now();
+        const nextOrder =
+          current.accounts.length > 0
+            ? Math.max(...current.accounts.map((a) => a.order)) + 1
+            : 0;
+        const created: AiQuotaAccountConfig = {
+          ...account,
+          id,
+          name: account.name.trim() || account.providerId,
+          order: nextOrder,
+          createdAt: now,
+          updatedAt: now,
+        };
+        return {
+          aiQuota: {
+            ...current,
+            accounts: [...current.accounts, created],
+          },
+        };
+      });
+      return id;
+    },
+
+    updateAiQuotaAccount: (id, patch) =>
+      commit((s) => {
+        const current = s.aiQuota ?? createDefaultAiQuotaSettings();
+        if (!current.accounts.some((a) => a.id === id)) return {};
+        const now = Date.now();
+        return {
+          aiQuota: {
+            ...current,
+            accounts: current.accounts.map((a) =>
+              a.id === id ? { ...a, ...patch, updatedAt: now } : a
+            ),
+          },
+        };
+      }),
+
+    removeAiQuotaAccount: (id) =>
+      commit((s) => {
+        const current = s.aiQuota ?? createDefaultAiQuotaSettings();
+        return {
+          aiQuota: {
+            ...current,
+            accounts: current.accounts
+              .filter((a) => a.id !== id)
+              .map((a, idx) => ({ ...a, order: idx })),
+          },
+        };
+      }),
+
+    reorderAiQuotaAccounts: (orderedIds) =>
+      commit((s) => {
+        const current = s.aiQuota ?? createDefaultAiQuotaSettings();
+        const byId = new Map(current.accounts.map((a) => [a.id, a]));
+        const next: AiQuotaAccountConfig[] = [];
+        for (const id of orderedIds) {
+          const item = byId.get(id);
+          if (item) {
+            next.push(item);
+            byId.delete(id);
+          }
+        }
+        for (const rest of byId.values()) {
+          next.push(rest);
+        }
+        return {
+          aiQuota: {
+            ...current,
+            accounts: next.map((a, idx) => ({ ...a, order: idx })),
+          },
+        };
       }),
   };
 }

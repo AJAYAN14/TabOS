@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronDown,
@@ -22,9 +21,9 @@ import { useSystemDark } from '../../hooks/useSystemDark';
 import { useMacWindowMotion } from '../../hooks/useMacWindowMotion';
 import { getViewportVminPx, useSquircle } from '../../hooks/useSquircle';
 import {
-  MAC_APP_WINDOW_SIZE_CLASS,
   MacSegmentedControl,
   MacWindowCornerControls,
+  MacWindowShell,
   macFieldClass,
 } from '../ui/Modal';
 import { CollapsibleSidebar } from '../ui/CollapsibleSidebar';
@@ -162,13 +161,6 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
     open,
     onClose,
     fullscreen,
-    offsetDamp: 0.24,
-    initialScale: 0.92,
-    response: 0.28,
-    dampingRatio: 1.0,
-    exitDurationMs: 190,
-    animateOpacity: false,
-    animateBackdropOpacity: false,
   });
 
   useEffect(() => {
@@ -363,29 +355,22 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
   const sidebarWidth = fullscreen ? '228px' : '212px';
   const displayTitle = (data.folderTitle || '').trim() || currentFolderTitle;
 
-  const modalNode = (
-    <div
-      ref={backdropRef}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-black/32 ${
-        fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''}`}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) requestClose();
-      }}
+  return (
+    <MacWindowShell
+      portal
+      open={open}
+      fullscreen={fullscreen}
+      isClosing={isClosing}
+      dialogRef={dialogRef}
+      backdropRef={backdropRef}
+      onBackdropDismiss={requestClose}
+      theme={systemDark ? 'dark' : 'light'}
+      backdropClassName="bg-black/32 backdrop-blur-[8px]"
+      dialogClassName=""
+      ariaLabel={t.bookmarksFolderConfig}
     >
-      <div
-        ref={dialogRef}
-        className={`flex will-change-transform ${
-          fullscreen
-            ? 'h-screen w-screen'
-            : `${MAC_APP_WINDOW_SIZE_CLASS} drop-shadow-[0_24px_64px_rgba(0,0,0,0.34)]`
-        }`}
-      >
         <div
           ref={surfaceRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label={t.bookmarksFolderConfig}
           data-theme={systemDark ? 'dark' : 'light'}
           style={{ fontFamily: MAC_SYSTEM_FONT }}
           className={`relative flex min-h-0 flex-1 overflow-hidden ${
@@ -952,9 +937,6 @@ export const BookmarkFolderModal: React.FC<BookmarkFolderModalProps> = ({
             </>
           )}
         </div>
-      </div>
-    </div>
+    </MacWindowShell>
   );
-
-  return createPortal(modalNode, document.body);
 };

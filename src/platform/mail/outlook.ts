@@ -1,4 +1,4 @@
-import { fetchMailApi, sanitizeMailBody } from './gmail';
+import { extractCleanMailApiError, fetchMailApi, sanitizeMailBody } from './gmail';
 import {
   MailServiceError,
   type MailAttachmentInput,
@@ -74,6 +74,7 @@ function mapOutlookSummary(msg: GraphMessage): MailMessageSummary | null {
   const fromName = sender?.name?.trim() || sender?.address?.trim() || 'Unknown';
   const rawDate = msg.receivedDateTime || '';
   const timestamp = Date.parse(rawDate) || Date.now();
+  const isStarred = msg.flag?.flagStatus === 'flagged';
   return {
     id: msg.id,
     provider: 'outlook',
@@ -85,6 +86,7 @@ function mapOutlookSummary(msg: GraphMessage): MailMessageSummary | null {
     date: rawDate || new Date(timestamp).toISOString(),
     timestamp,
     unread: msg.isRead === false,
+    ...(isStarred ? { starred: true } : {}),
     webUrl: msg.webLink || 'https://outlook.live.com/mail/0/',
   };
 }
@@ -117,7 +119,7 @@ async function graphFetch<T>(
     const errText = await response.text().catch(() => '');
     throw new MailServiceError(
       'API_ERROR',
-      errText || `Graph API HTTP ${response.status}`,
+      extractCleanMailApiError(errText, response.status),
       { provider: 'outlook', status: response.status }
     );
   }
@@ -135,7 +137,7 @@ export async function listOutlookMessages(
   const maxResults = Math.max(1, Math.min(30, options.maxResults ?? 15));
   const params = new URLSearchParams({
     $top: String(maxResults),
-    $select: 'id,conversationId,subject,bodyPreview,receivedDateTime,isRead,webLink,from',
+    $select: 'id,conversationId,subject,bodyPreview,receivedDateTime,isRead,flag,webLink,from',
     $orderby: 'receivedDateTime desc',
   });
   const searchTerms: string[] = [];

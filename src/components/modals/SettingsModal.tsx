@@ -32,7 +32,7 @@ import { MAC_ROUNDED_FONT, MAC_SYSTEM_FONT } from '../widgets/widgetTheme';
 import { getAccountAvatarInitialStyle } from '../../services/supabase/accountPreview';
 import { AccountAvatar, AccountAvatarSkeleton } from '../ui/AccountAvatar';
 import { GlassSurface } from '../ui/GlassSurface';
-import { MAC_APP_WINDOW_SIZE_CLASS, MacTrafficLights } from '../ui/Modal';
+import { MacTrafficLights, MacWindowShell } from '../ui/Modal';
 import { AppearancePane } from './settings/AppearancePane';
 import { WallpaperPane } from './settings/WallpaperPane';
 import { GeneralPane } from './settings/GeneralPane';
@@ -160,6 +160,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const wasMinimizedRef = useRef(false);
   const prevOpenRef = useRef(false);
   const sidebarBorderRef = useRef<HTMLDivElement | null>(null);
+  const glassContentRef = useRef<HTMLDivElement | null>(null);
   const initialTabRef = useRef(initialTab);
   initialTabRef.current = initialTab;
 
@@ -177,23 +178,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onClose,
     fullscreen,
     skipEnterAnimation,
-    offsetDamp: 0.24,
-    initialScale: 0.91,
-    response: 0.28,
-    dampingRatio: 1.0,
-    exitDurationMs: 190,
     animateOpacity: false,
-    animateBackdropOpacity: false,
+    contentRef: glassContentRef,
   });
 
   const {
-    isDormantMinimized,
     hiddenForGenieRef,
     minimizedRef,
     skipEnterAnimationRef,
     handleMinimizeClick,
-    genieBackdropClassName,
-    genieDialogClassName,
   } = useGenieWindowBinding({
     open,
     minimized,
@@ -538,62 +531,58 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const showHeaderTitle = hasOwnHero || contentScrolled;
 
   return (
-    <div
-      ref={backdropRef}
-      aria-hidden={isDormantMinimized || undefined}
-      inert={isDormantMinimized ? true : undefined}
-      className={`fixed inset-0 z-[10000] flex items-center justify-center bg-[#000000]/26 backdrop-blur-[8px] ${
-        fullscreen ? 'p-0' : 'p-4'
-      } ${isClosing ? 'pointer-events-none' : ''} ${genieBackdropClassName}`}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) requestClose();
-      }}
+    <MacWindowShell
+      open={open}
+      minimized={minimized}
+      fullscreen={fullscreen}
+      hiddenForGenie={hiddenForGenie}
+      isClosing={isClosing}
+      dialogRef={dialogRef}
+      backdropRef={backdropRef}
+      onBackdropDismiss={requestClose}
+      theme={isDark ? 'dark' : 'light'}
+      backdropClassName="bg-[#000000]/26 backdrop-blur-[8px]"
+      radiusClassName="rounded-[26px]"
+      shadow={null}
     >
-      <div
-        ref={dialogRef}
-        className={`flex flex-col will-change-transform ${genieDialogClassName} ${
+      <GlassSurface
+        theme={isDark ? 'dark' : 'light'}
+        radius={fullscreen ? 0 : 26}
+        squircle={!fullscreen}
+        blurPx={28}
+        saturate={180}
+        surfaceBackground={
+          isDark ? 'rgba(28, 28, 32, 0.92)' : 'rgba(246, 246, 248, 0.95)'
+        }
+        shadow={
           fullscreen
-            ? 'h-screen w-screen max-w-none max-h-none'
-            : MAC_APP_WINDOW_SIZE_CLASS
+            ? undefined
+            : isDark
+            ? '0 28px 64px rgba(0, 0, 0, 0.48)'
+            : '0 28px 64px rgba(15, 23, 42, 0.24), 0 4px 16px rgba(15, 23, 42, 0.08)'
+        }
+        borderColor={
+          fullscreen
+            ? undefined
+            : isDark
+            ? 'rgba(255, 255, 255, 0.14)'
+            : 'rgba(0, 0, 0, 0.08)'
+        }
+        innerHighlight={
+          fullscreen
+            ? undefined
+            : isDark
+            ? 'inset 0 1px 0 rgba(255, 255, 255, 0.12)'
+            : 'inset 0 1px 0 rgba(255, 255, 255, 0.9)'
+        }
+        clipContent
+        contentRef={glassContentRef}
+        contentClassName="flex h-full min-h-0 min-w-0 w-full flex-1 overflow-hidden"
+        style={{ fontFamily: MAC_SYSTEM_FONT }}
+        className={`flex min-h-0 min-w-0 flex-1 ${
+          isDark ? 'text-white/92' : 'text-[#1c1c1e]'
         }`}
       >
-        <GlassSurface
-          theme={isDark ? 'dark' : 'light'}
-          radius={fullscreen ? 0 : 26}
-          squircle={!fullscreen}
-          blurPx={28}
-          saturate={180}
-          surfaceBackground={
-            isDark ? 'rgba(28, 28, 32, 0.92)' : 'rgba(246, 246, 248, 0.95)'
-          }
-          shadow={
-            fullscreen
-              ? undefined
-              : isDark
-              ? '0 28px 64px rgba(0, 0, 0, 0.48)'
-              : '0 28px 64px rgba(15, 23, 42, 0.24), 0 4px 16px rgba(15, 23, 42, 0.08)'
-          }
-          borderColor={
-            fullscreen
-              ? undefined
-              : isDark
-              ? 'rgba(255, 255, 255, 0.14)'
-              : 'rgba(0, 0, 0, 0.08)'
-          }
-          innerHighlight={
-            fullscreen
-              ? undefined
-              : isDark
-              ? 'inset 0 1px 0 rgba(255, 255, 255, 0.12)'
-              : 'inset 0 1px 0 rgba(255, 255, 255, 0.9)'
-          }
-          clipContent
-          contentClassName="flex h-full min-h-0 min-w-0 w-full flex-1 overflow-hidden"
-          style={{ fontFamily: MAC_SYSTEM_FONT }}
-          className={`flex min-h-0 min-w-0 flex-1 ${
-            isDark ? 'text-white/92' : 'text-[#1c1c1e]'
-          }`}
-        >
           <div className="relative z-10 flex min-h-0 min-w-0 w-full flex-1 overflow-hidden">
             <div className="flex w-[240px] shrink-0 flex-col p-2.5 pr-0 select-none">
               <aside className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px]">
@@ -1024,8 +1013,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </main>
           </div>
-        </GlassSurface>
-      </div>
-    </div>
+      </GlassSurface>
+    </MacWindowShell>
   );
 };

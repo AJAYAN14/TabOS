@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   alignSeriesLength,
+  computeLaunchVelocity,
   prefersReducedMotion,
   sampleAnalyticSpring,
   smoothstep,
@@ -29,7 +30,9 @@ export interface UseMacWindowMotionOptions {
   skipEnterAnimation?: boolean;
   autoCaptureOrigin?: boolean;
   animateOpacity?: boolean;
+  animateExitOpacity?: boolean;
   animateBackdropOpacity?: boolean;
+  contentRef?: React.RefObject<HTMLElement | null>;
   onExitStart?: () => void;
   onEnterComplete?: () => void;
 }
@@ -50,7 +53,8 @@ export interface WindowEnterStyleTarget {
 export function prepareWindowEnterStyles(
   dialogStyle: WindowEnterStyleTarget,
   backdropStyle: WindowEnterStyleTarget | null | undefined,
-  skipEnterAnimation?: boolean
+  skipEnterAnimation?: boolean,
+  contentStyle?: WindowEnterStyleTarget | null
 ): void {
   if (skipEnterAnimation) {
     dialogStyle.transform = '';
@@ -60,6 +64,9 @@ export function prepareWindowEnterStyles(
   dialogStyle.visibility = '';
   if (backdropStyle) {
     backdropStyle.opacity = '';
+  }
+  if (contentStyle) {
+    contentStyle.opacity = '';
   }
 }
 
@@ -87,18 +94,20 @@ export function useMacWindowMotion({
   onClose,
   originRect = null,
   resolveOriginRect,
-  offsetDamp = 0.26,
+  offsetDamp = 0.24,
   maxOffsetPx = 220,
   matchOriginScale = false,
-  initialScale = 0.9,
-  response = 0.28,
+  initialScale = 0.93,
+  response = 0.21,
   dampingRatio = 1.0,
-  exitDurationMs = 190,
+  exitDurationMs = 155,
   fullscreen = false,
   skipEnterAnimation = false,
   autoCaptureOrigin = true,
   animateOpacity = true,
+  animateExitOpacity = true,
   animateBackdropOpacity = true,
+  contentRef,
   onExitStart,
   onEnterComplete,
 }: UseMacWindowMotionOptions): UseMacWindowMotionResult {
@@ -119,6 +128,7 @@ export function useMacWindowMotion({
   const resolveOriginRef = useRef(resolveOriginRect);
   const originRectRef = useRef(originRect);
   const fullscreenRef = useRef(fullscreen);
+  const contentRefHolder = useRef(contentRef);
   const configRef = useRef({
     offsetDamp,
     maxOffsetPx,
@@ -130,6 +140,7 @@ export function useMacWindowMotion({
     skipEnterAnimation,
     autoCaptureOrigin,
     animateOpacity,
+    animateExitOpacity,
     animateBackdropOpacity,
   });
 
@@ -139,6 +150,7 @@ export function useMacWindowMotion({
   resolveOriginRef.current = resolveOriginRect;
   originRectRef.current = originRect;
   fullscreenRef.current = fullscreen;
+  contentRefHolder.current = contentRef;
   configRef.current = {
     offsetDamp,
     maxOffsetPx,
@@ -150,6 +162,7 @@ export function useMacWindowMotion({
     skipEnterAnimation,
     autoCaptureOrigin,
     animateOpacity,
+    animateExitOpacity,
     animateBackdropOpacity,
   };
 
@@ -179,6 +192,9 @@ export function useMacWindowMotion({
       if (backdropRef.current) {
         backdropRef.current.style.opacity = '';
       }
+      if (contentRefHolder.current?.current) {
+        contentRefHolder.current.current.style.opacity = '';
+      }
     }
   }, [open, clearPendingAnimations]);
 
@@ -201,6 +217,7 @@ export function useMacWindowMotion({
 
     const dialogEl = dialogRef.current;
     const backdropEl = backdropRef.current;
+    const contentEl = contentRefHolder.current?.current ?? null;
     if (!dialogEl || typeof dialogEl.animate !== 'function') {
       onEnterCompleteRef.current?.();
       return;
@@ -209,7 +226,8 @@ export function useMacWindowMotion({
     prepareWindowEnterStyles(
       dialogEl.style,
       backdropEl?.style,
-      cfg.skipEnterAnimation
+      cfg.skipEnterAnimation,
+      contentEl?.style ?? null
     );
 
     clearPendingAnimations();
@@ -274,38 +292,36 @@ export function useMacWindowMotion({
         : cfg.initialScale;
 
     const isFullscreen = fullscreenRef.current;
-    const targetResponse = isFullscreen ? 0.3 : cfg.response;
+    const targetResponse = isFullscreen ? 0.21 : cfg.response;
     const targetDamping = isFullscreen ? 1.0 : cfg.dampingRatio;
-    const posSpring = sampleAnalyticSpring(0, 1, 0, {
+    const launchVelocity = computeLaunchVelocity(0, 1, targetResponse, 0.85);
+    const posSpring = sampleAnalyticSpring(0, 1, launchVelocity, {
       response: targetResponse,
       dampingRatio: targetDamping,
-      maxDurationMs: isFullscreen ? 380 : 540,
+      precision: 0.0035,
+      velocityThreshold: 0.08,
+      maxDurationMs: isFullscreen ? 250 : 280,
     });
-    const scaleSpring = sampleAnalyticSpring(0, 1, 0, {
-      response: isFullscreen ? 0.3 : Math.min(0.42, targetResponse * 1.06),
-      dampingRatio: targetDamping,
-      maxDurationMs: isFullscreen ? 380 : 580,
-    });
-    const opacitySpring = sampleAnalyticSpring(0, 1, 0, {
-      response: 0.3,
-      dampingRatio: 1.0,
-      maxDurationMs: 420,
-    });
+    const scaleResponse = isFullscreen ? 0.21 : Math.min(0.28, targetResponse * 1.04);
+    const scaleSpring = sampleAnalyticSpring(
+      0,
+      1,
+      computeLaunchVelocity(0, 1, scaleResponse, 0.85),
+      {
+        response: scaleResponse,
+        dampingRatio: targetDamping,
+        precision: 0.0035,
+        velocityThreshold: 0.08,
+        maxDurationMs: isFullscreen ? 250 : 290,
+      }
+    );
 
-    const frameCount = Math.max(
-      posSpring.values.length,
-      scaleSpring.values.length,
-      opacitySpring.values.length
-    );
-    const durationMs = Math.max(
-      posSpring.durationMs,
-      scaleSpring.durationMs,
-      opacitySpring.durationMs
-    );
+    const frameCount = Math.max(posSpring.values.length, scaleSpring.values.length);
+    const durationMs = Math.max(posSpring.durationMs, scaleSpring.durationMs);
 
     const posSeries = alignSeriesLength(posSpring.values, frameCount, 1);
     const scaleSeries = alignSeriesLength(scaleSpring.values, frameCount, 1);
-    const opacitySeries = alignSeriesLength(opacitySpring.values, frameCount, 1);
+    const fadeInSpanFrames = Math.max(1, Math.round((Math.min(145, durationMs) / durationMs) * (frameCount - 1)));
 
     const keyframes: Keyframe[] = posSeries.map((posP, i) => {
       const tx = dx * (1 - posP);
@@ -315,8 +331,8 @@ export function useMacWindowMotion({
       if (!cfg.animateOpacity) {
         return { transform };
       }
-      const presence = smoothstep(0.02, 0.88, opacitySeries[i]);
-      const op = cfg.matchOriginScale ? 0.52 + 0.48 * presence : presence;
+      const presence = smoothstep(0, 1, Math.min(1, i / fadeInSpanFrames));
+      const op = cfg.matchOriginScale ? 0.54 + 0.46 * presence : presence;
       return {
         transform,
         opacity: Math.min(1, Math.max(0, op)),
@@ -336,14 +352,27 @@ export function useMacWindowMotion({
     };
 
     if (
+      !cfg.animateOpacity &&
+      contentEl &&
+      typeof contentEl.animate === 'function'
+    ) {
+      anims.push(
+        contentEl.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: Math.min(145, durationMs),
+          easing: 'cubic-bezier(0, 0, 0, 1)',
+        })
+      );
+    }
+
+    if (
       backdropEl &&
       cfg.animateBackdropOpacity &&
       typeof backdropEl.animate === 'function'
     ) {
       anims.push(
         backdropEl.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: Math.min(260, durationMs),
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          duration: Math.min(160, durationMs),
+          easing: 'cubic-bezier(0, 0, 0, 1)',
         })
       );
     }
@@ -415,9 +444,9 @@ export function useMacWindowMotion({
     };
 
     const duration = reduced
-      ? 140
+      ? 115
       : cfg.matchOriginScale
-      ? Math.max(230, cfg.exitDurationMs)
+      ? Math.max(195, cfg.exitDurationMs)
       : cfg.exitDurationMs;
 
     if (reduced) {
@@ -438,7 +467,7 @@ export function useMacWindowMotion({
       }
       activeAnimsRef.current = anims;
       dialogAnim.onfinish = finishClose;
-      closeTimerRef.current = window.setTimeout(finishClose, duration + 50);
+      closeTimerRef.current = window.setTimeout(finishClose, duration + 45);
       return;
     }
 
@@ -462,60 +491,29 @@ export function useMacWindowMotion({
           cfg.offsetDamp,
           cfg.matchOriginScale ? undefined : cfg.maxOffsetPx
         )
-      : { dx: 0, dy: fullscreenRef.current ? 0 : 10 };
+      : { dx: 0, dy: fullscreenRef.current ? 0 : 8 };
     const endScale =
       hasOrigin && cfg.matchOriginScale
         ? computeOriginScale(latestOrigin, currentTargetRect)
         : fullscreenRef.current
-        ? 0.96
-        : Math.max(0.88, cfg.initialScale);
+        ? 0.97
+        : Math.max(0.91, cfg.initialScale);
 
     const startPose = parseTransformPose(currentTransform);
-    const exitMotionSpring = sampleAnalyticSpring(0, 1, 0, {
-      response: cfg.matchOriginScale ? 0.32 : 0.28,
-      dampingRatio: 0.95,
-      maxDurationMs: cfg.matchOriginScale ? Math.max(320, cfg.exitDurationMs + 100) : Math.max(260, cfg.exitDurationMs + 60),
-    });
-    const exitOpacitySpring = sampleAnalyticSpring(0, 1, 0, {
-      response: 0.24,
-      dampingRatio: 1.0,
-      maxDurationMs: 240,
-    });
+    const startTransform = `translate3d(${startPose.tx.toFixed(2)}px, ${startPose.ty.toFixed(2)}px, 0) scale(${startPose.scale.toFixed(4)})`;
+    const endTransform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${endScale.toFixed(4)})`;
+    const shouldFadeOutDialog = cfg.animateOpacity || cfg.animateExitOpacity;
 
-    const exitFrameCount = Math.max(
-      exitMotionSpring.values.length,
-      exitOpacitySpring.values.length
-    );
-    const exitDuration = Math.max(exitMotionSpring.durationMs, exitOpacitySpring.durationMs);
-    const exitMotionSeries = alignSeriesLength(exitMotionSpring.values, exitFrameCount, 1);
-    const exitOpacitySeries = alignSeriesLength(exitOpacitySpring.values, exitFrameCount, 1);
-
-    const exitKeyframes: Keyframe[] = exitMotionSeries.map((p, i) => {
-      const tx = startPose.tx + (dx - startPose.tx) * p;
-      const ty = startPose.ty + (dy - startPose.ty) * p;
-      const sc = Math.max(0.05, startPose.scale + (endScale - startPose.scale) * p);
-      const transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
-      if (!cfg.animateOpacity) {
-        return { transform };
-      }
-      const remain = 1 - smoothstep(0.0, 0.92, exitOpacitySeries[i]);
-      return {
-        transform,
-        opacity: Math.max(0, startOpacity * remain),
-      };
-    });
-    exitKeyframes[exitKeyframes.length - 1] = cfg.animateOpacity
-      ? {
-          transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${endScale.toFixed(4)})`,
-          opacity: 0,
-        }
-      : {
-          transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${endScale.toFixed(4)})`,
-        };
+    const exitKeyframes: Keyframe[] = shouldFadeOutDialog
+      ? [
+          { transform: startTransform, opacity: startOpacity },
+          { transform: endTransform, opacity: 0 },
+        ]
+      : [{ transform: startTransform }, { transform: endTransform }];
 
     const dialogAnim = dialogEl.animate(exitKeyframes, {
-      duration: exitDuration,
-      easing: 'linear',
+      duration,
+      easing: 'cubic-bezier(0.3, 0, 0.8, 0.15)',
       fill: 'forwards',
     });
 
@@ -523,8 +521,8 @@ export function useMacWindowMotion({
     if (backdropEl && typeof backdropEl.animate === 'function') {
       anims.push(
         backdropEl.animate([{ opacity: startBackdropOpacity }, { opacity: 0 }], {
-          duration: Math.min(220, exitDuration),
-          easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+          duration: Math.min(150, duration),
+          easing: 'cubic-bezier(0.3, 0, 1, 1)',
           fill: 'forwards',
         })
       );
@@ -532,7 +530,7 @@ export function useMacWindowMotion({
 
     activeAnimsRef.current = anims;
     dialogAnim.onfinish = finishClose;
-    closeTimerRef.current = window.setTimeout(finishClose, exitDuration + 60);
+    closeTimerRef.current = window.setTimeout(finishClose, duration + 45);
   }, [clearPendingAnimations]);
 
   return { dialogRef, backdropRef, isClosing, requestClose };

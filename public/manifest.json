@@ -31,7 +31,8 @@
     "downloads",
     "downloads.open",
     "system.cpu",
-    "system.memory"
+    "system.memory",
+    "cookies"
   ],
   "host_permissions": [
     "https://*.bing.com/*",

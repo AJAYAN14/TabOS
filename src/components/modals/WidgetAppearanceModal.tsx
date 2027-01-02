@@ -5,6 +5,8 @@ import type {
   CalendarWidgetViewType,
   ClockData,
   CountdownMode,
+  MailFilterMode,
+  MailProvider,
   ScreenItem,
   SearchCategory,
   SearchEngine,
@@ -503,6 +505,7 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
   const habitsData = item.data.type === 'habits' ? item.data : null;
   const countdownData = item.data.type === 'countdown' ? item.data : null;
   const systemMonitorData = item.data.type === 'system-monitor' ? item.data : null;
+  const mailData = item.data.type === 'mail' ? item.data : null;
   const activeCategories = searchData
     ? resolveSearchCategories(searchData.searchCategories)
     : DEFAULT_SEARCH_CATEGORIES;
@@ -1338,6 +1341,45 @@ export const WidgetAppearanceModal: React.FC<WidgetAppearanceModalProps> = ({
                   );
                 })}
               </div>
+            </div>
+          </div>
+        )}
+
+        {mailData && onUpdateData && (
+          <div
+            className={`${groupCardClass} divide-y ${
+              systemDark ? 'divide-white/[0.07]' : 'divide-black/[0.055]'
+            }`}
+          >
+            <div className="px-3 py-2.5 space-y-1.5">
+              <div className={`text-[11.5px] font-medium ${labelClass}`}>
+                {t.mailWidgetAccountSourceLabel}
+              </div>
+              <MacSegmentedControl<MailProvider | 'all'>
+                dark={systemDark}
+                value={mailData.provider ?? 'all'}
+                onChange={(provider) => onUpdateData({ provider })}
+                options={[
+                  { id: 'all', label: t.mailWidgetTabAll },
+                  { id: 'gmail', label: 'Gmail' },
+                  { id: 'outlook', label: 'Outlook' },
+                ]}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3 px-3 py-2">
+              <span className={`text-[12.5px] font-medium shrink-0 ${rowTitleClass}`}>
+                {t.mailWidgetDefaultFilterLabel}
+              </span>
+              <MacSegmentedControl<MailFilterMode>
+                dark={systemDark}
+                className="w-[136px] shrink-0"
+                value={mailData.filter ?? 'all'}
+                onChange={(filter) => onUpdateData({ filter })}
+                options={[
+                  { id: 'all', label: t.mailWidgetTabAll },
+                  { id: 'unread', label: t.mailWidgetTabUnread },
+                ]}
+              />
             </div>
           </div>
         )}
